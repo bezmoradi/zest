@@ -227,7 +227,7 @@ scenarios:
           equal: { $.exists: false }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "project/fout03-${run.id}/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
+        with: { command: fixture, args: [write, "project/fout03-${run.id}/config/zest/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: old
         do: zest.run
@@ -235,7 +235,7 @@ scenarios:
           command: fixture
           args:
             - write
-            - "project/fout03-${run.id}/sessions/fout03-old.jsonl"
+            - "project/fout03-${run.id}/state/zest/sessions/fout03-old.jsonl"
             - |
               {"schema_version":1,"type":"header","session_id":"fout03-old","created":"2020-01-01T00:00:00Z","root":"/nonexistent/fout03","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for fout03-old.","tools":[]}
               {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for fout03-old."}
@@ -243,7 +243,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: old-output
         do: zest.run
-        with: { command: fixture, args: [write, "project/fout03-${run.id}/sessions/fout03-old.output/toolu_fout03.txt", "old saved output\n"] }
+        with: { command: fixture, args: [write, "project/fout03-${run.id}/state/zest/sessions/fout03-old.output/toolu_fout03.txt", "old saved output\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer-retention
         do: anthropic.respond
@@ -256,17 +256,17 @@ scenarios:
         save: { mark_retention: $.last_seq }
       - id: retention
         do: zest.run
-        with: { command: print-own-home, args: [home, "fout03-${run.id}", "Start a session with retention ${run.id}"] }
+        with: { command: print-own-home, args: [xdg, "fout03-${run.id}", "Start a session with retention ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Retention ran for ${run.id}.\n" }
       - id: old-journal-gone
         do: files.read
-        with: { root: project, path: "fout03-${run.id}/sessions/fout03-old.jsonl" }
+        with: { root: project, path: "fout03-${run.id}/state/zest/sessions/fout03-old.jsonl" }
         expect:
           equal: { $.exists: false }
       - id: old-output-gone
         do: files.read
-        with: { root: project, path: "fout03-${run.id}/sessions/fout03-old.output" }
+        with: { root: project, path: "fout03-${run.id}/state/zest/sessions/fout03-old.output" }
         expect:
           equal: { $.exists: false }
       - id: retention-requests

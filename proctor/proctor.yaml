@@ -1043,9 +1043,9 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        agentsmd-own-home:
+        agentsmd-own-config:
           program: /bin/sh
-          args: [-c, 'd="$PWD/$1"; shift; ZEST_HOME="$d/zest-home"; export ZEST_HOME; cd "$d" && exec zest --print "$@"', agentsmd-own-home]
+          args: [-c, 'd="$PWD/$1"; shift; XDG_CONFIG_HOME="$d/zest-config"; export XDG_CONFIG_HOME; cd "$d" && exec zest --print "$@"', agentsmd-own-config]
           kind: act
           targets: [agentsmd]
           extra_args: 2

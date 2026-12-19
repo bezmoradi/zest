@@ -561,6 +561,6 @@ tables:
     rows:
       - [ish-01-root-is-home, home]
       - [ish-01-root-holds-home, parent]
-      - [ish-01-root-holds-zest-home, zest-home]
+      - [ish-01-root-holds-config-folder, config-folder]
       - [ish-01-root-holds-config-file, config]
       - [ish-01-case-variant-of-home, case]

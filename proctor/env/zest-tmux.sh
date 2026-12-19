@@ -109,7 +109,7 @@ start-in-home)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	;;
-start-own-home | start-at-own-home)
+start-own-folders | start-below-own-home)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -119,12 +119,14 @@ start-own-home | start-at-own-home)
 	esac
 	dir="$PWD/$3"
 	[ -d "$dir" ] || fail "no folder $3"
-	own="$dir/.zest"
-	[ "$op" = start-own-home ] || own=$dir
 	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 	shift 3
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$own" "$self" hold "$@"
+	if [ "$op" = start-own-folders ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env -u ZEST_HOME "XDG_CONFIG_HOME=$dir/.zest" "XDG_STATE_HOME=$dir/.zest" "$self" hold "$@"
+	else
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$(dirname "$dir")" "$self" hold "$@"
+	fi
 	;;
 start-under-home)
 	[ $# -ge 3 ] || fail "usage: start-under-home SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"

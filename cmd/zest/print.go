@@ -33,6 +33,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	root, err := sessionRoot()
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	sanitizer := newSanitizer()
+	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -77,11 +85,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 
-	root, err := sessionRoot()
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
-	sanitizer := newSanitizer()
 	store, err := newJournalStore(cfg, sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -118,10 +121,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.auto && home {
 		return agentdomain.ExitUsage, autopilotRefused()
 	}
-	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
-		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
-			return agentdomain.ExitError, err
-		}
+	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {

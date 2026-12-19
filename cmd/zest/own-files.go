@@ -8,16 +8,17 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const zestHomeInsideFormat = "ZEST_HOME is %s, inside the session root, so Zest's key file, config and sessions are in the project, where git can commit them and commands can read them; set ZEST_HOME to a folder outside the project"
+const zestHomeInsideFormat = "ZEST_HOME is %s, inside the session root %s, so Zest's whole config, the allowlist, autopilot and hooks included, would come from the project's files, and its key file and sessions would sit where git can commit them and commands can read them; set ZEST_HOME to a folder outside the project"
 
-func zestHomeNotice(paths configs.Paths, root string) (string, bool) {
+func zestHomeRefused(paths configs.Paths, root string, sanitizer contracts.Sanitizer) error {
 	if paths.Home == "" || !(ownFolders{root}).holds(paths.Home) {
-		return "", false
+		return nil
 	}
-	return fmt.Sprintf(zestHomeInsideFormat, paths.Home), true
+	return usageError{fmt.Sprintf(zestHomeInsideFormat, sanitizer.Reveal(paths.Home), sanitizer.Reveal(root))}
 }
 
 type ownFolders []string

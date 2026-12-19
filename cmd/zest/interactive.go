@@ -63,6 +63,14 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	cwd, err := sessionRoot()
+	if err != nil {
+		return agentdomain.ExitError, err
+	}
+	sanitizer := newSanitizer()
+	if err := zestHomeRefused(cfg.Paths, cwd, sanitizer); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -102,11 +110,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		}
 	}()
 
-	cwd, err := sessionRoot()
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
-	sanitizer := newSanitizer()
 	var notes bytes.Buffer
 	store, err := newJournalStore(cfg, sanitizer, &notes)
 	if err != nil {
@@ -161,6 +164,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.auto && rootHoldsHome(root) {
 		return agentdomain.ExitUsage, autopilotRefused()
 	}
+	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	sessions.cfg = cfg
 	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
 	defer sessions.mcp.close(ctx, logger)
@@ -200,9 +206,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
-	}
-	if text, ok := zestHomeNotice(cfg.Paths, root); ok {
-		notices = append(notices, sanitizer.Sanitize(text))
 	}
 	notices = append(notices, release.start...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
@@ -390,6 +393,9 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 }
 
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
+	if err := zestHomeRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
+		return agentports.Workspace{}, err
+	}
 	sh, cfg, err := s.shellFor(root)
 	if err != nil {
 		return agentports.Workspace{}, err

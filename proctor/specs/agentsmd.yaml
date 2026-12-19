@@ -287,8 +287,8 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-secret/pkg/AGENTS\.md">\nClaude guidance agm-${run.id}-secret\.\n</file>\n</project-instructions>\n\nRead the guidance for ${run.id}'
           excludes: { "$.entries[0].body": "agm-env-value-${run.id}" }
 
-  - id: s13-agentsmd-link-to-zest-home
-    name: with ZEST_HOME inside the project, an AGENTS.md that is a symbolic link to Zest's config file is skipped with a notice, and the config's content never reaches the provider
+  - id: s13-agentsmd-link-to-zest-config
+    name: with XDG_CONFIG_HOME putting Zest's config folder inside the project, an AGENTS.md that is a symbolic link to Zest's config file is skipped with a notice, and the config's content never reaches the provider
     steps:
       - id: git
         do: zest.run
@@ -296,17 +296,17 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "hostile/agm-${run.id}-home/zest-home/config.toml", "# agm-config-value-${run.id}\nschema_version = 1\n"] }
+        with: { command: fixture, args: [write, "hostile/agm-${run.id}-home/zest-config/zest/config.toml", "# agm-config-value-${run.id}\nschema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: link-config
         do: zest.run
-        with: { command: fixture, args: [link, "hostile/agm-${run.id}-home/AGENTS.md", zest-home/config.toml] }
+        with: { command: fixture, args: [link, "hostile/agm-${run.id}-home/AGENTS.md", zest-config/zest/config.toml] }
         expect: { equal: { $.exit_code: 0 } }
       - id: link
         do: files.read
         with: { root: hostile, path: "agm-${run.id}-home/AGENTS.md" }
         expect:
-          equal: { $.exists: true, $.type: symlink, $.target: zest-home/config.toml }
+          equal: { $.exists: true, $.type: symlink, $.target: zest-config/zest/config.toml }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -318,7 +318,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: agentsmd-own-home, args: ["agm-${run.id}-home", "Read the guidance for ${run.id}"] }
+        with: { command: agentsmd-own-config, args: ["agm-${run.id}-home", "Read the guidance for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No config guidance for ${run.id}.\n" }
           contains: { $.stderr_text: ["agm-${run.id}-home/AGENTS.md", "Zest's own config and state folders"] }

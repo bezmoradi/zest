@@ -299,6 +299,9 @@ type acpWorkspace struct {
 }
 
 func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, setup acp.Setup, saved *savedOutputFolder) (acpWorkspace, error) {
+	if err := zestHomeRefused(cfg.Paths, root, h.sanitizer); err != nil {
+		return acpWorkspace{}, &acp.InvalidError{Err: err}
+	}
 	servers, notices, err := h.servers(setup.MCPServers)
 	if err != nil {
 		return acpWorkspace{}, err
@@ -533,9 +536,6 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		entries = loaded.Entries
 	}
 	notices := slices.Clone(h.startNotices)
-	if text, ok := zestHomeNotice(h.cfg.Paths, w.Header.Root); ok {
-		notices = append(notices, text)
-	}
 	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)

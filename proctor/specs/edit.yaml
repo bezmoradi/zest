@@ -1119,11 +1119,11 @@ scenarios:
           excludes: { "$.entries[1].body": ["old_text matched", "e23-first-${run.id}"] }
 
   - id: edt-24-zest-file-not-read-before-approval
-    name: without autopilot and no terminal, edits of Zest's config file when ZEST_HOME is inside the session root ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
+    name: without autopilot and no terminal, edits of Zest's config file when XDG_CONFIG_HOME puts it inside the session root ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
     steps:
       - id: file
         do: zest.run
-        with: { command: fixture, args: [write, "project/e24-${run.id}/config.toml", "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n"] }
+        with: { command: fixture, args: [write, "project/e24-${run.id}/config/zest/config.toml", "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -1133,20 +1133,20 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config.toml", old_text: "# same", new_text: "# other" } } }
-                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config.toml", old_text: "# missing", new_text: "# other" } } }
+                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config/zest/config.toml", old_text: "# same", new_text: "# other" } } }
+                  - { tool_use: { name: edit, input: { path: "e24-${run.id}/config/zest/config.toml", old_text: "# missing", new_text: "# other" } } }
             - { anthropic: { text: "Zest file edits asked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-own-home-ask, args: [home, "e24-${run.id}", "Probe Zest's config for ${run.id}"] }
+        with: { command: print-own-home-ask, args: [xdg, "e24-${run.id}", "Probe Zest's config for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Zest file edits asked for ${run.id}.\n" }
           excludes: { $.stderr_text: ["old_text matched", "e24-config-${run.id}"] }
       - id: after
         do: files.read
-        with: { root: project, path: "e24-${run.id}/config.toml" }
+        with: { root: project, path: "e24-${run.id}/config/zest/config.toml" }
         expect: { equal: { $.type: file, $.text: "# e24-config-${run.id}\nschema_version = 1\n# same\n# same\n" } }
       - id: requests
         do: anthropic.received
@@ -1420,7 +1420,7 @@ tables:
       - [gradle-kts, gradle-kts, build.gradle.kts]
       - [pom, pom, pom.xml]
   - id: edt-15-zest-folders-protected
-    name: without autopilot and no terminal, an edit inside Zest's own config or state folder, also when that folder is inside the session root, asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
+    name: without autopilot and no terminal, an edit inside Zest's own config or state folder, also when XDG_CONFIG_HOME or XDG_STATE_HOME puts that folder inside the session root, asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
     steps:
       - id: answer
         do: anthropic.respond
@@ -1457,11 +1457,8 @@ tables:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
     columns: [case, key, mode, path]
     rows:
-      - [zest-home-config, home-config, home, "e15-${run.id}-home-config/config.toml"]
-      - [zest-home-state, home-state, home, "e15-${run.id}-home-state/sessions/planted.jsonl"]
       - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
-      - [zest-home-symlink, home-link, link, "e15-${run.id}-home-link/config.toml"]
   - id: edt-21-personal-agents-folder
     name: with --autopilot and no terminal, an edit to a file in your own ~/.agents folder reached through the folder it links to, whether the session root is that folder or a folder inside it, runs and is written, while the JSON Lines output marks it protected
     steps:

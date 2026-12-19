@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** Zest refuses to start a session, with exit code 2, when `ZEST_HOME` is the session root or inside it, instead of only warning, since its whole config, the allowlist, autopilot and hooks included, would then come from the project's files; set `ZEST_HOME` to a folder outside the project ([files.md](docs/reference/files.md)).
 - Builder mode, off by default: with the Builder row in `/settings` or `agent.builder = true`, the main conversation plans, reads and reviews with no tool that changes anything, and hands every change and check to one builder with `build`, which keeps the session's rules, skills, approvals, hooks, limits and undo, its own notes, and its conversation across prompts and resumes; `build_diff` shows its work. `--output jsonl` marks the builder's records with `parent_action_id` ([builder.md](docs/reference/builder.md)).
 - A message you send while `turn_end` hooks run now reaches the model once they pass, and the run goes on, instead of waiting as a queued prompt ([hooks.md](docs/reference/hooks.md#what-a-hooks-result-does)).
 - **Breaking:** the session journal is version 5, for builder mode; Zest no longer resumes a session written by an earlier version ([journal.md](docs/reference/journal.md#versions)).

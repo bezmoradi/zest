@@ -3014,7 +3014,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*Undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Task(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Edit(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+for(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+un25 ${run.id}(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Ran(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+[0-9:]+(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Leave(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+alone(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }
 
   - id: un-26-own-folders-left-out
-    name: with Zest's home folder inside the session root, snapshots leave Zest's own files out, so /undo plans only the task's change, and /undo yes removes the file the task made while the session journal and the snapshots stay as Zest wrote them
+    name: with Zest's config and state folders inside the session root, through XDG_CONFIG_HOME and XDG_STATE_HOME, snapshots leave Zest's own files out, so /undo plans only the task's change, and /undo yes removes the file the task made while the session journal and the snapshots stay as Zest wrote them
     steps:
       - id: keep
         do: zest.run
@@ -3039,7 +3039,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-own-home, "u26-${run.id}", "200", "50", "un26-${run.id}", --autopilot] }
+        with: { command: tmux, args: [start-own-folders, "u26-${run.id}", "200", "50", "un26-${run.id}", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -3103,18 +3103,18 @@ scenarios:
         expect: { equal: { $.type: file, $.text: "keep\n" } }
       - id: journal-file
         do: files.tree
-        with: { root: project, path: "un26-${run.id}/.zest/sessions", depth: 1 }
+        with: { root: project, path: "un26-${run.id}/.zest/zest/sessions", depth: 1 }
         expect:
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
         save: { journal: "$.entries[0].path" }
       - id: journal
         do: files.read
-        with: { root: project, path: "un26-${run.id}/.zest/sessions/${journal}" }
+        with: { root: project, path: "un26-${run.id}/.zest/zest/sessions/${journal}" }
         expect:
           matches: { $.text: '(?s).*"type":"snapshot_after","run_id":"[0-9a-f]{16}","snapshot":"[0-9a-f]{40}"\}\n.*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","removed":\["a\.txt"\]}.*' }
       - id: snapshots
         do: files.tree
-        with: { root: project, path: "un26-${run.id}/.zest/snapshots", depth: 1 }
+        with: { root: project, path: "un26-${run.id}/.zest/zest/snapshots", depth: 1 }
         expect:
           equal: { $.count: 1 }
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' }
@@ -3125,11 +3125,11 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-27-no-snapshots-in-own-home
-    name: with the session root at Zest's own home folder, Zest takes no undo snapshots, since they would copy its session journals and the snapshot store itself; the command's approval says so before it asks, /undo refuses the task with the reason, and the task's file, the session journal and the absent snapshot store stay as they were
+    name: with the session root inside Zest's own home folder, Zest takes no undo snapshots, since they would copy its session journals and the snapshot store itself; the command's approval says so before it asks, /undo refuses the task with the reason, and the task's file, the session journal and the absent snapshot store stay as they were
     steps:
       - id: folder
         do: zest.run
-        with: { command: fixture, args: [write, "project/un27-${run.id}/keep.txt", "keep\n"] }
+        with: { command: fixture, args: [write, "project/un27-${run.id}/work/keep.txt", "keep\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -3150,7 +3150,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-at-own-home, "u27-${run.id}", "200", "50", "un27-${run.id}"] }
+        with: { command: tmux, args: [start-below-own-home, "u27-${run.id}", "200", "50", "un27-${run.id}/work"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -3203,7 +3203,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n› /undo\n.*can.t\s+be\s+undone.*inside\s+Zest.s\s+own\s+folders.*takes\s+no\s+snapshots.*' }
       - id: a-kept
         do: files.read
-        with: { root: project, path: "un27-${run.id}/a.txt" }
+        with: { root: project, path: "un27-${run.id}/work/a.txt" }
         expect: { equal: { $.type: file, $.text: "a\n" } }
       - id: journal-file
         do: files.tree
