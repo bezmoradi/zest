@@ -180,6 +180,27 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 	return ""
 }
 
+func (p *Policy) placeHold(c domain.Classification, root string) string {
+	places := p.cfg.Places
+	checks := []struct {
+		paths []string
+		hold  func(string) string
+	}{
+		{c.Writes, func(path string) string { return places.WriteHold(path, root, c.RealRoot, false) }},
+		{c.Trees, func(path string) string { return places.WriteHold(path, root, c.RealRoot, true) }},
+		{c.Links, func(path string) string { return places.LinkHold(path, root, c.RealRoot) }},
+		{c.Passed, func(path string) string { return places.PassedHold(path, root, c.RealRoot) }},
+	}
+	for _, check := range checks {
+		for _, path := range check.paths {
+			if hold := check.hold(path); hold != "" {
+				return hold
+			}
+		}
+	}
+	return ""
+}
+
 func (p *Policy) commandHold(c domain.Classification, root string, depth int) string {
 	if c.Unreadable {
 		return domain.HoldUnreadable
@@ -187,16 +208,15 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	if c.DeletesOutside {
 		return domain.HoldDeleteOutside
 	}
+	if c.DeletesUnseen {
+		return domain.HoldDeleteUnseen
+	}
 	for _, path := range c.Paths {
 		if hold := domain.HoldPath(path, p.cfg.Places.Own); hold != "" {
 			return hold
 		}
 	}
-	for _, path := range c.Writes {
-		if hold := p.cfg.Places.WriteHold(path, root, c.RealRoot); hold != "" {
-			return hold
-		}
-	}
+
 	for _, words := range c.Calls {
 		if len(words) == 0 || words[0] == "" {
 			return domain.HoldUnreadable
@@ -218,6 +238,12 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 				return hold
 			}
 		}
+	}
+	if c.GitNested {
+		return domain.HoldGitNested
+	}
+	if hold := p.placeHold(c, root); hold != "" {
+		return hold
 	}
 	if c.UnclearWord {
 		return domain.HoldUnclearWord(c.Unclear)

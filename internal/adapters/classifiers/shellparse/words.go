@@ -39,6 +39,11 @@ var (
 	shellPrefixes   = []string{"BASH", "COMP_", "GIT_CONFIG_"}
 )
 
+type cdScope struct {
+	after, until uint
+	bases        []string
+}
+
 type expander struct {
 	root, home string
 	lookup     func(string) (string, bool)
@@ -47,6 +52,11 @@ type expander struct {
 	opaque     map[string]bool
 	baseOpaque bool
 	cdTargets  [][2]uint
+	cdOpaque   *syntax.Word
+	baseFailed bool
+	cdCalls    []uint
+	scopes     []cdScope
+	tmpdirSet  bool
 	basesReady bool
 	numeric    map[string]bool
 	anything   bool
@@ -80,6 +90,8 @@ func (e *expander) collectNames(file *syntax.File) {
 				e.markAssigned(n.Name.Value)
 				e.splitting = e.splitting || n.Name.Value == "IFS"
 				e.catSwapped = e.catSwapped || n.Name.Value == "PATH"
+				e.unclear = e.unclear || n.Name.Value == "GLOBIGNORE"
+				e.tmpdirSet = e.tmpdirSet || n.Name.Value == "TMPDIR"
 			}
 		case *syntax.DeclClause:
 			e.declNames(n)
@@ -156,6 +168,10 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 		e.changesDir = true
 	case slices.Contains(optionSetters, program):
 		e.unclear = true
+	case slices.Contains(domain.Shells(), program):
+		e.unclear = e.unclear || slices.ContainsFunc(words[1:], func(w string) bool {
+			return w == "-O" || w == "+O" || strings.HasPrefix(w, "-O") || strings.HasPrefix(w, "+O")
+		})
 	case slices.Contains(argsChangers, program):
 		e.args = nil
 	case program == "set":
@@ -180,6 +196,7 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 			}
 		}
 	case program == "unset":
+		e.tmpdirSet = e.tmpdirSet || slices.Contains(words[1:], "TMPDIR")
 		for _, w := range words[1:] {
 			e.assigned[w] = append(e.assigned[w], "")
 		}
@@ -283,6 +300,7 @@ func (e *expander) add(name string, values []string) bool {
 
 func (e *expander) collectBases(file *syntax.File) {
 	e.bases = []string{filepath.Clean(e.root)}
+	targetsOf := map[*syntax.CallExpr][]string{}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		call, ok := node.(*syntax.CallExpr)
 		if !ok {
@@ -296,6 +314,7 @@ func (e *expander) collectBases(file *syntax.File) {
 		if !ok || !slices.Contains(folderChanges, domain.ProgramKey(program)) {
 			return true
 		}
+		e.cdCalls = append(e.cdCalls, call.Pos().Offset())
 		targets := args[1:]
 		for len(targets) > 0 {
 			if t, ok := wordText(targets[0]); ok && strings.HasPrefix(t, "-") {
@@ -306,6 +325,7 @@ func (e *expander) collectBases(file *syntax.File) {
 		}
 		if len(targets) == 0 {
 			e.addBase(e.home)
+			targetsOf[call] = []string{filepath.Clean(e.home)}
 			return true
 		}
 		paths, opaque, ok := e.paths(targets[0])
@@ -315,15 +335,55 @@ func (e *expander) collectBases(file *syntax.File) {
 			return true
 		case opaque:
 			e.baseOpaque = true
+			if e.cdOpaque == nil {
+				e.cdOpaque = targets[0]
+			}
 			e.cdTargets = append(e.cdTargets, [2]uint{targets[0].Pos().Offset(), targets[0].End().Offset()})
 			return true
 		}
 		for _, p := range paths {
 			e.addBase(p)
 		}
+		targetsOf[call] = paths
+		return true
+	})
+	syntax.Walk(file, func(node syntax.Node) bool {
+		bin, ok := node.(*syntax.BinaryCmd)
+		if !ok || bin.Op != syntax.AndStmt {
+			return true
+		}
+		left := bin.X
+		for {
+			inner, ok := left.Cmd.(*syntax.BinaryCmd)
+			if !ok || inner.Op != syntax.AndStmt {
+				break
+			}
+			left = inner.Y
+		}
+		call, ok := left.Cmd.(*syntax.CallExpr)
+		if !ok || left.Negated || left.Background || len(left.Redirs) != 0 {
+			return true
+		}
+		if targets, ok := targetsOf[call]; ok && len(targets) > 0 {
+			e.scopes = append(e.scopes, cdScope{after: call.End().Offset(), until: bin.End().Offset(), bases: targets})
+		}
 		return true
 	})
 	e.basesReady = true
+}
+
+func (e *expander) basesAt(offset uint) []string {
+	var best *cdScope
+	for i := range e.scopes {
+		scope := &e.scopes[i]
+		if scope.after < offset && offset <= scope.until && (best == nil || scope.after > best.after) {
+			best = scope
+		}
+	}
+	if best == nil || slices.ContainsFunc(e.cdCalls, func(at uint) bool { return best.after <= at && at < offset }) {
+		return e.bases
+	}
+	return best.bases
 }
 
 func (e *expander) addBase(path string) {
@@ -358,9 +418,10 @@ func (e *expander) paths(w *syntax.Word) ([]string, bool, bool) {
 			continue
 		}
 		if e.baseOpaque && !filepath.IsAbs(p) && !e.inCdTarget(w) {
+			e.baseFailed = true
 			return nil, false, false
 		}
-		for _, located := range e.locate(p) {
+		for _, located := range e.locate(p, e.basesAt(w.Pos().Offset())) {
 			out = append(out, globbed(located)...)
 		}
 	}
@@ -373,23 +434,31 @@ func (e *expander) inCdTarget(w *syntax.Word) bool {
 	})
 }
 
-func (e *expander) textPaths(text string) ([]string, bool) {
+func (e *expander) textPaths(text string, offset uint) ([]string, bool) {
+	if strings.HasPrefix(text, "~") {
+		user, rest, _ := strings.Cut(text[1:], "/")
+		if user != "" || e.home == "" {
+			return nil, false
+		}
+		text = filepath.Join(e.home, rest)
+	}
 	if e.baseOpaque && !filepath.IsAbs(text) {
+		e.baseFailed = true
 		return nil, false
 	}
 	var out []string
-	for _, located := range e.locate(escapeGlob(text)) {
+	for _, located := range e.locate(escapeGlob(text), e.basesAt(offset)) {
 		out = append(out, withReal(unescapeGlob(located))...)
 	}
 	return out, true
 }
 
-func (e *expander) locate(pattern string) []string {
+func (e *expander) locate(pattern string, bases []string) []string {
 	if filepath.IsAbs(pattern) {
 		return []string{pattern}
 	}
-	out := make([]string, 0, len(e.bases))
-	for _, base := range e.bases {
+	out := make([]string, 0, len(bases))
+	for _, base := range bases {
 		out = append(out, filepath.Join(escapeGlob(base), pattern))
 	}
 	return out
@@ -527,7 +596,7 @@ func (e *expander) mktemp(c *syntax.CmdSubst) (string, bool) {
 			return "", false
 		}
 	}
-	if e.catSwapped || e.anything {
+	if e.catSwapped || e.anything || e.tmpdirSet {
 		return "", false
 	}
 	dir, ok := e.lookup("TMPDIR")
@@ -589,9 +658,50 @@ func (e *expander) literal(text string, first, quoted, assignment bool) ([]strin
 		}
 		return []string{text}, true
 	}
+	if assignment {
+		expanded, ok := e.tildes(unescape(text, false), first)
+		if !ok {
+			return nil, false
+		}
+		return []string{expanded}, true
+	}
 	if quoted || assignment {
 		return []string{escapeGlob(unescape(text, quoted))}, true
 	}
+	if name, value, ok := strings.Cut(text, "="); ok && first && strings.HasPrefix(value, "~") && assignmentShaped(name) {
+		expanded, ok := e.tildes(value, true)
+		if !ok {
+			return nil, false
+		}
+		return []string{patternText(name+"=") + expanded}, true
+	}
+	return []string{patternText(text)}, true
+}
+
+func assignmentShaped(name string) bool {
+	return validName(name) || strings.HasPrefix(name, "-") && len(name) > 1
+}
+
+func (e *expander) tildes(text string, leading bool) (string, bool) {
+	parts := strings.Split(text, ":")
+	for i, part := range parts {
+		if !strings.HasPrefix(part, "~") || i == 0 && !leading {
+			parts[i] = escapeGlob(part)
+			continue
+		}
+		user, rest, slash := strings.Cut(part[1:], "/")
+		if user != "" {
+			return "", false
+		}
+		parts[i] = escapeGlob(e.home)
+		if slash {
+			parts[i] += "/" + escapeGlob(rest)
+		}
+	}
+	return strings.Join(parts, ":"), true
+}
+
+func patternText(text string) string {
 	var b strings.Builder
 	for i := 0; i < len(text); i++ {
 		c := text[i]
@@ -604,7 +714,7 @@ func (e *expander) literal(text string, first, quoted, assignment bool) ([]strin
 		}
 		b.WriteByte(c)
 	}
-	return []string{b.String()}, true
+	return b.String()
 }
 
 func (e *expander) param(p *syntax.ParamExp, quoted bool) ([]string, bool) {

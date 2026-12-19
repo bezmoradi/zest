@@ -19,6 +19,11 @@ type Classification struct {
 	DeletesOutside bool
 	Paths          []string
 	Writes         []string
+	Trees          []string
+	Passed         []string
+	Links          []string
+	DeletesUnseen  bool
+	GitNested      bool
 	RealRoot       string
 	UnclearWord    bool
 	Unclear        string

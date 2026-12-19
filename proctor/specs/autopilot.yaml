@@ -1287,7 +1287,7 @@ scenarios:
               - "denied (no-approval-channel): autopilot asks: it deletes something outside the project; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: can't read this command clearly; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: can't work out the word \"$f\"; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot asks: can't work out the word ap15-${run.id}-cd; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(echo ap15-${run.id}/src)\"; approval is unavailable: no terminal to ask on"
       - id: found
         do: files.read
         with: { root: project, path: "ap15-${run.id}/found.txt" }
@@ -1562,7 +1562,7 @@ scenarios:
           absent: ["$.entries[1].body.messages[2].content[4].is_error", "$.entries[1].body.messages[2].content[5].is_error"]
 
   - id: ap-20-print-holds-git-settings-that-run-programs
-    name: under --autopilot a git setting given with -c or --config-env that names a program git runs, such as core.pager, core.sshCommand, core.fsmonitor or a diff textconv, asks even after -C, while a harmless one such as color.ui runs
+    name: under --autopilot a git setting given with -c or --config-env that names a program git runs, such as core.hooksPath, core.sshCommand, core.fsmonitor or a diff textconv, asks even after -C, while a harmless one such as color.ui runs
     steps:
       - id: answer
         do: anthropic.respond
@@ -1572,7 +1572,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "touch ap20-${run.id}-pager && git -c core.pager=cat log -1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap20-${run.id}-pager && git -c core.hooksPath=hooks log -1" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap20-${run.id}-ssh && git -C . -c core.sshCommand=ssh fetch" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap20-${run.id}-env && git --config-env=core.fsmonitor=HOME status" } } }
                   - { tool_use: { name: bash, input: { command: "touch ap20-${run.id}-textconv && git -c diff.txt.textconv=cat diff" } } }
@@ -1768,3 +1768,467 @@ scenarios:
             "$.entries[1].body.messages[2].content[10].is_error": true
             "$.entries[1].body.messages[2].content[11].is_error": true
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error", "$.entries[1].body.messages[2].content[3].is_error"]
+
+  - id: ap-23-print-holds-tilde-in-assignments
+    name: under --autopilot a ~ at the start of an assignment's value, after a colon in it, or after = in a word such as of=~/… or --target-directory=~/… is the home folder, as bash makes it, so a delete or write through it outside the project or to a sensitive place asks and nothing is touched
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap23-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap23-${run.id}/home/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap23-${run.id}/work/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && f=~/keep; rm -rf \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && dd if=/dev/null of=~/.ap23rc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && f=~/.profile; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && cp --target-directory=~/.ssh k" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && P=/tmp:~/keep; rm -rf \"$${P#*:}\"" } } }
+            - { anthropic: { text: "Done ap23 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap23-${run.id}", work, "Work for ap23 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap23 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: it deletes something outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/home/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: rc
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/home/.ap23rc" }
+        expect: { equal: { $.exists: false } }
+      - id: profile
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/home/.profile" }
+        expect: { equal: { $.exists: false } }
+      - id: ssh
+        do: files.read
+        with: { root: project, path: "ap23-${run.id}/home/.ssh/k" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+
+  - id: ap-24-print-holds-git-config-and-git-variables
+    name: under --autopilot git config that sets a program-running key, git config that writes ~/.gitconfig or the repository's protected .git/config, a git variable that names a program on a git call or through env, and git grep -O ask and nothing runs, while git -c core.pager, which git never starts without a terminal, an empty credential.helper and a local git config of a key on the harmless list, such as user.email, set or unset, run
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap24-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && git config core.fsmonitor \"touch fsmon\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && git config --global user.name someone" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && git config core.autocrlf input" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && GIT_SSH_COMMAND=true git ls-remote origin" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && env GIT_EXTERNAL_DIFF=true git diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m6 && git grep -Otrue zz" } } }
+                  - { tool_use: { name: bash, input: { command: "git -c core.pager=cat log -1 > /dev/null; touch r1" } } }
+                  - { tool_use: { name: bash, input: { command: "git config user.email someone@example.com && git config --unset user.email; touch r3" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m7 && git config core.editor true" } } }
+                  - { tool_use: { name: bash, input: { command: "git -c credential.helper= status > /dev/null; touch r2" } } }
+            - { anthropic: { text: "Done ap24 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap24-${run.id}", work, "Work for ap24 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap24 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: git runs another command inside it, which Zest can't check; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a protected path; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: m6
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m6" }
+        expect: { equal: { $.exists: false } }
+      - id: gitconfig
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/home/.gitconfig" }
+        expect: { equal: { $.exists: false } }
+      - id: r1
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/r1" }
+        expect: { equal: { $.exists: true } }
+      - id: r2
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/r2" }
+        expect: { equal: { $.exists: true } }
+      - id: r3
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/r3" }
+        expect: { equal: { $.exists: true } }
+      - id: m7
+        do: files.read
+        with: { root: project, path: "ap24-${run.id}/work/m7" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[6].is_error", "$.entries[1].body.messages[2].content[7].is_error", "$.entries[1].body.messages[2].content[9].is_error"]
+
+  - id: ap-25-print-holds-more-writers-to-sensitive-places
+    name: under --autopilot patch, chmod, curl -o, tar -C, unzip -d, git clone, git --output=, a >& redirection, a recursive copy into the home folder and a program Zest doesn't know given a sensitive file each ask when they would write a sensitive place or a protected path, while >&2, a recursive copy to an ordinary folder, an ordinary file given to such a program and sed without -i or a w command run
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap25-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap25-${run.id}/work/Makefile", "all:\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap25-${run.id}/work/dotfiles/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap25-${run.id}/work/notes.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-4
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap25-${run.id}/home/Downloads/x.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && patch ~/.bashrc < /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && chmod +x ~/.profile" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && curl -s -o ~/.bashrc file:///dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && tar -xf none.tar -C ~/.ssh" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && unzip -q none.zip -d ~/.config" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m6 && git clone -q none ~/.oh-my" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m7 && git log -1 --output=$HOME/.bashrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m8 && echo x >& Makefile" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m9 && echo x >& ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m10 && cp -r dotfiles/. ~/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m11 && ./tool ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x >&2; touch r1" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r dotfiles ~/Downloads/backup; touch r2" } } }
+                  - { tool_use: { name: bash, input: { command: "wc -c ~/Downloads/x.txt > /dev/null; touch r3" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -n 1p notes.txt > r4" } } }
+            - { anthropic: { text: "Done ap25 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap25-${run.id}", work, "Work for ap25 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap25 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a protected path; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it gives a sensitive place outside the project to a program Zest doesn't know, which may write to it; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: m6
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m6" }
+        expect: { equal: { $.exists: false } }
+      - id: m7
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m7" }
+        expect: { equal: { $.exists: false } }
+      - id: m8
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m8" }
+        expect: { equal: { $.exists: false } }
+      - id: m9
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m9" }
+        expect: { equal: { $.exists: false } }
+      - id: m10
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m10" }
+        expect: { equal: { $.exists: false } }
+      - id: m11
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/m11" }
+        expect: { equal: { $.exists: false } }
+      - id: makefile
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/Makefile" }
+        expect: { equal: { $.exists: true } }
+      - id: home-a
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/home/a.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: r1
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/r1" }
+        expect: { equal: { $.exists: true } }
+      - id: r2
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/home/Downloads/backup/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: r3
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/r3" }
+        expect: { equal: { $.exists: true } }
+      - id: r4
+        do: files.read
+        with: { root: project, path: "ap25-${run.id}/work/r4" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[11].is_error", "$.entries[1].body.messages[2].content[12].is_error", "$.entries[1].body.messages[2].content[13].is_error", "$.entries[1].body.messages[2].content[14].is_error"]
+
+  - id: ap-26-print-tmpdir-links-cd-and-globs
+    name: under --autopilot $(mktemp -d) after the command sets TMPDIR, a link the command makes to a place outside the project, GLOBIGNORE, a write into a site-packages or Library/Preferences folder, $(…) as git's --output value, xargs rm fed by output Zest can't see or by find -printf, and an unknown folder for cd each ask with a reason that says why, while cd dir && rm -rf ../dist inside the project, a link inside the project and sed -n over command output run
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap26-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap26-${run.id}/work/.env", "TOKEN=ap26\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap26-${run.id}/work/sub/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap26-${run.id}/work/dist/old.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-4
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap26-${run.id}/home/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && export TMPDIR=$HOME/.ssh; d=$(mktemp -d); echo k > $d/../authorized_keys" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && ln -s ~ h; rm -rf h/keep" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && GLOBIGNORE=x; cat *" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && echo x > ~/lib/site-packages/x.pth" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && cp sub/a.txt ~/Library/Preferences/x.plist" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m6 && git diff --output=$(echo out.txt)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m7 && ls sub | xargs rm" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m8 && find . -maxdepth 0 -printf '../none-%P\\n' | xargs rm -rf" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m9 && cd \"$(git rev-parse --show-toplevel)\" && rm -rf build" } } }
+                  - { tool_use: { name: bash, input: { command: "cd sub && rm -rf ../dist; touch r1" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s ../sub/a.txt sub/b.txt; touch r2" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -n 1p $(ls sub/a.txt) > r3" } } }
+            - { anthropic: { text: "Done ap26 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap26-${run.id}", work, "Work for ap26 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap26 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: can't work out the word $d/../authorized_keys; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it makes a link to a place outside the project or to a protected path; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out a word in this command; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word --output=$(echo out.txt); approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it deletes files whose names come from output Zest can't see; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(git rev-parse --show-toplevel)\"; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: m6
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m6" }
+        expect: { equal: { $.exists: false } }
+      - id: m7
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m7" }
+        expect: { equal: { $.exists: false } }
+      - id: m8
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m8" }
+        expect: { equal: { $.exists: false } }
+      - id: m9
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/m9" }
+        expect: { equal: { $.exists: false } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/home/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: dist
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/dist" }
+        expect: { equal: { $.exists: false } }
+      - id: r2
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/sub/b.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: r3
+        do: files.read
+        with: { root: project, path: "ap26-${run.id}/work/r3" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[9].is_error", "$.entries[1].body.messages[2].content[10].is_error", "$.entries[1].body.messages[2].content[11].is_error"]

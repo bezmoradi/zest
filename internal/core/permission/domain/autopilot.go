@@ -17,6 +17,9 @@ const (
 	HoldOwnFiles        = autopilotAsks + "it names Zest's own files"
 	HoldWriteSensitive  = autopilotAsks + "it writes to a sensitive place outside the project"
 	HoldWriteProtected  = autopilotAsks + "it writes to a protected path"
+	HoldPassesSensitive = autopilotAsks + "it gives a sensitive place outside the project to a program Zest doesn't know, which may write to it"
+	HoldLink            = autopilotAsks + "it makes a link to a place outside the project or to a protected path"
+	HoldDeleteUnseen    = autopilotAsks + "it deletes files whose names come from output Zest can't see"
 	HoldEditProtected   = autopilotAsks + "an edit of a protected path"
 	HoldReadSecret      = autopilotAsks + "a secret-looking file"
 	askListFromSettings = " is on your ask list (permissions.ask)"
@@ -174,6 +177,12 @@ func holdGitCommand(command string, args, all []string) string {
 		}
 	case "submodule":
 		return holdGitSubmodule(args, all)
+	case "config":
+		return holdGitConfig(all)
+	case "grep":
+		if hasShort(args, 'O') || hasLong(args, "--open-files-in-pager") {
+			return HoldGitNested
+		}
 	case "bisect":
 		if firstWord(all) == "run" {
 			return HoldGitNested
@@ -319,13 +328,17 @@ func gitConfigHold(words []string) gitSetting {
 		if option != "-c" && option != "--config-env" {
 			continue
 		}
-		key, _, _ := strings.Cut(strings.ToLower(value), "=")
+		key, setTo, hasValue := strings.Cut(value, "=")
+		key = strings.ToLower(key)
+		if option == "--config-env" {
+			setTo, hasValue = "", false
+		}
 		switch {
 		case value == "":
 			setting = max(setting, gitSetsProgram)
 		case strings.HasPrefix(key, "alias."):
 			setting = max(setting, gitSetsAlias)
-		case runsProgram(key):
+		case commandLineSettingRuns(key, setTo, hasValue):
 			setting = max(setting, gitSetsProgram)
 		}
 	}
@@ -333,22 +346,101 @@ func gitConfigHold(words []string) gitSetting {
 }
 
 func runsProgram(key string) bool {
-	parts := strings.Split(key, ".")
+	have := strings.Split(strings.ToLower(key), ".")
 	return slices.ContainsFunc(gitProgramKeys, func(pattern string) bool {
-		want, have := strings.Split(strings.ToLower(pattern), "."), parts
-		if len(want) == 2 && len(have) > 2 {
-			have = []string{have[0], have[len(have)-1]}
-		}
-		if len(want) != len(have) {
+		want := strings.Split(strings.ToLower(pattern), ".")
+		if len(have) < len(want) {
 			return false
 		}
-		for i := range want {
-			if want[i] != "*" && want[i] != have[i] {
-				return false
-			}
-		}
-		return true
+		first, last := want[0], want[len(want)-1]
+		return first == have[0] && (last == "*" || last == have[len(have)-1])
 	})
+}
+
+var (
+	gitPagerKeys      = []string{"core.pager", "pager.*"}
+	gitConfigReads    = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list", "-l"}
+	gitConfigValues   = []string{"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"}
+	gitConfigReadSubs = []string{"get", "list"}
+	gitConfigOtherSub = []string{"unset", "rename-section", "remove-section", "edit"}
+)
+
+func pagerKey(key string) bool {
+	parts := strings.Split(key, ".")
+	return slices.ContainsFunc(gitPagerKeys, func(pattern string) bool {
+		want := strings.Split(pattern, ".")
+		return len(parts) >= 2 && want[0] == parts[0] && (want[1] == "*" || want[1] == parts[len(parts)-1])
+	})
+}
+
+func commandLineSettingRuns(key, value string, hasValue bool) bool {
+	switch {
+	case pagerKey(key):
+		return false
+	case key == "credential.helper" && hasValue && value == "":
+		return false
+	}
+	return runsProgram(key)
+}
+
+func GitConfigWrites(all []string) bool {
+	var operands []string
+	for i := 0; i < len(all); i++ {
+		word := all[i]
+		option, _, attached := strings.Cut(word, "=")
+		switch {
+		case slices.Contains(gitConfigReads, option):
+			return false
+		case slices.Contains(gitConfigValues, option) && !attached:
+			i++
+		case strings.HasPrefix(word, "-"):
+		default:
+			operands = append(operands, word)
+		}
+	}
+	switch {
+	case len(operands) == 0:
+		return slices.Contains(all, "--edit") || slices.Contains(all, "-e")
+	case slices.Contains(gitConfigReadSubs, operands[0]):
+		return false
+	case operands[0] == "set", slices.Contains(gitConfigOtherSub, operands[0]):
+		return true
+	}
+	return len(operands) > 1 || slices.ContainsFunc(all, func(w string) bool {
+		return w == "--unset" || w == "--unset-all" || w == "--add" || w == "--replace-all" || w == "--rename-section" || w == "--remove-section"
+	})
+}
+
+func GitConfigKey(all []string) string {
+	var operands []string
+	for i := 0; i < len(all); i++ {
+		option, _, attached := strings.Cut(all[i], "=")
+		switch {
+		case slices.Contains(gitConfigValues, option) && !attached:
+			i++
+		case strings.HasPrefix(all[i], "-"):
+		default:
+			operands = append(operands, all[i])
+		}
+	}
+	if len(operands) > 0 && (operands[0] == "set" || operands[0] == "unset") {
+		operands = operands[1:]
+	}
+	if len(operands) == 0 {
+		return ""
+	}
+	return strings.ToLower(operands[0])
+}
+
+func holdGitConfig(all []string) string {
+	if !GitConfigWrites(all) {
+		return ""
+	}
+	key := GitConfigKey(all)
+	if key == "" || strings.HasPrefix(key, "alias.") || runsProgram(key) {
+		return HoldGitNested
+	}
+	return ""
 }
 
 func options(args []string) []string {
@@ -423,9 +515,20 @@ func AutopilotAlwaysAsks() []string {
 		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
 	}
 	return append(out,
-		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditProtected, HoldWriteProtected, HoldWriteSensitive, HoldDeleteOutside,
+		HoldSecretWord, HoldReadSecret, HoldOwnFiles, HoldEditProtected, HoldWriteProtected, HoldWriteSensitive, HoldPassesSensitive, HoldLink,
+		HoldDeleteOutside, HoldDeleteUnseen,
 		HoldGitReset, HoldGitResetKeep, HoldGitClean, HoldGitBranch, HoldGitBranchOverwrite, HoldGitRebase, HoldGitRewrite,
 		HoldGitDiscard, HoldGitStash, HoldGitTag, HoldGitAmend, HoldGitPull, HoldGitUnknown, HoldGitNested,
 		HoldUnreadable, HoldUnclear, HoldNesting, AsksReviewer, AsksRepeat,
 	)
+}
+
+var gitProgramVariables = []string{
+	"GIT_SSH_COMMAND", "GIT_SSH", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_ASKPASS", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR",
+	"GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_EXEC_PATH", "GIT_PROXY_COMMAND", "GIT_CONFIG", "GIT_CONFIG_GLOBAL",
+	"GIT_CONFIG_SYSTEM", "GIT_TEMPLATE_DIR",
+}
+
+func GitProgramVariable(name string) bool {
+	return slices.Contains(gitProgramVariables, name) || strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_")
 }
