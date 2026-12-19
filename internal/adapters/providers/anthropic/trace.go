@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"encoding/json/jsontext"
+
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 

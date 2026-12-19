@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const outputFileSuffix = ".txt"

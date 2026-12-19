@@ -6,10 +6,11 @@ import (
 	"io"
 	"text/tabwriter"
 
+	"github.com/spf13/cobra"
+
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
-	"github.com/spf13/cobra"
 )
 
 func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {

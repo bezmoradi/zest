@@ -6,8 +6,9 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 func lockSession(path, id string) (*os.File, error) {

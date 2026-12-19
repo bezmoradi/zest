@@ -3,10 +3,9 @@ package services
 import (
 	"strings"
 
-	session "github.com/bezmoradi/zest/internal/core/session/domain"
-
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const steerLead = "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n"

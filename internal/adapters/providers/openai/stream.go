@@ -8,13 +8,13 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 

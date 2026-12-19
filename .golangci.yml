@@ -14,3 +14,13 @@ linters:
       check-type-assertions: true
       exclude-functions:
         - errors.AsType
+
+formatters:
+  enable:
+    - gci
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/bezmoradi/zest)

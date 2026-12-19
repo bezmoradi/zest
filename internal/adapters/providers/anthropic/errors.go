@@ -3,13 +3,13 @@ package anthropic
 import (
 	"encoding/json/v2"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"io"
 	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 

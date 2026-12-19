@@ -10,8 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
