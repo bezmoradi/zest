@@ -127,6 +127,9 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
+	if r.builder != nil || r.builderResume != nil || r.builderFresh {
+		r.builderUndo = session.JoinNotices(r.builderUndo, notice)
+	}
 	r.mu.Unlock()
 	return rec, err
 }

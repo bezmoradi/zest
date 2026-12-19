@@ -89,6 +89,7 @@ type Config struct {
 	LeftBuilder           bool
 	BuilderState          *session.Resumed
 	BuilderFresh          bool
+	BuilderUndo           string
 }
 
 type Runner struct {
@@ -140,6 +141,7 @@ type Runner struct {
 	activeBuilder    *builder
 	builderResume    *session.Resumed
 	builderFresh     bool
+	builderUndo      string
 	parent           *Runner
 	lent             *domain.Budget
 }
@@ -196,6 +198,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
+		builderUndo:      cfg.BuilderUndo,
 	}
 }
 

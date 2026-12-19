@@ -38,6 +38,7 @@ type Resumed struct {
 	Instructions                 []InstructionsSent
 	Builder                      *Resumed
 	BuilderFresh                 bool
+	BuilderUndo                  string
 }
 
 const contextLimitReason = "context_limit"
@@ -142,6 +143,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	for _, e := range entries {
 		if e.Agent == AgentBuilder {
 			builder = append(builder, e)
+			if e.Type == RecordUserMessage {
+				r.BuilderUndo = ""
+			}
 			continue
 		}
 		if e.ParentCallID != "" {
@@ -214,6 +218,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
 		case RecordUndo:
 			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
+			if len(builder) > 0 {
+				r.BuilderUndo = JoinNotices(r.BuilderUndo, e.Text)
+			}
 		case RecordHookRun, RecordOutputLimitContinue, RecordLimitSummary:
 			if e.Text == "" {
 				continue

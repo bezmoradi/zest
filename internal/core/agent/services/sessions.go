@@ -212,6 +212,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		LeftBuilder:           sess.LeftBuilder,
 		BuilderState:          sess.State.Builder,
 		BuilderFresh:          sess.State.BuilderFresh,
+		BuilderUndo:           sess.State.BuilderUndo,
 	})
 	runner.warmSnapshots(ctx)
 	return runner, nil

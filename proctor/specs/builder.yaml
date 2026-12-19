@@ -909,6 +909,202 @@ scenarios:
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
 
+  - id: bm-24-undo-reaches-the-builder
+    name: after /undo yes takes back a prompt with builder work, the builder's next task starts with the same undo note the main conversation gets, also after the session is resumed
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm24-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm24-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: keep-written
+        do: files.read
+        with: { root: project, path: "bm24-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm24" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "new\n" } } } }
+            - { anthropic: { text: "Changed keep.txt bm24." } }
+            - { anthropic: { text: "Changed for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt again bm24" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "newer\n" } } } }
+            - { anthropic: { text: "Changed again bm24." } }
+            - { anthropic: { text: "Again for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Check keep.txt bm24" } } } }
+            - { anthropic: { text: "Checked bm24." } }
+            - { anthropic: { text: "Checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start-a
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm24a-${run.id}", "160", "50", "bm24-${run.id}", "bm24-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-a
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "First change ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Changed for ${run.id}." }
+      - id: plan-first
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +First change ${run.id}\n.*' }
+      - id: undo-first
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"First change ${run.id}\"" }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "Second change ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Again for ${run.id}." }
+      - id: plan-second
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan-second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-second
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Second change ${run.id}\n.*' }
+      - id: undo-second
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"Second change ${run.id}\"" }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24a-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24a-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24a-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+      - id: start-b
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm24b-${run.id}", "160", "50", "bm24-${run.id}", "bm24-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-b
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "bm24b-${run.id}", "Third check ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm24b-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm24b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Checked for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 11, $.unmatched: 0 }
+          contains:
+            "$.entries[5].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"First change ${run.id}\", so its file changes are gone. These files went back to how they were before it: keep.txt.", "Change keep.txt again bm24"]
+            "$.entries[9].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"Second change ${run.id}\", so its file changes are gone.", "Check keep.txt bm24"]
+          excludes:
+            "$.entries[9].body.messages[-1].content[0].text": "First change ${run.id}"
+
   - id: bm-21-openai-builder
     name: with OpenAI, builder mode offers the main conversation only the planning tools and build, and the builder, a conversation of its own with the builder's instructions and the hands tools, edits a file under --autopilot and reports back
     steps:

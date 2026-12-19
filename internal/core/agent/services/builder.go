@@ -177,6 +177,7 @@ func (b *builder) start(callID string, rn *run) {
 	if b.journal != nil {
 		b.journal.parent = callID
 	}
+	undone := rn.takeBuilderUndo()
 	br := b.runner
 	br.mu.Lock()
 	defer br.mu.Unlock()
@@ -184,6 +185,15 @@ func (b *builder) start(callID string, rn *run) {
 	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
 	br.maxOutputTokens = rn.maxOutputTokens
 	br.lent = rn.budget
+	br.pendingUndo = session.JoinNotices(br.pendingUndo, undone)
+}
+
+func (rn *run) takeBuilderUndo() string {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	text := rn.builderUndo
+	rn.builderUndo = ""
+	return text
 }
 
 func (rn *run) setActiveBuilder(b *builder) {
