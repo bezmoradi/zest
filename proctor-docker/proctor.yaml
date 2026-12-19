@@ -187,7 +187,7 @@ drivers:
               home) HOME=$here;;
               parent) HOME=$here/inner/home; mkdir -p "$HOME";;
               below-home) HOME=$base;;
-              config-folder) unset ZEST_HOME; XDG_CONFIG_HOME=$here/.zest; export XDG_CONFIG_HOME;;
+              config-folder) unset ZEST_HOME XDG_CONFIG_HOME; HOME=$here/home; mkdir -p "$HOME/.config"; cd "$HOME/.config"; PWD=$HOME/.config;;
               config) f=$here/isolate.toml;;
               tmpdir) TMPDIR=$here;;
               runtime) XDG_RUNTIME_DIR=$here;;

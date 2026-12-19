@@ -123,7 +123,7 @@ start-own-folders | start-below-own-home)
 	shift 3
 	fresh
 	if [ "$op" = start-own-folders ]; then
-		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env -u ZEST_HOME "XDG_CONFIG_HOME=$dir/.zest" "XDG_STATE_HOME=$dir/.zest" "$self" hold "$@"
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env -u ZEST_HOME "XDG_CONFIG_HOME=$dir.zest" "XDG_STATE_HOME=$dir.zest" "$self" hold "$@"
 	else
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$(dirname "$dir")" "$self" hold "$@"
 	fi

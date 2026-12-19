@@ -68,7 +68,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitError, err
 	}
 	sanitizer := newSanitizer()
-	if err := zestHomeRefused(cfg.Paths, cwd, sanitizer); err != nil {
+	if err := ownFoldersRefused(cfg.Paths, cwd, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
@@ -164,7 +164,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.auto && rootHoldsHome(root) {
 		return agentdomain.ExitUsage, autopilotRefused()
 	}
-	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	sessions.cfg = cfg
@@ -393,7 +393,7 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 }
 
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
-	if err := zestHomeRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
+	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
 	sh, cfg, err := s.shellFor(root)

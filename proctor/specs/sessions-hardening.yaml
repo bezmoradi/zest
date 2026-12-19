@@ -110,7 +110,7 @@ scenarios:
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "project/sh04-${run.id}/config/zest/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
+        with: { command: fixture, args: [write, "zest-home/sh04-${run.id}/config/zest/config.toml", "schema_version = 1\n\n[sessions]\nretention_days = 30\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: old
@@ -119,7 +119,7 @@ scenarios:
           command: fixture
           args:
             - write
-            - "project/sh04-${run.id}/state/zest/sessions/sh04-old.jsonl"
+            - "zest-home/sh04-${run.id}/state/zest/sessions/sh04-old.jsonl"
             - |
               {"schema_version":1,"type":"header","session_id":"sh04-old","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh04","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh04-old.","tools":[]}
               {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh04-old."}
@@ -132,7 +132,7 @@ scenarios:
           command: fixture
           args:
             - write
-            - "project/sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl"
+            - "zest-home/sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl"
             - |
               {"schema_version":1,"type":"header","session_id":"sh04-damaged","created":"2020-01-01T00:00:00Z","root":"/nonexistent/sh04","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh04-damaged.","tools":[]}
               {"seq":1,"id":"e1","parent_id":"","time":"2020-01-01T00:00:00Z","type":"user_message","run_id":"r1","text":"Fixture prompt for sh04-damaged."}
@@ -142,7 +142,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: before
         do: files.read
-        with: { root: project, path: "sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl" }
+        with: { root: state, path: "sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl" }
         expect:
           equal: { $.exists: true }
         save: { sum: $.sha256 }
@@ -162,12 +162,12 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Retention ran for ${run.id}.\n" }
       - id: old-deleted
         do: files.read
-        with: { root: project, path: "sh04-${run.id}/state/zest/sessions/sh04-old.jsonl" }
+        with: { root: state, path: "sh04-${run.id}/state/zest/sessions/sh04-old.jsonl" }
         expect:
           equal: { $.exists: false }
       - id: damaged-kept
         do: files.read
-        with: { root: project, path: "sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl" }
+        with: { root: state, path: "sh04-${run.id}/state/zest/sessions/sh04-damaged.jsonl" }
         expect:
           equal: { $.exists: true, $.sha256: "${sum}" }
       - id: requests

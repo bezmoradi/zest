@@ -3149,3 +3149,52 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: acp-41-xdg-config-in-root
+    name: zest acp refuses session/new with -32602 when XDG_CONFIG_HOME puts Zest's config folder inside the session's cwd, naming the variable, the folder and the session root, sends nothing, and the connection still answers
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: before
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a41-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${state}"}}},
+              {"wait": {"id": 2}, "as": "new"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "auth/status", "params": {}}},
+              {"wait": {"id": 3}, "as": "alive"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a41-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp-wire, args: ["zest-home/a41-${run.id}/script.json", acp], env: { XDG_CONFIG_HOME: "${state}/a41-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.new.error.code: -32602
+            $.stdout_json.got.alive.result.state: authenticated
+          contains: { $.stdout_json.got.new.error.message: ["XDG_CONFIG_HOME puts Zest's config folder at ", "/a41-${run.id}/zest, inside the session root ", "the allowlist, autopilot and hooks", "set XDG_CONFIG_HOME to a folder outside the project"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

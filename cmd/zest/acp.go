@@ -299,7 +299,7 @@ type acpWorkspace struct {
 }
 
 func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, setup acp.Setup, saved *savedOutputFolder) (acpWorkspace, error) {
-	if err := zestHomeRefused(cfg.Paths, root, h.sanitizer); err != nil {
+	if err := ownFoldersRefused(cfg.Paths, root, h.sanitizer); err != nil {
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
 	servers, notices, err := h.servers(setup.MCPServers)

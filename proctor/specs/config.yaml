@@ -755,6 +755,65 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: cfg-20-xdg-folders-in-project
+    name: with XDG_CONFIG_HOME or XDG_STATE_HOME putting Zest's config or state folder at or inside the session root, zest --print and the interactive session refuse to start with exit 2, naming the variable, the folder and the session root, and send nothing; zest config path still works there
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/c20-${run.id}-ui", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never sent for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-inside
+        do: zest.run
+        with: { command: print-own-home, args: [xdg-config, "c20-${run.id}-c", "Start with the config folder inside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: XDG_CONFIG_HOME puts Zest's config folder at ", "/c20-${run.id}-c/zest, inside the session root ", "the allowlist, autopilot and hooks", "set XDG_CONFIG_HOME to a folder outside the project"]
+      - id: state-inside
+        do: zest.run
+        with: { command: print-own-home, args: [xdg-state, "c20-${run.id}-s", "Start with the state folder inside ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: XDG_STATE_HOME puts Zest's state folder at ", "/c20-${run.id}-s/zest, inside the session root ", "sessions", "set XDG_STATE_HOME to a folder outside the project"]
+      - id: ui
+        do: zest.start
+        as: ui
+        with: { command: ui-home, args: ["Start the session with the state inside ${run.id}"], env: { XDG_STATE_HOME: "${proj}" } }
+        expect: { equal: { $.started: true } }
+      - id: ui-refused
+        do: zest.output
+        on: ui
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["XDG_STATE_HOME puts Zest's state folder at ", "/c20-${run.id}-ui/zest, inside the session root ", "set XDG_STATE_HOME to a folder outside the project"] }
+      - id: no-session-left
+        do: files.read
+        with: { root: project, path: "c20-${run.id}-ui/zest/sessions" }
+        expect: { equal: { $.exists: false } }
+      - id: config-path
+        do: zest.run
+        with: { command: config-home, args: [path], env: { XDG_CONFIG_HOME: "${proj}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/c20-${run.id}-ui/zest/config.toml" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request

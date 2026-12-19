@@ -90,7 +90,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-own-home:
           program: /bin/sh
-          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home: $2 must be a folder name under the project" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home: $2 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) o="$PWD/../zest-home/$2"; XDG_CONFIG_HOME="$o/config"; XDG_STATE_HOME="$o/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; xdg-config) XDG_CONFIG_HOME="$d"; export XDG_CONFIG_HOME;; xdg-state) XDG_STATE_HOME="$d"; export XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print --autopilot "$@"', print-own-home]
           kind: act
           targets: [model]
           extra_args: 3
@@ -103,7 +103,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-own-home-ask:
           program: /bin/sh
-          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home-ask: $2 must be a folder name under the project" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) XDG_CONFIG_HOME="$d/config"; XDG_STATE_HOME="$d/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print "$@"', print-own-home-ask]
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home-ask: $2 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in home) ZEST_HOME="$d"; export ZEST_HOME;; xdg) o="$PWD/../zest-home/$2"; XDG_CONFIG_HOME="$o/config"; XDG_STATE_HOME="$o/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; link) mkdir -p "$d" && ln -s "$d" "$d-link" || exit 65; ZEST_HOME="$d-link"; export ZEST_HOME;; *) exit 64;; esac; shift 2; exec zest --print "$@"', print-own-home-ask]
           kind: act
           targets: [model]
           extra_args: 3
@@ -1045,7 +1045,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         agentsmd-own-config:
           program: /bin/sh
-          args: [-c, 'd="$PWD/$1"; shift; XDG_CONFIG_HOME="$d/zest-config"; export XDG_CONFIG_HOME; cd "$d" && exec zest --print "$@"', agentsmd-own-config]
+          args: [-c, 'd="$PWD/$1"; shift; XDG_CONFIG_HOME="$d/zest-config"; export XDG_CONFIG_HOME; mkdir -p "$d/work" && cd "$d/work" && exec zest --print "$@"', agentsmd-own-config]
           kind: act
           targets: [agentsmd]
           extra_args: 2
@@ -1282,7 +1282,7 @@ drivers:
           grace: 5s
           start: true
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, XDG_CONFIG_HOME, XDG_STATE_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1366,7 +1366,7 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 30s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, XDG_CONFIG_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2959,7 +2959,7 @@ drivers:
           dir: "${instance.dir}/run"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, XDG_CONFIG_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"

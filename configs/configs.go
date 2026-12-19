@@ -48,6 +48,8 @@ const (
 	DefaultWatchNotice     = 2 * time.Minute
 	DefaultWatchRepeat     = 10 * time.Minute
 	microUSDPerUSD         = 1_000_000
+	xdgConfigVariable      = "XDG_CONFIG_HOME"
+	xdgStateVariable       = "XDG_STATE_HOME"
 )
 
 type Config struct {
@@ -101,10 +103,12 @@ type Config struct {
 func (c Config) AutoCompaction() bool { return c.Compaction != CompactionOff }
 
 type Paths struct {
-	Config string
-	State  string
-	File   string
-	Home   string
+	Config         string
+	State          string
+	File           string
+	Home           string
+	ConfigVariable string
+	StateVariable  string
 }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
@@ -380,33 +384,29 @@ func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
 	if userHome == "" {
 		return Paths{}, errors.New("HOME is not set, and neither is ZEST_HOME")
 	}
-	configDir := xdgDir(getenv, "XDG_CONFIG_HOME")
-	stateDir := xdgDir(getenv, "XDG_STATE_HOME")
+	paths := Paths{}
+	paths.Config, paths.ConfigVariable = xdgDir(getenv, xdgConfigVariable)
+	paths.State, paths.StateVariable = xdgDir(getenv, xdgStateVariable)
+	defaultConfig, defaultState := filepath.Join(userHome, ".config", "zest"), filepath.Join(userHome, ".local", "state", "zest")
 	if goos == "darwin" {
-		macDir := filepath.Join(userHome, ".zest")
-		if configDir == "" {
-			configDir = macDir
-		}
-		if stateDir == "" {
-			stateDir = macDir
-		}
-		return Paths{Config: configDir, State: stateDir}, nil
+		defaultConfig = filepath.Join(userHome, ".zest")
+		defaultState = defaultConfig
 	}
-	if configDir == "" {
-		configDir = filepath.Join(userHome, ".config", "zest")
+	if paths.Config == "" {
+		paths.Config = defaultConfig
 	}
-	if stateDir == "" {
-		stateDir = filepath.Join(userHome, ".local", "state", "zest")
+	if paths.State == "" {
+		paths.State = defaultState
 	}
-	return Paths{Config: configDir, State: stateDir}, nil
+	return paths, nil
 }
 
-func xdgDir(getenv func(string) string, name string) string {
+func xdgDir(getenv func(string) string, name string) (string, string) {
 	value := getenv(name)
 	if value == "" || !filepath.IsAbs(value) {
-		return ""
+		return "", ""
 	}
-	return filepath.Join(value, "zest")
+	return filepath.Join(value, "zest"), name
 }
 
 const privateFolder = 0o700

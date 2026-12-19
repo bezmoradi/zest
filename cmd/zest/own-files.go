@@ -12,13 +12,26 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const zestHomeInsideFormat = "ZEST_HOME is %s, inside the session root %s, so Zest's whole config, the allowlist, autopilot and hooks included, would come from the project's files, and its key file and sessions would sit where git can commit them and commands can read them; set ZEST_HOME to a folder outside the project"
+const (
+	zestHomeInsideFormat     = "ZEST_HOME is %s, inside the session root %s, so Zest's whole config, the allowlist, autopilot and hooks included, would come from the project's files, and its key file and sessions would sit where git can commit them and commands can read them; set ZEST_HOME to a folder outside the project"
+	configFolderInsideFormat = "%s puts Zest's config folder at %s, inside the session root %s, so Zest's whole config, the allowlist, autopilot and hooks included, would come from the project's files, and its key file would sit where git can commit it and commands can read it; set %s to a folder outside the project"
+	stateFolderInsideFormat  = "%s puts Zest's state folder at %s, inside the session root %s, so its sessions, saved outputs and logs would sit where git can commit them and commands can read and change them; set %s to a folder outside the project"
+)
 
-func zestHomeRefused(paths configs.Paths, root string, sanitizer contracts.Sanitizer) error {
-	if paths.Home == "" || !(ownFolders{root}).holds(paths.Home) {
-		return nil
+func ownFoldersRefused(paths configs.Paths, root string, sanitizer contracts.Sanitizer) error {
+	inside := func(folder string) bool { return folder != "" && (ownFolders{root}).holds(folder) }
+	shownRoot := sanitizer.Reveal(root)
+	switch {
+	case paths.Home != "":
+		if inside(paths.Home) {
+			return usageError{fmt.Sprintf(zestHomeInsideFormat, sanitizer.Reveal(paths.Home), shownRoot)}
+		}
+	case paths.ConfigVariable != "" && inside(paths.Config):
+		return usageError{fmt.Sprintf(configFolderInsideFormat, paths.ConfigVariable, sanitizer.Reveal(paths.Config), shownRoot, paths.ConfigVariable)}
+	case paths.StateVariable != "" && inside(paths.State):
+		return usageError{fmt.Sprintf(stateFolderInsideFormat, paths.StateVariable, sanitizer.Reveal(paths.State), shownRoot, paths.StateVariable)}
 	}
-	return usageError{fmt.Sprintf(zestHomeInsideFormat, sanitizer.Reveal(paths.Home), sanitizer.Reveal(root))}
+	return nil
 }
 
 type ownFolders []string

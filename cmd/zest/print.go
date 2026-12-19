@@ -38,7 +38,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	sanitizer := newSanitizer()
-	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	if cfg, err = effortFlag(cfg, opts.effort); err != nil {
@@ -121,7 +121,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.auto && home {
 		return agentdomain.ExitUsage, autopilotRefused()
 	}
-	if err := zestHomeRefused(cfg.Paths, root, sanitizer); err != nil {
+	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
