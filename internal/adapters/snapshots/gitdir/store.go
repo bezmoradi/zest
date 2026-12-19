@@ -376,6 +376,12 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	return slices.Sorted(maps.Keys(changes)), nil
 }
 
+func (r *Repo) LeftOut() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.refused)
+}
+
 func (r *Repo) Diff(ctx context.Context, from, to, path string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

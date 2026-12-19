@@ -3221,7 +3221,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-28-empty-nested-repository
-    name: a task that makes a nested git repository with no commit yet still gets its snapshots, so --print reports no snapshot failure and the journal's snapshot_after holds a snapshot, and the next task in the session gets its before snapshot too
+    name: a task that makes a nested git repository with no commit yet still gets its snapshots, so --print reports no snapshot failure but says the snapshots leave the repository out, in each session, the journal's snapshot_after holds a snapshot, and the next task in the session gets its before snapshot too
     steps:
       - id: state
         do: zest.run
@@ -3249,8 +3249,8 @@ scenarios:
         with: { command: ext-print, args: ["un28-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un28-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un28 ${run.id}." }
-          excludes: { $.stdout_text: "snapshot", $.stderr_text: "snapshot" }
+          contains: { $.stdout_text: "Made un28 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"inner\", which git refuses to store, so /undo can't take back changes there\n" }
+          excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
         save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
       - id: made
         do: files.read
@@ -3261,7 +3261,8 @@ scenarios:
         with: { command: ext-print, args: ["un28-${run.id}", "--autopilot", "--continue", "More for ${run.id}"], env: { ZEST_HOME: "${state}/un28-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "More un28 ${run.id}.\n" }
-          excludes: { $.stderr_text: "snapshot" }
+          contains: { $.stderr_text: "\nzest: the undo snapshots leave out \"inner\", which git refuses to store, so /undo can't take back changes there\n" }
+          excludes: { $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
       - id: journal
         do: files.read
         with: { root: state, path: "un28-${run.id}/sessions/${sid}.jsonl" }
@@ -3276,7 +3277,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: un-29-path-git-refuses
-    name: a task that writes a file whose path git refuses to store, such as one under a folder git reads as .git, still gets its snapshots, so --print reports no snapshot failure and the journal's snapshot_after holds a snapshot
+    name: a task that writes a file whose path git refuses to store, such as one under a folder git reads as .git, still gets its snapshots, so --print reports no snapshot failure but says the snapshots leave that path out, and the journal's snapshot_after holds a snapshot
     steps:
       - id: state
         do: zest.run
@@ -3300,8 +3301,8 @@ scenarios:
         with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un29 ${run.id}." }
-          excludes: { $.stdout_text: "snapshot", $.stderr_text: "snapshot" }
+          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/config\", which git refuses to store, so /undo can't take back changes there\n" }
+          excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
         save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
       - id: made
         do: files.read
@@ -3319,3 +3320,79 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: un-30-refused-paths-told-once
+    name: in the terminal UI, a task that makes a nested git repository with no commit yet ends with a notice that the undo snapshots leave it out, and a later task that makes another names only the new one
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un30-${run.id}/notes.txt", "un30\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "un30-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "un30\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git init -q inner" } } } }
+            - { anthropic: { text: "Made un30 ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git init -q inner2" } } } }
+            - { anthropic: { text: "More un30 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "un30-${run.id}", "200", "50", "un30-${run.id}", "un30-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["un30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "un30-${run.id}", "Make for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "un30-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["un30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made un30 ${run.id}.", "the undo snapshots leave out \"inner\", which git refuses to store, so /undo can't take back changes there"] }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "un30-${run.id}", "More for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "un30-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["un30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["More un30 ${run.id}.", "the undo snapshots leave out \"inner2\", which git refuses to store, so /undo can't take back changes there"] }
+          excludes: { $.stdout_text: "\"inner\", \"inner2\"" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }

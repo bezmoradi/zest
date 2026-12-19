@@ -12,4 +12,5 @@ type Snapshots interface {
 	Undo(ctx context.Context, plan domain.UndoPlan, overwrite bool) (domain.UndoRecord, error)
 	Changed(ctx context.Context, from, to string) ([]string, error)
 	Diff(ctx context.Context, from, to, path string) (string, error)
+	LeftOut() []string
 }

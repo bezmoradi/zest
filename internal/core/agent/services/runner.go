@@ -131,6 +131,7 @@ type Runner struct {
 	pendingUndo      string
 	undoable         []session.Undoable
 	snapshotFailure  string
+	toldLeftOut      map[string]bool
 	waiting          map[string]int
 	backgroundErr    error
 	warm             chan struct{}

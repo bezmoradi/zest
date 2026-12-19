@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -22,8 +24,9 @@ var (
 )
 
 const (
-	undoActive   = "undo"
-	stillRunning = "a command it started is still running in the background; stop it in /shells, or wait for it to end, then run /undo again"
+	undoActive    = "undo"
+	stillRunning  = "a command it started is still running in the background; stop it in /shells, or wait for it to end, then run /undo again"
+	refusedNotice = "the undo snapshots leave out %s, which git refuses to store, so /undo can't take back changes there"
 )
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
@@ -363,12 +366,38 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure})
 		rn.mu.Unlock()
 	}
-	if notice != "" {
+	for _, notice := range []string{notice, rn.refusedNotice()} {
+		if notice == "" {
+			continue
+		}
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 			return failed(fmt.Errorf("writing output: %w", err))
 		}
 	}
 	return end
+}
+
+func (rn *run) refusedNotice() string {
+	left := rn.deps.Snapshots.LeftOut()
+	r := rn.Runner
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var fresh []string
+	for _, path := range left {
+		if !r.toldLeftOut[path] {
+			fresh = append(fresh, strconv.Quote(path))
+		}
+	}
+	if len(fresh) == 0 {
+		return ""
+	}
+	if r.toldLeftOut == nil {
+		r.toldLeftOut = map[string]bool{}
+	}
+	for _, path := range left {
+		r.toldLeftOut[path] = true
+	}
+	return fmt.Sprintf(refusedNotice, strings.Join(fresh, ", "))
 }
 
 func (rn *run) backgroundEnded(callID string) func() {

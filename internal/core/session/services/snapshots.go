@@ -60,3 +60,7 @@ func (s snapshotsOff) Changed(context.Context, string, string) ([]string, error)
 func (s snapshotsOff) Diff(context.Context, string, string, string) (string, error) {
 	return "", s.reason
 }
+
+func (snapshotsOff) LeftOut() []string {
+	return nil
+}
