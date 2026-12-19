@@ -169,6 +169,12 @@ func Load(src Sources) (Config, error) {
 	return settle(src, paths, user)
 }
 
+func (c Config) WithProvider(src Sources, name string) (Config, error) {
+	user := c.User
+	user.Provider = name
+	return settle(src, c.Paths, user)
+}
+
 func settle(src Sources, paths Paths, user User) (Config, error) {
 	cfg := Defaults(paths)
 	cfg.User = user

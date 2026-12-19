@@ -60,7 +60,7 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
 
 ```sh
 zest key set
@@ -91,7 +91,7 @@ cd ~/projects/my-app
 zest
 ```
 
-With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): paste the key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
+With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): pick the provider, paste its key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
 
 - once per state folder, a notice on what Zest can do with your permissions (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
 - once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;

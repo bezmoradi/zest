@@ -40,8 +40,8 @@ const (
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Set up the API key and the model on the terminal, for an editor",
-		Long:  "zest acp setup is the sign-in an editor runs in a terminal. It opens Zest's\nwelcome screen, which asks for the API key (hidden) and the model, and writes\neach answer you change. Enter keeps what is set now. Ctrl+C stops it;\nwhat it already wrote stays. /settings in a zest session changes the rest.",
+		Short: "Set up the provider, the API key and the model on the terminal, for an editor",
+		Long:  "zest acp setup is the sign-in an editor runs in a terminal. It opens Zest's\nwelcome screen, which asks for the provider, its API key (hidden) and the\nmodel, and writes each answer you change. Enter keeps what is set now.\nCtrl+C stops it; what it already wrote stays. /settings in a zest session\nchanges the rest.",
 		Args:  exactArgs(0, "zest acp setup takes no arguments: it asks its questions on a terminal"),
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			cfg, err := load()
@@ -89,21 +89,25 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	providers, err := welcomeProviders(ctx, cfg, src)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	welcomeConfig := tui.WelcomeConfig{
 		In:        in,
 		Out:       out,
 		Sanitizer: newSanitizer(),
 		Theme:     theme,
-		Key:       welcomeKey(ctx, cfg),
-		Models:    uiModels(cfg),
-		Provider:  providerLabel(cfg.Provider),
-		Model:     cfg.Model,
+		Providers: providers,
+		Provider:  cfg.Provider,
+		SaveProvider: func(name string) error {
+			return saveWelcomeProvider(src, name)
+		},
 		SaveModel: func(id string) error {
 			_, err := configs.SetValue(src, modelKey, id)
 			return err
 		},
-		Defaults: welcomeDefaults(cfg),
-		Closing:  closing,
+		Closing: closing,
 	}
 	err = withTerminalModes(func() error {
 		return tui.Welcome(ctx, welcomeConfig)
@@ -115,6 +119,50 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		return configWriteExit(err), err
 	}
 	return agentdomain.ExitSuccess, nil
+}
+
+func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sources) ([]tui.WelcomeProvider, error) {
+	var providers []tui.WelcomeProvider
+	for _, choice := range uiProviders() {
+		pc := cfg
+		if choice.Name != cfg.Provider {
+			other := cfg
+			if !modelOfProvider(choice.Name, other.User.Model) {
+				other.User.Model = ""
+			}
+			var err error
+			if pc, err = other.WithProvider(src, choice.Name); err != nil {
+				return nil, err
+			}
+		}
+		providers = append(providers, tui.WelcomeProvider{
+			Name:     choice.Name,
+			Label:    choice.Label,
+			Key:      welcomeKey(ctx, pc),
+			Models:   uiModels(pc),
+			Model:    pc.Model,
+			Defaults: welcomeDefaults(pc),
+		})
+	}
+	slices.SortStableFunc(providers, func(a, b tui.WelcomeProvider) int {
+		return strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label))
+	})
+	return providers, nil
+}
+
+func saveWelcomeProvider(src configs.Sources, name string) error {
+	if _, err := configs.SetValue(src, providerKey, name); err != nil {
+		return err
+	}
+	cfg, err := configs.Load(src)
+	if err != nil {
+		return err
+	}
+	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
+		return nil
+	}
+	_, err = configs.UnsetValue(src, modelKey)
+	return err
 }
 
 func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {

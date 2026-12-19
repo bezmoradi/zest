@@ -154,7 +154,7 @@ start-home | start-nokey | start-truecolor)
 	mkdir -p "$home"
 	fresh
 	if [ "$op" = start-nokey ]; then
-		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
 	elif [ "$op" = start-truecolor ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else

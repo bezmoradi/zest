@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The welcome screen starts by asking for the provider, Anthropic or OpenAI, saves it as `provider.name`, then asks for that provider's key and offers its models, so a new user can set up OpenAI there ([commands.md](docs/reference/commands.md#the-welcome-screen)).
 - An edit in the session shows its path relative to the project, or under `~`, instead of in full, and at the default `minimal` verbosity a successful edit no longer adds an `↳ edited` or `↳ created` line; the approval prompt still shows the full path ([commands.md](docs/reference/commands.md#in-the-session)).
 - `/settings` has a Verbosity row, between Theme and Web search, with minimal, normal and verbose in that order; it applies and saves `ui.verbosity` as `/verbosity` does ([commands.md](docs/reference/commands.md#in-the-session)).
 - A failed hook's line, in the session and with `--print`, ends with the first non-empty line it printed, from its stderr or else its stdout, such as `failed: exit code 1 · guard: the word forbidden is blocked`, and a call a `before_tool` hook blocks shows just `✗ denied (hook)` under it ([hooks.md](docs/reference/hooks.md#where-you-see-hook-runs)).

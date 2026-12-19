@@ -1,6 +1,6 @@
 # OpenAI
 
-Zest uses Anthropic's Claude models by default. To use OpenAI's models instead, set the provider in the config file and give Zest an OpenAI API key:
+Zest uses Anthropic's Claude models by default. To use OpenAI's models instead, choose OpenAI on the [welcome screen](commands.md#the-welcome-screen) the first time you run `zest`, or set the provider in the config file and give Zest an OpenAI API key:
 
 ```toml
 schema_version = 1

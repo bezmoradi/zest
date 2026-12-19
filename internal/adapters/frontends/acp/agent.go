@@ -345,7 +345,7 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 			Type:        "terminal",
 			MethodID:    methodTerminal,
 			Name:        "Set up Zest in a terminal",
-			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the API key and the model.",
+			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the provider, its API key and the model.",
 			Args:        []string{setupArgument},
 		})
 	}
