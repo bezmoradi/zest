@@ -173,15 +173,24 @@ func goComments(path string, data []byte) []string {
 		problems = append(problems, fmt.Sprintf("%s: %s", pos, msg))
 	}, scanner.ScanComments)
 	for {
-		pos, tok, _ := s.Scan()
+		pos, tok, lit := s.Scan()
 		if tok == token.EOF {
 			break
 		}
-		if tok == token.COMMENT {
+		if tok == token.COMMENT && !isGoDirective(lit) {
 			problems = append(problems, fmt.Sprintf("%s: comment", fset.Position(pos)))
 		}
 	}
 	return problems
+}
+
+func isGoDirective(comment string) bool {
+	name, found := strings.CutPrefix(comment, "//go:")
+	if !found || name == "" {
+		return false
+	}
+	c := name[0]
+	return 'a' <= c && c <= 'z' || '0' <= c && c <= '9'
 }
 
 func (s hashSyntax) comments(path string, data []byte) []string {
