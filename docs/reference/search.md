@@ -28,6 +28,8 @@ Searching skips:
 
 It leaves out the files and folders that the project's `.gitignore` files list, as `ripgrep` does: the `.gitignore` in the session root, in each folder between it and `path`, and in each folder it walks, with git's pattern rules (`*`, `?`, `[...]`, `**`, a leading or middle `/` anchoring a pattern to its folder, a trailing `/` for folders only, and `!` to take a file back in). The footer counts them, such as `Not searched: 2 files or folders listed in .gitignore`; an ignored folder counts once, since it isn't walked. A `path` that names an ignored folder or file, such as `node_modules/react`, is still searched. `.git/info/exclude` and git's global excludes file aren't read, and patterns are matched with letter case, whatever `core.ignorecase` says. It reads several files at once, one per CPU core, and still gives results in the order of the folders' names. It stops after 500,000 files and folders and says so. Ctrl+C stops it at once.
 
+A pattern is matched against each file with Zest's API key already replaced by `[Zest's API key, hidden]`, so a search for the key, or a piece of it, finds nothing ([keys.md](keys.md)).
+
 What the model gets goes through the same sanitizing as command output.
 
 ## When it asks

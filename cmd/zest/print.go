@@ -160,7 +160,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	shell = shell.withBackground(kills)
 	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
-	tools, err := newTools(cfg, root, shell, sanitizer, saved)
+	tools, err := newTools(ctx, cfg, root, shell, sanitizer, saved)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -192,7 +192,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if workspace, err = withExplore(workspace, cfg, root, sanitizer, saved); err != nil {
+	if workspace, err = withExplore(ctx, workspace, cfg, root, sanitizer, saved); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if workspace, err = withShells(workspace, cfg, shell, sanitizer); err != nil {

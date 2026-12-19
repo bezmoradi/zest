@@ -306,7 +306,7 @@ func tools() []map[string]any {
 		{"name": "echo", "description": "Echoes the text back.", "inputSchema": object(map[string]any{"text": map[string]any{"type": "string"}}, "text")},
 		{"name": "slow", "description": "Waits the given number of seconds, then answers.", "inputSchema": object(map[string]any{"seconds": map[string]any{"type": "integer"}}, "seconds")},
 		{"name": "fail", "description": "Always reports an error.", "inputSchema": object(map[string]any{})},
-		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}}, "bytes")},
+		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}, "text": map[string]any{"type": "string"}, "at": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}, "bytes")},
 		{"name": "invalid", "description": "Answers with a reply that breaks the protocol.", "inputSchema": object(map[string]any{})},
 		{"name": "dotted.name", "description": "A tool whose name the API can't take.", "inputSchema": object(map[string]any{})},
 	}
@@ -344,7 +344,12 @@ func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
 		}
 		const head, tail = "HUGE-START\n", "\nHUGE-END"
 		fill := max(int(n)-len(head)-len(tail), 0)
-		return text(head+strings.Repeat("x", fill)+tail, false)
+		out := []byte(head + strings.Repeat("x", fill) + tail)
+		placed, problem := placeText(out, params.Arguments)
+		if problem != "" {
+			return text("huge: "+problem, true)
+		}
+		return text(string(placed), false)
 	case "invalid":
 		return fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%s,"result":{"content":"not a list"}}`, id)
 	}
@@ -652,4 +657,26 @@ func (s *server) tokenMoved(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	s.note("redirected refresh followed")
 	s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
+}
+
+func placeText(out []byte, args map[string]any) ([]byte, string) {
+	at, hasAt := args["at"].([]any)
+	s, hasText := args["text"].(string)
+	if _, given := args["at"]; given != hasAt {
+		return nil, "at must be a list of offsets"
+	}
+	if _, given := args["text"]; given != hasText {
+		return nil, "text must be a string"
+	}
+	if hasAt != hasText {
+		return nil, "text and at go together"
+	}
+	for _, a := range at {
+		offset, ok := a.(float64)
+		if !ok || offset < 0 || int(offset)+len(s) > len(out) {
+			return nil, "each offset must place the text inside the answer"
+		}
+		copy(out[int(offset):], s)
+	}
+	return out, ""
 }

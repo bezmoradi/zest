@@ -400,7 +400,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	registry, err := newTools(cfg, root, sh, s.sanitizer, &s.savedOutput)
+	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -413,10 +413,10 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withExplore(ws, cfg, root, s.sanitizer, &s.savedOutput); err != nil {
+	if ws, err = withExplore(ctx, ws, cfg, root, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withReview(ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
+	if ws, err = withReview(ctx, ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withShells(ws, cfg, sh, s.sanitizer); err != nil {

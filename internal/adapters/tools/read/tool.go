@@ -49,6 +49,7 @@ type Config struct {
 	Images       conversation.ImageLimits
 	MaxLines     int
 	MaxLineChars int
+	Secrets      []string
 }
 
 type Tool struct {

@@ -139,7 +139,7 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 	return shell{runner: runner, info: info, host: runner, forget: []func(){forget}}, nil
 }
 
-func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
+func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.EditTool = true
@@ -149,14 +149,14 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
 		return nil, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return nil, err
 	}
 	if err := registry.Register(readTool); err != nil {
 		return nil, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
 	if err != nil {
 		return nil, err
 	}

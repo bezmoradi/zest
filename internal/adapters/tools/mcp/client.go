@@ -61,6 +61,7 @@ type Config struct {
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
+	Secrets        []string
 	Version        string
 	Tracer         contracts.Tracer
 }

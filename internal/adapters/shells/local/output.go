@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 )
 
 const (
@@ -74,9 +76,9 @@ func (p *outputPipe) discard() error {
 }
 
 func (p *outputPipe) drain(keep func([]byte)) {
-	h := newHider(p.runner.cfg.Secrets, p.runner.cfg.SecretMark, keep)
-	err := p.copy(h.write)
-	h.flush()
+	h := hide.NewWriter(p.runner.cfg.Secrets, p.runner.cfg.SecretMark, keep)
+	err := p.copy(h.Write)
+	h.Flush()
 	p.done <- errors.Join(err, closeFDs(p.data, p.stop))
 }
 

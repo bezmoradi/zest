@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
@@ -14,16 +16,16 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func withExplore(ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
+func withExplore(ctx context.Context, ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
 	inner := tools.NewRegistry()
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}

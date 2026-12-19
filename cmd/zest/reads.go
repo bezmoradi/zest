@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 
@@ -47,16 +48,16 @@ type readScope struct {
 	neverAsks  string
 }
 
-func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+func newReadTool(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(ctx, cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
 	return read.New(readCfg)
 }
 
-func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+func newSearchTool(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(ctx, cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func isolatedOnly(sh shell, reason string) string {
 	return ""
 }
 
-func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
+func readConfig(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
@@ -85,5 +86,6 @@ func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, 
 		Images:       wiring.images(),
 		MaxLines:     cfg.ReadMaxLines,
 		MaxLineChars: cfg.ReadMaxLineChars,
+		Secrets:      hiddenKeys(ctx, cfg),
 	}, nil
 }

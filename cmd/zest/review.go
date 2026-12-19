@@ -15,21 +15,21 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func withReview(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
+func withReview(ctx context.Context, ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
 	inner := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.Background = nil
 	if err := inner.Register(bash.New(bashCfg)); err != nil {
 		return ws, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
 	if err != nil {
 		return ws, err
 	}

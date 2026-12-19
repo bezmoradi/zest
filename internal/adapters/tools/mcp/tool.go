@@ -14,6 +14,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -186,7 +187,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil:
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	}
-	full := render(res)
+	full := string(hide.Bytes([]byte(render(res)), t.cfg.Secrets, domain.HiddenKey))
 	text, truncated := t.capped(full)
 	if truncated && hooks.SaveOutput != nil {
 		hooks.SaveOutput([]byte(full))

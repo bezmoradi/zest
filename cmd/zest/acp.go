@@ -319,7 +319,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	registry, err := newTools(cfg, root, sh, h.sanitizer, saved)
+	registry, err := newTools(ctx, cfg, root, sh, h.sanitizer, saved)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -336,7 +336,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 			return acpWorkspace{}, err
 		}
 	}
-	if ws, err = withExplore(ws, cfg, root, h.sanitizer, saved); err != nil {
+	if ws, err = withExplore(ctx, ws, cfg, root, h.sanitizer, saved); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
@@ -348,7 +348,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	if ws, err = withReview(ws, cfg, root, sh, h.sanitizer, saved); err != nil {
+	if ws, err = withReview(ctx, ws, cfg, root, sh, h.sanitizer, saved); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}

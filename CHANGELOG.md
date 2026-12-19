@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The read tool, the search tool and MCP tool replies hide Zest's API key before they cut a long line or reply, so a key across the cut no longer leaves part of it in the result the model gets; a search matches its pattern against the text with the key already hidden, so it can no longer find the key or a piece of it, and a long MCP reply's saved full copy holds the placeholder too ([keys.md](docs/reference/keys.md)).
 - A command's output is checked for Zest's API key as it arrives, before a long output is cut or saved in full, so a key printed across the cut no longer leaves part of it in the result the model gets, and the saved full output holds the placeholder instead of the key ([keys.md](docs/reference/keys.md)).
 - On Linux, the read and search tools refuse Zest's own process folder under `/proc`, through `/proc/self`, `/proc/thread-self`, its process or thread ID or a link to any of them, even under autopilot, and a search walking `/proc` skips it, since `/proc/self/environ` holds Zest's environment, API key included ([read.md](docs/reference/read.md)).
 - **Breaking:** Zest refuses to start a session, with exit code 2, when `ZEST_HOME` is the session root or inside it, instead of only warning, since its whole config, the allowlist, autopilot and hooks included, would then come from the project's files; set `ZEST_HOME` to a folder outside the project ([files.md](docs/reference/files.md)).

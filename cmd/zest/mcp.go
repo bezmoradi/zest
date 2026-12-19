@@ -49,6 +49,7 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
 		Sanitizer:      sanitizer,
 		MaxOutputBytes: cfg.MaxOutputBytes,
+		Secrets:        hiddenKeys(ctx, cfg),
 		Version:        VERSION,
 		Tracer:         tracer,
 	})
