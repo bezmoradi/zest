@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With OpenAI, a stream that ends with `data: [DONE]` before its `response.completed` event is reported as a malformed response and no longer sent again as if the connection had dropped ([openai.md](docs/reference/openai.md)).
 - The welcome screen starts by asking for the provider, Anthropic or OpenAI, saves it as `provider.name`, then asks for that provider's key and offers its models, so a new user can set up OpenAI there ([commands.md](docs/reference/commands.md#the-welcome-screen)).
 - An edit in the session shows its path relative to the project, or under `~`, instead of in full, and at the default `minimal` verbosity a successful edit no longer adds an `↳ edited` or `↳ created` line; the approval prompt still shows the full path ([commands.md](docs/reference/commands.md#in-the-session)).
 - `/settings` has a Verbosity row, between Theme and Web search, with minimal, normal and verbose in that order; it applies and saves `ui.verbosity` as `/verbosity` does ([commands.md](docs/reference/commands.md#in-the-session)).

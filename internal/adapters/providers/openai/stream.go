@@ -140,6 +140,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	capped := wire.NewCappedReader(res.Body)
 	scanner := bufio.NewScanner(&activityReader{r: capped, timer: timer, idle: idleTimeout})
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
+	sawDone := false
 	for asm.terminal == "" && scanner.Scan() {
 		if capped.Exhausted() {
 			return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: wire.ErrReplyTooLarge.Error()})
@@ -153,6 +154,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 			t.firstEvent = time.Since(t.start)
 		}
 		if string(data) == doneMarker {
+			sawDone = true
 			break
 		}
 		if pe := asm.add(data, onText); pe != nil {
@@ -166,6 +168,8 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
 		return fail(interrupted(ctx, reqCtx, idle.Load(), err))
+	case asm.terminal == "" && sawDone:
+		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + doneMarker + " before its response.completed event"})
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
