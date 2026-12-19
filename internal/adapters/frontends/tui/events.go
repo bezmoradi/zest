@@ -304,6 +304,9 @@ func (m *model) commitDenied(d permission.Decision) {
 }
 
 func (m *model) commitResult(o agentdomain.Outcome) {
+	if o.Status == agentdomain.StatusNotRun && o.NotRun == agentdomain.NotRunDenied {
+		return
+	}
 	firstLine := func(s string) string {
 		line, _, _ := strings.Cut(m.sanitize(s), "\n")
 		return line
