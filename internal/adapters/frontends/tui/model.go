@@ -140,9 +140,10 @@ type model struct {
 
 	input textarea.Model
 
-	queue    []func() string
-	printing bool
-	poll     *shellPoll
+	queue         []func() string
+	printing      bool
+	pendingAlerts string
+	poll          *shellPoll
 
 	usage    conversation.Usage
 	run      *activeRun
@@ -425,7 +426,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if next == nil && msg.end.Reason == agentdomain.EndFinished {
 			next = m.wakeIfDue()
 		}
-		return tea.Batch(cmd, next, m.notifyRunEnd(msg.end))
+		m.notifyRunEnd(msg.end)
+		return tea.Batch(cmd, next)
 	case watchReadyMsg:
 		return m.onWatchReady(msg)
 	case leftoversMsg:
@@ -530,6 +532,9 @@ func (m *model) flush() tea.Cmd {
 	if len(m.queue) == 0 || !m.ready {
 		if m.quitting {
 			return tea.Quit
+		}
+		if len(m.queue) == 0 {
+			return m.takeAlerts()
 		}
 		return nil
 	}

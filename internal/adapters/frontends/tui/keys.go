@@ -278,7 +278,8 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
 	m.markApprovalSeen()
 	m.input.Blur()
-	return tea.Batch(closed, m.notify(notifyApproval))
+	m.notify(notifyApproval)
+	return closed
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {

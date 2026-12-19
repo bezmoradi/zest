@@ -106,16 +106,25 @@ func (m *model) onFocus(focused bool) {
 	m.focus = focusState{known: true, focused: focused}
 }
 
-func (m *model) notifyRunEnd(end agentdomain.RunEnd) tea.Cmd {
+func (m *model) notifyRunEnd(end agentdomain.RunEnd) {
 	if end.Reason == agentdomain.EndCancelled || m.quitting || m.run != nil {
-		return nil
+		return
 	}
-	return m.notify(notifyFinished)
+	m.notify(notifyFinished)
 }
 
-func (m *model) notify(text string) tea.Cmd {
+func (m *model) notify(text string) {
 	if !m.cfg.Notify.on() || (m.focus.known && m.focus.focused) {
+		return
+	}
+	m.pendingAlerts += m.cfg.Notify.code(text)
+}
+
+func (m *model) takeAlerts() tea.Cmd {
+	if m.pendingAlerts == "" {
 		return nil
 	}
-	return tea.Raw(m.cfg.Notify.code(text))
+	codes := m.pendingAlerts
+	m.pendingAlerts = ""
+	return tea.Raw(codes)
 }

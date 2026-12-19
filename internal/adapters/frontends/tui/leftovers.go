@@ -52,7 +52,8 @@ func (m *model) onLeftovers(msg leftoversMsg) tea.Cmd {
 	m.approval = &pendingApproval{kind: promptLeftovers, id: localPromptBase + m.localPrompt, shown: time.Now(), leftovers: msg.found}
 	m.markApprovalSeen()
 	m.input.Blur()
-	return m.notify(notifyApproval)
+	m.notify(notifyApproval)
+	return nil
 }
 
 func (m *model) answerLeftovers(stop bool) tea.Cmd {

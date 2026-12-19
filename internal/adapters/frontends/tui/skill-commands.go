@@ -61,7 +61,8 @@ func (m *model) onSkillFailed(msg skillFailedMsg) tea.Cmd {
 		end.Reason = agentdomain.EndCancelled
 	}
 	next := m.afterRun(false)
-	return tea.Batch(cmd, next, m.notifyRunEnd(end))
+	m.notifyRunEnd(end)
+	return tea.Batch(cmd, next)
 }
 
 func (m *model) commitSkillStarted(name string) {

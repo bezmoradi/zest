@@ -70,7 +70,8 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		m.commitEnd(end.RunEnd)
 	}
 	next := m.afterRun(end.Reason == agentdomain.EndFinished)
-	return tea.Batch(cmd, next, m.notifyRunEnd(end.RunEnd))
+	m.notifyRunEnd(end.RunEnd)
+	return tea.Batch(cmd, next)
 }
 
 type reviewColumns struct {

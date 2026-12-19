@@ -5,6 +5,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - Zest takes no undo snapshots in a session whose root is `ZEST_HOME`, the config folder or the state folder, or lies inside one, as it already does at the home folder: before, the snapshots copied Zest's session journals, logs and their own store, and `/undo` could restore or delete them. The first task that changes files says so, and `/undo` refuses its tasks with the reason ([commands.md](docs/reference/commands.md#undo)).
+- In the terminal UI, the bell or desktop notification that says a run finished, or that Zest needs your approval, now comes after the lines it follows are printed, instead of sometimes before the end of the run's answer when the answer's start was still being printed.
 
 ## 0.4.0 (2026-12-18)
 
