@@ -5,7 +5,9 @@ Every command, flag and slash command in Zest, as `zest --help`, each subcommand
 ```text
 zest [flags] [prompt]       open the interactive session, or run once with --print
 zest config show|path|check show, locate or check the config file
+zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
+zest config unset <key>        remove one key from the config file
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
@@ -42,7 +44,7 @@ Flags count only before the first prompt word; everything from it on is prompt t
 | `--model <id>` | The model for a new session. The default is `model.id` from the config file, `claude-opus-5-5` unless you change it, or `gpt-6.2-sol` under OpenAI; `zest config show` shows the one in use. It takes what `model.id` takes, 1 to 256 bytes with no spaces or control characters; any other value, an empty one included, is refused with exit code 2 before anything is sent or a session is touched. A resumed session continues with the model it last used (the one `/model` last chose); `--model` with a different one switches it, as if you typed `/model <id>` right after resuming, says so, and records the switch. `model.id` in the config file never changes a resumed session. In the interactive session it applies to the session opened at start, not to one you open with `/resume`. |
 | `--resume <id>` | Resume the session with this ID. `zest sessions list` shows the IDs. A session keeps the runner its commands started with, so resuming a local session with `--isolate` (or `shell.runner = "container"`), or an isolated one without it, is refused with exit code 2. A session saved in another [journal version](journal.md#versions), such as one saved by Zest 0.1.0, is refused with exit code 1 and left as it was. |
 | `--continue` | Resume the latest session for the current folder, with the same rules as `--resume`. Can't be used with `--resume`. |
-| `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error, except for `zest config set`, which creates it, and `zest config path`, which only prints the path. |
+| `--config <path>` | Use this config file instead of `config.toml` in Zest's config folder. Works with every command. A file that doesn't exist is an error, except for `zest config set`, which creates it, `zest config unset`, which finds nothing to remove, and `zest config path`, which only prints the path. |
 | `-h`, `--help` | Print help. |
 | `--version` | Print Zest's version, the same line as `zest version`. |
 
@@ -57,7 +59,9 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config show` | Print the effective config, every key with its value after defaults, the file and the environment, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses: config folder, each provider's key file, themes, state folder, sessions and logs, with the paths lined up in one column. Works even when the config file is missing or invalid. |
 | `zest config check` | Check the config file and its `ui.theme` the way starting Zest does, and print a `warning:` line when other users can read the file, for each allowlist entry that can run code the project controls, and when `model.id` can't be found in the provider's model list, which it asks for with one request (`GET /v1/models`). Exits 0 for a valid file or no file, 2 for an invalid one or a theme that can't be loaded. |
+| `zest config get <key>` | Print the effective value of one key that `zest config set` takes, as `zest config show` prints it, such as `"claude-opus-5-5"`. Refuses what `zest config set` refuses, and an unknown key, with exit code 2 ([details](config.md#zest-config)). |
 | `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, and a new `ui.theme` must load as starting Zest loads it, so it names a built-in theme or a usable theme file, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; `permissions.allow_mcp_tools`, whose entries `a` at an MCP approval prompt adds; and `permissions.deny`, `mcp.servers`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
+| `zest config unset <key>` | Remove one key that `zest config set` takes from the config file in use, keeping every other byte, so its default applies again, and print `Removed <key> from <path>.`; a key that isn't set, or no file, writes nothing, says so and exits 0. Refuses what `zest config set` refuses, and an unknown key, with exit code 2 ([details](config.md#removing-a-key-with-zest-config-unset)). |
 
 `zest config` alone prints its help.
 

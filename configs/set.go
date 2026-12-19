@@ -87,6 +87,7 @@ func (e *EditError) Error() string {
 type Change struct {
 	Path    string
 	Literal string
+	Wrote   bool
 }
 
 func SettableKeys(src Sources) []string {
@@ -141,8 +142,14 @@ func ParseRunCost(dollars string) (int64, string, error) {
 	return micro, literal, nil
 }
 
+const (
+	setCommand   = "set"
+	getCommand   = "get"
+	unsetCommand = "unset"
+)
+
 func SetValue(src Sources, key, value string) (Change, error) {
-	if err := checkKey(src, key); err != nil {
+	if err := checkKey(src, key, setCommand); err != nil {
 		return Change{}, err
 	}
 	literal, want, err := parseValue(key, value)
@@ -153,39 +160,92 @@ func SetValue(src Sources, key, value string) (Change, error) {
 }
 
 func UnsetValue(src Sources, key string) (Change, error) {
-	if err := checkKey(src, key); err != nil {
+	if err := checkKey(src, key, unsetCommand); err != nil {
 		return Change{}, err
 	}
 	return edit(src, key, nil, nil)
 }
 
-func checkKey(src Sources, key string) error {
-	switch key {
-	case schemaKey:
-		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
-	case allowKey:
-		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
-	case denyKey, askKey:
-		return &KeyError{Problem: key + " is a list: edit the file by hand"}
-	case toolsKey, hooksKey:
-		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
-	case allowMCPKey:
-		return &KeyError{Problem: allowMCPKey + " is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"}
-	case mcpServersKey:
-		return &KeyError{Problem: mcpServersKey + " is a table of servers: edit the file by hand"}
-	case telemetryHeadersKey:
-		return &KeyError{Problem: telemetryHeadersKey + " is a table of secret header values: edit the file by hand, so no value lands in your shell history"}
+func GetValue(src Sources, key string) (Setting, error) {
+	if err := checkKey(src, key, getCommand); err != nil {
+		return Setting{}, err
+	}
+	cfg, err := Load(src)
+	if err != nil {
+		return Setting{}, err
+	}
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok {
+		if name, _, found := strings.Cut(rest, "."); found && name != cfg.Provider {
+			if cfg, err = cfg.WithProvider(src, name); err != nil {
+				return Setting{}, err
+			}
+		}
+	}
+	for _, s := range cfg.Settings() {
+		if s.Key == key {
+			return s, nil
+		}
+	}
+	return Setting{}, fmt.Errorf("%s is settable but missing from the effective config", key)
+}
+
+var listKinds = map[string]string{
+	allowKey:            "a list",
+	denyKey:             "a list",
+	askKey:              "a list",
+	toolsKey:            "a list of tables",
+	hooksKey:            "a list of tables",
+	allowMCPKey:         "a list of tables",
+	mcpServersKey:       "a table of servers",
+	telemetryHeadersKey: "a table of secret header values",
+}
+
+var setHints = map[string]string{
+	allowKey:            "add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand",
+	allowMCPKey:         "add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand",
+	telemetryHeadersKey: "edit the file by hand, so no value lands in your shell history",
+}
+
+func refusal(key, command string) (string, bool) {
+	if key == schemaKey {
+		switch command {
+		case getCommand:
+			return "schema_version is the config file's format version, which Zest writes itself; zest config get prints a setting, such as model.id", true
+		case unsetCommand:
+			return "schema_version is the config file's format version, which Zest writes itself; zest config unset doesn't remove it", true
+		}
+		return "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it", true
+	}
+	kind, ok := listKinds[key]
+	if !ok {
+		return "", false
+	}
+	hint := "edit the file by hand"
+	switch {
+	case command == getCommand && key == telemetryHeadersKey:
+		hint = "zest config show prints its header names, never their values"
+	case command == getCommand:
+		hint = "zest config show prints it"
+	case command == setCommand && setHints[key] != "":
+		hint = setHints[key]
+	}
+	return key + " is " + kind + ": " + hint, true
+}
+
+func checkKey(src Sources, key, command string) error {
+	if problem, refused := refusal(key, command); refused {
+		return &KeyError{Problem: problem}
 	}
 	keys := SettableKeys(src)
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey, telemetryHeadersKey}, keys...) {
+	for _, k := range slices.Concat([]string{schemaKey}, listKeys, keys) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}
 	}
-	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config set takes %s", key, plainList(keys))}
+	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config %s takes %s", key, command, plainList(keys))}
 }
 
 func parseValue(key, value string) (string, any, error) {
@@ -268,6 +328,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err := writeAtomic(target, updated, mode); err != nil {
 		return Change{}, err
 	}
+	change.Wrote = true
 	written, err := readUserFile(path)
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)

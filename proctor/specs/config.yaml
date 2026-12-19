@@ -814,6 +814,136 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: cfg-21-get
+    name: zest config get prints the effective value of one key as zest config show prints it, a provider key of a provider not in use included, and refuses an unknown key, schema_version and a list with exit 2, printing nothing on stdout
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c21-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-cfg-c21\"\n\n[provider.openai]\neffort = \"high\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c21-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-cfg-c21" } }
+      - id: get-model
+        do: zest.run
+        with: { command: config-home, args: [get, model.id], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "\"claude-cfg-c21\"\n" }
+      - id: get-default
+        do: zest.run
+        with: { command: config-home, args: [get, agent.max_turns], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "0 (off: no limit on model replies per run)\n" }
+      - id: get-unset
+        do: zest.run
+        with: { command: config-home, args: [get, explore.model], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "(unset: the session's model)\n" }
+      - id: get-other-provider
+        do: zest.run
+        with: { command: config-home, args: [get, provider.openai.effort], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "\"high\"\n" }
+      - id: get-unknown
+        do: zest.run
+        with: { command: config-home, args: [get, model.name], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown key \"model.name\"; zest config get takes model.id, model.max_output_tokens, explore.model, provider.name, " }
+      - id: get-case
+        do: zest.run
+        with: { command: config-home, args: [get, Model.Id], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown key \"Model.Id\"; keys are case-sensitive: did you mean \"model.id\"?" }
+      - id: get-schema
+        do: zest.run
+        with: { command: config-home, args: [get, schema_version], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; zest config get prints a setting" }
+      - id: get-list
+        do: zest.run
+        with: { command: config-home, args: [get, permissions.allow], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow is a list: zest config show prints it" }
+
+  - id: cfg-22-unset
+    name: zest config unset removes one key's line from the config file, keeping every other byte, so the default applies again; a key that isn't set, or no file at all, succeeds, says so and writes nothing; an unknown key, schema_version and a list are refused with exit 2 and the file is left as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c22-${run.id}/config.toml", "schema_version = 1\n\n[model]\n# the model\nid = \"claude-cfg-c22\"   # note\n\n[agent]\nmax_turns = 7 # keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/c22-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-cfg-c22" } }
+      - id: unset-model
+        do: zest.run
+        with: { command: config-unset, args: [model.id], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed model.id from ${state}/cfg/c22-${run.id}/config.toml.\n" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "cfg/c22-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\n# the model\n\n[agent]\nmax_turns = 7 # keep\n" }
+      - id: get-default
+        do: zest.run
+        with: { command: config-home, args: [get, model.id], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "\"claude-opus-5-5\"\n" }
+      - id: unset-again
+        do: zest.run
+        with: { command: config-unset, args: [model.id], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "model.id isn't set in ${state}/cfg/c22-${run.id}/config.toml, so nothing was written.\n" }
+      - id: unset-unknown
+        do: zest.run
+        with: { command: config-unset, args: [model.name], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown key \"model.name\"; zest config unset takes model.id, model.max_output_tokens, explore.model, provider.name, " }
+      - id: unset-schema
+        do: zest.run
+        with: { command: config-unset, args: [schema_version], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "schema_version is the config file's format version, which Zest writes itself; zest config unset doesn't remove it" }
+      - id: unset-list
+        do: zest.run
+        with: { command: config-unset, args: [permissions.deny], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny is a list: edit the file by hand" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/c22-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\n# the model\n\n[agent]\nmax_turns = 7 # keep\n" }
+      - id: unset-no-file
+        do: zest.run
+        with: { command: config-unset, args: [agent.max_turns], env: { ZEST_HOME: "${state}/cfg/c22-none-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "agent.max_turns isn't set in ${state}/cfg/c22-none-${run.id}/config.toml, so nothing was written.\n" }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "cfg/c22-none-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request
@@ -886,3 +1016,4 @@ tables:
       - [cfg-11-key-case, key-case, 'Max_Turns', "schema_version = 1\n\n[agent]\nMax_Turns = 5\n"]
       - [cfg-11-agent-unknown, agent-unknown, 'yes', "schema_version = 1\n\n[agent]\nyes = true\n"]
       - [cfg-11-shell-unknown, shell-unknown, 'env', "schema_version = 1\n\n[shell]\nenv = [\"A=1\"]\n"]
+

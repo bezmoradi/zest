@@ -18,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 type configLoader func() (configs.Config, error)
@@ -44,9 +45,9 @@ func keySourceNames() []string {
 func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show, locate, check or change the config file",
+		Short: "Show, locate, check, read or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file\n--config names. It never reads config from the project.",
-		Args:  exactArgs(0, "zest config takes show, path, check or set"),
+		Args:  exactArgs(0, "zest config takes show, path, check, get, set or unset"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -85,7 +86,61 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 			return setConfig(stdout, exitCode, sources(), args[0], args[1])
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "get <key>",
+		Short: "Print the effective value of one key",
+		Long:  "zest config get prints the value of one key that zest config set takes, after\ndefaults, the file and the environment, as zest config show prints it.",
+		Args:  exactArgs(1, "zest config get takes a key, such as zest config get model.id"),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return getConfig(stdout, exitCode, sources(), args[0])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "unset <key>",
+		Short: "Remove one key from the config file, so its default applies",
+		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, or nothing is written.",
+		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return unsetConfig(stdout, exitCode, sources(), args[0])
+		},
+	})
 	return cmd
+}
+
+func getConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
+	sanitizer := newSanitizer()
+	s, err := configs.GetValue(src, key)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	_, err = fmt.Fprintln(stdout, settingText(s, sanitizer))
+	return err
+}
+
+func unsetConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
+	sanitizer := newSanitizer()
+	change, err := configs.UnsetValue(src, key)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	if !change.Wrote {
+		_, err = fmt.Fprintf(stdout, "%s isn't set in %s, so nothing was written.\n", key, sanitizer.Reveal(change.Path))
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "Removed %s from %s.\n", key, sanitizer.Reveal(change.Path))
+	return err
+}
+
+func settingText(s configs.Setting, sanitizer contracts.Sanitizer) string {
+	switch {
+	case s.Value == "":
+		return "(" + sanitizer.Reveal(s.Note) + ")"
+	case s.Note == "":
+		return sanitizer.Reveal(s.Value)
+	}
+	return sanitizer.Reveal(s.Value) + " (" + sanitizer.Reveal(s.Note) + ")"
 }
 
 func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
@@ -142,14 +197,7 @@ func showConfig(ctx context.Context, stdout io.Writer, exitCode *int, load confi
 	}
 	b.WriteString("\n")
 	for _, s := range cfg.Settings() {
-		switch {
-		case s.Value == "":
-			fmt.Fprintf(&b, "%s = (%s)\n", s.Key, sanitizer.Reveal(s.Note))
-		case s.Note == "":
-			fmt.Fprintf(&b, "%s = %s\n", s.Key, sanitizer.Reveal(s.Value))
-		default:
-			fmt.Fprintf(&b, "%s = %s (%s)\n", s.Key, sanitizer.Reveal(s.Value), sanitizer.Reveal(s.Note))
-		}
+		fmt.Fprintf(&b, "%s = %s\n", s.Key, settingText(s, sanitizer))
 	}
 	b.WriteString("\n")
 	sources := newKeySources(cfg)
