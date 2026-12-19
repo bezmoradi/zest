@@ -18,7 +18,7 @@ const (
 	HoldWriteSensitive  = autopilotAsks + "it writes to a sensitive place outside the project"
 	HoldWriteProtected  = autopilotAsks + "it writes to a protected path"
 	HoldPassesSensitive = autopilotAsks + "it gives a sensitive place outside the project to a program Zest doesn't know, which may write to it"
-	HoldLink            = autopilotAsks + "it makes a link to a place outside the project or to a protected path"
+	HoldLink            = autopilotAsks + "it makes a link to a sensitive place, a hard link to a file outside the project, or a link to a protected path"
 	HoldDeleteUnseen    = autopilotAsks + "it deletes files whose names come from output Zest can't see"
 	HoldEditProtected   = autopilotAsks + "an edit of a protected path"
 	HoldReadSecret      = autopilotAsks + "a secret-looking file"

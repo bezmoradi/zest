@@ -26,7 +26,7 @@ var hardenedGitConfig = [][2]string{
 
 func ChildEnv(environ []string, keyVars ...string) []string {
 	set := CommandVariables()
-	drop := map[string]bool{"BASH_ENV": true, "ENV": true}
+	drop := map[string]bool{"BASH_ENV": true, "ENV": true, "CDPATH": true}
 	for _, kv := range set {
 		drop[varName(kv)] = true
 	}

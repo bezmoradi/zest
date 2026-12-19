@@ -22,6 +22,8 @@ type Classification struct {
 	Trees          []string
 	Passed         []string
 	Links          []string
+	HardLinks      []string
+	Shadowed       []string
 	DeletesUnseen  bool
 	GitNested      bool
 	RealRoot       string

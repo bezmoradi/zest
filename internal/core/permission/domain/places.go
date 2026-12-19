@@ -152,19 +152,18 @@ func (p Places) PassedHold(path, root, realRoot string) string {
 	return ""
 }
 
-func (p Places) LinkHold(target, root, realRoot string) string {
-	inside := false
+func (p Places) LinkHold(target, root, realRoot string, hard bool) string {
 	for _, r := range []string{root, realRoot} {
 		if r == "" || !within(target, r) {
 			continue
 		}
-		inside = true
 		rel, err := filepath.Rel(FoldName(filepath.Clean(r)), FoldName(filepath.Clean(target)))
 		if err == nil && ProtectedRel(rel) || SecretName(target) || p.own(target) {
 			return HoldLink
 		}
+		return ""
 	}
-	if !inside {
+	if hard || p.Holds(target) {
 		return HoldLink
 	}
 	return ""

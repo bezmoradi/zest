@@ -1,6 +1,7 @@
 package shellparse
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ const (
 	numberPattern   = "[-0-9]*"
 	opaqueMark      = "\x00"
 	mktempName      = "tmp.XXXXXXXXXX"
+	previousFolder  = "-"
 	defaultTemp     = "/tmp"
 )
 
@@ -52,7 +54,7 @@ type expander struct {
 	opaque     map[string]bool
 	baseOpaque bool
 	cdTargets  [][2]uint
-	cdOpaque   *syntax.Word
+	cdOpaque   syntax.Node
 	baseFailed bool
 	cdCalls    []uint
 	scopes     []cdScope
@@ -66,10 +68,16 @@ type expander struct {
 	splitting  bool
 	args       []string
 	catSwapped bool
+	shadowed   map[string]bool
 }
 
-func newExpander(file *syntax.File, root, home string, lookup func(string) (string, bool), args []string) *expander {
-	e := &expander{root: root, home: home, lookup: lookup, assigned: map[string][]string{}, unknown: map[string]bool{}, opaque: map[string]bool{}, numeric: map[string]bool{}, args: args}
+func newExpander(file *syntax.File, root, home string, lookup func(string) (string, bool), args, inherited []string) *expander {
+	e := &expander{root: root, home: home, lookup: lookup, assigned: map[string][]string{}, unknown: map[string]bool{}, opaque: map[string]bool{}, numeric: map[string]bool{}, shadowed: map[string]bool{}, args: args}
+	for _, name := range inherited {
+		e.unknown[name] = true
+		e.shadowed[name] = true
+		e.sets(name)
+	}
 	e.collectNames(file)
 	e.settle(file)
 	e.collectBases(file)
@@ -88,10 +96,7 @@ func (e *expander) collectNames(file *syntax.File) {
 		case *syntax.Assign:
 			if n.Name != nil {
 				e.markAssigned(n.Name.Value)
-				e.splitting = e.splitting || n.Name.Value == "IFS"
-				e.catSwapped = e.catSwapped || n.Name.Value == "PATH"
-				e.unclear = e.unclear || n.Name.Value == "GLOBIGNORE"
-				e.tmpdirSet = e.tmpdirSet || n.Name.Value == "TMPDIR"
+				e.sets(n.Name.Value)
 			}
 		case *syntax.DeclClause:
 			e.declNames(n)
@@ -107,6 +112,7 @@ func (e *expander) collectNames(file *syntax.File) {
 			}
 		case *syntax.CallExpr:
 			e.callNames(n)
+			e.envNames(n)
 		case *syntax.FuncDecl:
 			e.args = nil
 			e.catSwapped = e.catSwapped || n.Name == nil || domain.ProgramKey(n.Name.Value) == "cat"
@@ -181,7 +187,7 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 	case slices.Contains(nameAssigners, program):
 		for _, w := range words[1:] {
 			e.unknown[w] = true
-			e.splitting = e.splitting || w == "IFS"
+			e.sets(w)
 		}
 	case slices.Contains(numberSetters, program):
 		for _, w := range words[1:] {
@@ -192,7 +198,7 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 		for i, w := range words[1:] {
 			if w == "-v" && i+2 < len(words) {
 				e.unknown[words[i+2]] = true
-				e.splitting = e.splitting || words[i+2] == "IFS"
+				e.sets(words[i+2])
 			}
 		}
 	case program == "unset":
@@ -201,6 +207,41 @@ func (e *expander) callNames(call *syntax.CallExpr) {
 			e.assigned[w] = append(e.assigned[w], "")
 		}
 	}
+}
+
+func (e *expander) sets(name string) {
+	e.splitting = e.splitting || name == "IFS"
+	e.catSwapped = e.catSwapped || name == "PATH"
+	e.unclear = e.unclear || name == "GLOBIGNORE" || name == "CDPATH"
+	e.tmpdirSet = e.tmpdirSet || name == "TMPDIR"
+}
+
+func (e *expander) envNames(call *syntax.CallExpr) {
+	for _, w := range call.Args {
+		if len(w.Parts) == 0 {
+			continue
+		}
+		lit, ok := w.Parts[0].(*syntax.Lit)
+		if !ok {
+			continue
+		}
+		if name, _, ok := strings.Cut(lit.Value, "="); ok && validName(name) {
+			e.shadowed[name] = true
+		}
+	}
+}
+
+func (e *expander) shadowedNames() []string {
+	names := map[string]bool{}
+	for name := range e.assigned {
+		names[name] = true
+	}
+	for _, set := range []map[string]bool{e.unknown, e.opaque, e.numeric, e.shadowed} {
+		for name := range set {
+			names[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
 }
 
 func (e *expander) settle(file *syntax.File) {
@@ -311,13 +352,17 @@ func (e *expander) collectBases(file *syntax.File) {
 			return true
 		}
 		program, ok := wordText(args[0])
+		if ok && domain.ProgramKey(program) == "eval" && evalChangesDir(args[1:]) {
+			e.opaqueBase(call)
+			return true
+		}
 		if !ok || !slices.Contains(folderChanges, domain.ProgramKey(program)) {
 			return true
 		}
 		e.cdCalls = append(e.cdCalls, call.Pos().Offset())
 		targets := args[1:]
 		for len(targets) > 0 {
-			if t, ok := wordText(targets[0]); ok && strings.HasPrefix(t, "-") {
+			if t, ok := wordText(targets[0]); ok && strings.HasPrefix(t, "-") && t != previousFolder {
 				targets = targets[1:]
 				continue
 			}
@@ -328,17 +373,17 @@ func (e *expander) collectBases(file *syntax.File) {
 			targetsOf[call] = []string{filepath.Clean(e.home)}
 			return true
 		}
+		if t, ok := wordText(targets[0]); ok && t == previousFolder {
+			e.opaqueBase(targets[0])
+			return true
+		}
 		paths, opaque, ok := e.paths(targets[0])
 		switch {
 		case !ok:
 			e.unclear = true
 			return true
 		case opaque:
-			e.baseOpaque = true
-			if e.cdOpaque == nil {
-				e.cdOpaque = targets[0]
-			}
-			e.cdTargets = append(e.cdTargets, [2]uint{targets[0].Pos().Offset(), targets[0].End().Offset()})
+			e.opaqueBase(targets[0])
 			return true
 		}
 		for _, p := range paths {
@@ -370,6 +415,30 @@ func (e *expander) collectBases(file *syntax.File) {
 		return true
 	})
 	e.basesReady = true
+}
+
+func (e *expander) opaqueBase(n syntax.Node) {
+	e.baseOpaque = true
+	if e.cdOpaque == nil {
+		e.cdOpaque = n
+	}
+	e.cdTargets = append(e.cdTargets, [2]uint{n.Pos().Offset(), n.End().Offset()})
+}
+
+func evalChangesDir(args []*syntax.Word) bool {
+	for _, w := range args {
+		text, ok := wordText(w)
+		if !ok {
+			return true
+		}
+		tokens := strings.FieldsFunc(text, func(r rune) bool {
+			return r != '_' && r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		})
+		if slices.ContainsFunc(tokens, func(t string) bool { return slices.Contains(folderChanges, t) || t == "popd" }) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *expander) basesAt(offset uint) []string {
@@ -665,8 +734,8 @@ func (e *expander) literal(text string, first, quoted, assignment bool) ([]strin
 		}
 		return []string{expanded}, true
 	}
-	if quoted || assignment {
-		return []string{escapeGlob(unescape(text, quoted))}, true
+	if quoted {
+		return []string{escapeGlob(unescape(text, true))}, true
 	}
 	if name, value, ok := strings.Cut(text, "="); ok && first && strings.HasPrefix(value, "~") && assignmentShaped(name) {
 		expanded, ok := e.tildes(value, true)

@@ -188,7 +188,8 @@ func (p *Policy) placeHold(c domain.Classification, root string) string {
 	}{
 		{c.Writes, func(path string) string { return places.WriteHold(path, root, c.RealRoot, false) }},
 		{c.Trees, func(path string) string { return places.WriteHold(path, root, c.RealRoot, true) }},
-		{c.Links, func(path string) string { return places.LinkHold(path, root, c.RealRoot) }},
+		{c.Links, func(path string) string { return places.LinkHold(path, root, c.RealRoot, false) }},
+		{c.HardLinks, func(path string) string { return places.LinkHold(path, root, c.RealRoot, true) }},
 		{c.Passed, func(path string) string { return places.PassedHold(path, root, c.RealRoot) }},
 	}
 	for _, check := range checks {
@@ -234,6 +235,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 			if depth == domain.MaxShellDepth {
 				return domain.HoldNesting
 			}
+			script.Unknown = c.Shadowed
 			if hold := p.commandHold(p.cfg.Classifier.Classify(script, root), root, depth+1); hold != "" {
 				return hold
 			}
@@ -279,6 +281,7 @@ func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int)
 			continue
 		}
 		for _, script := range reached.Scripts {
+			script.Unknown = c.Shadowed
 			if why := p.callsAlwaysAsk(p.cfg.Classifier.Classify(script, root), root, depth+1); why != "" {
 				return why
 			}

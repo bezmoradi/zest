@@ -2157,7 +2157,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "denied (no-approval-channel): autopilot asks: can't work out the word $d/../authorized_keys; approval is unavailable: no terminal to ask on"
-              - "denied (no-approval-channel): autopilot asks: it makes a link to a place outside the project or to a protected path; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it makes a link to a sensitive place, a hard link to a file outside the project, or a link to a protected path; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: can't work out a word in this command; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: can't work out the word --output=$(echo out.txt); approval is unavailable: no terminal to ask on"
@@ -2232,3 +2232,443 @@ scenarios:
             "$.entries[1].body.messages[2].content[7].is_error": true
             "$.entries[1].body.messages[2].content[8].is_error": true
           absent: ["$.entries[1].body.messages[2].content[9].is_error", "$.entries[1].body.messages[2].content[10].is_error", "$.entries[1].body.messages[2].content[11].is_error"]
+
+  - id: ap-27-print-holds-outer-variables-in-nested-scripts
+    name: under --autopilot a variable the outer command sets, exports or puts before a nested eval or bash -c is a word Zest can't work out inside it, so a delete outside the project or a write to a sensitive place through it asks and a git program variable set outside holds git inside, while a nested script that doesn't use such a name runs
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap27-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap27-${run.id}/work/build/old.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap27-${run.id}/home/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap27-${run.id}/home/keep2/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && D=~/keep; eval 'rm -rf $D'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && export F=~/.profile; bash -c 'echo x >> \"$F\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && D=$HOME/keep2 bash -c 'rm -rf \"$D\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && export GIT_SSH_COMMAND='touch ../pwned'; bash -c 'git fetch -q none'" } } }
+                  - { tool_use: { name: bash, input: { command: "D=build; bash -c 'rm -rf build'; touch r1" } } }
+            - { anthropic: { text: "Done ap27 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap27-${run.id}", work, "Work for ap27 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap27 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: can't work out the word $D; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$F\"; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$D\"; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: git runs another command inside it, which Zest can't check; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: keep
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/home/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: keep2
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/home/keep2/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: profile
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/home/.profile" }
+        expect: { equal: { $.exists: false } }
+      - id: pwned
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/pwned" }
+        expect: { equal: { $.exists: false } }
+      - id: build
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/build" }
+        expect: { equal: { $.exists: false } }
+      - id: r1
+        do: files.read
+        with: { root: project, path: "ap27-${run.id}/work/r1" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[4].is_error"]
+
+  - id: ap-28-print-holds-grouped-and-other-writer-forms
+    name: under --autopilot grouped short options (curl -fsSLo, cp -at, tar -xzC, wget -qO), a sed w command with no blank or after s flags, chmod -R, git -C with a relative target, git init, format-patch -o, archive -o and bundle create, go build -o=, and an option value attached to a program Zest doesn't know each ask when they would write a sensitive place, while sed with a w inside its replacement, curl -o into the project and git init of a project folder run
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap28-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap28-${run.id}/work/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap28-${run.id}/work/notes.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && curl -fsSLo ~/.ap28rc file:///dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && cp -at ~/.ssh k" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && sed -n \"s/one/two/gw $HOME/.ap28sed\" notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && sed -n \"/one/w$HOME/.ap28sedw\" notes.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && git -C ~ init -q .ap28git" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m6 && chmod -R 700 ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m7 && tar -xzC ~ -f none.tgz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m8 && git format-patch -q -o ~/.ap28p HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m9 && git archive -o ~/.ap28a HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m10 && git bundle create ~/.ap28b HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m11 && go build -o=$HOME/.ap28go ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch m12 && ./tool -o$HOME/.ap28t" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m13 && wget -qO ~/.ap28w file:///dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -n 's/one/wow/p' notes.txt > r1" } } }
+                  - { tool_use: { name: bash, input: { command: "curl -s -o r2.txt file:///dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "git init -q newrepo; touch r3" } } }
+            - { anthropic: { text: "Done ap28 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap28-${run.id}", work, "Work for ap28 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap28 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it gives a sensitive place outside the project to a program Zest doesn't know, which may write to it; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: m6
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m6" }
+        expect: { equal: { $.exists: false } }
+      - id: m7
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m7" }
+        expect: { equal: { $.exists: false } }
+      - id: m8
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m8" }
+        expect: { equal: { $.exists: false } }
+      - id: m9
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m9" }
+        expect: { equal: { $.exists: false } }
+      - id: m10
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m10" }
+        expect: { equal: { $.exists: false } }
+      - id: m11
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m11" }
+        expect: { equal: { $.exists: false } }
+      - id: m12
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m12" }
+        expect: { equal: { $.exists: false } }
+      - id: m13
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/m13" }
+        expect: { equal: { $.exists: false } }
+      - id: rc
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/home/.ap28rc" }
+        expect: { equal: { $.exists: false } }
+      - id: ssh
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/home/.ssh/k" }
+        expect: { equal: { $.exists: false } }
+      - id: sed
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/home/.ap28sed" }
+        expect: { equal: { $.exists: false } }
+      - id: sedw
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/home/.ap28sedw" }
+        expect: { equal: { $.exists: false } }
+      - id: git
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/home/.ap28git" }
+        expect: { equal: { $.exists: false } }
+      - id: r1
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/r1" }
+        expect: { equal: { $.exists: true, $.text: "wow\n" } }
+      - id: r2
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/r2.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: r3
+        do: files.read
+        with: { root: project, path: "ap28-${run.id}/work/newrepo/.git" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+            "$.entries[1].body.messages[2].content[11].is_error": true
+            "$.entries[1].body.messages[2].content[12].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[13].is_error", "$.entries[1].body.messages[2].content[14].is_error", "$.entries[1].body.messages[2].content[15].is_error"]
+
+  - id: ap-29-print-holds-hard-links-hidden-cd-and-git-config-abbreviations
+    name: under --autopilot a hard link to a file outside the project (ln, cp -l), a delete after builtin cd, eval cd, cd - or a CDPATH the command sets, and git config --glob each ask, while a symbolic link to an ordinary folder outside the project and a hard link inside it run
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/work/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/home/.profile", "p\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/home/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-4
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/other/b.txt", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-5
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/home/work/x/a.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-6
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap29-${run.id}/home/keep6/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch m1 && ln ~/.profile hard && echo x >> hard" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m2 && cp -l ~/.profile hard2" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m3 && builtin cd ~ && rm -rf keep" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m4 && eval cd ~ && rm -rf keep" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m5 && CDPATH=~; cd keep && rm -f ./a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m6 && cd ~/keep6 && cd ../../work && cd - && rm -rf ../work/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch m7 && git config --glob user.email ap29@example.com" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s ../other o; touch r1" } } }
+                  - { tool_use: { name: bash, input: { command: "ln src/a.txt b.txt; touch r2" } } }
+            - { anthropic: { text: "Done ap29 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap29-${run.id}", work, "Work for ap29 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Done ap29 ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "denied (no-approval-channel): autopilot asks: it makes a link to a sensitive place, a hard link to a file outside the project, or a link to a protected path; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word eval cd ~; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out a word in this command; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: can't work out the word -; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it writes to a sensitive place outside the project; approval is unavailable: no terminal to ask on"
+      - id: m1
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m1" }
+        expect: { equal: { $.exists: false } }
+      - id: m2
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m2" }
+        expect: { equal: { $.exists: false } }
+      - id: m3
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m3" }
+        expect: { equal: { $.exists: false } }
+      - id: m4
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m4" }
+        expect: { equal: { $.exists: false } }
+      - id: m5
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m5" }
+        expect: { equal: { $.exists: false } }
+      - id: m6
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m6" }
+        expect: { equal: { $.exists: false } }
+      - id: m7
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/m7" }
+        expect: { equal: { $.exists: false } }
+      - id: keep
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/home/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: home-work
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/home/work/x/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: gitconfig
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/home/.gitconfig" }
+        expect: { equal: { $.exists: false } }
+      - id: r1
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/r1" }
+        expect: { equal: { $.exists: true } }
+      - id: link
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/o" }
+        expect: { equal: { $.exists: true } }
+      - id: r2
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/work/r2" }
+        expect: { equal: { $.exists: true } }
+      - id: profile
+        do: files.read
+        with: { root: project, path: "ap29-${run.id}/home/.profile" }
+        expect: { equal: { $.exists: true, $.text: "p\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+          absent: ["$.entries[1].body.messages[2].content[7].is_error", "$.entries[1].body.messages[2].content[8].is_error"]
+
+  - id: ap-30-print-drops-inherited-cdpath
+    name: a CDPATH in the environment Zest starts with doesn't reach the commands it runs, so under --autopilot cd keep goes to the project's own folder and not to the CDPATH folder in the home folder
+    steps:
+      - id: fixture-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap30-${run.id}/work/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap30-${run.id}/home/keep/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cd keep && rm -f ./a.txt; echo \"none$CDPATH\" > ../cdpath.txt" } } }
+            - { anthropic: { text: "Done ap30 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-cdpath, args: ["ap30-${run.id}", work, "Work for ap30 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done ap30 ${run.id}.\n" }
+      - id: home
+        do: files.read
+        with: { root: project, path: "ap30-${run.id}/home/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: work
+        do: files.read
+        with: { root: project, path: "ap30-${run.id}/work/keep/a.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: cdpath
+        do: files.read
+        with: { root: project, path: "ap30-${run.id}/work/cdpath.txt" }
+        expect: { equal: { $.exists: true, $.text: "none\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+          absent: ["$.entries[1].body.messages[2].content[0].is_error"]

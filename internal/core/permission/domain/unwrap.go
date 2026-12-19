@@ -14,6 +14,7 @@ type Script struct {
 	Text        string
 	Args        []string
 	ArgsUnknown bool
+	Unknown     []string
 }
 
 type option int

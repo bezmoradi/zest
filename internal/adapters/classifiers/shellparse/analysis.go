@@ -3,7 +3,6 @@ package shellparse
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -27,7 +26,7 @@ var (
 	}
 	fileWriters = []string{
 		"tee", "cp", "mv", "install", "ln", "dd", "truncate", "rsync", "perl", "chmod", "chown", "chgrp", "patch",
-		"curl", "wget", "tar", "unzip",
+		"curl", "wget", "tar", "unzip", "link",
 	}
 	destWriters  = []string{"cp", "mv", "install", "ln", "rsync"}
 	modeWriters  = []string{"chmod", "chown", "chgrp"}
@@ -40,9 +39,9 @@ var (
 		"timeout", "sudo", "doas", "exec", "xargs", "find", "git", "sed", "go", "make", "npm", "pnpm", "yarn", "cargo",
 	}
 	gitCloneValues   = []string{"-b", "--branch", "-o", "--origin", "--depth", "-c", "--config", "--reference", "--separate-git-dir", "-u", "--upload-pack", "-j", "--jobs", "--filter", "--shallow-since", "--shallow-exclude", "--bundle-uri", "--server-option", "--template"}
+	gitInitValues    = []string{"--template", "--separate-git-dir", "-b", "--initial-branch", "--object-format", "--ref-format"}
 	findOutputs      = []string{"-printf", "-fprint", "-fprint0", "-fprintf", "-ls", "-fls"}
 	gitOutputOptions = []string{"--output", "-o", "-O"}
-	sedWriteCommand  = regexp.MustCompile(`(?m)(?:^|[;{}\s/0-9$])[wW][ \t]+([^;\n]+)`)
 	readOnlyGit      = []string{
 		"log", "diff", "show", "rev-parse", "merge-base", "blame", "annotate", "ls-files", "ls-tree", "grep", "status", "shortlog",
 		"describe", "cat-file", "rev-list", "name-rev", "show-ref", "diff-tree", "diff-files", "diff-index", "for-each-ref",
@@ -253,6 +252,7 @@ type textTarget struct {
 	tree    bool
 	at      uint
 	implied bool
+	passed  bool
 }
 
 type linkUse struct {
@@ -266,6 +266,7 @@ type callUse struct {
 	destTree                                   bool
 	texts                                      []textTarget
 	links                                      []linkUse
+	hardLinks                                  []int
 	deletesUnseen, deletesOutside              bool
 }
 
@@ -334,9 +335,12 @@ func (a *analysis) call(n *syntax.CallExpr) {
 		if a.throughLink(paths) {
 			a.unclear(n)
 		}
-		if target.tree {
+		switch {
+		case target.passed:
+			a.out.Passed = append(a.out.Passed, paths...)
+		case target.tree:
 			a.out.Trees = append(a.out.Trees, paths...)
-		} else {
+		default:
 			a.out.Writes = append(a.out.Writes, paths...)
 		}
 		if !target.implied {
@@ -360,6 +364,9 @@ func (a *analysis) call(n *syntax.CallExpr) {
 	}
 	for _, l := range use.links {
 		a.link(found, l)
+	}
+	for _, k := range use.hardLinks {
+		a.out.HardLinks = append(a.out.HardLinks, found[k]...)
 	}
 }
 
@@ -543,30 +550,51 @@ type flagValues struct {
 }
 
 func valuesOf(c reachedCommand, short, long []string) flagValues {
+	var letters strings.Builder
+	for _, name := range short {
+		letters.WriteString(strings.TrimPrefix(name, "-"))
+	}
 	var out flagValues
+	add := func(text string) {
+		if text != "-" {
+			out.texts = append(out.texts, text)
+		}
+	}
 	for j := c.start + 1; j < c.end; j++ {
 		w := c.words[j-c.start]
 		if w == "--" {
 			break
 		}
-		for _, name := range long {
-			if w == name && j+1 < c.end {
-				out.indexes = append(out.indexes, j+1)
+		if strings.HasPrefix(w, "--") {
+			name, value, attached := strings.Cut(w, "=")
+			if !slices.ContainsFunc(long, func(full string) bool { return abbreviates(name, full) }) {
+				continue
 			}
-			if value, ok := strings.CutPrefix(w, name+"="); ok {
-				out.texts = append(out.texts, value)
-			}
-		}
-		for _, name := range short {
 			switch {
-			case w == name && j+1 < c.end:
+			case attached:
+				add(value)
+			case j+1 < c.end:
 				out.indexes = append(out.indexes, j+1)
-			case strings.HasPrefix(w, name) && len(w) > len(name) && !strings.HasPrefix(w, "--"):
-				out.texts = append(out.texts, w[len(name):])
+			}
+			continue
+		}
+		if len(w) < 2 || w[0] != '-' {
+			continue
+		}
+		if at := strings.IndexAny(w[1:], letters.String()); letters.Len() > 0 && at >= 0 {
+			switch rest := w[at+2:]; {
+			case rest != "":
+				add(rest)
+			case j+1 < c.end:
+				out.indexes = append(out.indexes, j+1)
 			}
 		}
 	}
 	return out
+}
+
+func abbreviates(word, full string) bool {
+	return len(word) > len("--") && strings.HasPrefix(full, word)
 }
 
 func (use *callUse) mark(values flagValues, source func(int) int, at uint, tree bool) {
@@ -608,11 +636,19 @@ func (a *analysis) writes(program string, n *syntax.CallExpr, form callForm, c r
 		use.mark(valuesOf(c, []string{"-o"}, []string{"--output"}), source, at, false)
 		use.mark(valuesOf(c, []string{"-d"}, []string{"--directory"}), source, at, true)
 	case slices.Contains(modeWriters, program):
-		if len(operands) > 1 && !slices.ContainsFunc(c.words, func(w string) bool { return strings.HasPrefix(w, "--reference") }) {
-			markAll(operands[1:])
-		} else {
-			markAll(operands)
+		recursive := hasFlag(c, "R", "--recursive")
+		for _, j := range operands {
+			if recursive {
+				use.trees[source(j)] = true
+			} else {
+				use.written[source(j)] = true
+			}
 		}
+	case program == "link":
+		if len(operands) > 0 {
+			use.hardLinks = append(use.hardLinks, source(operands[0]))
+		}
+		markAll(operands[min(1, len(operands)):])
 	case slices.Contains(destWriters, program):
 		a.destWrites(program, c, operands, source, at, use)
 	case program == "sed" || program == "perl":
@@ -631,30 +667,73 @@ func (a *analysis) writes(program string, n *syntax.CallExpr, form callForm, c r
 			}
 		}
 	case program == "curl":
-		use.mark(valuesOf(c, []string{"-o"}, []string{"--output"}), source, at, false)
+		use.mark(valuesOf(c, []string{"-o", "-D", "-c"}, []string{"--output", "--dump-header", "--cookie-jar", "--trace", "--trace-ascii", "--stderr"}), source, at, false)
 		use.mark(valuesOf(c, nil, []string{"--output-dir"}), source, at, true)
 	case program == "wget":
-		use.mark(valuesOf(c, []string{"-O"}, []string{"--output-document"}), source, at, false)
+		use.mark(valuesOf(c, []string{"-O", "-o", "-a"}, []string{"--output-document", "--output-file", "--append-output"}), source, at, false)
 		use.mark(valuesOf(c, []string{"-P"}, []string{"--directory-prefix"}), source, at, true)
 	case program == "tar":
 		a.tarWrites(c, source, at, use)
 	case program == "unzip":
 		use.mark(valuesOf(c, []string{"-d"}, nil), source, at, true)
 	case program == "go":
-		use.mark(valuesOf(c, []string{"-o"}, nil), source, at, true)
+		use.mark(goOutput(c), source, at, true)
 	case program == "git":
 		a.gitWrites(c, source, at, use)
 	case !slices.Contains(knownReaders, program) && !slices.Contains(fileWriters, program) && !deletes(program, c.words):
 		for _, j := range operands {
 			use.passed[source(j)] = true
 		}
+		for _, value := range attachedValues(c, operands) {
+			use.texts = append(use.texts, textTarget{text: value, at: at, implied: true, passed: true})
+		}
 	}
+}
+
+func goOutput(c reachedCommand) flagValues {
+	var out flagValues
+	for j := c.start + 1; j < c.end; j++ {
+		w := c.words[j-c.start]
+		if w == "-o" || w == "--o" {
+			if j+1 < c.end {
+				out.indexes = append(out.indexes, j+1)
+			}
+			continue
+		}
+		for _, name := range []string{"-o=", "--o="} {
+			if value, ok := strings.CutPrefix(w, name); ok {
+				out.texts = append(out.texts, value)
+			}
+		}
+	}
+	return out
+}
+
+func attachedValues(c reachedCommand, operands []int) []string {
+	var out []string
+	for j := c.start + 1; j < c.end; j++ {
+		w := c.words[j-c.start]
+		if slices.Contains(operands, j) || len(w) < 3 || w[0] != '-' {
+			continue
+		}
+		value := w[2:]
+		if strings.HasPrefix(w, "--") {
+			_, value, _ = strings.Cut(w, "=")
+		} else if _, after, ok := strings.Cut(w, "="); ok {
+			value = after
+		}
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func (a *analysis) destWrites(program string, c reachedCommand, operands []int, source func(int) int, at uint, use *callUse) {
 	recursive := program == "cp" && hasFlag(c, "rRa", "--recursive", "--archive") ||
 		program == "rsync" && hasFlag(c, "ra", "--recursive", "--archive")
 	symbolic := program == "ln" && hasFlag(c, "s", "--symbolic") || program == "cp" && hasFlag(c, "s", "--symbolic-link")
+	hard := program == "ln" && !symbolic || program == "cp" && hasFlag(c, "l", "--link")
 	target := valuesOf(c, []string{"-t"}, []string{"--target-directory"})
 	use.mark(target, source, at, recursive)
 	targets := operands
@@ -681,6 +760,15 @@ func (a *analysis) destWrites(program string, c reachedCommand, operands []int, 
 	if symbolic && len(operands) == 1 {
 		use.links = append(use.links, linkUse{source: source(operands[0]), dest: -1, text: c.words[operands[0]-c.start]})
 	}
+	if hard {
+		sources := operands
+		if len(operands) > 1 && len(target.indexes)+len(target.texts) == 0 {
+			sources = operands[:len(operands)-1]
+		}
+		for _, j := range sources {
+			use.hardLinks = append(use.hardLinks, source(j))
+		}
+	}
 }
 
 func (a *analysis) tarWrites(c reachedCommand, source func(int) int, at uint, use *callUse) {
@@ -706,27 +794,59 @@ func (a *analysis) tarWrites(c reachedCommand, source func(int) int, at uint, us
 }
 
 func (a *analysis) gitWrites(c reachedCommand, source func(int) int, at uint, use *callUse) {
-	use.mark(valuesOf(c, nil, []string{"--output"}), source, at, false)
 	sub := c.start + domain.GitSubcommandAt(c.words)
+	dir, moved := gitFolder(c.words[1 : min(sub, c.end)-c.start])
+	mark := func(values flagValues, tree bool) {
+		if moved {
+			values = values.from(dir, c)
+		}
+		use.mark(values, source, at, tree)
+	}
+	implied := func(text string) {
+		if moved && !filepath.IsAbs(text) && !strings.HasPrefix(text, "~") {
+			text = filepath.Join(dir, text)
+		}
+		use.texts = append(use.texts, textTarget{text: text, at: at, implied: true})
+	}
+	mark(valuesOf(c, nil, []string{"--output"}), false)
 	if sub >= c.end {
 		return
 	}
 	rest := c.words[sub-c.start+1:]
-	switch c.words[sub-c.start] {
-	case "clone":
+	operand := func(values []string, skip int) []int {
 		var plain []int
-		for j := sub + 1; j < c.end; j++ {
+		for j := sub + 1 + skip; j < c.end; j++ {
 			w := c.words[j-c.start]
 			switch {
-			case slices.Contains(gitCloneValues, w):
+			case slices.Contains(values, w):
 				j++
 			case strings.HasPrefix(w, "-"):
 			default:
 				plain = append(plain, j)
 			}
 		}
-		if len(plain) > 1 {
-			use.trees[source(plain[1])] = true
+		return plain
+	}
+	switch c.words[sub-c.start] {
+	case "clone":
+		if plain := operand(gitCloneValues, 0); len(plain) > 1 {
+			mark(flagValues{indexes: plain[1:2]}, true)
+		}
+		mark(valuesOf(c, nil, []string{"--separate-git-dir"}), true)
+	case "init":
+		if plain := operand(gitInitValues, 0); len(plain) > 0 {
+			mark(flagValues{indexes: plain[:1]}, true)
+		}
+		mark(valuesOf(c, nil, []string{"--separate-git-dir"}), true)
+	case "format-patch":
+		mark(valuesOf(c, []string{"-o"}, []string{"--output-directory"}), true)
+	case "archive":
+		mark(valuesOf(c, []string{"-o"}, nil), false)
+	case "bundle":
+		if len(rest) > 0 && rest[0] == "create" {
+			if plain := operand(nil, 1); len(plain) > 0 {
+				mark(flagValues{indexes: plain[:1]}, false)
+			}
 		}
 	case "config":
 		if !domain.GitConfigWrites(rest) {
@@ -735,15 +855,51 @@ func (a *analysis) gitWrites(c reachedCommand, source func(int) int, at uint, us
 		file := valuesOf(c, []string{"-f"}, []string{"--file"})
 		switch {
 		case len(file.indexes)+len(file.texts) > 0:
-			use.mark(file, source, at, false)
-		case slices.Contains(rest, "--global"):
-			use.texts = append(use.texts, textTarget{text: "~/.gitconfig", at: at, implied: true})
-		case slices.Contains(rest, "--system"):
-			use.texts = append(use.texts, textTarget{text: "/etc/gitconfig", at: at, implied: true})
+			mark(file, false)
+		case slices.ContainsFunc(rest, func(w string) bool { return abbreviates(w, "--global") }):
+			implied("~/.gitconfig")
+		case slices.ContainsFunc(rest, func(w string) bool { return abbreviates(w, "--system") }):
+			implied("/etc/gitconfig")
 		case !domain.HarmlessGitKey(domain.GitConfigKey(rest)):
-			use.texts = append(use.texts, textTarget{text: ".git/config", at: at, implied: true})
+			implied(".git/config")
 		}
 	}
+}
+
+func gitFolder(options []string) (string, bool) {
+	dir, moved := "", false
+	for i := 0; i+1 < len(options); i++ {
+		if options[i] != "-C" {
+			continue
+		}
+		i++
+		moved = true
+		if next := options[i]; filepath.IsAbs(next) || strings.HasPrefix(next, "~") || dir == "" {
+			dir = next
+		} else {
+			dir = filepath.Join(dir, next)
+		}
+	}
+	return dir, moved
+}
+
+func (v flagValues) from(dir string, c reachedCommand) flagValues {
+	var out flagValues
+	for _, text := range append(slices.Clone(v.texts), indexTexts(v.indexes, c)...) {
+		if text != "" && !filepath.IsAbs(text) && !strings.HasPrefix(text, "~") {
+			text = filepath.Join(dir, text)
+		}
+		out.texts = append(out.texts, text)
+	}
+	return out
+}
+
+func indexTexts(indexes []int, c reachedCommand) []string {
+	out := make([]string, 0, len(indexes))
+	for _, j := range indexes {
+		out = append(out, c.words[j-c.start])
+	}
+	return out
 }
 
 func sedWriteTargets(words []string) []string {
@@ -752,23 +908,51 @@ func sedWriteTargets(words []string) []string {
 	for i := 1; i < len(words); i++ {
 		w := words[i]
 		switch {
-		case w == "-e" || w == "--expression":
-			explicit = true
-			if i+1 < len(words) {
-				scripts = append(scripts, words[i+1])
-				i++
+		case w == "--":
+			i = len(words)
+		case strings.HasPrefix(w, "--"):
+			name, value, attached := strings.Cut(w, "=")
+			switch {
+			case abbreviates(name, "--expression"):
+				explicit = true
+				if !attached && i+1 < len(words) {
+					i++
+					value = words[i]
+				}
+				scripts = append(scripts, value)
+			case abbreviates(name, "--file"):
+				explicit = true
+				if !attached {
+					i++
+				}
 			}
-		case strings.HasPrefix(w, "--expression="):
-			explicit = true
-			scripts = append(scripts, strings.TrimPrefix(w, "--expression="))
-		case w == "-f" || w == "--file":
-			explicit = true
-			i++
+		case len(w) > 1 && w[0] == '-':
+			for k := 1; k < len(w); k++ {
+				switch w[k] {
+				case 'e':
+					explicit = true
+					value := w[k+1:]
+					if value == "" && i+1 < len(words) {
+						i++
+						value = words[i]
+					}
+					scripts = append(scripts, value)
+				case 'f':
+					explicit = true
+					if k+1 == len(w) {
+						i++
+					}
+				case 'i', 'I', 'l':
+				default:
+					continue
+				}
+				break
+			}
 		}
 	}
 	if !explicit {
 		for _, w := range words[1:] {
-			if !strings.HasPrefix(w, "-") {
+			if w != "" && !strings.HasPrefix(w, "-") {
 				scripts = append(scripts, w)
 				break
 			}
@@ -776,11 +960,170 @@ func sedWriteTargets(words []string) []string {
 	}
 	var out []string
 	for _, script := range scripts {
-		for _, m := range sedWriteCommand.FindAllStringSubmatch(script, -1) {
-			out = append(out, strings.TrimSpace(m[1]))
+		targets, ok := sedScriptWrites(script)
+		if !ok {
+			return []string{""}
 		}
+		out = append(out, targets...)
 	}
 	return out
+}
+
+type sedReader struct {
+	text string
+	at   int
+}
+
+func (r *sedReader) more() bool { return r.at < len(r.text) }
+
+func (r *sedReader) peek() byte {
+	if r.more() {
+		return r.text[r.at]
+	}
+	return 0
+}
+
+func (r *sedReader) skip(set string) {
+	for r.more() && strings.IndexByte(set, r.text[r.at]) >= 0 {
+		r.at++
+	}
+}
+
+func (r *sedReader) line() string {
+	end := strings.IndexByte(r.text[r.at:], '\n')
+	if end < 0 {
+		end = len(r.text) - r.at
+	}
+	text := r.text[r.at : r.at+end]
+	r.at += end
+	return text
+}
+
+func (r *sedReader) until(stops string) {
+	for r.more() && strings.IndexByte(stops, r.text[r.at]) < 0 {
+		r.at++
+	}
+}
+
+func (r *sedReader) delimited(delim byte) bool {
+	for r.more() {
+		c := r.text[r.at]
+		r.at++
+		switch c {
+		case '\\':
+			r.at++
+		case delim:
+			return true
+		}
+	}
+	return false
+}
+
+func (r *sedReader) address() bool {
+	switch c := r.peek(); {
+	case c >= '0' && c <= '9':
+		r.skip("0123456789")
+		if r.peek() == '~' {
+			r.at++
+			r.skip("0123456789")
+		}
+	case c == '$':
+		r.at++
+	case c == '/':
+		r.at++
+		if !r.delimited('/') {
+			return false
+		}
+		r.skip("IM")
+	case c == '\\':
+		r.at++
+		delim := r.peek()
+		r.at++
+		if delim == 0 || !r.delimited(delim) {
+			return false
+		}
+		r.skip("IM")
+	}
+	return true
+}
+
+const (
+	sedBlanks      = " \t"
+	sedSeparators  = " \t\n;"
+	sedPlain       = "{}=dDgGhHxnNpPzF"
+	sedNumbered    = "lqQL"
+	sedLabelled    = ":btT"
+	sedWholeLine   = "rRev"
+	sedWriteFile   = "wW"
+	sedText        = "aic"
+	sedSubstFlags  = "gpiImMe0123456789"
+	sedAddressMore = "+~"
+)
+
+func sedScriptWrites(script string) ([]string, bool) {
+	r := &sedReader{text: script}
+	var out []string
+	for {
+		r.skip(sedSeparators)
+		if !r.more() {
+			return out, true
+		}
+		if r.peek() == '#' {
+			r.line()
+			continue
+		}
+		if !r.address() {
+			return nil, false
+		}
+		r.skip(sedBlanks)
+		if r.peek() == ',' {
+			r.at++
+			r.skip(sedBlanks)
+			if strings.IndexByte(sedAddressMore, r.peek()) >= 0 {
+				r.at++
+			}
+			if !r.address() {
+				return nil, false
+			}
+		}
+		r.skip(sedBlanks + "!")
+		if !r.more() {
+			return nil, false
+		}
+		command := r.peek()
+		r.at++
+		switch {
+		case strings.IndexByte(sedPlain, command) >= 0:
+		case strings.IndexByte(sedNumbered, command) >= 0:
+			r.skip(sedBlanks + "0123456789")
+		case strings.IndexByte(sedLabelled, command) >= 0:
+			r.until(";\n")
+		case strings.IndexByte(sedWholeLine, command) >= 0:
+			r.line()
+		case strings.IndexByte(sedWriteFile, command) >= 0:
+			out = append(out, strings.TrimLeft(r.line(), sedBlanks))
+		case strings.IndexByte(sedText, command) >= 0:
+			for strings.HasSuffix(r.line(), "\\") && r.more() {
+				r.at++
+			}
+		case command == 's' || command == 'y':
+			delim := r.peek()
+			r.at++
+			if delim == 0 || delim == '\n' || delim == '\\' || !r.delimited(delim) || !r.delimited(delim) {
+				return nil, false
+			}
+			if command == 'y' {
+				continue
+			}
+			r.skip(sedSubstFlags)
+			if r.peek() == 'w' {
+				r.at++
+				out = append(out, strings.TrimLeft(r.line(), sedBlanks))
+			}
+		default:
+			return nil, false
+		}
+	}
 }
 
 func operandsOf(c reachedCommand) []int {
