@@ -23,12 +23,12 @@ func (l Loaded) FolderBlock() string {
 	return domain.FolderBlock(l.Files)
 }
 
-func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, sessionRoot string, folders []string, used int) Loaded {
+func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, withLocal bool, sessionRoot string, folders []string, used int) Loaded {
 	var out Loaded
 	left := max(domain.MaxBytes-used, 0)
 	for _, rel := range folders {
 		folder := domain.Folder{Base: sessionRoot, Rel: rel}
-		for _, names := range folder.Names() {
+		for _, names := range folder.Names(withLocal) {
 			if f, ok := out.readFirst(ctx, src, rules, folder, names, &left); ok {
 				f.Folder = rel
 				out.Files = append(out.Files, f)
@@ -39,7 +39,7 @@ func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.F
 	return out
 }
 
-func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, home, sessionRoot string) Loaded {
+func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, withLocal bool, home, sessionRoot string) Loaded {
 	var out Loaded
 	project, err := src.ProjectRoot(ctx, sessionRoot)
 	if err != nil {
@@ -56,7 +56,7 @@ func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRule
 	}
 	left := domain.MaxBytes
 	for _, folder := range chain {
-		for _, names := range folder.Names() {
+		for _, names := range folder.Names(withLocal) {
 			f, ok := out.readFirst(ctx, src, rules, folder, names, &left)
 			if ok {
 				out.Files = append(out.Files, f)

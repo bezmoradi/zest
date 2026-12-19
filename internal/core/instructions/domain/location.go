@@ -44,11 +44,15 @@ func (f Folder) File(name string) Location {
 	return Location{Base: f.Base, Rel: path.Join(f.Rel, name)}
 }
 
-func (f Folder) Names() [][]string {
+func (f Folder) Names(withLocal bool) [][]string {
+	main, local := MainNames, LocalNames
 	if f.Personal {
-		return [][]string{PersonalMainNames, PersonalLocalName}
+		main, local = PersonalMainNames, PersonalLocalName
 	}
-	return [][]string{MainNames, LocalNames}
+	if !withLocal {
+		return [][]string{main}
+	}
+	return [][]string{main, local}
 }
 
 type Content struct {

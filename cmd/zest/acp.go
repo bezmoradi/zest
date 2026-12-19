@@ -358,19 +358,20 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	core := agentservices.NewSessions(agentservices.SessionDeps{
-		Sessions:      h.lifecycle,
-		Workspaces:    fixedWorkspace(ws),
-		Instructions:  instructionsFor{rules: newInstructionRules(cfg.Paths)},
-		Sink:          setup.Sink,
-		Outputs:       h.store,
-		Changes:       newReviewChanges(cfg),
-		Reviews:       h.store,
-		Notes:         h.store,
-		Snapshots:     newSnapshots(cfg),
-		ReviewPrompts: prompts,
-		MergeTool:     mergedfindings.Tool{},
-		TypedText:     typedText,
-		Tracer:        h.tracer,
+		Sessions:           h.lifecycle,
+		Workspaces:         fixedWorkspace(ws),
+		Instructions:       sessionInstructions(cfg.Paths),
+		ReviewInstructions: reviewerInstructions(cfg.Paths),
+		Sink:               setup.Sink,
+		Outputs:            h.store,
+		Changes:            newReviewChanges(cfg),
+		Reviews:            h.store,
+		Notes:              h.store,
+		Snapshots:          newSnapshots(cfg),
+		ReviewPrompts:      prompts,
+		MergeTool:          mergedfindings.Tool{},
+		TypedText:          typedText,
+		Tracer:             h.tracer,
 	}, agentservices.SessionConfig{ZestVersion: VERSION, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
 }

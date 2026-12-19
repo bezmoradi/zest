@@ -20,9 +20,10 @@ import (
 var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
-	rn      *run
-	ctx     context.Context
-	stopAll context.CancelFunc
+	rn           *run
+	ctx          context.Context
+	stopAll      context.CancelFunc
+	instructions domain.Instructions
 
 	mu       sync.Mutex
 	progress domain.ReviewProgress
@@ -38,7 +39,7 @@ type reviewRun struct {
 }
 
 func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd {
-	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.MergeTool == nil || len(r.deps.ReviewPrompts) == 0 {
+	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.MergeTool == nil || r.deps.ReviewInstructions == nil || len(r.deps.ReviewPrompts) == 0 {
 		return domain.ReviewEnd{Refused: errNoReview.Error()}
 	}
 	rn, err := r.newRun(ctx)
@@ -121,11 +122,17 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't save the change's diff: " + err.Error()}
 		}
 	}
+	instructions := rn.deps.ReviewInstructions.Load(rn.ctx, rn.cfg.SessionRoot)
+	for _, notice := range instructions.Notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return domain.ReviewEnd{RunEnd: outputError(err)}
+		}
+	}
 	brief := domain.ReviewBrief{Change: change, Prompts: req.Prompts, Focus: req.Focus, DiffFile: diffFile, Now: started}.Text()
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
 	rv := &reviewRun{
-		rn: rn, ctx: ctx, stopAll: cancel,
+		rn: rn, ctx: ctx, stopAll: cancel, instructions: instructions,
 		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
 		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
 	}
@@ -360,6 +367,8 @@ func (rv *reviewRun) agent(id int, asker, system, brief string) agentResult {
 		parentCallID: fmt.Sprintf("review-%d", id),
 		savedOutput:  true,
 		toolRecords:  true,
+		instructions: rn.deps.ReviewInstructions,
+		loaded:       rv.instructions,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
 	return agentResult{text: sink.answer, end: end, limits: limits}

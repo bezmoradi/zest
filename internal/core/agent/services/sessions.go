@@ -25,13 +25,14 @@ type SessionDeps struct {
 	Outputs      sessionports.OutputStore
 	Tracer       contracts.Tracer
 
-	Changes       ports.ChangeFinder
-	Reviews       sessionports.ReviewStore
-	ReviewPrompts []domain.ReviewerPrompt
-	MergeTool     ports.MergeTool
-	Notes         ports.SessionNotes
-	TypedText     func(message string) string
-	Snapshots     sessionports.SnapshotStore
+	Changes            ports.ChangeFinder
+	Reviews            sessionports.ReviewStore
+	ReviewPrompts      []domain.ReviewerPrompt
+	ReviewInstructions ports.ProjectInstructions
+	MergeTool          ports.MergeTool
+	Notes              ports.SessionNotes
+	TypedText          func(message string) string
+	Snapshots          sessionports.SnapshotStore
 }
 
 type SessionConfig struct {
@@ -166,16 +167,17 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ExploreApprover: settings.ExploreApprover,
 		Tracer:          s.deps.Tracer,
 
-		Changes:       s.deps.Changes,
-		ReviewTools:   sess.workspace.ReviewTools,
-		ReviewPrompts: s.deps.ReviewPrompts,
-		MergeTool:     s.deps.MergeTool,
-		Reviews:       s.deps.Reviews,
-		Notes:         s.deps.Notes,
-		Watch:         sess.workspace.Watch,
-		Snapshots:     s.snapshots(sess.Header),
-		BuilderTools:  sess.workspace.BuilderTools,
-		BuilderNotes:  sess.workspace.BuilderNotes,
+		Changes:            s.deps.Changes,
+		ReviewTools:        sess.workspace.ReviewTools,
+		ReviewPrompts:      s.deps.ReviewPrompts,
+		ReviewInstructions: s.deps.ReviewInstructions,
+		MergeTool:          s.deps.MergeTool,
+		Reviews:            s.deps.Reviews,
+		Notes:              s.deps.Notes,
+		Watch:              sess.workspace.Watch,
+		Snapshots:          s.snapshots(sess.Header),
+		BuilderTools:       sess.workspace.BuilderTools,
+		BuilderNotes:       sess.workspace.BuilderNotes,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,

@@ -115,17 +115,26 @@ func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, erro
 }
 
 type instructionsFor struct {
-	rules instructionRules
+	rules     instructionRules
+	withLocal bool
 }
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
+func sessionInstructions(paths configs.Paths) instructionsFor {
+	return instructionsFor{rules: newInstructionRules(paths), withLocal: true}
+}
+
+func reviewerInstructions(paths configs.Paths) instructionsFor {
+	return instructionsFor{rules: newInstructionRules(paths)}
+}
+
 func (i instructionsFor) Load(ctx context.Context, root string) agentdomain.Instructions {
-	return projectInstructions(ctx, root, i.rules)
+	return projectInstructions(ctx, root, i.rules, i.withLocal)
 }
 
 func (i instructionsFor) Folders(ctx context.Context, root string, folders []string, used int) agentdomain.Instructions {
-	return folderInstructions(ctx, root, folders, used, i.rules)
+	return folderInstructions(ctx, root, folders, used, i.rules, i.withLocal)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {

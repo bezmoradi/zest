@@ -38,17 +38,18 @@ type Deps struct {
 	ExploreApprover permissionports.Approver
 	Tracer          contracts.Tracer
 
-	Changes       ports.ChangeFinder
-	ReviewTools   ports.ToolRegistry
-	MergeTool     ports.MergeTool
-	ReviewPrompts []domain.ReviewerPrompt
-	Reviews       sessionports.ReviewStore
-	Notes         ports.SessionNotes
-	Watch         ports.ShellWatch
-	Snapshots     sessionports.Snapshots
-	Instructions  ports.ProjectInstructions
-	BuilderTools  ports.ToolRegistry
-	BuilderNotes  ports.SessionNotes
+	Changes            ports.ChangeFinder
+	ReviewTools        ports.ToolRegistry
+	MergeTool          ports.MergeTool
+	ReviewPrompts      []domain.ReviewerPrompt
+	ReviewInstructions ports.ProjectInstructions
+	Reviews            sessionports.ReviewStore
+	Notes              ports.SessionNotes
+	Watch              ports.ShellWatch
+	Snapshots          sessionports.Snapshots
+	Instructions       ports.ProjectInstructions
+	BuilderTools       ports.ToolRegistry
+	BuilderNotes       ports.SessionNotes
 }
 
 type Config struct {

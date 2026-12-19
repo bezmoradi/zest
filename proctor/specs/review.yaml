@@ -5934,6 +5934,132 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: rv-54-instruction-files-for-every-reviewer
+    name: /review sends every reviewer and every adjudicator the project's instruction files in its first message, in the project-instructions block the main conversation gets, but never CLAUDE.local.md, which the main conversation does get
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv54-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: agents
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv54-${run.id}/AGENTS.md", "Shared rule rv54 ${run.id}: keep functions short.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: local
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv54-${run.id}/CLAUDE.local.md", "Personal note rv54 ${run.id}: never share this.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit-all, "rv54-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv54-${run.id}/notes.txt", "Plain notes rv54 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv54-${run.id}/CLAUDE.local.md" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "Personal note rv54" } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | High | Notes leak rv54 ${run.id} | notes.txt:1 |\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with:
+          route: review_merge
+          answers:
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak rv54 ${run.id}", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "Remove line 1.", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks claim rv54 ${run.id}" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "rv54-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 2 reviewers, 1 finding", "Adjudicator: HOLDS; fix: untested.", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "\nShared rule rv54 ${run.id}: keep functions short.\n</file>\n</project-instructions>\n\n"] }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["Personal note rv54", "CLAUDE.local.md"] }
+      - id: security-saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: "Report of the security reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n<project-instructions>\n" }
+          excludes: { $.text: ["Personal note rv54", "CLAUDE.local.md"] }
+      - id: merged
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "| 1 | High | Notes leak rv54 ${run.id} | notes.txt:1 |" }
+      - id: adjudicated
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "\nShared rule rv54 ${run.id}: keep functions short.\n</file>\n</project-instructions>\n\n", "leaks claim rv54 ${run.id}"] }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["Personal note rv54", "CLAUDE.local.md"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Hello rv54 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: main-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Hello rv54 ${run.id}" }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "Shared rule rv54 ${run.id}: keep functions short.", "Personal note rv54 ${run.id}: never share this."] }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

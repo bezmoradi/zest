@@ -109,6 +109,7 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 		system:       domain.ExploreSystemPrompt(rn.cfg.SessionRoot),
 		parentCallID: callID,
 		neverAsks:    domain.ExploreNeverAsks,
+		instructions: rn.deps.Instructions,
 	})
 	rn.helpers.add(h)
 	return rn.ask(ctx, h, a)

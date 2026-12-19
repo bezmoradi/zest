@@ -19,6 +19,8 @@ type helperRun struct {
 	neverAsks    string
 	savedOutput  bool
 	toolRecords  bool
+	instructions ports.ProjectInstructions
+	loaded       domain.Instructions
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -30,7 +32,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		Hooks:    rn.deps.Hooks,
 		Tracer:   rn.deps.Tracer,
 
-		Instructions: rn.deps.Instructions,
+		Instructions: h.instructions,
 	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),
@@ -39,6 +41,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		Limits:                h.limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
+		Instructions:          h.loaded,
 		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
 		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
 		ParentCallID:          h.parentCallID,
