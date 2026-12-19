@@ -1515,3 +1515,58 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+  - id: hk-22-error-end-line-says-error-once
+    name: in the terminal UI a run that stops because a turn_end hook still fails after three tries ends with one line, ✗ error, the reason not repeated in brackets, then the message naming the hook
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk22-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk22-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'event = "turn_end"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Try one ${run.id}." } }
+            - { anthropic: { text: "Try two ${run.id}." } }
+            - { anthropic: { text: "Try three ${run.id}." } }
+            - { anthropic: { text: "Try four ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "hk22-${run.id}", "End with a hook ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ error: the turn_end hook sh -c 'exit 1' still failed after Zest sent the model back 3 times, so the run stops here\n" }
+          excludes: { $.stdout_text: ["error (error)"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
