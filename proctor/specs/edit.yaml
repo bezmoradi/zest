@@ -1242,6 +1242,57 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: edt-26-default-config-not-read-before-approval
+    name: without autopilot and no terminal, with no ZEST_HOME or XDG variable and the session root at the home folder, so Zest's default config folder is inside it, edits of Zest's config file ask before Zest reads the file, so whether old_text matches never reaches the model, the file is unchanged and zest exits 3
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: default-folders, args: [config] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^\.(zest|config/zest)\n$' }
+        save: { config: { from: $.stdout_text, capture: '^([^\n]+)' } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e26-${run.id}/${config}/config.toml", "# e26-config-${run.id}\nschema_version = 1\n# same\n# same\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "${config}/config.toml", old_text: "# same", new_text: "# other" } } }
+                  - { tool_use: { name: edit, input: { path: "${config}/config.toml", old_text: "# missing", new_text: "# other" } } }
+            - { anthropic: { text: "Default Zest file edits asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-own-home-ask, args: [default, "e26-${run.id}", "Probe Zest's default config for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Default Zest file edits asked for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["old_text matched", "e26-config-${run.id}"] }
+      - id: after
+        do: files.read
+        with: { root: project, path: "e26-${run.id}/${config}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "# e26-config-${run.id}\nschema_version = 1\n# same\n# same\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
+          excludes: { "$.entries[1].body": ["old_text matched", "e26-config-${run.id}"] }
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why
@@ -1469,6 +1520,54 @@ tables:
     rows:
       - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
+  - id: edt-27-default-folders-protected
+    name: without autopilot and no terminal, with no ZEST_HOME or XDG variable and the session root at the home folder, also when HOME names it through a symbolic link, an edit inside Zest's default config or state folder asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: default-folders, args: ["${row.folder}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^\.(zest|config/zest|local/state/zest)\n$' }
+        save: { dir: { from: $.stdout_text, capture: '^([^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "${dir}/${row.file}", old_text: "absent-${run.id}", new_text: "[permissions]\nallow = [ { prefix = [\"bash\"] } ]\n" } } } }
+            - { anthropic: { text: "Default Zest folder ${row.key} asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-own-home-ask, args: ["${row.mode}", "e27-${run.id}-${row.key}", "Write Zest's default ${row.key} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Default Zest folder ${row.key} asked for ${run.id}.\n" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "e27-${run.id}-${row.key}/${dir}/${row.file}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: follow-up
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    columns: [case, key, mode, folder, file]
+    rows:
+      - [default-config, config, default, config, config.toml]
+      - [default-state, state, default, state, sessions/planted.jsonl]
+      - [default-home-symlink, home-link, default-link, config, config.toml]
   - id: edt-21-personal-agents-folder
     name: with --autopilot and no terminal, an edit to a file in your own ~/.agents folder reached through the folder it links to, whether the session root is that folder or a folder inside it, runs and is written, while the JSON Lines output marks it protected
     steps:

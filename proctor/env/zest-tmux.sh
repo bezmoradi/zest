@@ -128,6 +128,25 @@ start-own-folders | start-below-own-home)
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$(dirname "$dir")" "$self" hold "$@"
 	fi
 	;;
+start-default-home)
+	[ $# -ge 4 ] || fail "usage: start-default-home SESSION COLUMNS ROWS HOME FOLDER [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a home is a path below the project folder, not '$3'" ;;
+	esac
+	case $4 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the home folder, not '$4'" ;;
+	esac
+	home="$PWD/$3"
+	dir="$home/$4"
+	[ -d "$dir" ] || fail "no folder $3/$4"
+	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+	shift 4
+	fresh
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env -u ZEST_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME "HOME=$home" "$self" hold "$@"
+	;;
 start-under-home)
 	[ $# -ge 3 ] || fail "usage: start-under-home SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"

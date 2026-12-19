@@ -103,7 +103,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-own-home-ask:
           program: /bin/sh
-          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home-ask: $2 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in xdg) o="$PWD/../zest-home/$2"; XDG_CONFIG_HOME="$o/config"; XDG_STATE_HOME="$o/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; *) exit 64;; esac; shift 2; exec zest --print "$@"', print-own-home-ask]
+          args: [-c, 'case "$2" in "" | /* | *..*) echo "print-own-home-ask: $2 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$2"; case "$1" in xdg) o="$PWD/../zest-home/$2"; XDG_CONFIG_HOME="$o/config"; XDG_STATE_HOME="$o/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;; default) mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME;; default-link) mkdir -p "$d" && ln -s "$d" "$d-link" && cd "$d" || exit 65; HOME="$d-link"; export HOME;; *) exit 64;; esac; shift 2; exec zest --print "$@"', print-own-home-ask]
           kind: act
           targets: [model]
           extra_args: 3
@@ -114,6 +114,12 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        default-folders:
+          program: /bin/sh
+          args: [-c, 'case "$1" in config) f=.config/zest;; state) f=.local/state/zest;; *) echo "default-folders: $1 is config or state" >&2; exit 64;; esac; if [ "$(uname -s)" = Darwin ]; then f=.zest; fi; printf "%s\n" "$f"', default-folders]
+          kind: observe
+          extra_args: 1
+          timeout: 10s
         print-auto-home:
           program: /bin/sh
           args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-home]
