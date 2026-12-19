@@ -204,3 +204,234 @@ scenarios:
         expect:
           equal: { $.exists: true, $.mode: "0600" }
           excludes: { $.text: [proctor-dummy-key-not-a-secret, "Use a refused key for ${run.id}"] }
+
+  - id: err-01-plain-text-body
+    name: a 400 whose body is plain text, not the API's error format, shows a one-line excerpt of that text after the note, with the status and the request ID kept, and is not sent again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 400
+              headers: { request-id: "req-err01-${run.id}", Content-Type: text/plain }
+              text: "Gateway refused the request for ${run.id}:\n\ttool type web_search_20250305 is not allowed\n"
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet a plain gateway for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): Gateway refused the request for ${run.id}: tool type web_search_20250305 is not allowed [request-id req-err01-${run.id}]" }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 400 }
+
+  - id: err-02-html-body
+    name: a 400 whose body is an HTML page shows the page's text in one line, with its line breaks and tabs collapsed and its terminal escape sequences removed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 400
+              headers: { Content-Type: text/html }
+              text: "<html>\r\n<head><title>400 Bad Request</title></head>\r\n<body>\e[31mrefused for ${run.id}\e[0m\e]0;owned\a</body>\r\n</html>\r\n"
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet an HTML gateway for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): <html> <head><title>400 Bad Request</title></head> <body>refused for ${run.id}</body> </html>" }
+          excludes: { $.stderr_text: ["\e", "owned", "\r"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 400 }
+
+  - id: err-03-other-json-shape
+    name: a 400 whose body is JSON in another shape, such as {"detail":...} or {"error":"..."}, shows that JSON as the excerpt instead of a bare Bad Request
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { detail: "model not allowed for ${run.id}" } }
+            - { status: 400, json: { error: "quota header missing for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: detail
+        do: zest.run
+        with: { command: print, args: ["Meet a detail body for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): {\"detail\":\"model not allowed for ${run.id}\"}" }
+      - id: error-string
+        do: zest.run
+        with: { command: print, args: ["Meet an error string for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): {\"error\":\"quota header missing for ${run.id}\"}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 400, "$.entries[1].status": 400 }
+
+  - id: err-04-excerpt-redacted-and-capped
+    name: an error body that echoes the request's headers never shows the API key, on screen, in the JSON Lines output, in the journal or in the log, and a long body is cut at 300 characters with an ellipsis
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 400
+              text: "echoed for ${run.id}: x-api-key: proctor-dummy-key-not-a-secret; anthropic-version: 2023-06-01; padding aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa tail-${run.id} proctor-dummy-key-not-a-secret"
+            - status: 400
+              text: "echoed again for ${run.id}: x-api-key: proctor-dummy-key-not-a-secret"
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet an echoing gateway for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["(the body isn't the API's error format): echoed for ${run.id}: x-api-key: [redacted]; anthropic-version: 2023-06-01; padding aaaa", "aaaaaaaaaa…\n"] }
+          excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, "tail-${run.id}"] }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl, args: ["Meet an echoing gateway again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
+          contains: { $.stdout_text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: log
+        do: files.read
+        with: { root: state, path: logs/zest.log }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 400, "$.entries[1].status": 400 }
+
+  - id: err-05-gateway-web-hint
+    name: when an endpoint set through ANTHROPIC_BASE_URL rejects a request that offers the web tools with a 400, in the API's error format or not, the error adds one line saying the endpoint may not support the web tools and how to turn them off
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, text: "unsupported tool for ${run.id}" }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "tools.2: unknown type for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: plain
+        do: zest.run
+        with: { command: print, args: ["Meet a gateway without web for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(the body isn't the API's error format): unsupported tool for ${run.id}\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+      - id: api-format
+        do: zest.run
+        with: { command: print, args: ["Meet a gateway again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): tools.2: unknown type for ${run.id}\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+      - id: offered-web
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[0].status": 400
+            "$.entries[1].status": 400
+            "$.entries[0].body.tools[?@.name=='web_search'].type": web_search_20250305
+            "$.entries[1].body.tools[?@.name=='web_fetch'].type": web_fetch_20250910
+
+  - id: err-06-no-web-hint
+    name: the web tools line is left out when web.enabled is false, and when the endpoint answers with a status other than 400
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/err06-${run.id}/config.toml", 'schema_version = 1\n\n[web]\nenabled = false\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-check
+        do: files.read
+        with: { root: state, path: "err06-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: 'enabled = false' }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, text: "refused without web for ${run.id}" }
+            - { status: 403, text: "forbidden for ${run.id}" }
+            - { status: 422, json: { type: error, error: { type: invalid_request_error, message: "unprocessable for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: web-off
+        do: zest.run
+        with: { command: print-home, args: ["Answer without the web for ${run.id}"], env: { ZEST_HOME: "${state}/err06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(the body isn't the API's error format): refused without web for ${run.id}" }
+          excludes: { $.stderr_text: "web tools" }
+      - id: forbidden
+        do: zest.run
+        with: { command: print, args: ["Meet a forbidding gateway for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(HTTP 403): Forbidden (the body isn't the API's error format): forbidden for ${run.id}" }
+          excludes: { $.stderr_text: "web tools" }
+      - id: unprocessable
+        do: zest.run
+        with: { command: print, args: ["Meet an unprocessable answer for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(HTTP 422): unprocessable for ${run.id}" }
+          excludes: { $.stderr_text: "web tools" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, "$.entries[0].status": 400, "$.entries[1].status": 403, "$.entries[2].status": 422 }
+          excludes: { "$.entries[0].body.tools": [web_search, web_fetch] }

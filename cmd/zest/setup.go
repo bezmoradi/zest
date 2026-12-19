@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -27,6 +28,7 @@ const (
 	themeKey      = "ui.theme"
 	notifyKey     = "ui.notify"
 	providerKey   = "provider.name"
+	webKey        = "web.enabled"
 	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone     = "Setup is done."
 	setupSettings = "Change these later with /settings."
@@ -272,6 +274,19 @@ func (s uiSettings) SaveVerbosity(level string) error {
 
 func (s uiSettings) SaveNotify(setting string) error {
 	_, err := configs.SetValue(s.src, notifyKey, setting)
+	return err
+}
+
+func (s uiSettings) Web() (bool, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return false, err
+	}
+	return cfg.Web, nil
+}
+
+func (s uiSettings) SaveWeb(on bool) error {
+	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
 	return err
 }
 

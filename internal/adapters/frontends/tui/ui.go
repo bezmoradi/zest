@@ -110,6 +110,7 @@ type Config struct {
 	ProjectFiles  func(context.Context) ([]string, error)
 	SymbolWidth   int
 	Verbosity     string
+	Web           bool
 
 	MaxRunCostMicroUSD int64
 }

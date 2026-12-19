@@ -91,7 +91,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	defer cancel()
 	for attempt := 0; ; attempt++ {
 		a.traceRequest(req.Trace, attempt+1, body)
-		r := a.attempt(ctx, reqCtx, body, betas, key.Reveal(), req.Model, onText)
+		r := a.attempt(ctx, reqCtx, body, betas, key, req.Model, onText)
 		if r.err == nil {
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
@@ -113,7 +113,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	}
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas, key, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
 	t := &timing{start: time.Now()}
 	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
@@ -126,7 +126,7 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas, key, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -140,7 +140,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
 	}
-	httpReq.Header.Set("x-api-key", key)
+	httpReq.Header.Set("x-api-key", key.Reveal())
 	httpReq.Header.Set("anthropic-version", apiVersion)
 	httpReq.Header.Set("anthropic-beta", betas)
 	httpReq.Header.Set("content-type", "application/json")
@@ -159,7 +159,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return statusFailure(res, requestID)
+		return a.statusFailure(res, requestID, key)
 	}
 
 	asm := &assembler{onText: onText}

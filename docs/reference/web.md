@@ -22,7 +22,14 @@ While web is on, a [command tool](command-tools.md) can't be named `web_search` 
 enabled = false
 ```
 
-`web.enabled = false` turns search and page reading off together, from the next start. `zest config set web.enabled false` writes it. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+`web.enabled = false` turns search and page reading off together, from the next start. `zest config set web.enabled false` writes it, and so does the Web search row of `/settings`, which shows `off, after a restart of Zest` until Zest starts again. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+
+Some gateways and proxies in front of the API, set through `base_url` or `ANTHROPIC_BASE_URL` (`OPENAI_BASE_URL` with OpenAI), refuse requests that offer the provider's web tools. When an endpoint other than the provider's own answers 400 while web is on, the error ends with a line saying so, which doesn't claim the web tools are the cause:
+
+```text
+✗ error (error): invalid request (HTTP 400): Bad Request (the body isn't the API's error format): unsupported tool type
+  this endpoint may not support the provider's web tools; zest config set web.enabled false turns them off
+```
 
 ## What you see
 

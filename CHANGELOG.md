@@ -6,6 +6,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - Zest takes no undo snapshots in a session whose root is `ZEST_HOME`, the config folder or the state folder, or lies inside one, as it already does at the home folder: before, the snapshots copied Zest's session journals, logs and their own store, and `/undo` could restore or delete them. The first task that changes files says so, and `/undo` refuses its tasks with the reason ([commands.md](docs/reference/commands.md#undo)).
 - In the terminal UI, the bell or desktop notification that says a run finished, or that Zest needs your approval, now comes after the lines it follows are printed, instead of sometimes before the end of the run's answer when the answer's start was still being printed.
+- An error answer whose body isn't the API's error format, such as a gateway's plain text, an HTML page or JSON in another shape like `{"detail": "..."}`, now shows a one-line excerpt of that body after `(the body isn't the API's error format):`, with the status and request ID as before, instead of only `Bad Request`. The excerpt is cut at 300 characters, its escape sequences are removed, and every copy of the API key in it is shown as `[redacted]`, also in the journal and the log. Both providers ([contracts.md](docs/reference/contracts.md#provider-errors)).
+- When an endpoint set through `base_url` or the provider's `*_BASE_URL` variable answers 400 to a request that offers the web tools, the error adds a line saying the endpoint may not support them and that `zest config set web.enabled false` turns them off ([web.md](docs/reference/web.md#turning-them-off)).
+- `/settings` has a Web search row that turns web search and page reading on or off, saving `web.enabled` as `zest config set web.enabled` does; it takes effect when Zest starts again ([commands.md](docs/reference/commands.md#in-the-session)).
 
 ## 0.4.0 (2026-12-18)
 

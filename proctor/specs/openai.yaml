@@ -709,7 +709,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: oa-14-retry-rules
-    name: with OpenAI, a 409 is sent again as with Anthropic, and an error answer that isn't JSON, such as a proxy's HTML page, is reported by its status, not its body
+    name: with OpenAI, a 409 is sent again as with Anthropic, and an error answer that isn't JSON, such as a proxy's HTML page, is reported by its status with a one-line excerpt of its body
     steps:
       - id: state
         do: zest.run
@@ -751,8 +751,7 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Meet a proxy for ${run.id}"], env: { ZEST_HOME: "${state}/oa14-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "Bad Request" }
-          excludes: { $.stderr_text: ["<html>", "proxy page for ${run.id}"] }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): <html><body>proxy page for ${run.id}</body></html>" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
@@ -1338,6 +1337,57 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+  - id: oa-24-foreign-error-bodies
+    name: with OpenAI, a 400 whose body is plain text or JSON in another shape shows a one-line excerpt of it, a body that echoes the Authorization header never shows the key, and the web tools line is added for an endpoint set through OPENAI_BASE_URL while web is on
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa24-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, headers: { x-request-id: "req-oa24-${run.id}" }, text: "gateway said:\n  authorization: Bearer proctor-dummy-key-not-a-secret\n  web_search is not allowed for ${run.id}\n" }
+            - { status: 400, json: { detail: "model not allowed for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: plain
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a plain gateway for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [redacted] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: detail
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a detail body for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): {\"detail\":\"model not allowed for ${run.id}\"}" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "oa24-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, "$.entries[0].status": 400, "$.entries[1].status": 400, "$.entries[0].body.tools[?@.type=='web_search'].type": web_search }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, and the password never appears in the message

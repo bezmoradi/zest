@@ -21,6 +21,8 @@ import (
 const (
 	resendBackoff  = 2 * time.Second
 	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
+	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
+	badRequest     = 400
 )
 
 type Deps struct {
@@ -504,11 +506,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 			continue
 		}
-		return conversation.Response{}, providerEnd(err, perr, resent), false
+		return conversation.Response{}, providerEnd(err, perr, resent, req.Web), false
 	}
 }
 
-func providerEnd(err error, perr *conversation.ProviderError, resent bool) domain.RunEnd {
+func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
@@ -518,6 +520,9 @@ func providerEnd(err error, perr *conversation.ProviderError, resent bool) domai
 	msg := err.Error()
 	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
 		msg += keyRefusedHint
+	}
+	if perr != nil && web && perr.CustomEndpoint && perr.Status == badRequest {
+		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
 }

@@ -285,6 +285,13 @@ Proctor can't make the cleanup after a command fail: that needs a leftover proce
 - Steps: with a real Anthropic key and the default config, ask `zest` "search the web for the Go 1.27 release notes, then read the page you find"; then ask a follow-up question in the same session, and once more after `zest --continue`. Ask `zest --print --output jsonl` a question that needs several searches. Repeat the first two with `provider.name = "openai"`. Then set `web.enabled = false` and ask the same.
 - Expected: each search shows one `⊙ web search <query> · $0.01` line and each page read one `⊙ web fetch <url>` line; no follow-up request is rejected (the encrypted results are sent back as they came); citations don't break the answer's text; a `pause_turn`, if one comes, continues without a message; the JSONL has one `web` record per search and the `usage` cost includes $0.01 per search; with OpenAI no fetch tool is offered and the follow-up isn't rejected for the `web_search_call` item sent back; with `web.enabled = false` the model says it can't search. Also ask Anthropic to fetch a URL that only a `bash` command printed: the line shows `failed: url_not_in_prior_context`.
 
+### HC-273: No web tools line for the provider's own endpoint
+
+Every Proctor run points `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` at the simulator, so a spec can't send a request to the provider's own endpoint.
+
+- Steps: with a real key, no `base_url` and no `ANTHROPIC_BASE_URL`, run `zest --print` with `--model claude-no-such-model` so the API answers 400 while web is on; repeat with `provider.name = "openai"` and a made-up `model.id`. Then set `ANTHROPIC_BASE_URL=https://api.anthropic.com` and repeat the first.
+- Expected: each run exits 1 with the API's own message and request ID, and no line about the web tools, including when the variable names the default endpoint.
+
 ## Session runner checks
 
 These need Docker, so they sit outside `proctor/specs/session-service.yaml`, which runs on every platform.

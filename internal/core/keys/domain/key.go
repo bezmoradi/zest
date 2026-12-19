@@ -32,6 +32,13 @@ func (k Key) Reveal() string {
 	return *k.secret
 }
 
+func (k Key) Redact(text string) string {
+	if k.secret == nil {
+		return text
+	}
+	return strings.ReplaceAll(text, *k.secret, redacted)
+}
+
 func (k Key) String() string {
 	return redacted
 }

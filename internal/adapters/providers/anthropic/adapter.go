@@ -35,6 +35,7 @@ type Config struct {
 	AutoCompactOff bool
 	CacheOneHour   bool
 	Tracer         contracts.Tracer
+	Sanitizer      contracts.Sanitizer
 }
 
 type Adapter struct {
@@ -48,6 +49,8 @@ type Adapter struct {
 	autoOff       bool
 	compactionOff atomic.Bool
 	tracer        contracts.Tracer
+	sanitizer     contracts.Sanitizer
+	custom        bool
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -56,9 +59,16 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("anthropic provider: no key store")
 	}
+	if cfg.Sanitizer == nil {
+		return nil, errors.New("anthropic provider: no sanitizer")
+	}
 	endpoint, err := messagesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the base URL is not usable: %w", err)
+	}
+	defaultEndpoint, err := messagesEndpoint(DefaultBaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("anthropic provider: the default base URL is not usable: %w", err)
 	}
 	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
 		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
@@ -77,6 +87,8 @@ func New(cfg Config) (*Adapter, error) {
 		compactAt: cfg.CompactAt,
 		autoOff:   cfg.AutoCompactOff,
 		tracer:    cfg.Tracer,
+		sanitizer: cfg.Sanitizer,
+		custom:    endpoint != defaultEndpoint,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}

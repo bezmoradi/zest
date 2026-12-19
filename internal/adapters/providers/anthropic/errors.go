@@ -73,7 +73,12 @@ func statusKind(status int, errType string) domain.ErrorKind {
 	return kindForType(errType, domain.ErrorServer)
 }
 
-func statusFailure(res *http.Response, requestID string) attemptResult {
+type apiKey interface {
+	Reveal() string
+	Redact(text string) string
+}
+
+func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey) attemptResult {
 	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
 	var body apiErrorBody
 	var bodyNote string
@@ -81,8 +86,8 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 	case readErr != nil:
 		bodyNote = fmt.Sprintf(" (reading the error body failed: %v)", readErr)
 	case len(raw) > 0:
-		if err := json.Unmarshal(raw, &body); err != nil {
-			bodyNote = " (the body isn't the API's error format)"
+		if err := json.Unmarshal(raw, &body); err != nil || (body.Error.Type == "" && body.Error.Message == "") {
+			bodyNote = wire.ForeignBodyNote(raw, key.Redact, a.sanitizer.Sanitize)
 		}
 	}
 	if requestID == "" {
@@ -90,10 +95,11 @@ func statusFailure(res *http.Response, requestID string) attemptResult {
 	}
 	status := res.StatusCode
 	pe := &domain.ProviderError{
-		Kind:      statusKind(status, body.Error.Type),
-		Status:    status,
-		RequestID: requestID,
-		Message:   body.Error.Message,
+		Kind:           statusKind(status, body.Error.Type),
+		Status:         status,
+		RequestID:      requestID,
+		Message:        body.Error.Message,
+		CustomEndpoint: a.custom,
 	}
 	if pe.Message == "" {
 		pe.Message = http.StatusText(status) + bodyNote

@@ -56,12 +56,13 @@ func (k ErrorKind) String() string {
 }
 
 type ProviderError struct {
-	Kind          ErrorKind
-	Status        int
-	RequestID     string
-	Message       string
-	StreamStarted bool
-	Usage         Usage
+	Kind           ErrorKind
+	Status         int
+	RequestID      string
+	Message        string
+	StreamStarted  bool
+	Usage          Usage
+	CustomEndpoint bool
 }
 
 func (e *ProviderError) Error() string {

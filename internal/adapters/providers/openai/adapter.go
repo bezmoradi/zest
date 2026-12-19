@@ -38,6 +38,7 @@ type Config struct {
 	Tracer    contracts.Tracer
 	CompactAt int
 	AutoOff   bool
+	Sanitizer contracts.Sanitizer
 }
 
 type Adapter struct {
@@ -50,6 +51,8 @@ type Adapter struct {
 	tracer    contracts.Tracer
 	compactAt int
 	autoOff   bool
+	sanitizer contracts.Sanitizer
+	custom    bool
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -58,9 +61,16 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("openai provider: no key store")
 	}
+	if cfg.Sanitizer == nil {
+		return nil, errors.New("openai provider: no sanitizer")
+	}
 	endpoint, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
+	}
+	defaultEndpoint, err := responsesEndpoint(DefaultBaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
 	}
 	if cfg.Effort != "" {
 		if p := EffortProblem(cfg.Effort); p != "" {
@@ -79,6 +89,8 @@ func New(cfg Config) (*Adapter, error) {
 		tracer:    cfg.Tracer,
 		compactAt: min(cfg.CompactAt, contextWindow-1),
 		autoOff:   cfg.AutoOff,
+		sanitizer: cfg.Sanitizer,
+		custom:    endpoint != defaultEndpoint,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
@@ -180,7 +192,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, model, body, key.Reveal(), onText, t)
+		r := a.attempt(ctx, reqCtx, model, body, key, onText, t)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {

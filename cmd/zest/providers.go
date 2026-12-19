@@ -75,6 +75,7 @@ func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 		Effort:    cfg.Effort,
 		CompactAt: cfg.CompactAtTokens,
 		AutoOff:   !cfg.AutoCompaction(),
+		Sanitizer: newSanitizer(),
 	})
 	if err != nil {
 		return nil, err
@@ -116,6 +117,7 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		CompactAt:      cfg.CompactAtTokens,
 		AutoCompactOff: !cfg.AutoCompaction(),
 		CacheOneHour:   personPauses,
+		Sanitizer:      newSanitizer(),
 	})
 	if err != nil {
 		return nil, err

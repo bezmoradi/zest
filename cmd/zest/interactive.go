@@ -260,6 +260,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
+		Web:           cfg.Web,
 		ProjectFiles: func(ctx context.Context) ([]string, error) {
 			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
 		},

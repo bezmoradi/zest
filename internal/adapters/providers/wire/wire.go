@@ -5,12 +5,16 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
 	LongestRetryAfter = 24 * time.Hour
 	MaxReplyBytes     = 64 << 20
+	maxExcerptRunes   = 300
+	excerptCut        = "…"
 )
 
 var ErrReplyTooLarge = fmt.Errorf("the reply is larger than %d MiB, more than any reply within the output limit", MaxReplyBytes>>20)
@@ -66,4 +70,22 @@ func (c *CappedReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.left -= int64(n)
 	return n, err
+}
+
+func ForeignBodyNote(raw []byte, redact, sanitize func(string) string) string {
+	excerpt := bodyExcerpt(raw, redact, sanitize)
+	if excerpt == "" {
+		return " (the body isn't the API's error format)"
+	}
+	return " (the body isn't the API's error format): " + excerpt
+}
+
+func bodyExcerpt(raw []byte, redact, sanitize func(string) string) string {
+	text := strings.Join(strings.Fields(redact(string(raw))), " ")
+	text = strings.Join(strings.Fields(sanitize(text)), " ")
+	if utf8.RuneCountInString(text) <= maxExcerptRunes {
+		return text
+	}
+	runes := []rune(text)
+	return strings.TrimSpace(string(runes[:maxExcerptRunes])) + excerptCut
 }

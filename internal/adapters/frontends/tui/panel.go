@@ -28,6 +28,7 @@ const (
 	alreadyInUse    = " is already in use"
 	savedForNew     = "saved for new sessions"
 	fromNextNew     = "from the next /new"
+	afterRestart    = "after a restart of Zest"
 )
 
 type Settings interface {
@@ -41,6 +42,8 @@ type Settings interface {
 	SaveNotify(setting string) error
 	SaveVerbosity(level string) error
 	SaveProvider(name string) (bool, error)
+	Web() (bool, error)
+	SaveWeb(on bool) error
 }
 
 type ProviderChoice struct {
@@ -60,6 +63,7 @@ const (
 	settingNotify
 	settingVerbosity
 	settingProvider
+	settingWeb
 	settingSession
 	settingFork
 )
@@ -74,6 +78,7 @@ var settingLabels = map[settingKind]string{
 	settingNotify:    "Notifications",
 	settingVerbosity: "Verbosity",
 	settingProvider:  "Provider",
+	settingWeb:       "Web search",
 }
 
 type settingRow struct {
@@ -170,6 +175,7 @@ func (m *model) settingRows() []settingRow {
 	if m.session.ReadOnly != nil {
 		rows = append(rows, settingRow{kind: settingReadOnly, value: onOff(m.readOnly) + thisSession})
 	}
+	rows = append(rows, settingRow{kind: settingWeb, value: m.webRow()})
 	if len(m.cfg.Providers) > 1 {
 		rows = append(rows, settingRow{kind: settingProvider, value: m.providerRow()})
 	}
@@ -278,6 +284,17 @@ func (m *model) openSetting(kind settingKind) {
 		}
 		p.pick = pickOf(p.choices, m.shownProvider())
 		p.note = "a new provider takes effect from the next /new"
+	case settingWeb:
+		saved, err := m.cfg.Settings.Web()
+		if err != nil {
+			m.commitFailure(err, "")
+			return
+		}
+		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		if saved {
+			p.pick = 1
+		}
+		p.note = "web search and page reads take effect " + afterRestart
 	case settingFork:
 		points, ok := m.forkPoints()
 		if !ok {
@@ -413,6 +430,13 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	case settingFork:
 		m.panelDone()
 		return m.forkCommand([]string{value})
+	case settingWeb:
+		if err := m.applyWeb(value == "on"); err != nil {
+			m.panel.problem = m.sanitize(err.Error())
+			return nil
+		}
+		m.panelDone()
+		return nil
 	case settingProvider:
 		if err := m.applyProvider(value); err != nil {
 			m.panel.problem = m.sanitize(err.Error())
@@ -775,6 +799,30 @@ func (m *model) applyProvider(name string) error {
 		tail += "; model.id is removed, so " + label + "'s default model is used"
 	}
 	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
+	return nil
+}
+
+func (m *model) webRow() string {
+	saved, err := m.cfg.Settings.Web()
+	if err != nil {
+		return "can't be read: " + m.sanitize(err.Error())
+	}
+	if saved != m.cfg.Web {
+		return onOff(saved) + ", " + afterRestart
+	}
+	return onOff(saved)
+}
+
+func (m *model) applyWeb(on bool) error {
+	if err := m.cfg.Settings.SaveWeb(on); err != nil {
+		return err
+	}
+	shown := "web search " + onOff(on)
+	if on == m.cfg.Web {
+		m.commitInfo([]span{{shown, m.th.plain}, {alreadyInUse + ", and is " + savedForNew, m.th.muted}})
+		return nil
+	}
+	m.commitDone([]span{{shown, m.th.plain}, {" " + afterRestart + ", and " + savedForNew, m.th.muted}})
 	return nil
 }
 

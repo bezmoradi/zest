@@ -96,7 +96,7 @@ type attemptResult struct {
 
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key string, onText domain.OnText, t *timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -109,7 +109,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
 	}
-	httpReq.Header.Set("authorization", "Bearer "+key)
+	httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
 	httpReq.Header.Set("content-type", "application/json")
 	httpReq.Header.Set("accept", "text/event-stream")
 	res, err := a.client.Do(httpReq)
@@ -125,7 +125,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return statusError(res, requestID)
+		return a.statusError(res, requestID, key)
 	}
 	asm := &assembled{model: model}
 	fail := func(pe *domain.ProviderError) attemptResult {
@@ -354,7 +354,12 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 	return pe
 }
 
-func statusError(res *http.Response, requestID string) attemptResult {
+type apiKey interface {
+	Reveal() string
+	Redact(text string) string
+}
+
+func (a *Adapter) statusError(res *http.Response, requestID string, key apiKey) attemptResult {
 	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxErrorBytes))
 	var body struct {
 		Error apiError `json:"error"`
@@ -367,9 +372,9 @@ func statusError(res *http.Response, requestID string) attemptResult {
 	case json.Unmarshal(raw, &body) == nil && body.Error.Message != "":
 		message = body.Error.Message
 	case len(raw) > 0:
-		message += " (the body isn't the API's error format)"
+		message += wire.ForeignBodyNote(raw, key.Redact, a.sanitizer.Sanitize)
 	}
-	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message}
+	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
 	switch {
 	case status == http.StatusUnauthorized:

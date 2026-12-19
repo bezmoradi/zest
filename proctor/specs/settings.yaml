@@ -811,7 +811,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n"] }
+          contains: { $.stdout_text: ["› Model            Claude Opus 5.5\n", "  Autopilot        off, this session only\n  Read-only        off, this session only\n  Web search       on\n  Provider         Anthropic\n  Notifications    auto\n"] }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Up] }
@@ -1516,7 +1516,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Model            Claude Sonnet 5.5\n  Effort           the model's default\n  Spending limit   no limit\n  Theme            default\n  Autopilot        off, this session only\n  Read-only        off, this session only\n  Provider         Anthropic\n  Notifications    auto\n" }
+          contains: { $.stdout_text: "› Model            Claude Sonnet 5.5\n  Effort           the model's default\n  Spending limit   no limit\n  Theme            default\n  Autopilot        off, this session only\n  Read-only        off, this session only\n  Web search       on\n  Provider         Anthropic\n  Notifications    auto\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Up, Up, Enter] }
@@ -2017,3 +2017,116 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n" } }
+
+  - id: st-13-settings-web
+    name: /settings has a Web search row; choosing off saves web.enabled = false exactly as zest config set web.enabled false writes it, the row says it waits for a restart of Zest, and choosing on again says on is already in use
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "st13-${run.id}", "100", "40", "st13-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "st13-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", Enter, Up, Up, Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Read-only        off, this session only\n› Web search       on\n  Provider         Anthropic\n" }
+      - id: list-open
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Web search · ↑↓ to move · Return/Enter to choose · Esc to go back", "  off\n› on\nweb search and page reads take effect after a restart of Zest\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ web search off after a restart of Zest, and saved for new sessions\n", "› Web search       off, after a restart of Zest\n"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/st13-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[web]\nenabled = false\n" } }
+      - id: set-elsewhere
+        do: zest.run
+        with: { command: config-set, args: [web.enabled, "false"], env: { ZEST_HOME: "${state}/keys/st13-cli-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set web.enabled = false in " }
+      - id: set-elsewhere-written
+        do: files.read
+        with: { root: state, path: "keys/st13-cli-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[web]\nenabled = false\n" } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["web search on is already in use, and is saved for new sessions", "› Web search       on\n"] }
+      - id: saved-on
+        do: files.read
+        with: { root: state, path: "keys/st13-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[web]\nenabled = true\n" } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "st13-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["st13-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
