@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A failed hook's line, in the session and with `--print`, ends with the first non-empty line it printed, from its stderr or else its stdout, such as `failed: exit code 1 · guard: the word forbidden is blocked`, and a call a `before_tool` hook blocks shows just `✗ denied (hook)` under it ([hooks.md](docs/reference/hooks.md#where-you-see-hook-runs)).
 - `/settings` lists its rows alphabetically, and so are its model, provider and theme lists, the first-run model list and the `/model` usage line; effort keeps its order from low to high. Left goes back from a list of choices as Esc does, but never closes the panel ([commands.md](docs/reference/commands.md#in-the-session)).
 - `provider.anthropic.max_retries` and `provider.openai.max_retries` set how many times a request is sent again after a 408, 409, 429 or server error before the answer starts, from 0 to 10; the default stays 2 ([config.md](docs/reference/config.md)).
 - `ui.context_usage` chooses when the status line shows how full the context window is: `auto` from 50%, as before, `always`, or `off`, which leaves out the 80% warning too ([config.md](docs/reference/config.md)).

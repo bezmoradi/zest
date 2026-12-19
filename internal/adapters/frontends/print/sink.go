@@ -51,7 +51,7 @@ func (s *Sink) Emit(ev domain.Event) error {
 		}
 		return s.flushAfterHooks(ev.CallID)
 	case domain.EventHookRun:
-		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe())
+		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
 		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
 			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)
 			return nil

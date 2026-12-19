@@ -62,13 +62,13 @@ func commandOutput(o agentdomain.Outcome) []string {
 	for i < len(lines) && i < 2 && isStatusLine(lines[i]) {
 		i++
 	}
-	if i >= len(lines) || !isStreamHeader(lines[i], "stdout") {
+	if i >= len(lines) || !agentdomain.IsStreamHeader(lines[i], "stdout") {
 		return nil
 	}
 	stdoutAt := i
 	stderrAt := -1
 	for j := len(lines) - 1; j > stdoutAt; j-- {
-		if isStreamHeader(lines[j], "stderr") {
+		if agentdomain.IsStreamHeader(lines[j], "stderr") {
 			stderrAt = j
 			break
 		}
@@ -87,11 +87,4 @@ func isStatusLine(line string) bool {
 		}
 	}
 	return false
-}
-
-func isStreamHeader(line, label string) bool {
-	if line == label+":" || line == label+": empty" {
-		return true
-	}
-	return strings.HasPrefix(line, label+" (truncated: ") && strings.HasSuffix(line, "):")
 }

@@ -115,7 +115,7 @@ scenarios:
         with: { command: ext-print, args: ["hk02-${run.id}", "Make the tests pass for ${run.id}"], env: { ZEST_HOME: "${state}/hk02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Fixed for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: /bin/sh -c [^\n]+\n  failed: exit code 1\n.*⚑ hook turn_end: /bin/sh -c [^\n]+\n  passed\n.*' }
+          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: /bin/sh -c [^\n]+\n  failed: exit code 1 · more detail\n.*⚑ hook turn_end: /bin/sh -c [^\n]+\n  passed\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1243,7 +1243,7 @@ scenarios:
         with: { command: ext-print, args: ["hk17-${run.id}", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${state}/hk17-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
-          contains: { $.stderr_text: "⚑ hook after_tool: sh -c 'cat > after.json; test -e ran-hk17 && echo '\\''formatter broke hk17'\\''; exit 1'\n  failed: exit code 1\n" }
+          contains: { $.stderr_text: "⚑ hook after_tool: sh -c 'cat > after.json; test -e ran-hk17 && echo '\\''formatter broke hk17'\\''; exit 1'\n  failed: exit code 1 · formatter broke hk17\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1327,7 +1327,7 @@ scenarios:
         with: { command: ext-print, args: ["hk18-${run.id}", "Make it pass for ${run.id}"], env: { ZEST_HOME: "${state}/hk18-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Fixed for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: sh -c [^\n]*first hk18[^\n]*\n  failed: exit code 1\n⚑ hook turn_end: sh -c [^\n]*second hk18[^\n]*\n  failed: exit code 2\n.*' }
+          matches: { $.stderr_text: '(?s).*⚑ hook turn_end: sh -c [^\n]*first hk18[^\n]*\n  failed: exit code 1 · first hk18\n⚑ hook turn_end: sh -c [^\n]*second hk18[^\n]*\n  failed: exit code 2 · second hk18\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1570,3 +1570,110 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+  - id: hk-23-failed-hook-says-why
+    name: in the terminal UI a before_tool hook that blocks a call shows, after its status, the first non-empty line of its stderr, and the denial under it says only denied (hook), not the hook and its status again
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk23-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = "echo ignored on stdout; printf '\\n  \\nguard: the word forbidden is blocked\\nsecond line\\n' >&2; exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'event = "before_tool"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo forbidden" } } } }
+            - { anthropic: { text: "Blocked by a hook ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "hk23-${run.id}", --autopilot, "Run a blocked command ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\\n  ↳ failed: exit code 1 · guard: the word forbidden is blocked\\n  ✗ denied \\(hook\\)\\n\\n◆ Blocked by a hook ${run.id}\\..*" }
+          excludes: { $.stdout_text: ["denied (hook):"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+  - id: hk-24-print-failed-hook-says-why
+    name: with --print a failed hook's second line on stderr adds the first non-empty line of its stderr, or of its stdout when stderr is empty, after its status
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk24-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = "echo stdout of hk24; echo 'stderr of hk24' >&2; exit 2"
+
+              [[hooks]]
+              event = "turn_end"
+              command = "printf '\\nonly stdout of hk24\\n'; exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'event = "turn_end"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ran-hk24" } } } }
+            - { anthropic: { text: "First reply ${run.id}." } }
+            - { anthropic: { text: "Second reply ${run.id}." } }
+            - { anthropic: { text: "Third reply ${run.id}." } }
+            - { anthropic: { text: "Fourth reply ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk24-${run.id}", --autopilot, "Touch a file for ${run.id}"], env: { ZEST_HOME: "${state}/hk24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: ["\n  failed: exit code 2 · stderr of hk24\n", "\n  failed: exit code 1 · only stdout of hk24\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }

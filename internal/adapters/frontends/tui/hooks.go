@@ -60,7 +60,7 @@ func (m *model) commitHook(run agentdomain.HookRun) {
 
 func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 	head := "hook " + string(run.Hook.Event) + ": " + m.reveal(run.Hook.Line())
-	status := m.sanitize(run.Describe())
+	status := m.sanitize(run.Summary())
 	return func() []string {
 		th := m.th
 		style := th.success

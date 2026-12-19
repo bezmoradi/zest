@@ -311,7 +311,7 @@ func (m *model) commitAfterHooks(callID string) {
 
 func (m *model) commitDenied(d permission.Decision) {
 	text := "denied (" + m.sanitize(string(d.Source)) + ")"
-	if d.Detail != "" {
+	if d.Detail != "" && d.Source != permission.SourceHook {
 		text += ": " + m.sanitize(d.Detail)
 	}
 	m.commit(func() string {

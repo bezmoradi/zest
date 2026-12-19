@@ -63,3 +63,10 @@ func (o Outcome) WithSavedNote() Outcome {
 	}
 	return o
 }
+
+func IsStreamHeader(line, label string) bool {
+	if line == label+":" || line == label+": empty" {
+		return true
+	}
+	return strings.HasPrefix(line, label+" (truncated: ") && strings.HasSuffix(line, "):")
+}

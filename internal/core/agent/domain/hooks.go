@@ -96,6 +96,46 @@ func (r HookRun) Describe() string {
 	return "unknown status"
 }
 
+func (r HookRun) Summary() string {
+	reason := r.firstOutputLine()
+	if r.Status != HookFailed || reason == "" {
+		return r.Describe()
+	}
+	return r.Describe() + " · " + reason
+}
+
+func (r HookRun) firstOutputLine() string {
+	lines := strings.Split(r.Output, "\n")
+	stdoutAt, stderrAt := -1, -1
+	for i, line := range lines {
+		switch {
+		case stdoutAt < 0 && IsStreamHeader(line, "stdout"):
+			stdoutAt = i
+		case stdoutAt >= 0 && IsStreamHeader(line, "stderr"):
+			stderrAt = i
+		}
+	}
+	if stdoutAt < 0 || stderrAt < 0 {
+		return ""
+	}
+	if line := firstNonBlank(lines[stderrAt], lines[stderrAt+1:]); line != "" {
+		return line
+	}
+	return firstNonBlank(lines[stdoutAt], lines[stdoutAt+1:stderrAt])
+}
+
+func firstNonBlank(header string, body []string) string {
+	if strings.HasSuffix(header, ": empty") {
+		return ""
+	}
+	for _, line := range body {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
 func (r HookRun) Warning() string {
 	return fmt.Sprintf("warning: %s %s, so the model wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
 }
