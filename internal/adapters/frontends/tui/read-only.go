@@ -11,6 +11,15 @@ const (
 	readOnlyUsage    = "usage: /read-only [on|off]"
 	readOnlyCommands = "never run: read-only mode is on, so the model can only read, search and explore"
 	readOnlyEdits    = "never applied: read-only mode is on"
+	readOnlyFixed    = "read-only mode can't be switched in this session"
+)
+
+type leaveAsk int
+
+const (
+	leaveNone leaveAsk = iota
+	leaveCommand
+	leaveSettings
 )
 
 func (m *model) readOnlyCommand(args []string) {
@@ -23,7 +32,7 @@ func (m *model) readOnlyCommand(args []string) {
 		return
 	}
 	if m.session.ReadOnly == nil {
-		m.commitError("read-only mode can't be switched in this session")
+		m.commitError(readOnlyFixed)
 		return
 	}
 	if args[0] == "off" {
@@ -31,7 +40,7 @@ func (m *model) readOnlyCommand(args []string) {
 			m.commitDone([]span{{"read-only: off", m.th.plain}})
 			return
 		}
-		m.leaving = true
+		m.leaving = leaveCommand
 		return
 	}
 	m.switchReadOnly(true)
@@ -47,30 +56,40 @@ func (m *model) switchReadOnly(on bool) {
 		m.commitDone([]span{{"read-only: off", m.th.plain}})
 		return
 	}
-	text := "read-only: on"
+	m.commitDone([]span{{"read-only: on" + m.runningShellsNote(), m.th.plain}})
+}
+
+func (m *model) runningShellsNote() string {
 	switch n := m.runningShells(); n {
 	case 0:
+		return ""
 	case 1:
-		text += "; 1 background command is still running: the model can read its output but not stop it, and /shells stops it"
+		return "; 1 background command is still running: the model can read its output but not stop it, and /shells stops it"
 	default:
-		text += fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and /shells stops them", n)
+		return fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and /shells stops them", n)
 	}
-	m.commitDone([]span{{text, m.th.plain}})
 }
 
 func (m *model) leavingKey(stroke string) {
 	switch stroke {
 	case "y":
-		m.leaving = false
-		m.switchReadOnly(false)
+		from := m.leaving
+		m.leaving = leaveNone
+		if from != leaveSettings {
+			m.switchReadOnly(false)
+			return
+		}
+		if err := m.chooseMode(settingReadOnly, "off"); err != nil {
+			m.commitFailure(err, "")
+		}
 	case "n", "esc", "ctrl+c":
-		m.leaving = false
+		m.leaving = leaveNone
 		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
 	}
 }
 
 func (m *model) leavingLines() []string {
-	if !m.leaving {
+	if m.leaving == leaveNone {
 		return nil
 	}
 	lead := glyphNotice + " "

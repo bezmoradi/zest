@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	ErrNoChannel       = errors.New("no approval channel: no terminal and no --autopilot")
+	ErrNoChannel       = errors.New("no approval channel: no terminal, and autopilot is off")
 	ErrPromptCancelled = errors.New("approval prompt cancelled")
 )
 

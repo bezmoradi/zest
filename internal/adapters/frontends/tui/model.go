@@ -190,7 +190,7 @@ type model struct {
 	readOnly      bool
 	builderOn     bool
 	builderChosen bool
-	leaving       bool
+	leaving       leaveAsk
 	localPrompt   uint64
 
 	menuFor      string

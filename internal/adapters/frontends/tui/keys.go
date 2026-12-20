@@ -42,7 +42,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if stroke == "ctrl+o" {
 		return m.openDetail()
 	}
-	if m.leaving {
+	if m.leaving != leaveNone {
 		m.leavingKey(stroke)
 		return nil
 	}

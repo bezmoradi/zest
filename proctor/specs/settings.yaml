@@ -1,6 +1,6 @@
 scenarios:
   - id: st-01-settings-panel
-    name: /settings lists autopilot, effort, the model, the spending limit and the theme in alphabetical order; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except autopilot, which is for this session only; a bad spending limit is refused and nothing is written, and the refusal goes away as soon as the field holds a limit that would pass; Esc closes the panel
+    name: /settings lists autopilot, effort, the model, the spending limit and the theme in alphabetical order; Enter on a row offers its choices or a field, a change applies to this session and is saved in config.toml, except autopilot, whose question preselects this session only; a bad spending limit is refused and nothing is written, and the refusal goes away as soon as the field holds a limit that would pass; Esc closes the panel
     steps:
       - id: answer
         do: anthropic.respond
@@ -44,7 +44,7 @@ scenarios:
           contains:
             $.stdout_text:
               - "Settings"
-              - "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n"
+              - "› Autopilot        off\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n"
               - "  Spending limit   no limit\n  Theme            default\n"
               - "↑↓ to move · Enter to change · Esc to close"
           matches: { $.stdout_text: '(?s).*\nSettings · saved in /[^\n]+\n.*' }
@@ -194,6 +194,17 @@ scenarios:
       - id: edits-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edits-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["st1-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Autopilot on · ↑↓ and Enter · Esc to go back\n  save as the default for new sessions\n› this session only\n" }
+      - id: edits-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: edits-set
         do: zest.run
@@ -812,7 +823,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off\n  Builder          off\n  Effort           the model's default\n  Model            Claude Opus 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: row
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Down, Down, Down, Down] }
@@ -989,7 +1000,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Autopilot        off, this session only\n", "  Model            Claude Opus 5.5\n"] }
+          contains: { $.stdout_text: ["› Autopilot        off\n", "  Model            Claude Opus 5.5\n"] }
       - id: model-row
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Down] }
@@ -1537,7 +1548,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off\n  Builder          off\n  Effort           the model's default\n  Model            Claude Sonnet 5.5\n  Notifications    auto\n  Provider         Anthropic\n  Read-only        off\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Down, Down, Down] }
@@ -2309,7 +2320,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off, this session only\n  Builder          off\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off, this session only\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
+          contains: { $.stdout_text: "› Autopilot        off\n  Builder          off\n  Effort           the model's default\n  Model            GPT-6.2 Sol\n  Notifications    auto\n  Provider         OpenAI\n  Read-only        off\n  Spending limit   no limit\n  Theme            default\n  Verbosity        minimal\n  Web search       on\n" }
       - id: left-on-top
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Left, Down, Down] }

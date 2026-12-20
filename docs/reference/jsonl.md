@@ -134,7 +134,7 @@ Whether the action may run, and who decided.
 | `detail` | string, optional | a short explanation, mostly for denials |
 
 ```json
-{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on and no --autopilot"}
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"}
 ```
 
 ### `action_result`

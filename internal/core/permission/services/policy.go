@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	detailNoChannel   = "approval is unavailable: no terminal to ask on and no --autopilot"
+	detailNoChannel   = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
 	detailNoTerminal  = "approval is unavailable: no terminal to ask on"
 	detailRepeat      = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
 	detailCancelled   = "the approval prompt was cancelled"

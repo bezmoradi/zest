@@ -45,6 +45,10 @@ type Settings interface {
 	Web() (bool, error)
 	SaveWeb(on bool) error
 	SaveBuilder(on bool) error
+	SavedAutopilot() (bool, error)
+	SaveAutopilot(on bool) error
+	SavedReadOnly() (bool, error)
+	SaveReadOnly(on bool) error
 }
 
 type ProviderChoice struct {
@@ -182,12 +186,12 @@ func (m *model) settingRows() []settingRow {
 	if m.cfg.Themes != nil {
 		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
 	}
-	rows = append(rows, settingRow{kind: settingAutopilot, value: onOff(m.autopilotOn) + thisSession})
+	rows = append(rows, settingRow{kind: settingAutopilot, value: m.modeRow(settingAutopilot)})
 	if m.session.Builder != nil {
 		rows = append(rows, settingRow{kind: settingBuilder, value: m.builderRow()})
 	}
 	if m.session.ReadOnly != nil {
-		rows = append(rows, settingRow{kind: settingReadOnly, value: onOff(m.readOnly) + thisSession})
+		rows = append(rows, settingRow{kind: settingReadOnly, value: m.modeRow(settingReadOnly)})
 	}
 	rows = append(rows, settingRow{kind: settingVerbosity, value: m.cfg.Verbosity}, settingRow{kind: settingWeb, value: m.webRow()})
 	if len(m.cfg.Providers) > 1 {
@@ -448,13 +452,22 @@ func (m *model) limitEdited() {
 func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	switch kind {
 	case settingAutopilot:
-		m.panelDone()
-		m.autopilotCommand([]string{value})
-		return nil
+		if m.panel.direct {
+			m.panelDone()
+			m.autopilotCommand([]string{value})
+			return nil
+		}
 	case settingReadOnly:
-		m.panelDone()
-		m.readOnlyCommand([]string{value})
-		return nil
+		if m.panel.direct {
+			m.panelDone()
+			m.readOnlyCommand([]string{value})
+			return nil
+		}
+		if value == "off" && m.readOnly {
+			m.panel = nil
+			m.leaving = leaveSettings
+			return nil
+		}
 	case settingSession:
 		m.panelDone()
 		return m.resumeCommand([]string{value})
@@ -487,6 +500,9 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 }
 
 func (m *model) chooseSetting(kind settingKind, value string) error {
+	if isMode(kind) {
+		return m.chooseMode(kind, value)
+	}
 	_, sessionOnly := m.sessionOnly[kind]
 	switch m.scopeFor(sessionOnly || m.settingChanged(kind, value)) {
 	case scopeAsk:
@@ -535,6 +551,9 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 }
 
 func (m *model) applyScoped(kind settingKind, value string, save bool) error {
+	if isMode(kind) {
+		return m.applyMode(kind, value, modeWriteOf(save))
+	}
 	if err := m.applySettingScope(kind, value, save); err != nil {
 		return err
 	}
@@ -581,6 +600,9 @@ func (m *model) askScope(kind settingKind, value string) {
 		{value: scopeSession, cols: []string{"this session only"}},
 	}
 	p.pick, p.top, p.text, p.note, p.problem = 0, 0, false, "", ""
+	if isMode(kind) {
+		p.pick = pickOf(p.choices, scopeSession)
+	}
 }
 
 func (m *model) scopeValue(kind settingKind, value string) string {

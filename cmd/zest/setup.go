@@ -342,6 +342,32 @@ func (s uiSettings) SaveBuilder(on bool) error {
 	return err
 }
 
+func (s uiSettings) SavedAutopilot() (bool, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return false, err
+	}
+	return cfg.Autopilot, nil
+}
+
+func (s uiSettings) SaveAutopilot(on bool) error {
+	_, err := configs.SetValue(s.src, configs.AutopilotKey, strconv.FormatBool(on))
+	return err
+}
+
+func (s uiSettings) SavedReadOnly() (bool, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return false, err
+	}
+	return cfg.ReadOnly, nil
+}
+
+func (s uiSettings) SaveReadOnly(on bool) error {
+	_, err := configs.SetValue(s.src, configs.ReadOnlyKey, strconv.FormatBool(on))
+	return err
+}
+
 func (s uiSettings) SaveWeb(on bool) error {
 	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
 	return err

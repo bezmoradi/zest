@@ -637,7 +637,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Autopilot        off, this session only\n› Builder          off\n  Effort " }
+          contains: { $.stdout_text: "  Autopilot        off\n› Builder          off\n  Effort " }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
