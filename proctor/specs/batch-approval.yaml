@@ -910,8 +910,8 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["it changed after you allowed it together with the others, so it asks again on its own", "     more"] }
-          matches: { $.stdout_text: '(?s).*so it asks again on its own.*Allow\? \[y\]es once / \[n\]o or Enter: .*' }
+          contains: { $.stdout_text: "     more" }
+          matches: { $.stdout_text: '(?s).*\nit changed after you allowed it together with the others, so it asks again on its own\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: .*' }
       - id: not-edited-yet
         do: files.read
         with: { root: project, path: "ba09-${run.id}.txt" }

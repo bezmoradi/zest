@@ -933,7 +933,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["builder off from the next prompt, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n✓ builder off from the next prompt, this session only\n.*' }
       - id: second-prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", "Second prompt ${run.id}"] }
@@ -974,7 +975,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["builder on from the next prompt, this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n✓ builder on from the next prompt, this session only\n.*' }
       - id: third-prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", "Third prompt ${run.id}"] }

@@ -129,11 +129,11 @@ scenarios:
             "$.entries[5].body.messages[8].content[0].content": "search refused: .env has a secret-looking name, and the explore helper never asks, so it can't search it"
           contains:
             "$.entries[2].body.messages[2].content[0].content": unknown tool "bash"
-            "$.entries[3].body.messages[4].content[0].content": "is outside the project, and the explore helper reads only inside it"
             "$.entries[4].body.messages[6].content[0].content": "read refused: .env has a secret-looking name, and the explore helper never asks, so it can't read it"
           excludes:
             "$.entries[5].body": [beta-secret, outside notes, non-interactive]
             "$.entries[6].body.messages[2].content[0].content": [beta-secret, outside notes]
+          matches: { "$.entries[3].body.messages[4].content[0].content": 'read refused: [^\n]*/out/notes\.txt is outside the project, and the explore helper reads only inside it' }
 
   - id: ex-03-spending-limit
     name: the helper's tokens count toward the run's spending limit, so a helper reply that crosses it stops the helper with a summary that the main conversation gets, and the run then ends at the limit

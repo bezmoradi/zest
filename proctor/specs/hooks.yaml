@@ -1434,7 +1434,7 @@ scenarios:
         with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-bl" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["hooks entry 1:", "command as one string must be a shell line"] }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: config [^\n]*/hk19-${run.id}-bl/config\.toml: hooks entry 1: command as one string must be a shell line, such as "make check", with no NUL character\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

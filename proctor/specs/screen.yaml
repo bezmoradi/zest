@@ -553,7 +553,7 @@ scenarios:
         do: files.read
         with: { root: state, path: logs/zest.log }
         expect:
-          contains: { $.text: ["prompt history left out a session it couldn't read", "session f15e-corrupt: "] }
+          matches: { $.text: '(?s).* level=WARN msg="prompt history left out a session it couldn''t read" error="session f15e-corrupt: [^\n]*"\n.*' }
 
   - id: scr-014-history-damaged
     name: the Up history leaves out a saved session of this folder whose middle line is damaged, and names it in the log, yet keeps every prompt of a session whose last line is incomplete, and reading the history changes neither file
@@ -647,7 +647,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/hd-${run.id}/logs/zest.log" }
         expect:
-          contains: { $.text: ["prompt history left out a session it couldn't read", "session hd-${run.id}: "] }
+          matches: { $.text: '(?s).* level=WARN msg="prompt history left out a session it couldn''t read" error="session hd-${run.id}: [^\n]*"\n.*' }
           excludes: { $.text: "session ht-${run.id}" }
       - id: torn-unchanged
         do: files.read

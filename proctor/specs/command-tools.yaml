@@ -87,7 +87,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[it's $(touch pwned.txt); a  b * \"q\" `x`]\n[fixed arg]\nstderr: empty"
           length: { "$.entries[0].body.tools": 12 }
           contains:
-            "$.entries[0].body.tools[4].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument, "It asks for approval as a bash call does"]
+            "$.entries[0].body.tools[4].description": ["Shows each argument it gets, for ct01-${run.id}.", without a shell, one whole argument]
+          matches: { "$.entries[0].body.tools[4].description": '(?s).*\n\nIt asks for approval as a bash call does, and each call runs the command from the user''s config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given\. The result gives .*' }
           excludes: { "$.entries[0].body": project_tool }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
       - id: input

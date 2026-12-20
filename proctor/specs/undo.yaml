@@ -3616,7 +3616,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/un32-${run.id}/logs/zest.log" }
         expect:
-          contains: { $.text: ["files of a session with no journal deleted", "session=20261201-000000-0dead000", "session=20261201-000001-0dead001"] }
+          matches: { $.text: '(?s).* level=INFO msg="files of a session with no journal deleted" session=20261201-000000-0dead000\n.* level=INFO msg="files of a session with no journal deleted" session=20261201-000001-0dead001\n.*' }
       - id: other-process
         do: zest.run
         with: { command: ext-print, args: ["un32-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }

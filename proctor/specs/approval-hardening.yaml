@@ -1034,8 +1034,8 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].allowed": false
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].exit_code": 3
-          contains:
-            "$.stdout_json.records[?@.type=='decision'].detail": "Zest couldn't read the repository's git config, so this allowlisted git command asks first"
+          matches:
+            "$.stdout_json.records[?@.type=='decision'].detail": "asks: Zest couldn't read the repository's git config, so this allowlisted git command asks first: [^\\n]+"
       - id: git-not-ran
         do: files.read
         with: { root: project, path: "a31-${run.id}/a31-git-ran" }

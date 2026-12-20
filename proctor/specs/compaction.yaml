@@ -32,10 +32,11 @@ scenarios:
             "$.entries[1].body.context_management.edits[0].pause_after_compaction": false
           length: { "$.entries[0].body.context_management.edits": 1, "$.entries[1].body.context_management.edits": 1 }
           contains:
-            "$.entries[0].body.context_management.edits[0].instructions": ["Do not call any tools", "## How the user asked for the work to be done", "approaches tried or rejected, and why", "numbered options and their numbers", "compare it with the files and git before acting on it, and trust them where they differ", "session notes"]
+            "$.entries[0].body.context_management.edits[0].instructions": ["Do not call any tools", "## How the user asked for the work to be done", "approaches tried or rejected, and why", "numbered options and their numbers", "session notes"]
             "$.entries[0].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
             "$.entries[1].headers.anthropic-beta[0]": [thinking-binding-controls-2026-08-01, compact-2026-01-12]
           absent: ["$.entries[0].body.compaction", "$.entries[1].body.compaction"]
+          matches: { "$.entries[0].body.context_management.edits[0].instructions": '(?s).*\n\nStart the summary with this line: "Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ\." Then use these headings, .*' }
 
   - id: c19-02-trigger-from-config
     name: context.compact_at_tokens in the user config sets the edit's trigger
@@ -498,9 +499,10 @@ scenarios:
             "$.entries[1].body.tools[0].name": bash
           length: { "$.entries[1].body.messages": 2 }
           contains:
-            "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done", "compare it with the files and git before acting on it, and trust them where they differ"]
+            "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done"]
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
           absent: ["$.entries[1].body.context_management"]
+          matches: { "$.entries[1].body.compaction.instructions": '(?s).*\n\nStart the summary with this line: "Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ\." Then use these headings, .*' }
       - id: second-prompt
         do: zest.stdin
         on: zest

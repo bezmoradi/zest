@@ -115,7 +115,8 @@ scenarios:
         with: { command: help-topic, args: [config] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["Usage:\n  zest config [flags]\n  zest config [command]\n", "  set         Set one key in the config file\n", "  -h, --help   help for config\n"] }
+          contains: { $.stdout_text: ["Usage:\n  zest config [flags]\n  zest config [command]\n", "  -h, --help   help for config\n"] }
+          matches: { $.stdout_text: '(?s).*\n  set         Set one key in the config file\n.*' }
       - id: config-set
         do: zest.run
         with: { command: help-topic, args: [config, set] }

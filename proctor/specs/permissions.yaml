@@ -641,9 +641,9 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["{ prefix = [\"su\"] } · from built-in", "Add or remove a rule in the panel below"] }
+          contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n.*'
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
           excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
 
   - id: pm-09-ui-home-root-status-and-offer

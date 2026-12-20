@@ -1554,7 +1554,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  effort high is already in use, and is saved for new sessions\n" }
+          matches: { $.stdout_text: '(?s).*\n  effort high is already in use, and is saved for new sessions\n.*' }
       - id: theme
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/theme default"] }
@@ -1569,7 +1569,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  theme default is already in use, and is saved for new sessions\n" }
+          matches: { $.stdout_text: '(?s).*\n  theme default is already in use, and is saved for new sessions\n.*' }
           excludes: { $.stdout_text: "theme default now" }
       - id: saved
         do: files.read
@@ -1707,7 +1707,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  effort low is already in use, and is saved for new sessions\n" }
+          matches: { $.stdout_text: '(?s).*\n  effort low is already in use, and is saved for new sessions\n.*' }
       - id: effort-saved
         do: files.read
         with: { root: state, path: "keys/ins21-${run.id}/config.toml" }
@@ -2281,7 +2281,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "verbosity verbose now, and saved for new sessions" }
+          matches: { $.stdout_text: '(?s).*\n✓ verbosity verbose now, and saved for new sessions\n.*' }
       - id: prompt-two
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Loud ${run.id}"] }
@@ -2495,7 +2495,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  this session has no earlier\n  prompt to fork from\n" }
+          matches: { $.stdout_text: '(?s).*\n  this session has no earlier\n  prompt to fork from\n.*' }
           excludes: { $.stdout_text: "no earlier p…" }
 
   - id: ins-30-paste-line-endings

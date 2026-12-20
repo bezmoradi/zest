@@ -846,11 +846,11 @@ scenarios:
               - "  run commands as you, which can read anything you can, Zest's key file included; those that would ask under autopilot, such as git push, still ask"
               - "  read the environment variable GITHUB_TOKEN"
               - "  keep its own files between calls"
-              - "  send its own requests to the AI through Zest"
               - "  show you messages and ask you questions"
               - "  read the real clock and wait"
               - "  use real random numbers"
               - "Allow all of these? [y/N] "
+          matches: { $.stdout_text: '(?s).*\n  send its own requests to the AI through Zest\r\n.*' }
       - id: answer-yes
         do: zest.stdin
         on: yes
@@ -1054,11 +1054,11 @@ scenarios:
           equal: { $.exited: false }
           contains:
             $.stdout_text:
-              - "  open network connections to any server, including this computer and your local network\r"
               - "  listen for network connections on this computer only (127.0.0.1)\r"
               - "  listen for network connections from other computers (every address)\r"
               - "  send HTTP requests to netfake.test (and to whatever address that name leads to, including this computer and your local network)\r"
               - "Allow all of these? [y/N] "
+          matches: { $.stdout_text: '(?s).*\n  open network connections to any server, including this computer and your local network\r\n.*' }
       - id: answer
         do: zest.stdin
         on: add

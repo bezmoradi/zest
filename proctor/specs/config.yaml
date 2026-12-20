@@ -595,7 +595,8 @@ scenarios:
         with: { command: print-home, args: ["Never sent without a key file for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/c15-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["c15-${run.id}/api-key", "zest key set", "run plain zest, which opens the welcome screen"] }
+          contains: { $.stderr_text: ["c15-${run.id}/api-key", "zest key set"] }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: no API key found: [^\n]*; to add one, run plain zest, which opens the welcome screen, or zest key set\n' }
           excludes: { $.stderr_text: ["$ANTHROPIC_API_KEY", proctor-dummy-key-not-a-secret] }
       - id: status
         do: zest.run

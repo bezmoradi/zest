@@ -321,7 +321,8 @@ scenarios:
         with: { command: session-at, args: ["left-${run.id}", container, "Start another session for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "still runs a command from another Zest session in this project", "commands never run on this machine instead"] }
+          contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "commands never run on this machine instead"] }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: can''t start isolated: container zest-toolu_sim_${first}_0-[^ ]+ still runs a command from another Zest session in this project, and a \.git it makes couldn''t be checked; stop it with [a-z]+ rm --force zest-toolu_sim_${first}_0-[^ ]+ once you have looked at it, wait for it to end, or resume the session that started it; commands never run on this machine instead\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark2}" }

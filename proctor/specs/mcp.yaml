@@ -1306,8 +1306,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[2].body.messages[4].content[0].is_error": true
           contains:
-            "$.entries[1].body.messages[2].content[0].content": ["connection to the MCP server fake broke during the call to echo", "may have carried the call out", "off for the rest of the session"]
             "$.entries[2].body.messages[4].content[0].content": "the call never reached it"
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)the connection to the MCP server fake broke during the call to echo \(the server stopped, or sent a reply too long to read\), so it may have carried the call out; the server is off for the rest of the session: .+' }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp23-${run.id}/fake.log" }

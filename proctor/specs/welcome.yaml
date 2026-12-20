@@ -240,7 +240,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? API key", "the API key is empty or contains spaces or control characters"] }
+          contains: { $.stdout_text: "? API key" }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n.*\n✗ the API key is empty or contains spaces or control characters\n.*' }
           excludes: { $.stdout_text: ["? Model", "bad key"] }
       - id: type-spaced
         do: zest.run
@@ -252,7 +253,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? API key  ******** 1 character\n", "the API key is empty or contains spaces or control characters"] }
+          contains: { $.stdout_text: "? API key  ******** 1 character\n" }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n.*\n✗ the API key is empty or contains spaces or control characters\n.*' }
       - id: fix
         do: zest.run
         with: { command: tmux, args: [type, "w2-${run.id}", "x"] }
@@ -430,7 +432,8 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: ["no API key found", "zest key set", "run plain zest, which opens the welcome screen"] }
+          contains: { $.stdout_text: ["no API key found", "zest key set"] }
+          matches: { $.stdout_text: '(?s)(?:.*\n)?zest: no API key found: [^\r\n]*; to add one, run plain zest, which opens the welcome screen, or zest key set, or set ANTHROPIC_API_KEY to your Anthropic API key\r\n.*' }
           excludes: { $.stdout_text: ["Welcome to Zest", "API key (input is hidden)"] }
       - id: no-key
         do: files.read

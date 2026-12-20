@@ -2458,7 +2458,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too.", "# Review report", "\nIts full text, with each reviewer's own report after the merged one, is also in ", "sessions/${sid}.output/review-", ".txt, which read opens without asking.\n</review-report>\n\nFix what the review found rv10 ${run.id}"] }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too.", "# Review report", "sessions/${sid}.output/review-", ".txt, which read opens without asking.\n</review-report>\n\nFix what the review found rv10 ${run.id}"] }
+          matches: { "$.entries[0].body.messages[0].content[0].text": '(?s).*\nIts full text, with each reviewer''s own report after the merged one, is also in [^\n]*sessions/${sid}\.output/review-[^\n]*\.txt, which read opens without asking\.\n</review-report>\n\nFix what the review found rv10 ${run.id}' }
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -3853,7 +3854,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /rev\n", "\n▸ /review ", "Review this branch's change against main with several reviewers at once"] }
+          contains: { $.stdout_text: ["cursor-row=› /rev\n", "\n▸ /review "] }
+          matches: { $.stdout_text: '(?s).*\n▸ /review +Review this branch''s change against main with several reviewers at once *\n.*' }
           excludes: { $.stdout_text: "[<focus>]" }
       - id: type-rest
         do: zest.run
@@ -3898,7 +3900,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/review [<focus>]", "Review this branch's change against main with several reviewers at once", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["/review [<focus>]", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n */review \[<focus>\] +Review this branch''s change against main with several reviewers at once *\n.*' }
       - id: focused
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review look at notes.txt first rv20 ${run.id}"] }
