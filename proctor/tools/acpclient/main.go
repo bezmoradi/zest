@@ -441,6 +441,9 @@ func (c *client) answer(req map[string]any, choose string) error {
 	if choose == "hold" {
 		return nil
 	}
+	if choose == "error" {
+		return c.write(map[string]any{"jsonrpc": jsonrpcVersion, "id": req["id"], "error": map[string]any{"code": -32000, "message": "the editor broke"}})
+	}
 	if choose == "cancelled" {
 		return c.write(map[string]any{"jsonrpc": jsonrpcVersion, "id": req["id"], "result": map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}})
 	}

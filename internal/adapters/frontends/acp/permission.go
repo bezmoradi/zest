@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -50,6 +51,10 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		return permission.Answer{}, permission.ErrPromptCancelled
 	}
 	s.setState(stateRunning)
+	if editorErr, answered := errors.AsType[*editorError](err); answered {
+		s.notice("warning", fmt.Sprintf("the editor answered the permission request for %s with %v instead of a choice, so it counts as rejected", req.CallID, editorErr))
+		return permission.Answer{Choice: permission.ChoiceDeny}, nil
+	}
 	if err != nil {
 		s.notice("warning", fmt.Sprintf("the permission request for %s got no answer, so it counts as rejected: %v", req.CallID, err))
 		return permission.Answer{Choice: permission.ChoiceDeny}, nil

@@ -59,11 +59,7 @@ func (s *sess) modelOption(current string) configOption {
 }
 
 func (s *sess) effortChoices(current string) []string {
-	var out []string
-	if current == "" {
-		out = append(out, effortNone)
-	}
-	out = append(out, s.a.cfg.EffortLevels...)
+	out := append([]string{effortNone}, s.a.cfg.EffortLevels...)
 	if current != "" && !slices.Contains(out, current) {
 		out = append(out, current)
 	}

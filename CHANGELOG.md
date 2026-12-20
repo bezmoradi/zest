@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest acp` always offers `default` among the effort choices, also when an effort is configured, so an editor can go back to the model's own; the choices are `default` and every level the provider accepts, as [acp.md](docs/reference/acp.md) now lists them.
+- An editor that answers a permission request with an error gets the warning `the editor answered the permission request for <call> with error <code>: <message> instead of a choice, so it counts as rejected`, instead of one saying both that the request got no answer and that the editor answered.
 - **Breaking:** usage and config errors exit with code 2 everywhere, as [commands.md](docs/reference/commands.md#exit-codes) documents: a bad `OTEL_*` variable, an unknown ID given to `--resume` or `zest sessions rm`, a bad `ZEST_RELEASES_URL`, and a project folder `--isolate` refuses all exited 1 before. A script that tells these apart by exit code 1 should look for 2.
 - `zest update` with a `ZEST_RELEASES_URL` holding a user name and password no longer prints the URL, password included, and says the real rule it breaks (`must not hold a user name or password`, or `must not have a fragment`) instead of claiming it isn't an absolute http or https URL ([release.md](docs/reference/release.md)).
 - An `OTEL_EXPORTER_OTLP_*ENDPOINT` that isn't an `http` or `https` URL with a host, such as `ftp://…` or `not a url`, stops Zest at startup with a message naming the variable and what it holds; before, `ftp://` was sent over https to a URL other than the one shown, and a value that wasn't a URL got the SDK's message about a URL you never wrote ([telemetry.md](docs/reference/telemetry.md)).
