@@ -112,3 +112,94 @@ tables:
     columns: [case]
     rows:
       - [ext-159]
+  - id: ext-160
+    name: "in the terminal UI an extension tool waiting in zest.net, in accept or in read, keeps waiting when Esc is pressed and Ctrl+C ends the wait: the run stops, the call is recorded as cancelled and the open handles end at request end"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "${row.lines}" } } } }
+            - { anthropic: { text: "Never ${run.id}-${row.op}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-160-${row.op}-${run.id}", x, "wasm:door-tool-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e160-${row.op}-${run.id}", "--config=../zest-home/wx/ext-160-${row.op}-${run.id}/config.toml", "Wait for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x_x__run", "net.connect:127.0.0.1"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ctrl+C to stop" }
+      - id: esc
+        do: zest.run
+        wait: 2s
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still
+        do: zest.run
+        wait: 3s
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ctrl+C to stop" }
+          excludes: { $.stdout_text: ["cancelled", "Never ${run.id}"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Wait for ${run.id}" }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Never ${run.id}"] }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions/${journal}" }
+        expect:
+          matches:
+            $.text: '(?s).*\n\{[^\n]*"type":"extension_io",[^\n]*"door":\{"entry":"x","kind":"tool","door":"net\.listen",[^\n]*"op":"listen",[^\n]*"ended":"request_end"\}\}\n(.*\n)?\{[^\n]*"type":"extension_run",[^\n]*"extension":\{"entry":"x",[^\n]*"kind":"tool","status":"failed","reason":"cancelled","detail":"it was cancelled","duration_ms":([4-9][0-9]{3}|[0-9]{5,}),[^\n]*\n\{[^\n]*"type":"tool_completed",[^\n]*"status":"failed",[^\n]*\n\{[^\n]*"type":"run_cancelled",[^\n]*"reason":"cancelled","exit_code":130,[^\n]*\n.*'
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[0].content[0].text": "Wait for ${run.id}" }
+    columns: [case, op, lines]
+    rows:
+      - [ext-160-accept, accept, "net {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"accept\",\"handle\":1,\"timeout_ms\":600000}\n"]
+      - [ext-160-read, read, "net {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"connect\",\"protocol\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":{local_port}}\nnet {\"op\":\"accept\",\"handle\":1,\"timeout_ms\":5000}\nnet {\"op\":\"read\",\"handle\":3,\"max_bytes\":10,\"timeout_ms\":600000}\n"]
