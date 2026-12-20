@@ -1,19 +1,14 @@
 scenarios:
   - id: sg-01-ui-session-grant
-    name: in the UI, s at a simple command's prompt runs it and allows the same command again without asking for the rest of the session, the journal records the later call's source as session-grant, /permissions lists the grant under session, the config file is unchanged, and the command asks again after /new and after /resume of the same session
+    name: in the UI at 80 columns, s at a simple command's prompt runs it and allows the same command again without asking for the rest of the session, the journal records the later call's source as session-grant, /permissions lists the grant under session, the config file is unchanged, and the command asks again after /new and after /resume of the same session
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg01-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg01-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-before
         do: files.read
-        with: { root: state, path: "sg01-${run.id}/config.toml" }
+        with: { root: state, path: "keys/sg01-${run.id}/config.toml" }
         expect: { contains: { $.text: "schema_version = 1" } }
         save: { before: $.sha256 }
       - id: answer
@@ -31,45 +26,53 @@ scenarios:
             - { anthropic: { text: "Asked after resume for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/sg01-${run.id}" } }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "sg01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Make the marker twice for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker twice for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch sg01-${run.id}-marker.*·(?:\x1b\[[0-9;:]*m|[ ])+s(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch sg01-${run.id}-marker", " · s session · "] }
       - id: not-run-yet
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
       - id: session
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "s" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "s"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*allowed(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sg01-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+rest(?:\x1b\[[0-9;:]*m|[ ])+of(?:\x1b\[[0-9;:]*m|[ ])+this(?:\x1b\[[0-9;:]*m|[ ])+session.*Granted(?:\x1b\[[0-9;:]*m|[ ])+twice(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*allowed[ \n]+\["touch",[ \n]+"sg01-${run.id}-marker"\][ \n]+for[ \n]+the[ \n]+rest[ \n]+of[ \n]+this[ \n]+session\n.*Granted twice for ${run.id}\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -81,7 +84,7 @@ scenarios:
         save: { first: "$.entries[0].seq", second: "$.entries[1].seq" }
       - id: journal-file
         do: files.tree
-        with: { root: state, path: "sg01-${run.id}/sessions", depth: 1 }
+        with: { root: state, path: "keys/sg01-${run.id}/sessions", depth: 1 }
         expect:
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
         save:
@@ -89,122 +92,138 @@ scenarios:
           sid: { from: "$.entries[0].path", capture: '^(.+)\.jsonl$' }
       - id: journal
         do: files.read
-        with: { root: state, path: "sg01-${run.id}/sessions/${journal}" }
+        with: { root: state, path: "keys/sg01-${run.id}/sessions/${journal}" }
         expect:
           matches:
             $.text: '(?s).*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","reason":"asks: [^"]+"\}.*"type":"approval_resolved","run_id":"[0-9a-f]+","call_id":"toolu_sim_${second}_0","allowed":true,"source":"session-grant","detail":"\[\\"touch\\", \\"sg01-${run.id}-marker\\"\]"\}.*'
           excludes: { $.text: "policy_changed" }
       - id: run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+twice(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Granted twice for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: permissions
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/permissions\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: permissions-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sg01-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+until(?:\x1b\[[0-9;:]*m|[ ])+this(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+ends.*autopilot.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session[ \n]+\["touch",[ \n]+"sg01-${run.id}-marker"\][ \n]+·[ \n]+until[ \n]+this[ \n]+session[ \n]+ends\n.*autopilot.*' }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: close-panel
-        do: zest.stdin
-        on: zest
-        with: { text: "\x1b" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: new
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/new\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt-new
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "Make the marker after new for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after new for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: asked-new
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.count: 4 } }
       - id: shown-new
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+twice(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*Run this command\?.*touch sg01-${run.id}-marker.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Granted twice for ${run.id}\n.*Make the marker after new for ${run.id}\n.*Run this command\?.*touch sg01-${run.id}-marker.*' }
       - id: held-new
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         consistently: { for: 1s, every: 100ms }
         expect: { equal: { $.exists: false } }
       - id: deny-new
-        do: zest.stdin
-        on: zest
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
-      - id: denied-new
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+new(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: new-run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+new(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Asked after new for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: resume
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/resume ${sid}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/resume ${sid}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt-resume
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 2s
-        with: { text: "Make the marker after resume for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after resume for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-resume-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: asked-resume
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.count: 6 } }
       - id: shown-resume
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+new(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*Run this command\?.*touch sg01-${run.id}-marker.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Asked after new for ${run.id}\n.*Make the marker after resume for ${run.id}\n.*Run this command\?.*touch sg01-${run.id}-marker.*' }
       - id: held-resume
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         consistently: { for: 1s, every: 100ms }
         expect: { equal: { $.exists: false } }
       - id: deny-resume
-        do: zest.stdin
-        on: zest
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
-      - id: denied-resume
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+resume(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Asked after resume for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: denied-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -221,40 +240,32 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
-      - id: resume-run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+after(?:\x1b\[[0-9;:]*m|[ ])+resume(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: exit
-        do: zest.stdin
-        on: zest
-        wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
       - id: config-after
         do: files.read
-        with: { root: state, path: "sg01-${run.id}/config.toml" }
+        with: { root: state, path: "keys/sg01-${run.id}/config.toml" }
         expect: { equal: { $.sha256: "${before}" } }
 
   - id: sg-02-deny-beats-session-grant
-    name: in the UI, a command allowed for the session is refused without asking once /reload brings in a permissions.deny entry for it
+    name: in the UI at 80 columns, a command allowed for the session is refused without asking once /reload brings in a permissions.deny entry for it
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg02-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg02-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -268,79 +279,89 @@ scenarios:
             - { anthropic: { text: "Denied despite the grant for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/sg02-${run.id}" } }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "sg02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Make the marker for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*·(?:\x1b\[[0-9;:]*m|[ ])+s(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch sg02-${run.id}-marker", " · s session · "] }
       - id: session
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "s" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "s"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg02-${run.id}-marker", "-"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: deny-config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"sg02-${run.id}-marker\"]]\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"sg02-${run.id}-marker\"]]\n"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: reload
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "/reload\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reloaded
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*config(?:\x1b\[[0-9;:]*m|[ ])+reloaded.*permissions\.deny.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Granted once for ${run.id}\n.*config[ \n]+reloaded.*permissions\.deny.*' }
       - id: prompt-again
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "Make the marker again for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: denied-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Denied(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Denied despite the grant for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -354,40 +375,33 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg02-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
-      - id: second-run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Denied(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: exit
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: sg-03-compound-no-session
-    name: in the UI, s at a compound command's prompt does nothing, so the command stays unrun until n denies it, while a simple command's prompt in the same reply offers s session
+    name: in the UI at 80 columns, s at a compound command's prompt does nothing, so the command stays unrun until n denies it, while a simple command's prompt in the same reply offers s session
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg03-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg03-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-before
         do: files.read
-        with: { root: state, path: "sg03-${run.id}/config.toml" }
+        with: { root: state, path: "keys/sg03-${run.id}/config.toml" }
         expect: { contains: { $.text: "schema_version = 1" } }
         save: { before: $.sha256 }
       - id: answer
@@ -398,74 +412,83 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "touch sg03-${run.id}-one; touch sg03-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch sg03-${run.id}-one; true" } } }
                   - { tool_use: { name: bash, input: { command: "touch sg03-${run.id}-simple" } } }
             - { anthropic: { text: "Both declined for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/sg03-${run.id}" } }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "sg03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Try the compound command for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Try the compound command for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: compound-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-one; touch sg03-${run.id}-two"] }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-one; true"] }
+          excludes: { $.stdout_text: " · s session · " }
       - id: session-key
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "s" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "s"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: still-asking
-        do: zest.output
-        on: zest
-        consistently: { for: 1s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          contains: { $.stdout_text: "touch sg03-${run.id}-one; touch sg03-${run.id}-two" }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=0\n", "Run this command?", "touch sg03-${run.id}-one; true"] }
+          excludes: { $.stdout_text: "for the rest of this session" }
       - id: not-run
         do: files.read
         with: { root: project, path: "sg03-${run.id}-one" }
         expect: { equal: { $.exists: false } }
       - id: deny-compound
-        do: zest.stdin
-        on: zest
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: simple-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch sg03-${run.id}-simple.*·(?:\x1b\[[0-9;:]*m|[ ])+s(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch sg03-${run.id}-simple", " · s session · "] }
       - id: deny-simple
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Both(?:\x1b\[[0-9;:]*m|[ ])+declined(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Both declined for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -475,27 +498,25 @@ scenarios:
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[1].is_error": true
-      - id: run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Both(?:\x1b\[[0-9;:]*m|[ ])+declined(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: exit
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
       - id: config-after
         do: files.read
-        with: { root: state, path: "sg03-${run.id}/config.toml" }
+        with: { root: state, path: "keys/sg03-${run.id}/config.toml" }
         expect: { equal: { $.sha256: "${before}" } }
 
   - id: sg-04-line-prompt-session
@@ -644,16 +665,11 @@ scenarios:
             "$.entries[2].body.messages[4].content[0].content": "session-sg05-${run.id}"
 
   - id: sg-06-ask-list-beats-session-grant
-    name: in the UI, a command allowed for the session asks again once /reload puts it on permissions.ask, and n leaves it unrun
+    name: in the UI at 80 columns, a command allowed for the session asks again once /reload puts it on permissions.ask, and n leaves it unrun
     steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg06-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg06-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -667,91 +683,101 @@ scenarios:
             - { anthropic: { text: "Asked despite the grant for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-home, env: { ZEST_HOME: "${state}/sg06-${run.id}" } }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "sg06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Make the marker for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: prompt-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*·(?:\x1b\[[0-9;:]*m|[ ])+s(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch sg06-${run.id}-marker", " · s session · "] }
       - id: session
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "s" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "s"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg06-${run.id}-marker", "-"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ask-config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/sg06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"touch\"] }]\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sg06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"touch\"] }]\n"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Granted(?:\x1b\[[0-9;:]*m|[ ])+once(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: reload
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "/reload\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: reloaded
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*config(?:\x1b\[[0-9;:]*m|[ ])+reloaded.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Granted once for ${run.id}\n.*config[ \n]+reloaded.*' }
       - id: prompt-again
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "Make the marker again for ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "Make the marker again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: asked-again
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Make(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+marker(?:\x1b\[[0-9;:]*m|[ ])+again.*Run this command\?.*permissions\.ask.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Make the marker again for ${run.id}\n.*Run this command\?.*permissions\.ask.*' }
       - id: deny
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "n" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: denied-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*' }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Asked despite the grant for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -765,21 +791,19 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg06-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
-      - id: second-run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          matches: { $.stdout_text: '(?s).*Asked(?:\x1b\[[0-9;:]*m|[ ])+despite(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+grant(?:\x1b\[[0-9;:]*m|[ ])+for(?:\x1b\[[0-9;:]*m|[ ])+${run.id}.*/ for commands.*' }
       - id: exit
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
