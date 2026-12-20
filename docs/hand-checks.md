@@ -822,6 +822,13 @@ The Docker suite drives `--print` and JSON Lines, not the terminal UI.
 - Steps: with Docker running, start `zest --isolate` in a scratch project at 80 columns; repeat on a machine with only Podman.
 - Expected: the start notice reads `--isolate is on: each command runs without asking, in a new Docker container from <image> …` (`Podman` on the second machine), word for word as `zest --print --isolate` prints it on stderr, never `Docker or Podman`.
 
+### HC-283: Two starts at once rotate a full log once
+
+A race between processes can't be made to happen on cue in a spec.
+
+- Steps: in a fresh `ZEST_HOME`, fill `logs/zest.log` with 10 MiB, then start eight `zest sessions rm 20000101-000000-0000000<n>` at the same moment (`for i in 1 2 3 4 5 6 7 8; do zest sessions rm 20000101-000000-0000000$i & done; wait`); repeat 15 times.
+- Expected: every time, `logs/zest.log.1` is the 10 MiB file and `logs/zest.log` holds only the new lines; before the rotation lock, about one try in three moved a new, small `zest.log` over the full one.
+
 ### HC-270: Ctrl+C while the keychain is still answering
 
 - Steps: on the Mac of HC-263 with the login keychain locked, run `zest key set`, paste a test key, and press Ctrl+C while the unlock prompt is open; then unlock it at the prompt and run `zest key status`. Repeat with `zest key rm`.

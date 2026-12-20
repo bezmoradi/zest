@@ -21,7 +21,19 @@ const (
 	logMaxBytes = 10 << 20
 )
 
-func rotateLog(path string) error {
+func rotateLog(path string) (err error) {
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	if err != nil {
+		return fmt.Errorf("opening the log's lock file: %w", err)
+	}
+	defer func() {
+		if cerr := lock.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("closing the log's lock file: %w", cerr))
+		}
+	}()
+	if err := lockFile(lock); err != nil {
+		return fmt.Errorf("locking the log's lock file: %w", err)
+	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -33,6 +45,15 @@ func rotateLog(path string) error {
 		return nil
 	}
 	return os.Rename(path, path+".1")
+}
+
+func lockFile(f *os.File) error {
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
 }
 
 func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() error, error) {
