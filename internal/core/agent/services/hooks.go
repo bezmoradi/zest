@@ -81,6 +81,9 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if err := rn.recordSync(start); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
+		if err := rn.emit(domain.Event{Kind: domain.EventHookStarted, CallID: in.CallID, Hook: domain.HookRun{Hook: hook, CallID: in.CallID}}); err != nil {
+			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
 	}
 	results := make([]hookResult, len(group))
 	var wg sync.WaitGroup

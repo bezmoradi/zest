@@ -26,6 +26,7 @@ const (
 	EventRecovery
 	EventWeb
 	EventExtensionRun
+	EventHookStarted
 )
 
 type RecoveryStatus int

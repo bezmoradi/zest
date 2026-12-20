@@ -199,9 +199,13 @@ func (m *model) activityLine() string {
 	if m.run.stopping {
 		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
 	}
+	label := runLabelText(m.run.label)
+	if len(m.run.hooks) > 0 {
+		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
+	}
 	return fit(spans(
 		span{frame + " ", th.accent},
-		span{runLabelText(m.run.label), th.plain},
+		span{label, th.plain},
 		span{elapsedSince(m.run.started), th.muted},
 		span{separator, th.rule},
 		span{"Ctrl+C to stop", th.muted},

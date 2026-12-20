@@ -63,6 +63,7 @@ type activeRun struct {
 	started  time.Time
 	stopping bool
 	label    string
+	hooks    []agentdomain.Hook
 
 	startCostMicroUSD int64
 }

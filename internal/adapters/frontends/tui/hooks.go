@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -93,4 +94,16 @@ func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
 		}
 		return strings.Join(gutter(span{glyphHook + " ", style}, "  ", wrapLines(text, m.width-2), style), "\n")
 	})
+}
+
+func (m *model) hookEnded(h agentdomain.Hook) {
+	if m.run == nil {
+		return
+	}
+	at := slices.IndexFunc(m.run.hooks, func(running agentdomain.Hook) bool {
+		return running.Event == h.Event && slices.Equal(running.Command, h.Command)
+	})
+	if at >= 0 {
+		m.run.hooks = slices.Delete(m.run.hooks, at, at+1)
+	}
 }
