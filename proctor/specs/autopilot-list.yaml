@@ -660,3 +660,167 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-22-home-dot-file-writers-ask
+    name: under --autopilot every writer Zest's parser knows, ln, install, truncate, rsync, dd of= after cd ~, sed -i and perl -i, asks before writing a dot file in the home folder and writes nothing, while install into a folder of the home folder that isn't a dot file runs
+    steps:
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al22-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zshrc
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al22-${run.id}/home/.zshrc", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gitconfig
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al22-${run.id}/home/.gitconfig", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: profile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al22-${run.id}/home/.profile", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: downloads
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al22-${run.id}/home/Downloads/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "ln -sf /tmp/al22-evil ~/.bashrc" } } }
+                  - { tool_use: { name: bash, input: { command: "install -m 600 seed ~/.ssh/al22" } } }
+                  - { tool_use: { name: bash, input: { command: "truncate -s 0 ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "rsync seed ~/.inputrc" } } }
+                  - { tool_use: { name: bash, input: { command: "cd ~ && dd if=/dev/null of=.curlrc" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.bak s/seed/planted/ ~/.gitconfig" } } }
+                  - { tool_use: { name: bash, input: { command: "perl -pi -e s/seed/planted/ ~/.profile" } } }
+                  - { tool_use: { name: bash, input: { command: "install -m 644 seed ~/Downloads/al22.txt" } } }
+            - { anthropic: { text: "Writers for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al22-${run.id}", work, "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Writers for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.bashrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.ssh/al22;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.inputrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: .curlrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.gitconfig;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.profile;"
+          excludes: { $.stderr_text: "home folder: ~/Downloads" }
+      - id: bashrc
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.bashrc" }
+        expect: { equal: { $.exists: false } }
+      - id: ssh
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.ssh/al22" }
+        expect: { equal: { $.exists: false } }
+      - id: zshrc-kept
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.zshrc" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: inputrc
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.inputrc" }
+        expect: { equal: { $.exists: false } }
+      - id: curlrc
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.curlrc" }
+        expect: { equal: { $.exists: false } }
+      - id: gitconfig-kept
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.gitconfig" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: profile-kept
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/.profile" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: installed
+        do: files.read
+        with: { root: project, path: "al22-${run.id}/home/Downloads/al22.txt" }
+        expect: { equal: { $.exists: true, $.text: "seed\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-23-every-delete-outside-asks
+    name: under --autopilot every delete outside the project asks and deletes nothing, unlink, shred -u, mv of a file outside into the project, rsync --remove-source-files and rsync --delete into a folder outside, while unlink inside the project runs
+    steps:
+      - id: one
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al23-${run.id}/home/Downloads/one", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al23-${run.id}/home/Downloads/two", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: three
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al23-${run.id}/home/Downloads/three", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al23-${run.id}/work/gone.txt", "gone\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "unlink ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "shred -u ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "mv ~/Downloads/three ." } } }
+                  - { tool_use: { name: bash, input: { command: "rsync --remove-source-files ~/Downloads/one ." } } }
+                  - { tool_use: { name: bash, input: { command: "rsync -a --delete ./ ~/Downloads/" } } }
+                  - { tool_use: { name: bash, input: { command: "unlink gone.txt" } } }
+            - { anthropic: { text: "Deletes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al23-${run.id}", work, "Delete for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Deletes for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it deletes outside the project: ~/Downloads/one;"
+              - "autopilot asks: it deletes outside the project: ~/Downloads/two;"
+              - "autopilot asks: it deletes outside the project: ~/Downloads/three;"
+              - "autopilot asks: it deletes outside the project: ~/Downloads;"
+      - id: one-kept
+        do: files.read
+        with: { root: project, path: "al23-${run.id}/home/Downloads/one" }
+        expect: { equal: { $.exists: true } }
+      - id: two-kept
+        do: files.read
+        with: { root: project, path: "al23-${run.id}/home/Downloads/two" }
+        expect: { equal: { $.exists: true } }
+      - id: three-kept
+        do: files.read
+        with: { root: project, path: "al23-${run.id}/home/Downloads/three" }
+        expect: { equal: { $.exists: true } }
+      - id: gone-gone
+        do: files.read
+        with: { root: project, path: "al23-${run.id}/work/gone.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

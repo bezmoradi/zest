@@ -41,6 +41,7 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders   = []string{"/tmp", "/private/tmp"}
+	fileWriters   = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl"}
 	downloaders   = []string{"curl", "wget"}
 	publishers    = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices  = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -135,7 +136,7 @@ func (s Spot) CallHold(commands [][]string, call Call) string {
 func (s Spot) commandHold(name string, words []string, call Call, before [][]string) string {
 	args := words[1:]
 	switch {
-	case name == "rm" || name == "rmdir":
+	case name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args):
 		if slices.ContainsFunc(before, func(w []string) bool { return len(w) > 0 && ProgramKey(w[0]) == "xargs" }) {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
@@ -155,13 +156,15 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 	case strings.HasPrefix(name, "mkfs"):
 		return HoldOn(HoldDisk, shown(words))
 	case name == "dd":
-		return ddHold(words)
-	case name == "tee" || name == "cp" || name == "mv":
-		for _, path := range writeTargets(name, args) {
-			if hold := s.WriteHold(Write{Path: path, AfterCd: call.AfterCd}); hold != "" {
-				return hold
-			}
+		if hold := ddHold(words); hold != "" {
+			return hold
 		}
+		return s.writesHold(ddTargets(args), call)
+	case slices.Contains(fileWriters, name):
+		if hold := s.deletes(deletedBy(name, args), call.AfterCd, false); hold != "" {
+			return hold
+		}
+		return s.writesHold(writeTargets(name, args), call)
 	case slices.Contains(shells, name):
 		if script, ok := shellScript(args); ok && Unread(script) {
 			return HoldOn(HoldUnreadCommand, shown(words))
@@ -386,11 +389,71 @@ func ddHold(words []string) string {
 	return ""
 }
 
-func writeTargets(name string, args []string) []string {
-	ops := operands(args)
-	if name == "tee" {
-		return ops
+func (s Spot) writesHold(paths []string, call Call) string {
+	for _, path := range paths {
+		if hold := s.WriteHold(Write{Path: path, AfterCd: call.AfterCd}); hold != "" {
+			return hold
+		}
 	}
+	return ""
+}
+
+func shredRemoves(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return a == "--remove" || strings.HasPrefix(a, "--remove=") || shortFlag(a, 'u')
+	})
+}
+
+func inPlace(name string, args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return shortFlag(a, 'i') || name == "sed" && (a == "--in-place" || strings.HasPrefix(a, "--in-place="))
+	})
+}
+
+func ddTargets(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if value, ok := strings.CutPrefix(Written(a), "of="); ok && !Unread(a) {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func deletedBy(name string, args []string) []string {
+	switch name {
+	case "mv":
+		return moveSources(args)
+	case "rsync":
+		ops := operands(args)
+		if len(ops) < 2 {
+			return nil
+		}
+		var out []string
+		if slices.ContainsFunc(args, func(a string) bool { return a == "--remove-source-files" }) {
+			out = append(out, ops[:len(ops)-1]...)
+		}
+		if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--delete") }) {
+			out = append(out, ops[len(ops)-1])
+		}
+		return out
+	}
+	return nil
+}
+
+func moveSources(args []string) []string {
+	ops := operands(args)
+	if slices.ContainsFunc(args, func(a string) bool { return a == "-t" || strings.HasPrefix(a, "--target-directory=") }) {
+		_, sources := targetFolder(args, ops)
+		return sources
+	}
+	if len(ops) < 2 {
+		return nil
+	}
+	return ops[:len(ops)-1]
+}
+
+func targetFolder(args, ops []string) (string, []string) {
 	folder := ""
 	for i, a := range args {
 		switch {
@@ -400,14 +463,35 @@ func writeTargets(name string, args []string) []string {
 			folder = strings.TrimPrefix(a, "--target-directory=")
 		}
 	}
-	var sources []string
 	if folder == "" {
 		if len(ops) < 2 {
-			return nil
+			return "", nil
 		}
-		folder, sources = ops[len(ops)-1], ops[:len(ops)-1]
-	} else {
-		sources = slices.DeleteFunc(slices.Clone(ops), func(a string) bool { return a == folder })
+		return ops[len(ops)-1], ops[:len(ops)-1]
+	}
+	return folder, slices.DeleteFunc(slices.Clone(ops), func(a string) bool { return a == folder })
+}
+
+func writeTargets(name string, args []string) []string {
+	ops := operands(args)
+	switch name {
+	case "tee":
+		return ops
+	case "truncate":
+		return valueOperands(args, "-s", "-r")
+	case "sed", "perl":
+		if inPlace(name, args) {
+			return ops
+		}
+		return nil
+	case "install":
+		if slices.ContainsFunc(args, func(a string) bool { return a == "--directory" || shortFlag(a, 'd') }) {
+			return ops
+		}
+	}
+	folder, sources := targetFolder(args, ops)
+	if folder == "" {
+		return nil
 	}
 	targets := []string{folder}
 	if Unread(folder) {
@@ -419,6 +503,23 @@ func writeTargets(name string, args []string) []string {
 		}
 	}
 	return targets
+}
+
+func valueOperands(args []string, valueFlags ...string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return append(out, args[i+1:]...)
+		case slices.Contains(valueFlags, a):
+			i++
+		case len(a) > 1 && a[0] == '-':
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func shellScript(args []string) (string, bool) {
