@@ -884,6 +884,13 @@ Proctor's `--print` runs have no terminal, so they reach only "nobody can answer
 - Steps: install a filter on `bash` that holds `exec` and runs `["git","push"]` through `zest.exec`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, have the model run `echo hi`, with autopilot on, then answer `n`, then `y`.
 - Expected: each shows the command prompt for `git push` with the line `asked by the extension <name> (a filter on bash)` and the why line `git push` asks under autopilot, offers no `a` or `s`, and the door answers `denied` after `n` and runs the command after `y`; the waiting time isn't counted against the extension's `timeout_seconds`.
 
+### HC-285: An extension's file change and secret-looking open ask in every front end
+
+Proctor's `--print` runs have no terminal, so they reach only "nobody can answer"; the prompts themselves need a terminal or an editor.
+
+- Steps: install `door-tool-files` (a tool holding `files.write:{project}`) and a filter on `bash` holding `files.write:{project}`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, autopilot off, have the filter write `.github/workflows/ci.yml` and the tool read the project's `.env`, answering `n`, then `y`.
+- Expected: the write shows *Change this file?* with the path, its location and `change: write` (or `create`), the line `asked by the extension <name> (a filter on bash)` and `asks: a protected path`; the open shows *Read this file?* naming the extension and `.env`; both offer only `y` and `n`; `n` fails the operation with "permission denied" and a refused record, `y` lets it through; the waiting time isn't counted against the extension's `timeout_seconds`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
