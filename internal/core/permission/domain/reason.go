@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 const (
 	asks               = "asks: "
 	AsksRepeat         = asks + "it repeats an action whose outcome is unknown after a crash"
@@ -22,4 +24,15 @@ func AsksBecause(why string) string {
 
 func AsksMCPNotAllowed(tool string) string {
 	return asks + "the MCP tool " + tool + " isn't always allowed"
+}
+
+func AsksExtension(c ExtensionCall, outside []string) string {
+	var why []string
+	if doors := c.AskingDoors(); len(doors) > 0 {
+		why = append(why, "the extension "+c.Entry+" can use "+DoorNames(doors))
+	}
+	if len(outside) > 0 {
+		why = append(why, c.Entry+" can read outside the project: "+strings.Join(outside, ", "))
+	}
+	return asks + strings.Join(why, "; ")
 }

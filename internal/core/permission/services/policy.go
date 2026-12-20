@@ -27,7 +27,7 @@ const (
 	detailToolbox       = "a toolbox lookup only reads the list of tools Zest already has"
 	detailOwnNotes      = "it only writes this session's own notes, which Zest keeps in its state folder"
 	detailSavedOutput   = "a read of this session's saved full output"
-	detailExtensionTool = "the extension holds no door, so its tool can only compute on what the model sends it"
+	detailExtensionTool = "the extension holds no asking door open in this conversation and no folder outside the project"
 )
 
 var (
@@ -131,7 +131,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionBuild {
 		return domain.Decision{Allowed: true, Source: domain.SourceBuilder, Detail: detailBuild}, nil
 	}
-	if req.Action.Kind == domain.ActionExtension {
+	if req.Action.Kind == domain.ActionExtension && !p.extensionAsks(req.Action.Extension) {
 		return domain.Decision{Allowed: true, Source: domain.SourceExtensionTool, Detail: detailExtensionTool}, nil
 	}
 	if req.Action.Kind == domain.ActionBuildDiff {
@@ -164,6 +164,17 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		}
 	}
 	return p.ask(ctx, req)
+}
+
+func (p *Policy) extensionAsks(c domain.ExtensionCall) bool {
+	return len(c.AskingDoors()) > 0 || len(c.ReachesOutside(p.cfg.RootHoldsHome)) > 0
+}
+
+func (p *Policy) batchable(req domain.ApprovalRequest) bool {
+	if req.Action.Kind == domain.ActionExtension && len(req.Action.Extension.ReachesOutside(p.cfg.RootHoldsHome)) > 0 {
+		return false
+	}
+	return req.Batchable()
 }
 
 func (p *Policy) autopilotRuns(req domain.ApprovalRequest) bool {
@@ -539,6 +550,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		}
 	case a.Kind == domain.ActionMCP:
 		return domain.AsksMCPNotAllowed(a.Tool)
+	case a.Kind == domain.ActionExtension:
+		return domain.AsksExtension(a.Extension, a.Extension.ReachesOutside(p.cfg.RootHoldsHome))
 	case a.Kind == domain.ActionRead, a.Kind == domain.ActionSearch:
 		switch {
 		case a.Read.HardLinked:

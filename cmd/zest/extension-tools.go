@@ -21,6 +21,7 @@ const maxExtensionToolInput = 1 << 20
 type extensionTool struct {
 	session   *wazero.Session
 	ext       agentdomain.ActiveExtension
+	holds     *permission.ExtensionHolds
 	tool      agentdomain.ExtensionTool
 	keys      []string
 	sanitizer contracts.Sanitizer
@@ -47,7 +48,7 @@ func (t *extensionTool) Prepare(_ context.Context, callID string, input []byte) 
 	return agentdomain.PreparedCall{
 		CallID: callID,
 		Tool:   t.Name(),
-		Action: permission.Action{Kind: permission.ActionExtension, Tool: t.Name(), Extension: permission.ExtensionCall{Entry: t.ext.Name, Tool: t.tool.Name, Input: string(input)}},
+		Action: permission.Action{Kind: permission.ActionExtension, Tool: t.Name(), Extension: permission.ExtensionCall{Entry: t.ext.Name, Tool: t.tool.Name, Input: string(input), Holds: t.holds}},
 	}, nil
 }
 

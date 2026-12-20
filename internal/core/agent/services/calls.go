@@ -274,6 +274,9 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if prepared.Action.Kind == permission.ActionExplore && prepared.Action.HelperOp == permission.HelperAsk {
 		prepared.Action.Helper = rn.helpers.newID()
 	}
+	if prepared.Action.Kind == permission.ActionExtension {
+		prepared.Action.Extension.ReadOnly = rn.readOnlyRun
+	}
 	if rn.readOnlyRun && !domain.ReadOnlyAction(prepared.Action) {
 		return nil, rejected(domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames())), nil
 	}

@@ -49,9 +49,11 @@ type SkillRead struct {
 const ExtensionToolPrefix = "x_"
 
 type ExtensionCall struct {
-	Entry string
-	Tool  string
-	Input string
+	Entry    string
+	Tool     string
+	Input    string
+	Holds    *ExtensionHolds
+	ReadOnly bool
 }
 
 type MCPCall struct {

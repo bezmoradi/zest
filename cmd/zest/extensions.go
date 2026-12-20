@@ -149,19 +149,11 @@ func (c extensionCheck) folders(grants []permission.Door) []grantFolder {
 		if !g.Files() {
 			continue
 		}
-		folder := grantFolder{door: g}
-		switch {
-		case g.Target == permission.ProjectFolder && c.root == "":
-			folder.path = permission.ProjectFolder
-			out = append(out, folder)
+		if g.Target == permission.ProjectFolder && c.root == "" {
+			out = append(out, grantFolder{door: g, path: permission.ProjectFolder})
 			continue
-		case g.Target == permission.ProjectFolder:
-			folder.path, folder.fromRoot = c.root, true
-		case g.Target == "~" || strings.HasPrefix(g.Target, "~/"):
-			folder.path = filepath.Join(c.home, strings.TrimPrefix(g.Target, "~"))
-		default:
-			folder.path = g.Target
 		}
+		folder := grantFolder{door: g, path: c.grantPath(g), fromRoot: g.Target == permission.ProjectFolder}
 		if real, ok := contain.RealPath(folder.path); ok {
 			folder.path = real
 		}
@@ -200,6 +192,31 @@ func (c extensionCheck) where(fromRoot bool, problem string) string {
 	return problem + fmt.Sprintf(", in a session rooted at %s", c.root)
 }
 
+func (c extensionCheck) holds(grants []permission.Door) *permission.ExtensionHolds {
+	h := &permission.ExtensionHolds{Doors: grants}
+	realRoot, rootErr := filepath.EvalSymlinks(c.root)
+	for _, g := range grants {
+		if !g.Files() || g.Target == permission.ProjectFolder {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(c.grantPath(g))
+		if rootErr != nil || err != nil || !contain.Within(realRoot, real) {
+			h.Outside = append(h.Outside, g.String())
+		}
+	}
+	return h
+}
+
+func (c extensionCheck) grantPath(g permission.Door) string {
+	switch {
+	case g.Target == permission.ProjectFolder:
+		return c.root
+	case g.Target == "~" || strings.HasPrefix(g.Target, "~/"):
+		return filepath.Join(c.home, strings.TrimPrefix(g.Target, "~"))
+	}
+	return g.Target
+}
+
 func realOr(dir string) string {
 	if real, ok := contain.RealPath(dir); ok {
 		return real
@@ -220,13 +237,14 @@ type startedExtensions struct {
 
 type offeredTools struct {
 	extension agentdomain.ActiveExtension
+	holds     *permission.ExtensionHolds
 	tools     []agentdomain.ExtensionTool
 }
 
 func (s startedExtensions) register(registry agentports.ToolRegistry, keys []string, sanitizer contracts.Sanitizer) error {
 	for _, o := range s.offered {
 		for _, t := range o.tools {
-			if err := registry.Register(&extensionTool{session: processExtensions(), ext: o.extension, tool: t, keys: keys, sanitizer: sanitizer}); err != nil {
+			if err := registry.Register(&extensionTool{session: processExtensions(), ext: o.extension, holds: o.holds, tool: t, keys: keys, sanitizer: sanitizer}); err != nil {
 				return fmt.Errorf("offering the tool %s of the extension %s: %w", t.Name, o.extension.Name, err)
 			}
 		}
@@ -275,7 +293,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		active := activeExtension(entry, loaded, v.notStarted)
 		started.active = append(started.active, active)
 		if entry.Use.Tool && v.notStarted == "" && len(entry.Grants) == 0 && len(loaded.Description.Doors) == 0 {
-			started.offered = append(started.offered, offeredTools{extension: active, tools: loaded.Description.Tools})
+			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants), tools: loaded.Description.Tools})
 		}
 	}
 	return started, nil
