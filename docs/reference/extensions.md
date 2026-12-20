@@ -2,7 +2,7 @@
 
 An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the doors you allowed when you installed it.
 
-This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). Of the doors, `env`, `clock` and `random` work ([what the doors give](#what-the-doors-give)); the others come in a later release: until then every host function answers as it does in `describe`, and the tools of an extension that holds a door aren't offered.
+This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). Of the doors, `env`, `clock`, `random`, `exec` and `http` work for filters and checks ([what the doors give](#what-the-doors-give)); the others come in a later release: until then their host functions answer `failed`, and the tools of an extension that holds a door aren't offered.
 
 ## Trust
 
@@ -109,6 +109,26 @@ Each request starts with only what the extension's grants open; without a door t
 - `env:<NAME>`: the variable's value from Zest's own environment when the session started; absent when it was unset. Only granted variables are there, never one Zest keeps from the programs it starts.
 - `clock`: the real wall clock and monotonic clock, and a sleep that takes real time. Sleeping counts against the extension's `timeout_seconds`, so a sleep past it ends the run as `timed_out` when the time is up. Without `clock`, the clock is fake (it starts at 2022-01-01 and moves 1 ms per reading) and a sleep returns at once.
 - `random`: the operating system's random source. Without it, random bytes come from a fixed seed, the same in every run.
+- `exec` (`zest.exec`): runs a command without a shell, as `bash` runs one, in the same environment. First your `before_tool` hooks whose `tools` is empty or names `bash` see it as a `bash` call, with an `extension` field naming the entry ([hooks](hooks.md)); one that fails makes the door answer `denied` with its reason, and the command doesn't run. No `command_check` runs for it, and no `after_tool` hook. Then the approval decides it, behind the deny list: an allowlist entry that matches lets it run; anything autopilot would ask about if the same line came as `bash` (the always-ask list, `permissions.ask`, autopilot's holds such as a write to a settings file in your home folder) asks, whether autopilot is on or off; everything else runs without asking. The prompt is a command's prompt with the line `asked by the extension <name> (a filter on bash)` (or `a check on …`). With nobody to answer, such as `--print` without a terminal, the door answers `denied` with "needs your answer, and nobody can answer". Hooks and waiting for your answer don't count against the extension's `timeout_seconds`; the command itself does.
+- `http:<host>` (`zest.http`): one HTTP or HTTPS request, with any method, to a granted host, also after each redirect (at most 5). Before it's compared with the grants, a host is lowercased, one trailing dot is dropped and an IPv4-mapped IPv6 address is read as IPv4; a name with a non-ASCII letter (use its `xn--` form) or an IPv6 address with a zone is `bad_request`. Certificates are always verified, and `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply. Bodies are at most 16 MiB each way, headers at most 64 KiB.
+
+In read-only mode, in explore helpers and `/review`, and in the main conversation in builder mode, `exec` answers `read_only`, and so does `http` for a tool the model calls in read-only mode; filters and checks keep `http`.
+
+### Host functions
+
+A host function takes one JSON object in the extension's memory and returns the length of its answer, which `zest.result` copies into a buffer the extension allocates; a pointer outside its memory, a short buffer or `zest.result` with nothing pending traps. The request is decoded strictly: an unknown or misspelled field, a duplicate key or a value of the wrong type is `bad_request`. The answer is `{"ok":{…}}` or `{"error":{"code":"…","message":"…"}}`, with noise fields like every Zest object. The codes are `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `not_in_describe` and `failed`. A request makes at most 1,000 recorded operations (each command, each HTTP request, each refusal); the next answers `limit` and does nothing.
+
+```json
+{"argv":["go","test","./..."],"cwd":".","stdin":"","timeout_seconds":300,"max_output_bytes":1048576}
+{"ok":{"exit_code":1,"stdout":"…","stderr":"…","stdout_omitted_bytes":0,"stderr_omitted_bytes":0,"duration_ms":4120}}
+{"method":"POST","url":"https://api.github.com/repos/o/r/issues","headers":[["Accept","application/json"]],"body_base64":"eyJ0aXRsZSI6Ii4uLiJ9","timeout_seconds":20}
+{"ok":{"status":201,"headers":[["Content-Type","application/json"]],"body_base64":"…","url":"https://api.github.com/…"}}
+```
+
+| Function | Request | Answer |
+|---|---|---|
+| `zest.exec` | `argv` (required, no shell; for one, `["bash","-c","…"]`), `cwd` (relative to the session root and inside it, default `.`), `stdin`, `timeout_seconds` (1 to 600, default and cap what is left of the request's time), `max_output_bytes` (1 to 16 MiB, default 1 MiB; each stream keeps its head and tail within it) | `exit_code`, `stdout`, `stderr` (API keys replaced, invalid UTF-8 replaced), `stdout_omitted_bytes`, `stderr_omitted_bytes`, `duration_ms`; `timed_out` when the command outlived its time, and its process group is stopped |
+| `zest.http` | `method` and `url` (required), `headers` (a list of `[name, value]`), `body_base64`, `timeout_seconds` (as for `exec`) | `status`, `headers` (sorted by name), `body_base64`, `url` (after redirects); `denied` for a host or redirect not granted, `too_large`, `timed_out`, `failed` (DNS, connection, TLS) |
 
 ## When a session starts
 
@@ -175,6 +195,8 @@ A resumed session sends the tools its journal holds; a call to the tool of an en
 ### Failures and records
 
 The reasons a run fails are `exit_code`, `trap`, `timed_out`, `out_of_memory`, `output_too_large`, `bad_output`, `too_long`, `error`, `not_started`, `cancelled` and `original_not_saved`. Text an extension chose (a message, a reason, its first line of stderr) is cut to its first line and 200 characters, with API keys replaced, and sanitized on screen and for the model. Every run is recorded as an `extension_run` record in the [journal](journal.md) and in [`--output jsonl`](jsonl.md), before the call's `hook_run` records.
+
+Every door use is an `extension_io` record there too: the entry, the request's kind and call, the door, and for `exec` the argv, `cwd`, exit code, duration and the approval's source (`extension-exec`, `allowlist`, `user`, `hook`, `deny-rule` and so on), for `http` the method, the URL without its query string or user name and password, the status, the bytes sent and received and the address reached; a refused use has its `error` and `message`. Records never hold the value of a variable an `env` grant names, when it is 8 bytes or longer: it shows as `[env:GITHUB_TOKEN]`. Every string an extension chose is cut to 1 KiB, marked with `…` and its full length. The session shows a line for each use, such as `⚑ go-tools ran: go test ./... (exit 1, 4.1 s)` or `⚑ go-tools → POST api.github.com (201)`, at most 20 per request, then `⚑ go-tools: 312 more operations in this request (see the journal)`; refusals of the same door and target come at the request's end as one line with a count, such as `⚑ go-tools was refused http GET evil.example (the host evil.example isn't granted) ×57`.
 
 ## Writing an extension
 

@@ -195,6 +195,31 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 {"schema_version":1,"type":"extension_run","action_id":"toolu_01","extension":"go-test-failures","kind":"output_filter","status":"replaced","duration_ms":182,"in_bytes":1310720,"out_bytes":24,"original":"/home/me/.local/state/zest/originals/20261219-101500-1a2b3c4d/toolu_01.txt"}
 ```
 
+### `extension_io`
+
+One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`. Strings the extension chose are cut to 1 KiB, and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the call the run was for |
+| `extension` | string | the extension's name |
+| `kind` | string | the run's kind, as in `extension_run` |
+| `door` | string | `exec` or `http` |
+| `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed` |
+| `message` | string, optional | with `error`, why |
+| `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
+| `exit_code` | integer, optional | for `exec`, when the command ran to its end |
+| `decision` | string, optional | for `exec`, the source of the approval decision, such as `extension-exec`, `allowlist`, `user`, `hook` or `deny-rule` |
+| `method`, `url` | string, optional | for `http`; the URL without its query string, user name or password |
+| `status` | integer, optional | for `http`, the answer's status |
+| `sent_bytes`, `received_bytes` | integer, optional | for `http`, the bodies' sizes |
+| `remote` | string, optional | for `http`, the address the request reached |
+| `duration_ms` | integer | how long the use took |
+
+```json
+{"schema_version":1,"type":"extension_io","action_id":"toolu_01","extension":"go-tools","kind":"output_filter","door":"exec","argv":["go","test","./..."],"cwd":".","exit_code":1,"decision":"extension-exec","duration_ms":4120}
+```
+
 ### `output_limit_continue`
 
 A reply hit the output token limit, so Zest discarded it (none of its actions ran) and asked the model to continue in smaller steps. Zest does this at most twice per run; the third time, the run ends with `output_limit`. Each continue is a new request, so it counts toward the run's turn and cost limits.
