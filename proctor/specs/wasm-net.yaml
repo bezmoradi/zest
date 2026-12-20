@@ -1,0 +1,114 @@
+tables:
+  - id: ext-158
+    name: "net.connect with tls to a TLS echo whose CA the extension reads through files.read: ca_pem and alpn verify the server and agree the protocol, bytes go both ways, and the record names the TLS version and server name; without ca_pem or with another server_name the handshake fails"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/e158-${run.id}.txt"
+            - |
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{file:t158-${run.id}/port},"tls":{"ca_pem":"{file:t158-${run.id}/ca.pem}","alpn":["zest-echo"]},"timeout_ms":5000}
+              net {"op":"write","handle":1,"data_base64":"aGktdGxzCg=="}
+              net {"op":"read","handle":1,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"close","handle":1}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{file:t158-${run.id}/port},"tls":{},"timeout_ms":5000}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{file:t158-${run.id}/port},"tls":{"ca_pem":"{file:t158-${run.id}/ca.pem}","server_name":"wrong.test"},"timeout_ms":5000}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e158-${run.id}.txt" }
+        expect: { contains: { $.text: "\"server_name\":\"wrong.test\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e158-${run.id}.txt" } } } }
+            - { anthropic: { text: "Tls ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-158-${run.id}", x, "wasm:door-net-read", pin, "grants = [\"net.connect:127.0.0.1\", \"files.read:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-tls, args: ["ext-158-${run.id}", "t158-${run.id}", "Tls for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, door: net.connect, op: connect, protocol: tcp, host: 127.0.0.1, tls_version: "1.3", server_name: 127.0.0.1, sent_bytes: 7, received_bytes: 12, ended: closed }
+              - { type: extension_io, door: net.connect, op: connect, error: failed, ended: error }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"alpn\":\"zest-echo\",\"server_name\":\"127.0.0.1\",\"version\":\"1.3\"}"
+              - "\"data_base64\":\"ZWNobzpoaS10bHMK\",\"eof\":false}}"
+              - "\"code\":\"failed\",\"message\":\"tls: failed to verify certificate: x509: certificate is valid for tlsecho.test, not wrong.test\"}}"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*"code":"failed","message":"tls: failed to verify certificate: x509: (certificate signed by unknown authority|“tlsecho\.test” certificate is not trusted)"\}\}\n.*'
+    columns: [case]
+    rows:
+      - [ext-158]
+  - id: ext-159
+    name: "a read on a TLS connection that times out, with timeout_ms 300 and then 0, takes nothing and leaves the handle usable: a write and a read on it afterwards echo, and the connection ends at request end, not timed_out"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/e159-${run.id}.txt"
+            - |
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{file:t159-${run.id}/port},"tls":{"ca_pem":"{file:t159-${run.id}/ca.pem}"},"timeout_ms":5000}
+              net {"op":"read","handle":1,"max_bytes":100,"timeout_ms":300}
+              net {"op":"read","handle":1,"max_bytes":100,"timeout_ms":0}
+              net {"op":"write","handle":1,"data_base64":"bGF0ZQo="}
+              net {"op":"read","handle":1,"max_bytes":100,"timeout_ms":5000}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e159-${run.id}.txt" }
+        expect: { contains: { $.text: "\"timeout_ms\":300" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e159-${run.id}.txt" } } } }
+            - { anthropic: { text: "Later ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-159-${run.id}", x, "wasm:door-net-read", pin, "grants = [\"net.connect:127.0.0.1\", \"files.read:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-tls, args: ["ext-159-${run.id}", "t159-${run.id}", "Later for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, door: net.connect, op: connect, protocol: tcp, tls_version: "1.3", sent_bytes: 5, received_bytes: 10, ended: request_end }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^\[e159-[^\n]*\n\{[^\n]*"handle":1,[^\n]*"tls":\{[^\n]*"server_name":"127\.0\.0\.1","version":"1\.3"\}\}\}\n\{[^\n]*"code":"timed_out","message":"no answer within the timeout"\}\}\n\{[^\n]*"code":"timed_out","message":"no answer within the timeout"\}\}\n\{[^\n]*"bytes":5\}\}\n\{[^\n]*"data_base64":"ZWNobzpsYXRlCg==","eof":false\}\}\nFiltered by the extension x [^\n]*$'
+    columns: [case]
+    rows:
+      - [ext-159]

@@ -24,13 +24,13 @@ for tool in curl proctor-sim; do
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
 [ -f "$shared/wasm/filter.wasm" ] || fail "$shared/wasm has no WebAssembly test modules; prepare.sh builds them"
-for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy; do
+for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy zest-tls-echo; do
 	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
 done
 
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/bin"
-cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$home/bin/"
+cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$home/bin/"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
@@ -91,6 +91,7 @@ programs:
   zest-mcp-fake: { path: $(q "$home/bin/zest-mcp-fake") }
   zest-acp-client: { path: $(q "$home/bin/zest-acp-client") }
   zest-split-proxy: { path: $(q "$home/bin/zest-split-proxy") }
+  zest-tls-echo: { path: $(q "$home/bin/zest-tls-echo") }
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"

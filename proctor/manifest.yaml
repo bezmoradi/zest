@@ -17,6 +17,8 @@ specifications:
     path: specs/wasm-user.yaml
   - id: wasm-files
     path: specs/wasm-files.yaml
+  - id: wasm-net
+    path: specs/wasm-net.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print

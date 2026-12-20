@@ -250,7 +250,7 @@ func (d *doorCall) netConnect(ctx context.Context, req netRequest, timeout time.
 	}
 	opened := map[string]any{"protocol": protocol, "local": h.use.Net.Local, "remote": h.use.Remote}
 	if config != nil {
-		version, answer := d.handshake(ctx, h, tls.Client(conn, config), timeout)
+		version, answer := d.handshake(ctx, h, tls.Client(conn, config), config.ServerName, timeout)
 		if answer.err != nil {
 			return d.openFailed(ctx, h, answer)
 		}
@@ -358,16 +358,20 @@ func tlsVersion(v uint16) string {
 	return tls.VersionName(v)
 }
 
-func (d *doorCall) handshake(ctx context.Context, h *netHandle, conn *tls.Conn, timeout time.Duration) (map[string]any, doorAnswer) {
+func (d *doorCall) handshake(ctx context.Context, h *netHandle, conn *tls.Conn, verifiedName string, timeout time.Duration) (map[string]any, doorAnswer) {
 	hsCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if err := conn.HandshakeContext(hsCtx); err != nil {
 		return nil, d.netFailure(ctx, hsCtx, err)
 	}
 	state := conn.ConnectionState()
+	name := verifiedName
+	if name == "" {
+		name = state.ServerName
+	}
 	h.tls, h.conn = conn, conn
-	h.use.Net.TLSVersion, h.use.Net.ServerName = tlsVersion(state.Version), state.ServerName
-	return map[string]any{"version": h.use.Net.TLSVersion, "server_name": state.ServerName, "alpn": state.NegotiatedProtocol}, doorAnswer{}
+	h.use.Net.TLSVersion, h.use.Net.ServerName = tlsVersion(state.Version), name
+	return map[string]any{"version": h.use.Net.TLSVersion, "server_name": name, "alpn": state.NegotiatedProtocol}, doorAnswer{}
 }
 
 func (d *doorCall) netFailure(ctx, opCtx context.Context, err error) doorAnswer {
@@ -474,7 +478,7 @@ func (d *doorCall) netAccept(ctx context.Context, l *netHandle, timeout time.Dur
 	h.use.Net.Local, h.use.Remote = conn.LocalAddr().String(), conn.RemoteAddr().String()
 	answer := map[string]any{"local": h.use.Net.Local, "remote": h.use.Remote}
 	if l.serveTLS != nil {
-		version, failed := d.handshake(ctx, h, tls.Server(conn, l.serveTLS), time.Until(deadline))
+		version, failed := d.handshake(ctx, h, tls.Server(conn, l.serveTLS), "", time.Until(deadline))
 		if failed.err != nil {
 			return d.openFailed(ctx, h, failed)
 		}
@@ -659,7 +663,7 @@ func (d *doorCall) netUpgrade(ctx context.Context, h *netHandle, t *netTLS, time
 	if a, closed := d.closed(ctx, permission.DoorNetConnect, domain.DoorUse{Door: permission.DoorNetConnect, Net: h.use.Net}); closed {
 		return a
 	}
-	version, answer := d.handshake(ctx, h, tls.Client(h.tcp, config), timeout)
+	version, answer := d.handshake(ctx, h, tls.Client(h.tcp, config), config.ServerName, timeout)
 	if answer.err != nil {
 		return d.failClose(ctx, h, answer)
 	}

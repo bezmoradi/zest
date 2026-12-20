@@ -10,7 +10,7 @@ MARKDOWNLINT_IMAGE := docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768
 TYPOS_VERSION := 1.53.0
 INSTRUCTIONS_MAX_BYTES := 3700
 BINARY_MAX_BYTES := 57671680
-GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy proctor/tools/wasmgen
+GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy proctor/tools/tlsecho proctor/tools/wasmgen
 WASM_GUEST_MODULES := proctor/tools/wasmguests/describer
 WASM_ENV := GOWORK=off GOOS=wasip1 GOARCH=wasm
 WASM_TOOL := GOWORK=off go run -exec "env GOOS=wasip1 GOARCH=wasm"

@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -48,7 +49,12 @@ func runDoors(lines []string) []string {
 				answer = fileDoor(request)
 				continue
 			}
-			answer = callDoor(door, remembered(request))
+			filled, err := withFiles(remembered(request))
+			if err != nil {
+				answer = "file-error:" + err.Error()
+				continue
+			}
+			answer = callDoor(door, filled)
 			remember(answer)
 		}
 		out = append(out, answer)
@@ -92,6 +98,29 @@ func repeated(request string) string {
 		b.WriteString(request[:start])
 		b.WriteString(strings.Repeat(text, n))
 		request = request[start+end+1:]
+	}
+}
+
+func withFiles(request string) (string, error) {
+	for {
+		start := strings.Index(request, "{file:")
+		if start < 0 {
+			return request, nil
+		}
+		end := strings.IndexByte(request[start:], '}')
+		if end < 0 {
+			return request, nil
+		}
+		name := request[start+len("{file:") : start+end]
+		data, err := os.ReadFile(requestRoot + "/" + name)
+		if err != nil {
+			return "", err
+		}
+		quoted, err := json.Marshal(string(data))
+		if err != nil {
+			return "", err
+		}
+		request = request[:start] + string(quoted[1:len(quoted)-1]) + request[start+end+1:]
 	}
 }
 
