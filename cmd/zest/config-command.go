@@ -71,7 +71,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
-		Long:  "zest config check loads the config file and its theme as starting Zest does,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
+		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, warns about risky allowlist entries, and checks\nmodel.id with one request for the provider's model list.",
 		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
@@ -299,6 +299,14 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, "")
+	if err == nil {
+		err = extensions.unavailable
+	}
+	if err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
 	sanitizer := newSanitizer()
 	var b strings.Builder
 	path := sanitizer.Reveal(cfg.Paths.UserConfig())
@@ -317,7 +325,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome) {
+	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), extensions.notices) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

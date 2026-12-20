@@ -204,7 +204,8 @@ func realOr(dir string) string {
 var processExtensionLoader = sync.OnceValue(func() agentports.ExtensionLoader { return wazero.New() })
 
 type startedExtensions struct {
-	notices []string
+	notices     []string
+	unavailable error
 }
 
 func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg configs.Config, root string) (startedExtensions, error) {
@@ -219,7 +220,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		}
 		loaded, err := loader.Load(ctx, entry.Name, entry.Module, entry.SHA256)
 		if failed, ok := errors.AsType[*agentdomain.ExtensionError](err); ok && failed.Failure == agentdomain.ExtensionNotStarted {
-			started.notices = append(started.notices, notStartedNotice(entry.Name, failed.Problem))
+			started.notStarted(entry.Name, failed.Problem)
 			continue
 		}
 		if err != nil {
@@ -231,12 +232,15 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		}
 		started.notices = append(started.notices, v.warnings...)
 		if v.notStarted != "" {
-			started.notices = append(started.notices, notStartedNotice(entry.Name, v.notStarted))
+			started.notStarted(entry.Name, v.notStarted)
 		}
 	}
 	return started, nil
 }
 
-func notStartedNotice(name, problem string) string {
-	return fmt.Sprintf("extension %s is unavailable for this session: it %s", name, problem)
+func (s *startedExtensions) notStarted(name, problem string) {
+	s.notices = append(s.notices, fmt.Sprintf("extension %s is unavailable for this session: it %s", name, problem))
+	if s.unavailable == nil {
+		s.unavailable = fmt.Errorf("extension %s can't start: it %s", name, problem)
+	}
 }

@@ -118,7 +118,9 @@ A wrong entry or module refuses the start with exit code 2, naming the extension
 zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned (pinned 9f2c…, now 41ab…, modified 2026-12-19 10:14). If you rebuilt it, run zest extension pin go-tools; if you didn't, something else changed it
 ```
 
-A module that takes longer than 10 seconds to compile, or whose `describe` traps, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why.
+A module that takes longer than 10 seconds to compile, or whose `describe` traps, runs out of memory, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why.
+
+[`zest config check`](config.md#zest-config) loads the extensions the same way, except for the checks that depend on the session's folder, and exits 2 for both kinds of problem, naming the extension.
 
 ## Writing an extension
 

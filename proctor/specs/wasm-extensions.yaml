@@ -165,6 +165,30 @@ tables:
     rows:
       - [ext-08-start-exit1, exit1, exit1, "it exited with code 1; it printed: describer exits 1 on purpose"]
       - [ext-08-start-loop, loop, loop, "it didn't finish in time"]
+  - id: ext-08-check
+    name: zest config check exits 2 naming the entry and the problem when an [[extensions]] entry is refused at load or can't start, and writes nothing
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-08c-${row.key}-${run.id}", broken, "wasm:${row.module}", "${row.sum}", "grants = []\n${row.use}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["ext-08c-${row.key}-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "${row.stderr}" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-08c-${row.key}-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"broken\"\n" }
+          excludes: { $.text: "enabled" }
+    columns: [case, key, module, sum, use, stderr]
+    rows:
+      - [ext-08-check-exit1, exit1, exit1, pin, "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken can't start: it didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose\n"]
+      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned \\(pinned 0{64}, now [0-9a-f]{64}, .*"]
+      - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\n"]
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
     steps:
@@ -1241,3 +1265,37 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0"
             "$.entries[3].body.messages[2].content[0].content": "exit code: 0"
+  - id: ext-08-check-good
+    name: zest config check loads an [[extensions]] entry that is fine and passes with exit code 0
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-08c-good-${run.id}", fine, "wasm:filter", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["ext-08c-good-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "/ext-08c-good-${run.id}/config.toml is valid.\n" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-08c-good-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"fine\"\n" } }
+  - id: ext-08-check-warning
+    name: zest config check passes an [[extensions]] entry that grants a door its module no longer declares, with the warning a session start gives
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-08c-warn-${run.id}", extra, "wasm:filter", pin, "grants = [\"clock\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["ext-08c-warn-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares\n"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-08c-warn-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"clock\"]\n" } }
