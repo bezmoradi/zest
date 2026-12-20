@@ -294,6 +294,13 @@ Every Proctor run points `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` at the simula
 - Steps: with a real key, no `base_url` and no `ANTHROPIC_BASE_URL`, run `zest --print` with `--model claude-no-such-model` so the API answers 400 while web is on; repeat with `provider.name = "openai"` and a made-up `model.id`. Then set `ANTHROPIC_BASE_URL=https://api.anthropic.com` and repeat the first.
 - Expected: each run exits 1 with the API's own message and request ID, and no line about the web tools, including when the variable names the default endpoint.
 
+### HC-279: Reviewer requests reuse OpenAI's cache
+
+Live runs saw `/review`'s reviewer requests on OpenAI read 4 to 7% of their input from the cache and write none. The simulator doesn't cache, so whether each reviewer's requests keep one growing prefix is checked here, from the trace, which names the instructions, the tools and each input item by hash.
+
+- Steps: with your own OpenAI key, `provider.name = "openai"` and a fresh `ZEST_HOME`, make a small change in a git project, start `zest --trace`, run `/review`, and quit when it ends. In `logs/trace-<session-id>.jsonl`, group the `request` and `response` records by `parent_call_id` (`review-1`, `review-2`, …); each `response` follows its `request`.
+- Expected: within one reviewer, every request has the same `instructions` and `tools` hashes, and its `input` list starts with the whole `input` list of the request before it; from the second request on, the response's `input_tokens`, which with OpenAI counts only input not read from or written to the cache, is a small part of the request, about the input items added since the request before. If the prefix holds but the cache doesn't, note the hit rate per request and whether the reviewers' requests overlap in time, and record it, since OpenAI routes cache lookups by the prompt's first tokens.
+
 ## Session runner checks
 
 These need Docker, so they sit outside `proctor/specs/session-service.yaml`, which runs on every platform.
