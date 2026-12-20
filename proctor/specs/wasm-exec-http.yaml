@@ -787,3 +787,41 @@ tables:
     columns: [case]
     rows:
       - [ext-147]
+  - id: ext-155
+    name: "in read-only mode a tool the model calls runs without asking and its net.connect and net.listen doors answer read_only, open nothing and are recorded as refused"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "net {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"connect\",\"protocol\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":9}\n" } } } }
+            - { anthropic: { text: "Closed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-155-${run.id}", x, "wasm:door-tool-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-155-${run.id}", project, --read-only, "Closed for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: decision, allowed: true, source: extension-tool }
+              - { type: extension_io, extension: x, kind: tool, door: net.listen, op: listen, error: read_only }
+              - { type: extension_io, extension: x, kind: tool, door: net.connect, op: connect, error: read_only }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"code\":\"read_only\",\"message\":\"the door is closed in this conversation\"}"
+    columns: [case]
+    rows:
+      - [ext-155]
