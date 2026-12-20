@@ -2276,8 +2276,10 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='build'].input_schema.properties.tasks.items.required": [id, task, done_when]
             "$.entries[0].body.tools[?@.name=='build'].input_schema.properties.fresh.type": boolean
           contains:
-            "$.entries[0].body.tools[?@.name=='build'].description": ["tasks, the numbered tasks, each with an id, the task and done_when", "set fresh to true to start a new builder"]
+            "$.entries[0].body.tools[?@.name=='build'].description": "tasks, the numbered tasks, each with an id, the task and done_when"
             "$.entries[1].body.messages[0].content[0].text": "Two files for bm30\n\nTasks:\n\n[1] Create one.txt\nDone when: one.txt exists\n\n[b-2] Create two.txt\nDone when: two.txt exists"
+          matches:
+            "$.entries[0].body.tools[?@.name=='build'].description": '(?s)(?:.*[.] )?The builder keeps one conversation for the whole session, so a later build can build on an earlier one; set fresh to true to start a new builder instead, which gets the earlier builder''s notes but not its conversation[.](?: .*)?'
 
   - id: bm-31-build-refuses-bad-tasks
     name: a build without tasks, with an empty list, with an ID used twice or with an ID that isn't a short name is refused before the builder starts, naming the problem
