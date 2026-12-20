@@ -25,6 +25,7 @@ type Write struct {
 
 type Classification struct {
 	Simple     bool
+	QuotedWord bool
 	Words      []string
 	Hints      []Hint
 	PathTrap   string

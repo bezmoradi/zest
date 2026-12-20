@@ -512,6 +512,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		return domain.AsksReviewer
 	case a.Kind == domain.ActionCommand:
 		switch {
+		case req.Shell.QuotedWord:
+			return domain.AsksQuotedWord
 		case !req.Shell.Simple:
 			return domain.AsksNotPlain
 		case req.Shell.PathTrap != "" && p.onAllowlist(req):

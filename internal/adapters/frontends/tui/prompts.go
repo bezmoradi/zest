@@ -178,24 +178,29 @@ func (m *model) addBatch(add func(span, string, lipgloss.Style), calls []permiss
 			what = "edit"
 		}
 		add(span{"", th.plain}, fmt.Sprintf("call %d of %d%s%s", i+1, len(calls), separator, what), th.muted)
+		m.addBatchCall(add, call)
 		if call.Reason != "" {
 			add(span{"", th.plain}, m.sanitize(call.Reason), th.muted)
 		}
-		if call.Action.Kind == permission.ActionEdit {
-			m.addEdit(add, call.Action.Edit)
-			continue
+	}
+}
+
+func (m *model) addBatchCall(add func(span, string, lipgloss.Style), call permission.ApprovalRequest) {
+	th := m.th
+	if call.Action.Kind == permission.ActionEdit {
+		m.addEdit(add, call.Action.Edit)
+		return
+	}
+	m.addCommand(add, call.Action.Command)
+	if trap := call.Shell.PathTrap; trap != "" {
+		add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
+	}
+	if hints := call.Shell.Hints; len(hints) > 0 {
+		texts := make([]string, len(hints))
+		for j, h := range hints {
+			texts[j] = string(h)
 		}
-		m.addCommand(add, call.Action.Command)
-		if trap := call.Shell.PathTrap; trap != "" {
-			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
-		}
-		if hints := call.Shell.Hints; len(hints) > 0 {
-			texts := make([]string, len(hints))
-			for j, h := range hints {
-				texts[j] = string(h)
-			}
-			add(span{"note  ", th.warning}, strings.Join(texts, separator), th.warning)
-		}
+		add(span{"note  ", th.warning}, strings.Join(texts, separator), th.warning)
 	}
 }
 

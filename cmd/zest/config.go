@@ -10,7 +10,7 @@ import (
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const allowlistOfferNotice = "Zest can run ls, pwd and git status --porcelain without asking; git also runs programs the repository's .git/config names. /allowlist-defaults shows them and asks before adding them."
+const allowlistOfferNotice = "/allowlist-defaults offers ls, pwd and git status --porcelain for your allowlist, so they run without asking; git also runs programs the repository's .git/config names. It shows them and asks before adding them."
 
 type userConfig struct {
 	path     string
@@ -104,7 +104,10 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 
 const allowlistOfferStamp = "allowlist-offer-shown"
 
-func takeAllowlistOffer(paths configs.Paths) (string, bool, error) {
+func takeAllowlistOffer(paths configs.Paths, allow permission.Allowlist) (string, bool, error) {
+	if len(allow.MissingDefaults()) == 0 {
+		return "", false, nil
+	}
 	first, err := firstTime(paths, allowlistOfferStamp)
 	if err != nil || !first {
 		return "", false, err

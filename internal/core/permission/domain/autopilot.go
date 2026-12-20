@@ -673,6 +673,14 @@ func BuiltinAsk() []Entry {
 }
 
 func AutopilotAlwaysAsks() []string {
+	out := autopilotHolds()
+	for i, text := range out {
+		out[i] = strings.TrimPrefix(strings.TrimPrefix(text, autopilotAsks), asks)
+	}
+	return out
+}
+
+func autopilotHolds() []string {
 	out := make([]string, 0, len(builtinAsk)+25)
 	for _, e := range builtinAsk {
 		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)

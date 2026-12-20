@@ -219,7 +219,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			notices = append(notices, sanitizer.Sanitize(line))
 		}
 	}
-	offer, ok, err := takeAllowlistOffer(cfg.Paths)
+	offer, ok, err := takeAllowlistOffer(cfg.Paths, cfg.User.Allowlist())
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -240,6 +240,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Version:       VERSION,
 		Model:         cfg.Model,
 		Root:          root,
+		RootHoldsHome: rootHoldsHome(root),
 		Clean:         opts.clean,
 		ConfigFile:    cfg.Paths.UserConfig(),
 		ExportFolder:  filepath.Join(cfg.Paths.State, "exports"),

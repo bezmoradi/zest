@@ -62,7 +62,7 @@ It finds files and text in them with the `search` tool, which also runs without 
 
 ## The allowlist
 
-The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover `sudo`, `doas`, `git push` or one of your `permissions.ask` entries, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
+The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover `sudo`, `su`, `doas`, `git push` or one of your `permissions.ask` entries, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
 
 You can also edit the file by hand (`zest config path` shows where it is):
 
@@ -100,7 +100,7 @@ With autopilot on, commands and edits run without asking, so Zest can keep worki
 
 Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
 
-The line under the input always shows it: `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color. Turn it on in one of these ways:
+The line under the input always shows it: `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color; in your home folder, where it can't be turned on, just `autopilot off`. Turn it on in one of these ways:
 
 - Shift+Tab, or `/autopilot on`: for this session, until Shift+Tab again or `/autopilot off`. A resumed session starts with it off.
 - `zest --autopilot`: on from the start, in every session of this invocation.

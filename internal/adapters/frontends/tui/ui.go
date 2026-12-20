@@ -81,6 +81,7 @@ type Config struct {
 	Version       string
 	Model         string
 	Root          string
+	RootHoldsHome bool
 	Clean         bool
 	ConfigFile    string
 	ExportFolder  string

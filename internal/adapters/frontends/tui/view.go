@@ -307,7 +307,7 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	if m.readOnly {
 		style = th.muted
 	}
-	if c.key {
+	if c.key && (m.autopilotOn || !m.cfg.RootHoldsHome) {
 		text += key
 	}
 	return append(items, span{text, style})

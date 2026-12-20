@@ -50,10 +50,14 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	if real, ok := contain.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
-	if words, ok := simpleWords(command, file); ok {
+	words, shape := simpleWords(command, file)
+	switch shape {
+	case plainCommand:
 		out.Simple = true
 		out.Words = words
 		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot, c.userHome)
+	case quotedCommand:
+		out.QuotedWord = true
 	}
 	return out
 }
@@ -81,27 +85,68 @@ func parse(command string) (*syntax.File, error) {
 	return parser.Parse(strings.NewReader(command), "")
 }
 
-func simpleWords(command string, file *syntax.File) ([]string, bool) {
+type commandShape int
+
+const (
+	otherCommand commandShape = iota
+	plainCommand
+	quotedCommand
+)
+
+func simpleWords(command string, file *syntax.File) ([]string, commandShape) {
 	if strings.ContainsAny(command, "\n\r") || len(file.Stmts) != 1 || len(file.Last) != 0 {
-		return nil, false
+		return nil, otherCommand
 	}
 	stmt := file.Stmts[0]
 	if len(stmt.Comments) != 0 || stmt.Semicolon.IsValid() || stmt.Negated || stmt.Background || stmt.Coprocess || stmt.Disown || len(stmt.Redirs) != 0 {
-		return nil, false
+		return nil, otherCommand
 	}
 	call, ok := stmt.Cmd.(*syntax.CallExpr)
 	if !ok || len(call.Assigns) != 0 || len(call.Args) == 0 {
-		return nil, false
+		return nil, otherCommand
 	}
 	words := make([]string, 0, len(call.Args))
+	shape := plainCommand
 	for _, w := range call.Args {
 		text, ok := plainLiteral(w)
-		if !ok {
-			return nil, false
+		switch {
+		case ok:
+			words = append(words, text)
+		case quotedLiteral(w):
+			shape = quotedCommand
+		default:
+			return nil, otherCommand
 		}
-		words = append(words, text)
 	}
-	return words, true
+	if shape != plainCommand {
+		return nil, shape
+	}
+	return words, shape
+}
+
+func quotedLiteral(w *syntax.Word) bool {
+	quoted := false
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			if strings.ContainsAny(p.Value, literalOnlyChars) {
+				return false
+			}
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+			quoted = true
+		case *syntax.DblQuoted:
+			if p.Dollar || slices.ContainsFunc(p.Parts, func(inner syntax.WordPart) bool { _, lit := inner.(*syntax.Lit); return !lit }) {
+				return false
+			}
+			quoted = true
+		default:
+			return false
+		}
+	}
+	return quoted
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {

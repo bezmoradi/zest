@@ -1427,7 +1427,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 2 of 2.*diff\.external.*git status --porcelain.*' }
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 2 of 2.*git status --porcelain.*diff\.external.*' }
       - id: deny
         do: zest.stdin
         on: zest
@@ -1469,3 +1469,64 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
+
+  - id: ba-09-ui-reason-after-each-call
+    name: in the UI at 80 columns, the view b opens gives each call's reason line after its command, as a single prompt does, not between the call's heading and its command
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ba09-${run.id}-one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ba09-${run.id}-two" } } }
+            - { anthropic: { text: "Batch shown for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "ba09", "Make two files for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: single
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba09-${run.id}-one *\n[^\n]*asks: not on your allowlist.*' }
+      - id: batch-key
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: batch-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*call 1 of 2 · command *\n[^\n]*touch ba09-${run.id}-one *\n[^\n]*asks: not on your allowlist *\n[^\n]*call 2 of 2 · command *\n[^\n]*touch ba09-${run.id}-two *\n[^\n]*asks: not on your allowlist *\n.*' }
+      - id: deny
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Batch shown for ${run.id}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

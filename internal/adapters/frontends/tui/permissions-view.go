@@ -58,11 +58,11 @@ func (m *model) permissionsCommand(args []string) {
 		{cols: []span{{"Commands run", th.muted}}, value: []span{{where, th.plain}}},
 	}
 	groups := [][]reportRow{state,
-		m.sessionRows(view.Session),
 		m.entryRows("allow", view.Allow),
 		m.entryRows("deny", view.Deny),
 		m.entryRows("ask", view.Ask),
 		m.mcpRows(view.MCPTools),
+		m.sessionRows(view.Session),
 	}
 	var always []reportRow
 	for _, text := range permission.AutopilotAlwaysAsks() {

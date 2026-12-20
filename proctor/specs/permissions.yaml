@@ -330,7 +330,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot asks: git push always asks.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+git push always asks.*' }
       - id: answered
         do: zest.output
         on: zest
@@ -606,3 +606,162 @@ scenarios:
         with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
         expect:
           equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }
+
+  - id: pm-08-ui-permissions-rows
+    name: in the UI at 80 columns, /permissions names su among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and gives each autopilot row its reason once, without repeating autopilot asks, the crash-repeat row included
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "120", "pm08"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/ for commands" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["{ prefix = [\"su\"] } · from built-in", "Add or remove a rule in the panel below"] }
+          matches:
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *\n *mcp +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n.*'
+          excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
+
+  - id: pm-09-ui-home-root-status-and-offer
+    name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the first start's allowlist notice says /allowlist-defaults offers the three entries, not that they already run
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/pm09-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-read
+        do: files.read
+        with: { root: project, path: "pm09-${run.id}/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "s-${run.id}", "120", "30", "pm09-${run.id}", "."] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [" / for commands · autopilot off ", "! /allowlist-defaults offers ls, pwd and git status --porcelain for your", "allowlist, so they run without asking"] }
+          excludes: { $.stdout_text: ["Shift+Tab to turn on", "Zest can run ls"] }
+
+  - id: pm-10-ui-offer-skipped-when-allowlisted
+    name: in the UI at 80 columns, the first start doesn't show the allowlist notice when the allowlist already has ls, pwd and git status --porcelain
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pm10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/pm10-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n]\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "pm10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: " / for commands · autopilot off " }
+      - id: no-offer
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/ for commands" }
+          excludes: { $.stdout_text: ["/allowlist-defaults", "without asking"] }
+
+  - id: pm-11-print-home-root-and-quoted-reasons
+    name: with --print and no terminal, a read in a session whose root is the home folder asks with the session root is your home folder or holds it, and an allowlisted echo with a quoted word asks with a quoted word, which your allowlist never matches
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/pm11-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes-read
+        do: files.read
+        with: { root: project, path: "pm11-${run.id}/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pm11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"echo\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-read
+        do: files.read
+        with: { root: state, path: "pm11-${run.id}/config.toml" }
+        expect: { contains: { $.text: "echo" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: notes.md } } } }
+            - { anthropic: { text: "Home read for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo \"quoted pm11\"" } } } }
+            - { anthropic: { text: "Quoted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: home-run
+        do: zest.run
+        with: { command: print-at-home, args: ["pm11-${run.id}", "Read the notes for ${run.id}"], env: { ZEST_HOME: "${state}/pm11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Home read for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: the session root is your home folder or holds it;" }
+      - id: quoted-run
+        do: zest.run
+        with: { command: ext-print, args: ["pm11q-${run.id}", "Echo it for ${run.id}"], env: { ZEST_HOME: "${state}/pm11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Quoted for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a quoted word, which your allowlist never matches;" }
+          excludes: { $.stderr_text: "not one plain command" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }

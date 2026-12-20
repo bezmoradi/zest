@@ -133,6 +133,16 @@ func (a Allowlist) Match(words []string) (Entry, bool) {
 	return Entry{}, false
 }
 
+func (a Allowlist) MissingDefaults() []Entry {
+	var missing []Entry
+	for _, e := range DefaultEntries() {
+		if !a.Has(e) {
+			missing = append(missing, e)
+		}
+	}
+	return missing
+}
+
 func (a Allowlist) Has(entry Entry) bool {
 	return slices.ContainsFunc(a.Entries, entry.Equal)
 }
