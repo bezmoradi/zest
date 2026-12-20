@@ -13,7 +13,7 @@ BINARY_MAX_BYTES := 57671680
 GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags pins changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags wasm-gates pins changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -37,6 +37,9 @@ arch-check: tags
 
 tags:
 	@go run -C tools/repocheck . tags "$(CURDIR)/internal/core"
+
+wasm-gates:
+	@go run -C tools/repocheck . wasm "$(CURDIR)/internal/adapters/extensions/wazero"
 
 pins:
 	@go run -C tools/repocheck . pins "$(CURDIR)"
@@ -65,7 +68,7 @@ vuln:
 check:
 	@unformatted="$$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 gofmt -l)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go vet ./...) || { echo "check: go vet failed in $$m"; exit 1; }; done
-	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions size
+	@$(MAKE) --no-print-directory lint arch-check wasm-gates pins fix-check tidy-check changelog instructions size
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \

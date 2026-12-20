@@ -1,0 +1,204 @@
+package wazero
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"sync/atomic"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
+	"github.com/tetratelabs/wazero/sys"
+)
+
+const (
+	pageBytes        = 64 << 10
+	pagesPerMiB      = (1 << 20) / pageBytes
+	extensionArg     = "zest-extension"
+	stderrKeptBytes  = 4 << 10
+	reasonTimedOut   = "timed_out"
+	reasonTrap       = "trap"
+	reasonExitCode   = "exit_code"
+	reasonOutOfMemry = "out_of_memory"
+	noiseKeyDigits   = 8
+	noiseIntRange    = 100
+)
+
+type cappedMemory struct {
+	limit   uint64
+	buf     []byte
+	refused *atomic.Bool
+}
+
+func (m *cappedMemory) Reallocate(size uint64) []byte {
+	if size > m.limit {
+		m.refused.Store(true)
+		return nil
+	}
+	if size <= uint64(cap(m.buf)) {
+		m.buf = m.buf[:size]
+		return m.buf
+	}
+	grown := make([]byte, size, min(max(size, 2*uint64(cap(m.buf))), m.limit))
+	copy(grown, m.buf)
+	m.buf = grown
+	return m.buf
+}
+
+func (m *cappedMemory) Free() { m.buf = nil }
+
+func instanceContext(ctx context.Context, limit uint64) (context.Context, *atomic.Bool) {
+	refused := &atomic.Bool{}
+	allocator := experimental.MemoryAllocatorFunc(func(_, _ uint64) experimental.LinearMemory {
+		return &cappedMemory{limit: limit, refused: refused}
+	})
+	return experimental.WithMemoryAllocator(ctx, allocator), refused
+}
+
+type capturedOutput struct {
+	limit    int
+	data     []byte
+	overflow bool
+}
+
+func (c *capturedOutput) Write(p []byte) (int, error) {
+	room := c.limit - len(c.data)
+	kept := p
+	if len(p) > room {
+		c.overflow = true
+		kept = p[:max(room, 0)]
+	}
+	c.data = append(c.data, kept...)
+	return len(p), nil
+}
+
+type runFailure struct {
+	reason string
+	detail string
+}
+
+func (f *runFailure) Error() string { return f.detail }
+
+func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.CompiledModule, limitBytes uint64, stdin []byte, stdout *capturedOutput) error {
+	ctx, refused := instanceContext(context.WithValue(ctx, callKey{}, &hostCall{}), limitBytes)
+	stderr := &capturedOutput{limit: stderrKeptBytes}
+	config := wazero.NewModuleConfig().
+		WithName("").
+		WithArgs(extensionArg).
+		WithStdin(newRequestReader(stdin)).
+		WithStdout(stdout).
+		WithStderr(stderr)
+	module, err := r.InstantiateModule(ctx, compiled, config)
+	if module != nil {
+		if cerr := module.Close(context.WithoutCancel(ctx)); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	detail := firstLine(string(stderr.data))
+	exit, isExit := errors.AsType[*sys.ExitError](err)
+	switch {
+	case ctx.Err() != nil:
+		return &runFailure{reason: reasonTimedOut, detail: "it didn't finish in time"}
+	case refused.Load():
+		return &runFailure{reason: reasonOutOfMemry, detail: withDetail("it ran out of memory", detail)}
+	case isExit:
+		return &runFailure{reason: reasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
+	}
+	return &runFailure{reason: reasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
+}
+
+func withDetail(what, stderr string) string {
+	if stderr == "" {
+		return what
+	}
+	return what + "; it printed: " + stderr
+}
+
+type requestReader struct {
+	data []byte
+}
+
+func newRequestReader(data []byte) *requestReader { return &requestReader{data: data} }
+
+func (r *requestReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+type callKey struct{}
+
+type hostCall struct {
+	pending []byte
+}
+
+func instantiateHost(ctx context.Context, r wazero.Runtime) error {
+	b := r.NewHostModuleBuilder(hostModule)
+	i32 := []api.ValueType{api.ValueTypeI32, api.ValueTypeI32}
+	out := []api.ValueType{api.ValueTypeI32}
+	b.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(hostResultCall), i32, out).Export(hostResult)
+	for name := range hostDoors {
+		b.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(hostDoorCall), i32, out).Export(name)
+	}
+	_, err := b.Instantiate(ctx)
+	return err
+}
+
+func callOf(ctx context.Context) *hostCall {
+	call, ok := ctx.Value(callKey{}).(*hostCall)
+	if !ok {
+		panic("a zest host function ran outside an extension request")
+	}
+	return call
+}
+
+func hostDoorCall(ctx context.Context, mod api.Module, stack []uint64) {
+	call := callOf(ctx)
+	ptr, size := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+	if _, ok := mod.Memory().Read(ptr, size); !ok {
+		panic("a zest host function was given a request outside the extension's memory")
+	}
+	call.pending = notInDescribe()
+	stack[0] = api.EncodeU32(uint32(len(call.pending)))
+}
+
+func hostResultCall(ctx context.Context, mod api.Module, stack []uint64) {
+	call := callOf(ctx)
+	ptr, size := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
+	if call.pending == nil {
+		panic("zest.result was called with no response pending")
+	}
+	if size < uint32(len(call.pending)) {
+		panic("zest.result was given a buffer shorter than the pending response")
+	}
+	if !mod.Memory().Write(ptr, call.pending) {
+		panic("zest.result was given a buffer outside the extension's memory")
+	}
+	stack[0] = api.EncodeU32(uint32(len(call.pending)))
+	call.pending = nil
+}
+
+func notInDescribe() []byte {
+	return fmt.Appendf(nil, `{"error":{"code":"not_in_describe","message":"no door is open while Zest asks the extension to describe itself",%s},%s}`, noise(), noise())
+}
+
+func noise() string {
+	var seed [8]byte
+	if _, err := rand.Read(seed[:]); err != nil {
+		panic(fmt.Sprintf("reading random bytes failed: %v", err))
+	}
+	key := binary.LittleEndian.Uint32(seed[:4])
+	pick := binary.LittleEndian.Uint32(seed[4:])
+	values := []string{fmt.Sprint(pick % noiseIntRange), `"x"`, `[7,"x"]`, `{}`, `true`}
+	return fmt.Sprintf("\"_%0*x\":%s", noiseKeyDigits, key, values[pick%uint32(len(values))])
+}
