@@ -81,7 +81,7 @@ At least one of the last four is required, and each must be a kind the module de
 
 ## Doors
 
-A door string names what the extension may reach. `<folder>` is `{project}` (the session's folder), `~` or `~/<path>`, or an absolute path, with no `..` and no glob. `<host>` is a lowercase name (`api.github.com`), `*.example.com` for its subdomains, or a literal IP address (`192.0.2.7`, `[2001:db8::7]`), never a port, a path or a scheme.
+A door string names what the extension may reach. `<folder>` is `{project}` (the session's folder), `~` or `~/<path>`, or an absolute path, with no `..`, no glob and no control character. `<host>` is a lowercase name (`api.github.com`), `*.example.com` for its subdomains, or a literal IP address (`192.0.2.7`, `[2001:db8::7]`), never a port, a path or a scheme.
 
 | Door | What `add` says it allows |
 |---|---|

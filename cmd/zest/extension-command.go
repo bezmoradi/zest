@@ -260,7 +260,7 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 		b.WriteString("  no doors\n")
 	}
 	for _, d := range doors {
-		line := "  " + doorWords(d)
+		line := "  " + m.sanitizer.Reveal(doorWords(d))
 		if old != nil && !slices.Contains(old, d) {
 			line += " (new)"
 		}
@@ -305,7 +305,7 @@ func (m *extensionManager) report(verb string, entry configs.Extension, loaded a
 		fmt.Fprintf(&b, "  module     %s\n", m.sanitizer.Reveal(entry.Module))
 	}
 	fmt.Fprintf(&b, "  kinds      %s\n", useText(entry.Use))
-	fmt.Fprintf(&b, "  doors      %s\n", doorsText(entry.Grants))
+	fmt.Fprintf(&b, "  doors      %s\n", m.sanitizer.Reveal(doorsText(entry.Grants)))
 	fmt.Fprintf(&b, "  resources  %d MiB, %d s, %s bytes of input\n", d.Resources.MemoryMiB, d.Resources.TimeoutSeconds, thousands(d.Resources.MaxInputBytes))
 	if !copied {
 		if note := m.copyNote(entry.Module); note != "" {
@@ -625,7 +625,7 @@ func (m *extensionManager) list() error {
 		}
 		fmt.Fprintf(&b, "%s  %s\n", e.Name, onOff(e.Enabled))
 		fmt.Fprintf(&b, "  kinds   %s\n", useText(e.Use))
-		fmt.Fprintf(&b, "  doors   %s\n", doorsText(e.Grants))
+		fmt.Fprintf(&b, "  doors   %s\n", m.sanitizer.Reveal(doorsText(e.Grants)))
 		module := m.sanitizer.Reveal(e.Module)
 		if zestCopy(cfg, e.Module) {
 			module += " (Zest's copy)"

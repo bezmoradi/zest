@@ -314,6 +314,24 @@ tables:
     rows:
       - [ext-134-root-home, home, grants-home, "\"files.write:~\", \"files.read:{project}\"", "run:home/ext-134-${run.id}", "files.write:~ and files.read:{project}, which overlap"]
       - [ext-134-root-config, config, grants-project, "\"files.read:{project}\"", config, "files.read:{project}, which is or lies inside "]
+  - id: ext-144
+    name: "zest extension add refuses a module whose folder door holds a control character, with exit 2, and prints the door without the raw escape"
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["ext-144-${run.id}", add, "wasm:door-esc", --filter, bash] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: extension door-esc: describe declares a door that doesn't parse: files.read:/tmp/zest-wx-esc\\u001b]0;pwned\\u0007: a folder can't hold a control character\n"
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/ext-144-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case]
+    rows:
+      - [ext-144]
 scenarios:
   - id: ext-06
     name: A describe answer with an unknown kind beside a known one loads; the unknown kind is skipped

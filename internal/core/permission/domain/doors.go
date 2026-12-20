@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -133,6 +134,9 @@ func folderProblem(folder string) string {
 		rest = folder[1:]
 	case !strings.HasPrefix(folder, "/"):
 		return "a folder is {project}, ~/<path> or an absolute path"
+	}
+	if strings.ContainsFunc(folder, unicode.IsControl) {
+		return "a folder can't hold a control character"
 	}
 	if strings.ContainsAny(rest, "*?[") {
 		return "a folder can't hold a glob"
