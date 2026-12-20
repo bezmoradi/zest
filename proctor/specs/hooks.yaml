@@ -494,8 +494,8 @@ scenarios:
             "$.stdout_json.records[5].source": hook
           absent: ["$.stdout_json.records[4].exit_code"]
           contains:
-            "$.stdout_json.records[4].output": ["couldn't start", /nonexistent-hk07/hook, No such file or directory]
-            "$.stdout_json.records[5].detail": "couldn't run: its program didn't start"
+            "$.stdout_json.records[4].output": "couldn't start: its program /nonexistent-hk07/hook wasn't found"
+            "$.stdout_json.records[5].detail": "couldn't run: its program wasn't found"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -707,7 +707,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Done despite hooks for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program didn't start\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program didn't start, so the model wasn't sent back to work"
+              - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program wasn't found\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found, so the model wasn't sent back to work"
               - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so the model wasn't sent back to work"
               - "  couldn't run: ended by signal SIGKILL\nzest: warning:"
       - id: requests
@@ -726,7 +726,8 @@ scenarios:
         expect:
           matches:
             $.text: '(?s).*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/nonexistent-hk10/check"\],"status":"not_started",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"timed_out",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"killed",.*"type":"run_completed".*'
-          excludes: { $.text: '"text":"The turn_end hook' }
+          contains: { $.text: "\"output\":\"couldn't start: its program /nonexistent-hk10/check wasn't found\"" }
+          excludes: { $.text: ['"text":"The turn_end hook', "No such file or directory"] }
 
   - id: hk-11-ui-export-hook-message
     name: in the session, a turn_end hook that fails shows as failed, the model is sent back, and /export writes the message the hook sent the model as its own section

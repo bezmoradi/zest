@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -201,9 +202,16 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
-	} else {
+	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
+		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
+	case server.Command != "" && errors.Is(err, fs.ErrPermission):
+		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
+	case errors.Is(err, sdk.ErrConnectionClosed), errors.Is(err, io.EOF):
+		err = errors.New("it closed the connection before it finished starting")
+	default:
 		err = fmt.Errorf("it failed to start: %w", err)
 	}
 	if last := stderr.lastLine(); last != "" {

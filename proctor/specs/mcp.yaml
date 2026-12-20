@@ -1670,6 +1670,34 @@ scenarios:
         expect:
           contains: { $.text: "[mcp.servers.fake]" }
 
+  - id: mcp-32-start-errors-plain
+    name: zest mcp list says plainly why a server is off, a program that wasn't found or a server that closed the connection before it finished starting with its last error output, without Go's error text
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp32-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.missing]\ncommand = "/nonexistent-mcp32/server"\n\n[mcp.servers.dead]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "exit"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains:
+            $.stdout_text:
+              - "missing: off: it failed to start: its program /nonexistent-mcp32/server wasn't found\n"
+              - "dead: off: it closed the connection before it finished starting; its last error output: zest-mcp-fake: refusing to start on purpose\n"
+          excludes: { $.stdout_text: ["fork/exec", "initialize", "EOF"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "mcp32-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "[mcp.servers.dead]" }
+
   - id: mcp-29-key-across-result-cut
     name: Zest's API key in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
     steps:

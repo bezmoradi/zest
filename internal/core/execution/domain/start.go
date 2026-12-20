@@ -8,9 +8,12 @@ import (
 	"strings"
 )
 
-const ArgsScript = `n=$1; shift; shopt -s execfail; exec "$@"; printf '\n%s\n' "$n" >&2; exit 127`
+const ArgsScript = `n=$1; shift; case $1 in */*) [ -e "$1" ];; *) command -v "$1" >/dev/null 2>&1;; esac || { printf '\n%s missing\n' "$n" >&2; exit 127; }; shopt -s execfail; exec "$@"; printf '\n%s\n' "$n" >&2; exit 127`
 
-var ErrCannotStart = errors.New("the program couldn't start")
+var (
+	ErrCannotStart     = errors.New("the program couldn't start")
+	ErrProgramNotFound = errors.New("the program wasn't found")
+)
 
 func StartMarker() (string, error) {
 	var b [16]byte
@@ -27,6 +30,9 @@ func StartFailure(res RunResult, marker string) error {
 	text := string(res.Stderr.Tail)
 	if !res.Stderr.Truncated() {
 		text = string(res.Stderr.Head) + text
+	}
+	if strings.HasSuffix(text, "\n"+marker+" missing\n") {
+		return ErrProgramNotFound
 	}
 	reason, found := strings.CutSuffix(text, "\n"+marker+"\n")
 	if !found {

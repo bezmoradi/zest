@@ -70,6 +70,7 @@ type HookRun struct {
 	ExitCode    int
 	HasExitCode bool
 	Signal      string
+	NotFound    bool
 	Truncated   bool
 	Output      string
 }
@@ -79,18 +80,20 @@ func (r HookRun) Ran() bool {
 }
 
 func (r HookRun) Describe() string {
-	switch r.Status {
-	case HookPassed:
+	switch {
+	case r.Status == HookPassed:
 		return "passed"
-	case HookFailed:
+	case r.Status == HookFailed:
 		return fmt.Sprintf("failed: exit code %d", r.ExitCode)
-	case HookTimedOut:
+	case r.Status == HookTimedOut:
 		return "couldn't run: timed out after " + FormatDuration(r.Hook.Timeout)
-	case HookNotStarted:
-		return "couldn't run: its program didn't start"
-	case HookKilled:
+	case r.Status == HookNotStarted && r.NotFound:
+		return "couldn't run: its program wasn't found"
+	case r.Status == HookNotStarted:
+		return "couldn't run: its program couldn't start"
+	case r.Status == HookKilled:
 		return "couldn't run: ended by signal " + r.Signal
-	case HookCancelled:
+	case r.Status == HookCancelled:
 		return "cancelled"
 	}
 	return "unknown status"

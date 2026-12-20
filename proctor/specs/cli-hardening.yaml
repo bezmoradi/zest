@@ -501,7 +501,7 @@ tables:
       - [cli-07-acp-effort-empty, c07ae, "--effort=", "--effort must not be empty"]
 
   - id: cli-13-journal-model-refused
-    name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, as damaged with exit 1, sends nothing and leaves the file as it was
+    name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, or holds a record with a field Zest doesn't know, as damaged with exit 1 and a plain reason, sends nothing and leaves the file as it was
     steps:
       - id: project
         do: zest.run
@@ -555,3 +555,4 @@ tables:
     rows:
       - [cli-07-journal-header-model, c07jh, "a b", "", 1, "the header's model must have no spaces or control characters"]
       - [cli-07-journal-changed-model, c07jc, claude-opus-5-5, "{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"model_changed\",\"model\":\"a b\"}\n", 5, "a model_changed record's model must have no spaces or control characters"]
+      - [cli-07-journal-unknown-field, c07ju, claude-opus-5-5, "{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"model_changed\",\"model\":\"claude-opus-5-5\",\"bogus\":1}\n", 5, "not a valid record: unknown field \"bogus\""]

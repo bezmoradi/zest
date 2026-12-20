@@ -149,6 +149,53 @@ func escapeNonASCII(data []byte) []byte {
 	return []byte(b.String())
 }
 
+func recordProblem(err error) error {
+	if syntax, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
+		if errors.Is(syntax.Err, jsontext.ErrDuplicateName) {
+			return fmt.Errorf("the field %q appears twice", recordField(syntax.JSONPointer))
+		}
+		return fmt.Errorf("it isn't valid JSON at byte %d: %w", syntax.ByteOffset, syntax.Err)
+	}
+	semantic, ok := errors.AsType[*json.SemanticError](err)
+	if !ok {
+		return err
+	}
+	field := recordField(semantic.JSONPointer)
+	switch {
+	case errors.Is(semantic.Err, json.ErrUnknownName):
+		return fmt.Errorf("unknown field %q", field)
+	case field == "":
+		return errors.New("it isn't a JSON object")
+	}
+	return fmt.Errorf("the field %q can't hold %s", field, kindName(semantic.JSONKind))
+}
+
+func kindName(k jsontext.Kind) string {
+	switch k {
+	case '"':
+		return "a string"
+	case '0':
+		return "this number"
+	case '{':
+		return "an object"
+	case '[':
+		return "an array"
+	case 't', 'f':
+		return "true or false"
+	case 'n':
+		return "null"
+	}
+	return "this value"
+}
+
+func recordField(p jsontext.Pointer) string {
+	var parts []string
+	for token := range p.Tokens() {
+		parts = append(parts, token)
+	}
+	return strings.Join(parts, ".")
+}
+
 func decodeStrict(line []byte, v any) error {
 	return json.Unmarshal(line, v, json.RejectUnknownMembers(true))
 }
@@ -635,7 +682,7 @@ type wireRecordHead struct {
 func decodeEnvelope(line []byte) (domain.Entry, error) {
 	var w wireRecordHead
 	if err := json.Unmarshal(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {
@@ -657,7 +704,7 @@ func decodeOlderEntry(line []byte) (domain.Entry, error) {
 	}
 	var w wireRecordHead
 	if err := json.Unmarshal(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {
@@ -675,7 +722,7 @@ func decodeOlderEntry(line []byte) (domain.Entry, error) {
 func decodeEntry(line []byte) (domain.Entry, error) {
 	var w wireEntry
 	if err := decodeStrict(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {

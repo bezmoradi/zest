@@ -97,6 +97,8 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		cleanup = "\n" + h.cfg.Sanitizer.Sanitize("the hook ran, but "+err.Error())
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
+	case errors.Is(err, execution.ErrProgramNotFound):
+		return domain.HookRun{Status: domain.HookNotStarted, NotFound: true, Output: h.cfg.Sanitizer.Sanitize("couldn't start: its program " + execution.CommandLine(hook.Command[:1]) + " wasn't found")}, nil
 	case err != nil:
 		return domain.HookRun{Status: domain.HookNotStarted, Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}
