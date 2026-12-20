@@ -182,8 +182,11 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		semconv.GenAIRequestStream(true),
 		keyPurpose.String(f.text("purpose")),
 	}
+	metricAttrs := []attribute.KeyValue{semconv.GenAIRequestModel(model)}
 	if address := f.text("server_address"); address != "" {
-		attrs = append(attrs, semconv.ServerAddress(address), semconv.ServerPort(int(f.number("server_port"))))
+		server := []attribute.KeyValue{semconv.ServerAddress(address), semconv.ServerPort(int(f.number("server_port")))}
+		attrs = append(attrs, server...)
+		metricAttrs = append(metricAttrs, server...)
 	}
 	if provider == semconv.GenAIProviderNameOpenAI.Value.AsString() {
 		attrs = append(attrs, semconv.OpenAIAPITypeResponses)
@@ -195,13 +198,13 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 	if n := f.number("max_output_tokens"); n > 0 {
 		attrs = append(attrs, semconv.GenAIRequestMaxTokens(int(n)))
 	}
-	metricAttrs := []attribute.KeyValue{semconv.GenAIRequestModel(model)}
 	errorKind := f.text("error_kind")
 	if errorKind == "" {
 		input := f.number("input_tokens")
 		cacheRead, cacheWrite := f.number("cache_read_tokens"), f.number("cache_write_tokens")
 		output := f.number("output_tokens")
 		cost := float64(f.number("cost_micro_usd")) / microUSDPerUSD
+		firstChunk := float64(f.number("first_chunk_ms")) / millisecondsPerSecond
 		if known {
 			run.usage.add(input+cacheRead+cacheWrite, output, cacheRead, cacheWrite)
 		}
@@ -211,7 +214,7 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 			semconv.GenAIUsageCacheReadInputTokens(int(cacheRead)),
 			semconv.GenAIUsageCacheCreationInputTokens(int(cacheWrite)),
 			semconv.GenAIResponseFinishReasons(f.text("stop")),
-			semconv.GenAIResponseTimeToFirstChunk(float64(f.number("first_chunk_ms"))/millisecondsPerSecond),
+			semconv.GenAIResponseTimeToFirstChunk(firstChunk),
 			keyCostUSD.Float64(cost),
 		)
 		if id := f.text("response_id"); id != "" {
@@ -228,6 +231,7 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		op, prov := genaiconv.OperationNameChat, genaiconv.ProviderNameAttr(provider)
 		e.inst.tokens.Record(ctx, input+cacheRead+cacheWrite, op, prov, genaiconv.TokenTypeInput, metricAttrs...)
 		e.inst.tokens.Record(ctx, output, op, prov, genaiconv.TokenTypeOutput, metricAttrs...)
+		e.inst.firstChunk.Record(ctx, firstChunk, op, prov, metricAttrs...)
 		e.inst.cost.Add(ctx, cost, metric.WithAttributes(semconv.GenAIProviderNameKey.String(provider), semconv.GenAIRequestModel(model)))
 	} else {
 		attrs = append(attrs, semconv.ErrorTypeKey.String(errorKind))

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Telemetry's model metrics carry `server.address` and `server.port`, and a new histogram, `gen_ai.client.operation.time_to_first_chunk`, records each answered request's time to its first streamed event, as GenAI conventions 1.41.0 recommend ([telemetry.md](docs/reference/telemetry.md)).
 - Telemetry's `invoke_agent` spans carry the run's token totals, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_creation.input_tokens` ([telemetry.md](docs/reference/telemetry.md)).
 - With `telemetry.include_content = true`, telemetry's `execute_tool` spans carry `gen_ai.tool.description`, the description the model was given for the tool ([telemetry.md](docs/reference/telemetry.md)).
 - Telemetry's `chat` spans carry the GenAI conventions' recommended `server.address` and `server.port`, `gen_ai.response.id`, `gen_ai.response.time_to_first_chunk`, `gen_ai.usage.reasoning.output_tokens` when OpenAI reports reasoning tokens, and `openai.api.type` with OpenAI; the trace file's `model_call` record gets `server_address`, `server_port`, `response_id`, `first_chunk_ms` and `reasoning_tokens` ([telemetry.md](docs/reference/telemetry.md), [trace.md](docs/reference/trace.md)).

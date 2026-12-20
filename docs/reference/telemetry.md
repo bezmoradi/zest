@@ -55,8 +55,9 @@ Metrics:
 
 | Metric | Kind, unit | Attributes |
 |---|---|---|
-| `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.type` (`input` or `output`), `gen_ai.request.model`, `gen_ai.response.model` |
+| `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.type` (`input` or `output`), `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, `server.port` |
 | `gen_ai.client.operation.duration` | histogram, `s` | as above without the token type, and `error.type` for a failed request |
+| `gen_ai.client.operation.time_to_first_chunk` | histogram, `s` | as `gen_ai.client.token.usage` without the token type; one value per answered request, as its `chat` span's `gen_ai.response.time_to_first_chunk` |
 | `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
 | `zest.tool.calls` | counter, `{call}` | `gen_ai.tool.name`, `zest.approval.source`, `zest.tool.outcome` |
 

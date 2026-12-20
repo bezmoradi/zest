@@ -815,7 +815,14 @@ Proctor's OTLP receiver doesn't show a resource's or a scope's `schema_url`.
 - Steps: run a small receiver that saves each request body, such as a Python `http.server` handler on `127.0.0.1:4318` that writes every POST body to a file and answers 200; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 ANTHROPIC_BASE_URL=http://127.0.0.1:1 zest -p hi` with a dummy key; then `strings` each saved body and list every `opentelemetry.io/schemas/` URL.
 - Expected: the traces and the metrics bodies each name only `https://opentelemetry.io/schemas/1.41.0`, the version [Telemetry](reference/telemetry.md) names, for the resource and the scope alike.
 
-### HC-282: The terminal UI's --isolate notice names the runtime
+### HC-286: Model metrics name the server and the time to first chunk
+
+Proctor's OTLP receiver counts metrics and discards them, so a spec can't read a metric's attributes.
+
+- Steps: run a small receiver on `127.0.0.1:4318` that writes every POST body to a file and answers 200, and a stand-in model API on another port that answers one streamed Anthropic message; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 ANTHROPIC_BASE_URL=http://127.0.0.1:<port> zest -p hi` with a dummy key and a fresh `ZEST_HOME`; then `strings` the saved `/v1/metrics` body.
+- Expected: the body names `gen_ai.client.token.usage`, `gen_ai.client.operation.duration` and `gen_ai.client.operation.time_to_first_chunk`, and `server.address` and `server.port` once for each of their four data points, with `127.0.0.1`; a Zest built before this check names neither `server.address` nor `time_to_first_chunk`.
+
+'s --isolate notice names the runtime
 
 The Docker suite drives `--print` and JSON Lines, not the terminal UI.
 
