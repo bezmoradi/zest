@@ -238,5 +238,8 @@ func (d *doorCall) sendFailure(ctx, reqCtx context.Context, err error) doorAnswe
 	case reqCtx.Err() != nil:
 		return refused(domain.DoorTimedOut, "no answer within the timeout")
 	}
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		err = urlErr.Err
+	}
 	return refused(domain.DoorFailed, "%s", firstLine(err.Error()))
 }

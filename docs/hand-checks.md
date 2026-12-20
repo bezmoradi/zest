@@ -877,6 +877,13 @@ Proctor runs one build, so it can't compare builds from different git states, an
 - Steps: in a clean checkout some commits after a tag, run `make build && ./zest version`; change a file and run it again; run `go build -o /tmp/z ./cmd/zest && /tmp/z version` and `go build -buildvcs=false -o /tmp/z ./cmd/zest && /tmp/z version`; run `scripts/release.sh X.Y.Z /tmp/dist` with `X.Y.Z` the `VERSION` there; then check out the tag itself and run `scripts/release.sh` again and `zest version` from one of its archives.
 - Expected: `zest vX.Y.Z-N-g<hash>`, then the same with `-dirty`; `zest vX.Y.Z+unstamped.g<hash>.dirty`; `zest vX.Y.Z+unstamped`; the untagged commit refused with `release: HEAD isn't tagged vX.Y.Z`; the tagged one builds and its `zest` reports `zest vX.Y.Z`. A session started by the `make build` binary writes the same `-N-g<hash>` version in its journal header's `zest_version`.
 
+### HC-284: An extension's command asks in every front end
+
+Proctor's `--print` runs have no terminal, so they reach only "nobody can answer"; the prompt itself needs a terminal or an editor.
+
+- Steps: install a filter on `bash` that holds `exec` and runs `["git","push"]` through `zest.exec`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, have the model run `echo hi`, with autopilot on, then answer `n`, then `y`.
+- Expected: each shows the command prompt for `git push` with the line `asked by the extension <name> (a filter on bash)` and the why line `git push` asks under autopilot, offers no `a` or `s`, and the door answers `denied` after `n` and runs the command after `y`; the waiting time isn't counted against the extension's `timeout_seconds`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -337,7 +337,7 @@ tables:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<WX\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-get?token=q-${run.id}\"}\nhttp {\"method\":\"POST\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-post\",\"headers\":[[\"Content-Type\",\"application/octet-stream\"]],\"body_base64\":\"AAEC/w==\"}\nhttp {\"method\":\"GET\",\"url\":\"http://localhost:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-redirect\"}\nhttp {\"method\":\"GET\",\"url\":\"http://API.EXAMPLE.TEST.:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"http://b\\u00fccher.test/x\"}\nhttp {\"method\":\"GET\",\"url\":\"ftp://127.0.0.1/x\"}\nWX"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<WX\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-get?token=q-${run.id}\"}\nhttp {\"method\":\"POST\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-post\",\"headers\":[[\"Content-Type\",\"application/octet-stream\"]],\"body_base64\":\"AAEC/w==\"}\nhttp {\"method\":\"GET\",\"url\":\"http://localhost:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-redirect\"}\nhttp {\"method\":\"GET\",\"url\":\"http://API.EXAMPLE.TEST.:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"http://b\\u00fccher.test/x\"}\nhttp {\"method\":\"GET\",\"url\":\"ftp://127.0.0.1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"http://127.0.0.1:1/x?token=q2-${run.id}\"}\nWX"} } } }
             - { anthropic: { text: "Fetched ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -358,7 +358,7 @@ tables:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["\"status\":200", "\"status\":201", "\"code\":\"denied\",\"message\":\"the host localhost isn't granted\"}", "\"code\":\"denied\",\"message\":\"redirected to not-granted.test, which isn't granted\"}", "\"code\":\"bad_request\",\"message\":\"a host name with a non-ASCII character; use its xn-- form\"}", "\"code\":\"bad_request\",\"message\":\"the scheme \\\"ftp\\\" isn't http or https\"}"] }
-          excludes: { "$.entries[1].body.messages[2].content[0].content": ["the host api.example.test isn't granted"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["the host api.example.test isn't granted", "q2-${run.id}"] }
       - id: got
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: wx_http_get } }
