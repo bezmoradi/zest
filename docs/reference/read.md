@@ -42,7 +42,9 @@ Under [autopilot](commands.md#autopilot), a read outside the project runs withou
 
 ## Saved full output
 
-When a `bash` call, a [command tool](command-tools.md) or an [MCP tool](mcp.md) gives more output than `shell.max_output_bytes`, the model gets only its head and tail, with `[... N bytes omitted ...]` between them. Zest also saves the whole output to a file and ends the result with one more line that gives the file's absolute path:
+A line that a `bash` call, a command tool or a [background shell](background-shells.md) redraws with carriage returns, such as a progress bar from `curl`, `pip` or `npm`, reaches the model as its last non-empty frame: `10%\r50%\rdone` comes back as `done`. Everything before the line's last carriage return is left out, also text that a real terminal would still show, so a command whose last frame is shorter than an earlier one gives only the last. When the output is cut, the saved file keeps every frame.
+
+When a `bash` call or a [command tool](command-tools.md) writes more than half of `shell.max_output_bytes` (32 KiB by default) to stdout or to stderr, or an [MCP tool](mcp.md) gives more than `shell.max_output_bytes`, the model gets only that output's head and tail, a quarter of the cap each for a stream and half of it each for an MCP result, with `[... N bytes omitted ...]` between them. Zest also saves the whole output to a file and ends the result with one more line that gives the file's absolute path:
 
 ```text
 The full output is saved in /home/you/.local/state/zest/sessions/20261211-101500-1a2b3c4d.output/toolu_01AbC.txt; read it with the read tool.
