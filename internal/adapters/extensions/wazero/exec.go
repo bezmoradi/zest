@@ -73,7 +73,7 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 	res, err := d.keeper.Exec(ctx, d.scope, x)
 	d.timer.Resume(res.Duration)
 	if err != nil {
-		d.fatal = err
+		d.keepFatal(err)
 		return refused(domain.DoorFailed, "the command couldn't be run or recorded")
 	}
 	if res.Refused != nil {

@@ -191,7 +191,13 @@ func (d *doorCall) refuse(ctx context.Context, use domain.DoorUse) doorAnswer {
 
 func (d *doorCall) record(ctx context.Context, use domain.DoorUse) {
 	use.Entry = d.ext.Name
-	if err := d.keeper.Record(ctx, d.scope, use); err != nil && d.fatal == nil {
+	if err := d.keeper.Record(ctx, d.scope, use); err != nil {
+		d.keepFatal(err)
+	}
+}
+
+func (d *doorCall) keepFatal(err error) {
+	if d.fatal == nil {
 		d.fatal = err
 	}
 }

@@ -726,8 +726,8 @@ func (d *doorCall) closeSockets(ctx context.Context) {
 		return 1
 	})
 	for _, h := range listenersFirst {
-		if err := d.endHandle(ctx, h, domain.NetEndedRequestEnd); err != nil && d.fatal == nil {
-			d.fatal = fmt.Errorf("closing %s's handle %d at the end of its request: %w", d.ext.Name, h.id, err)
+		if err := d.endHandle(ctx, h, domain.NetEndedRequestEnd); err != nil {
+			d.keepFatal(fmt.Errorf("closing %s's handle %d at the end of its request: %w", d.ext.Name, h.id, err))
 		}
 	}
 }

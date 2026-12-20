@@ -445,9 +445,7 @@ func filesDoor(e domain.ActiveExtension) permission.DoorKind {
 }
 
 func (d *doorCall) fail(err error) experimentalsys.Errno {
-	if d.fatal == nil {
-		d.fatal = err
-	}
+	d.keepFatal(err)
 	return experimentalsys.EACCES
 }
 
