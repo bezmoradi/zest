@@ -39,6 +39,7 @@ guest door-files-read -ldflags "-X main.variant=door-runner -X main.doors=files.
 guest door-files-write -ldflags "-X main.variant=door-runner -X main.doors=files.write:{project}"
 guest door-files-root -ldflags "-X main.variant=door-runner -X main.doors=files.read:/"
 guest door-isolate -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec,files.write:{project},files.write:~/notes"
+guest door-files-home -ldflags "-X main.variant=door-runner -X main.doors=files.write:~/wx-repos"
 guest door-tool-files -ldflags "-X main.variant=door-tool -X main.doors=files.write:{project}"
 guest door-tool-exec -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec"
 guest door-http -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,http:anthropic-sim,http:api.example.test"

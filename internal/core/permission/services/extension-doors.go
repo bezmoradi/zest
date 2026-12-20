@@ -22,17 +22,11 @@ func (p *Policy) extensionWrite(ctx context.Context, req domain.ApprovalRequest)
 }
 
 func (p *Policy) writeHold(req domain.ApprovalRequest) string {
-	if req.Autopilot && !p.cfg.RootHoldsHome {
-		return p.hold(req)
+	if hold := p.hold(req); hold != "" || (req.Autopilot && !p.cfg.RootHoldsHome) {
+		return hold
 	}
-	e := req.Action.Edit
-	if e.Location == domain.LocationProtected {
+	if req.Action.Edit.Location == domain.LocationProtected {
 		return domain.AsksProtected
-	}
-	for _, path := range []string{e.Path, e.Target} {
-		if domain.HomeSettings(path, p.cfg.Places.Home) {
-			return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, p.cfg.Places.Home))
-		}
 	}
 	return ""
 }

@@ -595,3 +595,143 @@ tables:
     columns: [case]
     rows:
       - [ext-68-print]
+  - id: ext-140
+    name: "with autopilot off an extension's write asks for everything autopilot would ask for, so with nobody to ask a write into another repository's .git/hooks and to the project's .env are refused and change nothing"
+    steps:
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "home/wx-repos/e140-${run.id}/sib/.git/hooks/x", "seed-hook-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: env
+        do: zest.run
+        with: { command: fixture, args: [write, "home/wx-repos/e140-${run.id}/proj/.env", "seed-env-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "home/wx-repos/e140-${run.id}/proj/f.txt", "fs write {root}/../sib/.git/hooks/x planted-${run.id}\nfs write {root}/.env planted-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reads
+        do: zest.run
+        with: { command: fixture, args: [write, "home/wx-repos/e140-${run.id}/proj/g.txt", "fs read {root}/../sib/.git/hooks/x\nfs read {root}/.env\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "f.txt"} } } }
+            - { anthropic: { text: "Held ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "g.txt"} } } }
+            - { anthropic: { text: "Kept ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-140-${run.id}", x, "wasm:door-files-home", pin, "grants = [\"files.write:~/wx-repos\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-140-${run.id}", "run:home/wx-repos/e140-${run.id}/proj", "Hold for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Held ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write ", "/e140-${run.id}/sib/.git/hooks/x (needs your answer, and nobody can answer)", "⚑ x was refused files.write .env (needs your answer, and nobody can answer)"] }
+      - id: again
+        do: zest.run
+        with: { command: wx-print, args: ["ext-140-${run.id}", "run:home/wx-repos/e140-${run.id}/proj", "Check for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Kept ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["/sib/.git/hooks/x: Permission denied", "/.env: Permission denied"]
+            "$.entries[3].body.messages[2].content[0].content": ["read:seed-hook-${run.id}\n", "read:seed-env-${run.id}\n"]
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-140-${run.id}/config.toml" }
+        expect: { contains: { $.text: "files.write:~/wx-repos" } }
+    columns: [case]
+    rows:
+      - [ext-140]
+  - id: ext-141
+    name: "with autopilot off a tool the model calls, once approved, still asks before its extension renames a secret-looking file, and n fails the rename with permission denied, so the file can't be opened under another name"
+    steps:
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e141-${run.id}/.env", "TOKEN=e141-secret-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs rename {root}/e141-${run.id}/.env {root}/e141-${run.id}/leak.txt\nfs read {root}/e141-${run.id}/leak.txt\n" } } } }
+            - { anthropic: { text: "Renamed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-141-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e141-${run.id}", "--config=../zest-home/wx/ext-141-${run.id}/config.toml", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["y or Enter"] }
+      - id: tool-allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rename-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Change this file?", "e141-${run.id}/.env", "asked by the extension x (its tool "] }
+      - id: rename-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Renamed ${run.id}." }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "e141-${run.id}/.env" }
+        expect: { equal: { $.text: "TOKEN=e141-secret-${run.id}" } }
+      - id: not-moved
+        do: files.read
+        with: { root: project, path: "e141-${run.id}/leak.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["err:rename ", "/e141-${run.id}/.env", "Permission denied", "err:open "] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["e141-secret-${run.id}"] }
+    columns: [case]
+    rows:
+      - [ext-141]
