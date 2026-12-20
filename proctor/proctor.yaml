@@ -3189,7 +3189,7 @@ drivers:
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
           fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-print-off:
@@ -3203,7 +3203,7 @@ drivers:
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
           fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-openai:
@@ -3217,7 +3217,7 @@ drivers:
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
           fixed_env:
-            OPENAI_API_KEY: proctor-dummy-key-not-a-secret
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         model-endpoint:
@@ -3234,7 +3234,7 @@ drivers:
           extra_args: 1
           timeout: 10s
           fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
         otel-stats:
           program: /bin/sh
           args: [-c, 'u="$OTEL_EXPORTER_OTLP_ENDPOINT/__proctor/stats"; if command -v curl >/dev/null; then exec curl -fsS --noproxy "*" --max-time 5 "$u"; fi; exec wget -qO- -T 5 "$u"', otel-stats]
