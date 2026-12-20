@@ -38,7 +38,6 @@ type Session struct {
 	transport *http.Transport
 	hidden    hiddenFolders
 	folders   map[string]*grantTop
-	isolated  map[string]bool
 	isolation map[string]isolation
 }
 
@@ -51,7 +50,7 @@ var (
 func (l *Loader) NewSession() *Session {
 	return &Session{
 		loader: l, kept: map[string]kept{}, transport: newHTTPTransport(),
-		folders: map[string]*grantTop{}, isolated: map[string]bool{}, isolation: map[string]isolation{},
+		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
 

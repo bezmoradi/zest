@@ -133,7 +133,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if err := extensions.openFolders(cfg, opts.isolate); err != nil {
+	if err := extensions.openFolders(cfg, root, opts.isolate); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	keys, err := newKeyStore(ctx, cfg, stderr)

@@ -311,7 +311,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 	return started, nil
 }
 
-func (s *startedExtensions) openFolders(cfg configs.Config, isolated bool) error {
+func (s *startedExtensions) openFolders(cfg configs.Config, root string, isolated bool) error {
 	session := processExtensions()
 	hidden := slices.Concat(zestFolders(cfg.Paths), []string{filepath.Dir(cfg.Paths.UserConfig())}, hiddenSystemFolders)
 	if err := session.HideFolders(hidden); err != nil {
@@ -321,7 +321,7 @@ func (s *startedExtensions) openFolders(cfg configs.Config, isolated bool) error
 		if e.Unavailable != "" {
 			continue
 		}
-		if err := session.OpenFolders(e, isolated); err != nil {
+		if err := session.OpenFolders(e, root, isolated); err != nil {
 			problem := "couldn't open a granted folder: " + err.Error()
 			s.notStarted(e.Name, problem)
 			s.active[i].Unavailable = problem

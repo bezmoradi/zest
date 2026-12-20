@@ -171,6 +171,116 @@ tables:
     columns: [case]
     rows:
       - [ext-136]
+  - id: ext-137
+    name: "in one editor process, a later session whose granted folder outside the project is a link re-pointed to another outside folder since an earlier session opened it never reaches the old folder: the extension is unavailable for that session, with a notice"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/e137-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [path, "hostile/e137-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { hdir: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: old
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/e137-${run.id}/out/f.txt", "old-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/e137-${run.id}/out2/f.txt", "new-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear
+        do: zest.run
+        with: { command: fixture, args: [remove, home/notes, ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, home/notes, "${hdir}/out"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "ln -sfn ${hdir}/out2 ${home}/notes" } } } }
+            - { anthropic: { text: "Moved ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nfs read ${home}/notes/f.txt\nWX"} } } }
+            - { anthropic: { text: "Read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-137-${run.id}", x, "wasm:door-isolate", pin, "grants = [\"exec\", \"files.write:{project}\", \"files.write:~/notes\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/wx/ext-137-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "first", "save": {"one": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": {"sessionId": "{{one}}", "configId": "mode", "type": "id", "value": "autopilot"}}},
+              {"wait": {"id": 3}},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{one}}", "prompt": [{"type": "text", "text": "Move it for ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "moved"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{one}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle-one"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 5}, "as": "second", "save": {"two": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/set_config_option", "params": {"sessionId": "{{two}}", "configId": "mode", "type": "id", "value": "autopilot"}}},
+              {"wait": {"id": 6}},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/prompt", "params": {"sessionId": "{{two}}", "prompt": [{"type": "text", "text": "Read it for ${run.id}"}]}}},
+              {"wait": {"id": 7}, "as": "read"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{two}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle-two"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "wx/ext-137-${run.id}/script.json" }
+        expect: { contains: { $.text: "Read it for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/wx/ext-137-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/wx/ext-137-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "extension x is unavailable for this session: it couldn't open a granted folder: the folder of files.write:~/notes now leads to ${hdir}/out2, not to ${hdir}/out, which this process opened first; restart Zest to reach it" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          excludes: { "$.entries[3].body.messages[2].content[0].content": ["read:old-${run.id}", "read:new-${run.id}"] }
+      - id: unlinked
+        do: zest.run
+        with: { command: fixture, args: [remove, home/notes, ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: untouched
+        do: files.read
+        with: { root: hostile, path: "e137-${run.id}/out/f.txt" }
+        expect: { equal: { $.text: "old-${run.id}" } }
+    columns: [case]
+    rows:
+      - [ext-137]
   - id: ext-96-record
     name: "the journal's extension_io record of a files.write request names every path created, changed, renamed and deleted, as the JSONL output does"
     steps:
