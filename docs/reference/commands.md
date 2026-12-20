@@ -86,6 +86,18 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 
 A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
 
+## `zest extension`
+
+| Command | What it does |
+|---|---|
+| `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Load a WebAssembly module, check it, list the doors it asks for and ask to allow all of them (without a terminal, `--grant` must name exactly those doors), then add it to the config file. `<kinds>` is one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`. `--copy` keeps Zest's own copy of the module in `<config folder>/extensions/`. |
+| `zest extension pin <name> [--copy <path>] [--grant <door>]...` | Trust a new build: show the pinned and new hash, the module's path and modification time and every door, new ones marked, and ask. `--copy <path>` replaces Zest's copy with the file at `<path>`. |
+| `zest extension off <name>`, `on <name>` | Turn an extension off, or check it against its pin and grants and turn it back on. |
+| `zest extension remove <name>` | Remove the entry, and Zest's copy of the module, never your own file. |
+| `zest extension list` | Each extension, on or off, its kinds, doors, module and short hash, and whether its file changed since it was pinned. |
+
+Refused or not confirmed exits 2 with nothing written; a config file that can't be written exits 1. Changes apply from the next session. [Extensions](extensions.md) has the details.
+
 ## `zest acp`
 
 ```text

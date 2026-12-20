@@ -127,6 +127,12 @@ A resumed session gives the runner `Config.Tools` and `Config.System` from the h
 - The terminal UI implements `RecoveryChooser`. `Choose` returns an error wrapping `context.Canceled` when the user presses Ctrl+C or the UI closes, and `Recover` then records nothing for that call and returns the error.
 - `session/ports.JournalStore.Open` takes the lock first, so recovery never runs beside another writer, and returns `ErrLocked`, `ErrNotFound`, `ErrNewerSchema` or `ErrDamaged` (with the line) from `session/domain`.
 
+## Extensions
+
+- `agent/ports.ExtensionLoader.Load(ctx, name, module, pin)` opens the module, checks its shape, compiles it and runs `describe`, and returns `agent/domain.LoadedExtension`: the decoded `ExtensionDescription`, the SHA-256 of the bytes it compiled, those bytes (for `--copy`) and the file's modification time. An empty `pin` hashes without comparing, for `add` and `pin`.
+- A failed load is an `agent/domain.ExtensionError`: `ExtensionRefused` fails closed (exit 2), `ExtensionNotStarted` (a compile past 10 s, a `describe` that traps, exits non-zero or doesn't finish) makes the extension unavailable with a warning. Any other error is Zest's own, such as the runtime failing to start.
+- Door strings parse into `permission/domain.Door`; the core compares grants by value, so `files.read:{project}` is one door whatever the session root.
+
 ## Ports grow by adding
 
 - `Prompter.Ask` returns an `Answer` struct whose `Entry` carries the chosen allowlist entry; `Prompter.Report` was added for the effects.
