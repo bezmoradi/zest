@@ -55,6 +55,11 @@ type runSpan struct {
 	span         trace.Span
 	conversation string
 	tools        map[string]string
+	usage        *runUsage
+}
+
+type runUsage struct {
+	input, output, cacheRead, cacheWrite int64
 }
 
 type toolSpan struct {

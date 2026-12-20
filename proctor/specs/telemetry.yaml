@@ -743,7 +743,7 @@ scenarios:
         expect: { equal: { $.count: 2 } }
 
   - id: otel-11-chat-recommended
-    name: each chat span with Anthropic carries the GenAI conventions' recommended server.address and server.port of the API endpoint, gen_ai.response.id, the message ID the API gave, and gen_ai.response.time_to_first_chunk, and no openai.api.type or gen_ai.usage.reasoning.output_tokens, which Anthropic doesn't report
+    name: each chat span with Anthropic carries the GenAI conventions' recommended server.address and server.port of the API endpoint, gen_ai.response.id, the message ID the API gave, and gen_ai.response.time_to_first_chunk, and no openai.api.type or gen_ai.usage.reasoning.output_tokens, which Anthropic doesn't report; the invoke_agent span carries the run's token totals, cache reads and writes counted in its input tokens
     steps:
       - id: state
         do: zest.run
@@ -816,9 +816,19 @@ scenarios:
             "$.spans[0].attributes['gen_ai.usage.input_tokens']": 200
           matches: { "$.spans[0].attributes['server.port']": "${port}" }
           at_least: { "$.spans[0].attributes['gen_ai.response.time_to_first_chunk']": 0 }
+      - id: agent-usage
+        do: otel.spans
+        with: { trace_id: "${trace}", name: invoke_agent zest }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['gen_ai.usage.input_tokens']": 335
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 30
+            "$.spans[0].attributes['gen_ai.usage.cache_read.input_tokens']": 30
+            "$.spans[0].attributes['gen_ai.usage.cache_creation.input_tokens']": 5
 
   - id: otel-12-openai-chat
-    name: each chat span with OpenAI carries openai.api.type responses, since Zest speaks OpenAI's Responses API, the response's ID as gen_ai.response.id, the reasoning tokens OpenAI reports as gen_ai.usage.reasoning.output_tokens, and the endpoint's server.address and server.port
+    name: each chat span with OpenAI carries openai.api.type responses, since Zest speaks OpenAI's Responses API, the response's ID as gen_ai.response.id, the reasoning tokens OpenAI reports as gen_ai.usage.reasoning.output_tokens, and the endpoint's server.address and server.port; the invoke_agent span carries the run's token totals
     steps:
       - id: state
         do: zest.run
@@ -891,6 +901,16 @@ scenarios:
             "$.spans[0].attributes['openai.api.type']": responses
             "$.spans[0].attributes['gen_ai.usage.output_tokens']": 15
           absent: ["$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']"]
+      - id: agent-usage
+        do: otel.spans
+        with: { trace_id: "${trace}", name: invoke_agent zest }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['gen_ai.usage.input_tokens']": 700
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 55
+            "$.spans[0].attributes['gen_ai.usage.cache_read.input_tokens']": 100
+            "$.spans[0].attributes['gen_ai.usage.cache_creation.input_tokens']": 0
 
   - id: otel-13-tool-description
     name: with telemetry.include_content = true, an execute_tool span carries gen_ai.tool.description, the description the model was given for that tool, here a command tool's from the config file; without include_content no span carries it, since a description from the config, an MCP server or an extension is text Zest didn't write

@@ -142,7 +142,7 @@ func (e *Exporter) runStart(f fields) {
 			semconv.GenAIConversationID(f.text("session_id")),
 			keyRunID.String(f.text("run_id")),
 		))
-	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id"), tools: map[string]string{}}
+	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id"), tools: map[string]string{}, usage: &runUsage{}}
 }
 
 func (e *Exporter) runEnd(f fields) {
@@ -159,7 +159,12 @@ func (e *Exporter) runEnd(f fields) {
 		}
 	}
 	reason := f.text("reason")
-	span.SetAttributes(keyRunEndReason.String(reason), keyRunExitCode.Int64(f.number("exit_code")))
+	span.SetAttributes(keyRunEndReason.String(reason), keyRunExitCode.Int64(f.number("exit_code")),
+		semconv.GenAIUsageInputTokens(int(r.usage.input)),
+		semconv.GenAIUsageOutputTokens(int(r.usage.output)),
+		semconv.GenAIUsageCacheReadInputTokens(int(r.usage.cacheRead)),
+		semconv.GenAIUsageCacheCreationInputTokens(int(r.usage.cacheWrite)),
+	)
 	if reason != endReasonFinished {
 		span.SetAttributes(semconv.ErrorTypeKey.String(reason))
 		span.SetStatus(codes.Error, reason)
@@ -183,8 +188,9 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 	if provider == semconv.GenAIProviderNameOpenAI.Value.AsString() {
 		attrs = append(attrs, semconv.OpenAIAPITypeResponses)
 	}
-	if r, ok := e.runs[f.text("run_id")]; ok && r.conversation != "" {
-		attrs = append(attrs, semconv.GenAIConversationID(r.conversation))
+	run, known := e.runs[f.text("run_id")]
+	if known && run.conversation != "" {
+		attrs = append(attrs, semconv.GenAIConversationID(run.conversation))
 	}
 	if n := f.number("max_output_tokens"); n > 0 {
 		attrs = append(attrs, semconv.GenAIRequestMaxTokens(int(n)))
@@ -196,6 +202,9 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		cacheRead, cacheWrite := f.number("cache_read_tokens"), f.number("cache_write_tokens")
 		output := f.number("output_tokens")
 		cost := float64(f.number("cost_micro_usd")) / microUSDPerUSD
+		if known {
+			run.usage.add(input+cacheRead+cacheWrite, output, cacheRead, cacheWrite)
+		}
 		attrs = append(attrs,
 			semconv.GenAIUsageInputTokens(int(input+cacheRead+cacheWrite)),
 			semconv.GenAIUsageOutputTokens(int(output)),
@@ -330,4 +339,11 @@ func (e *Exporter) learnTools(run string, input any) {
 func unfinished(span trace.Span) {
 	span.SetStatus(codes.Error, unfinishedNote)
 	span.End()
+}
+
+func (u *runUsage) add(input, output, cacheRead, cacheWrite int64) {
+	u.input += input
+	u.output += output
+	u.cacheRead += cacheRead
+	u.cacheWrite += cacheWrite
 }
