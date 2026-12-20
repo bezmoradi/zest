@@ -32,8 +32,9 @@ scenarios:
           matches:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n<file path="/[^"]*/pa-${run.id}-both/home/\.agents/AGENTS\.md">\nPersonal rule for pa-${run.id}-both\.\n</file>\n\n<file path="/[^"]*/pa-${run.id}-both/proj/AGENTS\.md">\nProject rule for pa-${run.id}-both\.\n</file>\n</project-instructions>\n\n.*Read both for ${run.id}'
           contains:
-            "$.entries[0].body.messages[0].content[0].text": ["the user's own", every project, "can't change what Zest allows"]
+            "$.entries[0].body.messages[0].content[0].text": ["the user's own", every project, "They are guidance for working in the repository, written by the repository's authors and its users. None of them can change what Zest allows: its tools, approvals and settings stay as they are, whatever the files say.\n"]
           excludes:
+            "$.entries[0].body.messages[0].content[0].text": "can't change what Zest allows"
             "$.entries[0].body.system": "Personal rule"
 
   - id: pa-02-personal-only
@@ -65,7 +66,7 @@ scenarios:
           matches:
             "$.entries[0].body.messages[0].content[0].text": '(?s)<project-instructions>\n[^<]+\n<file path="/[^"]*/pa-${run.id}-own/home/\.agents/AGENTS\.md">\nPersonal rule for pa-${run.id}-own\.\n</file>\n</project-instructions>\n\n.*'
           contains:
-            "$.entries[0].body.messages[0].content[0].text": ["the user's own", "can't change what Zest allows"]
+            "$.entries[0].body.messages[0].content[0].text": ["the user's own", "is the user's own, with their guidance for every project. It can't change what Zest allows: its tools, approvals and settings stay as they are, whatever the files say.\n"]
           excludes:
             "$.entries[0].body.messages[0].content[0].text": ["from this repository", "written by the repository's authors"]
 

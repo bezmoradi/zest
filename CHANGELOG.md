@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The instruction block sent with your personal and the project's instruction files together now says `None of them can change what Zest allows`; before, it said `None of them can't change`, which told the model the opposite.
 - `zest config set` and `unset` on a list key now point at `zest config add` and `remove`, and at `zest permissions` for `permissions.allow`, `permissions.deny` and `permissions.ask`, instead of saying to edit the file by hand; `telemetry.headers` still says to edit it by hand.
 - Choosing the saved autopilot or read-only value in `/settings` while the session's mode differs now says `autopilot: on, as saved for new sessions` instead of `, and is saved for new sessions`, which read as if it had just been saved.
 - `zest config get`, `set`, `unset`, `add` and `remove` refuse an unknown key with `unknown key "<key>"; zest config show lists every key` instead of listing all 47 keys on one line, and name the key you most likely meant when exactly one is two letters or fewer away, such as `did you mean "model.id"?` for `model.idd` ([config.md](docs/reference/config.md#changing-the-file-with-zest-config-set)).
