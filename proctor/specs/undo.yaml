@@ -897,7 +897,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: un-08-snapshots-deleted-with-session
-    name: a --print session that ran a command keeps its snapshots in Zest's state folder, readable only by the user, and zest sessions rm deletes them with the session
+    name: a --print session that ran a command keeps its snapshots in Zest's state folder, every folder in them 0700 and every file 0600 or read-only to the user alone, with none of git's sample hooks, and zest sessions rm deletes them with the session
     steps:
       - id: state
         do: zest.run
@@ -927,6 +927,26 @@ scenarios:
         with: { root: state, path: "un08-${run.id}/snapshots", depth: 1 }
         expect:
           equal: { "$.entries[0].path": "${sid}", "$.entries[0].mode": "0700" }
+      - id: snapshot-private
+        do: files.tree
+        with: { root: state, path: "un08-${run.id}/snapshots/${sid}" }
+        expect:
+          equal: { $.mode: "0700" }
+          any:
+            $.entries:
+              - { path: HEAD, type: file, mode: "0600" }
+              - { path: config, type: file, mode: "0600" }
+              - { path: index, type: file, mode: "0600" }
+              - { path: info/exclude, type: file, mode: "0600" }
+              - { path: objects, type: folder, mode: "0700" }
+              - { path: refs/heads, type: folder, mode: "0700" }
+          none:
+            $.entries:
+              - { path: hooks }
+              - { path: description }
+              - { type: file, mode: "0644" }
+              - { type: file, mode: "0444" }
+              - { type: folder, mode: "0755" }
       - id: remove
         do: zest.run
         with: { command: sessions-rm-home, args: ["${sid}"], env: { ZEST_HOME: "${state}/un08-${run.id}" } }

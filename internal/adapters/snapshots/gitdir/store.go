@@ -89,7 +89,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
 		}
-		if _, err := g.run(ctx, nil, "init", "-q"); err != nil {
+		if _, err := g.run(ctx, nil, "init", "-q", "--template="); err != nil {
 			return nil, err
 		}
 		r.stored = nil

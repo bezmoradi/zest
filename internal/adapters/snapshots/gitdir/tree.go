@@ -19,7 +19,7 @@ const (
 	modeSymlink    = 0o120000
 	modeGitlink    = 0o160000
 	treeMode       = "40000"
-	looseFileMode  = 0o444
+	looseFileMode  = 0o400
 	objectDirMode  = 0o700
 )
 

@@ -37,6 +37,7 @@ var fixedSettings = []string{
 	"gc.auto=0",
 	"advice.addEmbeddedRepo=false",
 	"init.defaultBranch=snapshots",
+	"core.sharedRepository=0600",
 }
 
 type git struct {
