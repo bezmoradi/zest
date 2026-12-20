@@ -155,7 +155,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		Server:       mcpServer(server),
 		Tokens:       tokens,
 		ClientSecret: secret,
-		Version:      VERSION,
+		Version:      zestVersion,
 		Show: func(address string) error {
 			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %s:\n%s\n", name, signInWait, sanitizer.Sanitize(address))
 			if _, err := io.WriteString(stdout, text); err != nil {

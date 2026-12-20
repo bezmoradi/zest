@@ -9,15 +9,21 @@ const maxVersionLength = 64
 
 type Version struct {
 	major, minor, patch int
-	pre                 string
+	pre, build          string
+	since               int
+	local               bool
 }
 
 func ParseVersion(text string) (Version, bool) {
 	if len(text) > maxVersionLength || !strings.HasPrefix(text, "v") {
 		return Version{}, false
 	}
-	core, pre, hasPre := strings.Cut(text[1:], "-")
-	if hasPre && !validPrerelease(pre) {
+	rest, build, hasBuild := strings.Cut(text[1:], "+")
+	if hasBuild && !validIdentifiers(build) {
+		return Version{}, false
+	}
+	core, pre, hasPre := strings.Cut(rest, "-")
+	if hasPre && !validIdentifiers(pre) {
 		return Version{}, false
 	}
 	parts := strings.Split(core, ".")
@@ -35,18 +41,41 @@ func ParseVersion(text string) (Version, bool) {
 		}
 		numbers[i] = n
 	}
-	return Version{major: numbers[0], minor: numbers[1], patch: numbers[2], pre: pre}, true
+	v := Version{major: numbers[0], minor: numbers[1], patch: numbers[2], pre: pre, build: build}
+	v.since, v.local = describeSuffix(pre)
+	return v, true
+}
+
+func describeSuffix(pre string) (int, bool) {
+	rest, dirty := strings.CutSuffix(pre, "dirty")
+	if dirty {
+		if rest == "" {
+			return 0, true
+		}
+		if rest, dirty = strings.CutSuffix(rest, "-"); !dirty {
+			return 0, false
+		}
+	}
+	count, hash, ok := strings.Cut(rest, "-g")
+	if !ok || hash == "" || strings.Trim(hash, "0123456789abcdef") != "" || count == "" || strings.Trim(count, "0123456789") != "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(count)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 func ParseReleaseTag(text string) (Version, bool) {
 	v, ok := ParseVersion(text)
-	if !ok || v.pre != "" {
+	if !ok || v.pre != "" || v.build != "" {
 		return Version{}, false
 	}
 	return v, true
 }
 
-func validPrerelease(pre string) bool {
+func validIdentifiers(pre string) bool {
 	if pre == "" {
 		return false
 	}
@@ -64,6 +93,9 @@ func (v Version) NewerThan(other Version) bool {
 			return d > 0
 		}
 	}
+	if v.local || other.local {
+		return v.since > other.since
+	}
 	return v.pre == "" && other.pre != ""
 }
 
@@ -75,6 +107,9 @@ func (v Version) String() string {
 	text := "v" + strconv.Itoa(v.major) + "." + strconv.Itoa(v.minor) + "." + strconv.Itoa(v.patch)
 	if v.pre != "" {
 		text += "-" + v.pre
+	}
+	if v.build != "" {
+		text += "+" + v.build
 	}
 	return text
 }

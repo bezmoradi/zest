@@ -19,10 +19,10 @@ CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 .PHONY: build run lint comments arch-check tags wasm-gates pins changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
-	@go build -o zest ./cmd/zest
+	@go build -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o zest ./cmd/zest
 
 run:
-	@go run ./cmd/zest
+	@go run -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" ./cmd/zest
 
 lint: comments
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config "$(CURDIR)/.golangci.yml" ./...) || { echo "lint: golangci-lint failed in $$m"; exit 1; }; done

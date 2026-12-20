@@ -240,7 +240,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Notes:        store,
 		Snapshots:    newSnapshots(cfg),
 	}, agentservices.SessionConfig{
-		ZestVersion:           VERSION,
+		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),

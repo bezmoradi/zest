@@ -16,7 +16,7 @@ done
 arch=$(docker version --format '{{.Server.Arch}}') || fail "can't ask Docker which architecture it runs"
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
-CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$checkout" -trimpath -o "$ctx/zest" ./cmd/zest
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$checkout" -trimpath -ldflags "-X main.stamp=$(git -C "$checkout" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o "$ctx/zest" ./cmd/zest
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/jsonlcheck" -trimpath -o "$ctx/zest-jsonl-check" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/mcpfake" -trimpath -o "$ctx/zest-mcp-fake" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/acpclient" -trimpath -o "$ctx/zest-acp-client" .

@@ -118,7 +118,7 @@ func emitRecovered(sink agentports.EventSink, report session.RecoveryReport) err
 
 func emitBlocked(sink agentports.EventSink, opened sessionports.Opened, report session.RecoveryReport) error {
 	h := opened.Loaded.Header
-	info := agentdomain.SessionInfo{ID: h.SessionID, Model: opened.Loaded.Model(), Provider: h.Provider, Root: h.Root, ZestVersion: VERSION}
+	info := agentdomain.SessionInfo{ID: h.SessionID, Model: opened.Loaded.Model(), Provider: h.Provider, Root: h.Root, ZestVersion: zestVersion}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return fmt.Errorf("writing output: %w", err)
 	}

@@ -31,7 +31,7 @@ func startTrace(w *trace.Writer, sessionID, model, provider, root string) error 
 	if w == nil {
 		return nil
 	}
-	if err := w.Start(sessionID, "zest_version", VERSION, "model", model, "provider", provider, "root", root); err != nil {
+	if err := w.Start(sessionID, "zest_version", zestVersion, "model", model, "provider", provider, "root", root); err != nil {
 		return fmt.Errorf("--trace: %w", err)
 	}
 	return nil

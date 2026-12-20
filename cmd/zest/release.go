@@ -87,7 +87,7 @@ func failedReleaseCheck(err error) *releaseCheck {
 }
 
 func startReleaseCheck(ctx context.Context, getenv func(string) string, configFile string) *releaseCheck {
-	current, ok := releasedomain.ParseVersion(VERSION)
+	current, ok := releasedomain.ParseVersion(zestVersion)
 	cfg, err := loadConfig(configFile)
 	if !ok || err != nil || !cfg.UpdatesCheck || inCI(getenv) {
 		return noReleaseCheck()

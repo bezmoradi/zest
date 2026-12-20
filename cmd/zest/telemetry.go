@@ -32,7 +32,7 @@ func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, s
 		Endpoint:       cfg.Telemetry.Endpoint,
 		Headers:        cfg.Telemetry.Headers,
 		IncludeContent: cfg.Telemetry.IncludeContent,
-		ServiceVersion: VERSION,
+		ServiceVersion: zestVersion,
 		Getenv:         os.Getenv,
 		OnFailure:      notices.failed,
 	})

@@ -191,7 +191,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Images:       acpImages{limits: wiring.images(), check: attach.Check},
 		Sanitizer:    sanitizer,
 		Logger:       logger,
-		Version:      VERSION,
+		Version:      zestVersion,
 		Models:       models,
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
@@ -388,7 +388,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		MergeTool:          mergedfindings.Tool{},
 		TypedText:          typedText,
 		Tracer:             h.tracer,
-	}, agentservices.SessionConfig{ZestVersion: VERSION, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 

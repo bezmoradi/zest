@@ -22,7 +22,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: first-quit
         do: zest.stdin
@@ -64,7 +64,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: second-quit
         do: zest.stdin
@@ -111,7 +111,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: fresh-quit
         do: zest.stdin
@@ -190,7 +190,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: quit
         do: zest.stdin
@@ -376,7 +376,7 @@ tables:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: on-quit
         do: zest.stdin

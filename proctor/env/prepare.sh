@@ -26,7 +26,7 @@ container)
 loopback)
 	command -v go >/dev/null || fail "go isn't on PATH"
 	mkdir -p "$shared/bin"
-	CGO_ENABLED=0 go build -C "$checkout" -trimpath -o "$shared/bin/zest.part" ./cmd/zest
+	CGO_ENABLED=0 go build -C "$checkout" -trimpath -ldflags "-X main.stamp=$(git -C "$checkout" describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o "$shared/bin/zest.part" ./cmd/zest
 	CGO_ENABLED=0 go build -C "$here/../tools/jsonlcheck" -trimpath -o "$shared/bin/zest-jsonl-check.part" .
 	CGO_ENABLED=0 go build -C "$here/../tools/mcpfake" -trimpath -o "$shared/bin/zest-mcp-fake.part" .
 	CGO_ENABLED=0 go build -C "$here/../tools/acpclient" -trimpath -o "$shared/bin/zest-acp-client.part" .

@@ -55,9 +55,9 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 	if inCI(getenv) {
 		return tui.UpdateOutcome{}, errUpdateInCI
 	}
-	current, ok := releasedomain.ParseVersion(VERSION)
+	current, ok := releasedomain.ParseVersion(zestVersion)
 	if !ok {
-		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", VERSION)
+		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", zestVersion)
 	}
 	rawURL, override := releaseSourceURL(getenv)
 	if override != "" {

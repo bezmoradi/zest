@@ -50,7 +50,7 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Sanitizer:      sanitizer,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		Secrets:        hiddenKeys(ctx, cfg),
-		Version:        VERSION,
+		Version:        zestVersion,
 		Tracer:         tracer,
 	})
 }

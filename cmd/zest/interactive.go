@@ -242,7 +242,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		In:            in,
 		Out:           out,
 		Sanitizer:     sanitizer,
-		Version:       VERSION,
+		Version:       zestVersion,
 		Model:         cfg.Model,
 		Root:          root,
 		RootHoldsHome: rootHoldsHome(root),
@@ -304,7 +304,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Snapshots:          newSnapshots(cfg),
 		TypedText:          typedText,
 	}, agentservices.SessionConfig{
-		ZestVersion: VERSION,
+		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
 		HiddenKeys:  hiddenKeys(ctx, cfg),
 	})

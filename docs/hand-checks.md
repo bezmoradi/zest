@@ -849,6 +849,13 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 - Expected: every module but the last two is refused with exit code 2 and a line naming its limit, each in under 1 s with a maximum resident set under 45 MB; `every-cap` and `code-8mib` are added, `code-8mib` (8 MiB of the densest code) with a peak under 1.5 GB. On an Apple M-series Mac each refusal took 0.01 to 0.02 s and 24 to 44 MB, `every-cap` 79 MB and `code-8mib` 1.9 s and 951 MB.
 
+### HC-280: The version a build reports
+
+Proctor runs one build, so it can't compare builds from different git states, and CI's pull request runs check out no tags.
+
+- Steps: in a clean checkout some commits after a tag, run `make build && ./zest version`; change a file and run it again; run `go build -o /tmp/z ./cmd/zest && /tmp/z version` and `go build -buildvcs=false -o /tmp/z ./cmd/zest && /tmp/z version`; run `scripts/release.sh X.Y.Z /tmp/dist` with `X.Y.Z` the `VERSION` there; then check out the tag itself and run `scripts/release.sh` again and `zest version` from one of its archives.
+- Expected: `zest vX.Y.Z-N-g<hash>`, then the same with `-dirty`; `zest vX.Y.Z+unstamped.g<hash>.dirty`; `zest vX.Y.Z+unstamped`; the untagged commit refused with `release: HEAD isn't tagged vX.Y.Z`; the tagged one builds and its `zest` reports `zest vX.Y.Z`. A session started by the `make build` binary writes the same `-N-g<hash>` version in its journal header's `zest_version`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
