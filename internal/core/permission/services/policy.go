@@ -505,8 +505,10 @@ func (p *Policy) waitTurn(ctx context.Context) bool {
 }
 
 func (p *Policy) allowedMeanwhile(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, bool) {
-	if d, ok := p.granted(&req); ok {
-		return d, true
+	if req.Extension == "" {
+		if d, ok := p.granted(&req); ok {
+			return d, true
+		}
 	}
 	if req.OutcomeUnknownRepeat {
 		return domain.Decision{}, false

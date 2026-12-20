@@ -516,3 +516,87 @@ tables:
     columns: [case]
     rows:
       - [ext-143]
+  - id: ext-147
+    name: "an exec a command_check's extension runs while checking a batch-approved call asks on its own and never takes or drops that call's batch approval, so the call then runs without asking again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo a-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo b-${run.id} ##exec {\"argv\":[\"git\",\"push\"]}" } } }
+            - { anthropic: { text: "Batch ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-147-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e147-${run.id}", "--config=../zest-home/wx/ext-147-${run.id}/config.toml", "Batch for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: batch-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "echo a-${run.id}", "b all 2"] }
+      - id: batch-allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: batch-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Allow these 2 calls?", "call 2 of 2 · command", "y or Enter allow these 2"] }
+      - id: batch-confirm
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exec-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "git push", "asked by the extension x (a check on bash)"] }
+      - id: exec-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Batch ${run.id}." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "a-${run.id}"
+            "$.entries[1].body.messages[2].content[1].content": "b-${run.id}"
+          excludes: { "$.entries[1].body.messages[2].content[1].content": "Not run" }
+    columns: [case]
+    rows:
+      - [ext-147]
