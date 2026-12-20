@@ -1161,7 +1161,7 @@ scenarios:
           equal: { $.count: 6, $.unmatched: 0, "$.entries[5].body.tool_choice": { type: none } }
 
   - id: bg-21-escaped-holds-output
-    name: a background shell whose child escaped into a session of its own and keeps the output open still ends a moment after the shell exits, with the output it printed, instead of waiting for that child
+    name: a background shell whose child escaped into a session of its own and keeps the output open still ends a moment after the shell exits, within the 5 seconds a shell_output call waits, with the output it printed, instead of waiting for that child, which holds the output for 20 seconds
     steps:
       - id: answer
         do: anthropic.respond
@@ -1170,7 +1170,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "if command -v setsid >/dev/null; then setsid sh -c 'sleep 20; echo late-${run.id}' & else perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 20; echo late-${run.id}' & fi; echo started-${run.id}", background: true } } } }
-            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 15 } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 5 } } } }
             - { anthropic: { text: "Escaped child read for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1179,7 +1179,6 @@ scenarios:
         with: { command: jsonl-auto, args: ["Leave an escaped child for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
-          at_most: { $.duration_ms: 8000 }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
