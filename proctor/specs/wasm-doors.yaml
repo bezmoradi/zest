@@ -113,3 +113,59 @@ tables:
     rows:
       - [ext-99-clock, clock, sleep5, "[\"clock\"]", 2000, 4500, "Withheld: the call ran, but the filter sleeper failed (timed_out: timed out after 2 s"]
       - [ext-99-fake, fake, sleep5-fake, "[]", 0, 1900, "slept-fake-"]
+  - id: ext-97
+    name: a hand-written grant of a variable Zest keeps from the programs it starts, of a folder in /proc, /sys or /dev, or of /state beside the state door, refuses the entry before anything is sent, naming the grant
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-97-${row.key}-${run.id}", t, "wasm:${row.module}", pin, "grants = ${row.grants}\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ext-97-${row.key}-${run.id}", project, "Say hello for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "${row.message}" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, key, module, grants, message]
+    rows:
+      - [ext-97-key, key, filter, "[\"env:ANTHROPIC_API_KEY\"]", "extension t: grants env:ANTHROPIC_API_KEY, a variable Zest keeps from every program it starts"]
+      - [ext-97-other-key, other-key, filter, "[\"env:OPENAI_API_KEY\"]", "extension t: grants env:OPENAI_API_KEY, a variable Zest keeps from every program it starts"]
+      - [ext-97-zest, zest, filter, "[\"env:ZEST_HOME\"]", "extension t: grants env:ZEST_HOME, a variable Zest keeps from every program it starts"]
+      - [ext-97-otel, otel, filter, "[\"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS\"]", "extension t: grants env:OTEL_EXPORTER_OTLP_TRACES_HEADERS, a variable Zest keeps from every program it starts"]
+      - [ext-97-proc, proc, filter, "[\"files.read:/proc\"]", "extension t: grants files.read:/proc, which is or lies inside /proc, a folder no extension may reach"]
+      - [ext-97-sys, sys, filter, "[\"files.read:/sys/kernel\"]", "extension t: grants files.read:/sys/kernel, which is or lies inside /sys, a folder no extension may reach"]
+      - [ext-97-state, state, grants-state, "[\"state\", \"files.read:{project}\", \"files.read:/state\"]", "extension t: grants files.read:/state with state, but its folder would collide with the state folder at /state"]
+  - id: ext-97-home
+    name: a files grant of the home folder loads, since Zest's folders inside it are hidden rather than refused
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Home ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-97-home-${run.id}", t, "wasm:filter", pin, "grants = [\"files.read:~\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ext-97-home-${run.id}", project, "Say hello from home ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Home ${run.id}.\n" }
+          contains: { $.stderr_text: "extension t: grants files.read:~, which it no longer declares" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[0].content[0].text": "Say hello from home ${run.id}" }
+    columns: [case]
+    rows:
+      - [ext-97-home-loads]
