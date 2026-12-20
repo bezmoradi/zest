@@ -30,6 +30,8 @@ const (
 	keyCostUSD        = attribute.Key("zest.request.cost_usd")
 	keyApprovalSource = attribute.Key("zest.approval.source")
 	keyToolOutcome    = attribute.Key("zest.tool.outcome")
+	keyBuildTasks     = attribute.Key("zest.build.tasks")
+	keyBuildReport    = attribute.Key("zest.build.report")
 )
 
 type fields map[string]any
@@ -95,6 +97,8 @@ func (e *Exporter) Trace(kind string, list ...any) {
 		e.toolStart(f)
 	case "tool":
 		e.toolEnd(f)
+	case "build_report":
+		e.buildReport(f)
 	}
 }
 
@@ -266,6 +270,14 @@ func (e *Exporter) toolEnd(f fields) {
 	}
 	span.End()
 	e.countToolCall(f.text("tool"), t.source, status)
+}
+
+func (e *Exporter) buildReport(f fields) {
+	t, ok := e.tools[f.text("call_id")]
+	if !ok {
+		return
+	}
+	t.span.SetAttributes(keyBuildTasks.Int64(f.number("tasks")), keyBuildReport.String(f.text("outcome")))
 }
 
 func (e *Exporter) countToolCall(tool, source, outcome string) {

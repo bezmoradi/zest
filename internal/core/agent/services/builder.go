@@ -16,6 +16,8 @@ import (
 
 var _ ports.BuilderSwitch = (*Runner)(nil)
 
+const buildReportKind = "build_report"
+
 type builder struct {
 	runner  *Runner
 	sink    *builderSink
@@ -91,6 +93,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		end = outputError(b.sink.err)
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
+	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack)
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
