@@ -9,6 +9,8 @@ specifications:
     path: specs/wasm-exec-http.yaml
   - id: wasm-allow
     path: specs/wasm-allow.yaml
+  - id: wasm-state
+    path: specs/wasm-state.yaml
   - id: wasm-files
     path: specs/wasm-files.yaml
   - id: smoke

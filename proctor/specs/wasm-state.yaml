@@ -1,0 +1,64 @@
+scenarios:
+  - id: ext-154
+    name: "state is a private folder preopened at /state: a file a tool writes there in one session is read in the next, also in read-only mode, while another extension from the same module sees only its own empty folder, and the folder is <ZEST_HOME>/extensions/<name> with mode 0700"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/kept.txt kept-${run.id}\n" } } } }
+            - { anthropic: { text: "Wrote ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read /state/kept.txt\nfs write /state/more.txt more-${run.id}\n" } } } }
+            - { anthropic: { text: "Read ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_door-tool-state__run, input: { lines: "fs read /state/kept.txt\nfs list /state\n" } } } }
+            - { anthropic: { text: "Apart ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-154-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}\n\n[[extensions]]\n@wasm:door-tool-state@\ngrants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrote ${run.id}.\n" }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions/x/kept.txt" }
+        expect: { equal: { $.text: "kept-${run.id}", $.mode: "0600" } }
+      - id: read
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, --read-only, "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read ${run.id}.\n" }
+      - id: more
+        do: files.read
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions/x/more.txt" }
+        expect: { equal: { $.text: "more-${run.id}" } }
+      - id: apart
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, "Apart for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Apart ${run.id}.\n" }
+      - id: folders
+        do: files.tree
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions" }
+        expect:
+          any: { $.entries: [{ path: x, type: folder, mode: "0700" }, { path: door-tool-state, type: folder, mode: "0700" }] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[1].body.messages[2].content[0].content": "wrote:/state/kept.txt\n"
+            "$.entries[3].body.messages[2].content[0].content": "read:kept-${run.id}\nwrote:/state/more.txt\n"
+            "$.entries[5].body.messages[2].content[0].content": "err:open /state/kept.txt: No such file or directory\nlist:\n"

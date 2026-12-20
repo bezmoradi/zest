@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -270,7 +271,11 @@ func activeExtension(check extensionCheck, entry configs.Extension, loaded agent
 	active.Doors = entry.Grants
 	for _, d := range entry.Grants {
 		if d.Files() && (!isolated || d.Target == permission.ProjectFolder) {
-			active.Folders = append(active.Folders, agentdomain.GrantFolder{Door: d, Path: check.grantPath(d)})
+			path := check.grantPath(d)
+			active.Folders = append(active.Folders, agentdomain.GrantFolder{Door: d, Path: path, Mount: path})
+		}
+		if d.Kind == permission.DoorState {
+			active.Folders = append(active.Folders, agentdomain.GrantFolder{Door: d, Path: check.cfg.Paths.ExtensionState(entry.Name), Mount: stateGuestFolder})
 		}
 		if value, set := os.LookupEnv(d.Target); d.Kind == permission.DoorEnv && set {
 			active.Env = append(active.Env, agentdomain.EnvValue{Name: d.Target, Value: value})
@@ -325,11 +330,30 @@ func (s *startedExtensions) openFolders(cfg configs.Config, root string, isolate
 		if e.Unavailable != "" {
 			continue
 		}
-		if err := session.OpenFolders(e, root, isolated); err != nil {
+		err := makeStateFolders(e)
+		if err == nil {
+			err = session.OpenFolders(e, root, isolated)
+		}
+		if err != nil {
 			problem := "couldn't open a granted folder: " + err.Error()
 			s.notStarted(e.Name, problem)
 			s.active[i].Unavailable = problem
 			s.offered = slices.DeleteFunc(s.offered, func(o offeredTools) bool { return o.extension.Name == e.Name })
+		}
+	}
+	return nil
+}
+
+func makeStateFolders(e agentdomain.ActiveExtension) error {
+	for _, f := range e.Folders {
+		if f.Door.Kind != permission.DoorState {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+			return fmt.Errorf("making the folder of state: %w", err)
+		}
+		if err := os.Mkdir(f.Path, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return fmt.Errorf("making the folder of state: %w", err)
 		}
 	}
 	return nil

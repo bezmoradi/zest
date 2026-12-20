@@ -154,7 +154,7 @@ func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.Activ
 		if !ok {
 			return config, errors.New("this wazero can't mount Zest's own file system")
 		}
-		mounts = sysMounts.WithSysFSMount(g, f.Path)
+		mounts = sysMounts.WithSysFSMount(g, f.Mount)
 	}
 	return config.WithFSConfig(mounts), nil
 }

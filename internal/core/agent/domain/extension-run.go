@@ -59,8 +59,9 @@ type ActiveExtension struct {
 }
 
 type GrantFolder struct {
-	Door permission.Door
-	Path string
+	Door  permission.Door
+	Path  string
+	Mount string
 }
 
 type EnvValue struct {

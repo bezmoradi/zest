@@ -57,7 +57,22 @@ func inside(folder, p string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
+func (g *grantFS) note(write bool, change, p string) {
+	if !g.top.own {
+		g.door.files.note(write, change, p)
+	}
+}
+
+func (g *grantFS) noteRename(from, to string) {
+	if !g.top.own {
+		g.door.files.noteRename(from, to)
+	}
+}
+
 func (g *grantFS) ask(w *walk, write bool, change, requested, reached string) experimentalsys.Errno {
+	if g.top.own {
+		return 0
+	}
 	if g.door == nil || g.door.keeper == nil {
 		return experimentalsys.EACCES
 	}
@@ -125,7 +140,7 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 		return nil, closeFD(fd, errno)
 	}
 	if write || st.Mode&unix.S_IFMT == unix.S_IFREG {
-		g.door.files.note(write, change, reached)
+		g.note(write, change, reached)
 	}
 	return file, 0
 }
@@ -260,7 +275,7 @@ func (g *grantFS) Mkdir(rel string, perm fs.FileMode) experimentalsys.Errno {
 		return unix.Mkdirat(dir, name, uint32(perm.Perm()))
 	})
 	if errno == 0 {
-		g.door.files.note(true, changeCreate, reached)
+		g.note(true, changeCreate, reached)
 	}
 	return errno
 }
@@ -270,7 +285,7 @@ func (g *grantFS) Rmdir(rel string) experimentalsys.Errno {
 		return unix.Unlinkat(dir, name, unix.AT_REMOVEDIR)
 	})
 	if errno == 0 {
-		g.door.files.note(true, changeDelete, reached)
+		g.note(true, changeDelete, reached)
 	}
 	return errno
 }
@@ -280,7 +295,7 @@ func (g *grantFS) Unlink(rel string) experimentalsys.Errno {
 		return unix.Unlinkat(dir, name, 0)
 	})
 	if errno == 0 {
-		g.door.files.note(true, changeDelete, reached)
+		g.note(true, changeDelete, reached)
 	}
 	return errno
 }
@@ -290,7 +305,7 @@ func (g *grantFS) Symlink(target, rel string) experimentalsys.Errno {
 		return unix.Symlinkat(target, dir, name)
 	})
 	if errno == 0 {
-		g.door.files.note(true, changeCreate, reached)
+		g.note(true, changeCreate, reached)
 	}
 	return errno
 }
@@ -324,7 +339,7 @@ func (g *grantFS) Rename(from, to string) (errno experimentalsys.Errno) {
 	if errno != 0 {
 		return errno
 	}
-	g.door.files.noteRename(reachedFrom, reachedTo)
+	g.noteRename(reachedFrom, reachedTo)
 	return 0
 }
 
@@ -347,7 +362,7 @@ func (g *grantFS) Utimens(rel string, atim, mtim int64) (errno experimentalsys.E
 	if errno := experimentalsys.UnwrapOSError(unix.UtimesNanoAt(w.dir(), name, ts, unix.AT_SYMLINK_NOFOLLOW)); errno != 0 {
 		return errno
 	}
-	g.door.files.note(true, changeWrite, w.reached(name))
+	g.note(true, changeWrite, w.reached(name))
 	return 0
 }
 

@@ -32,6 +32,7 @@ type grantTop struct {
 	real  string
 	fd    int
 	write bool
+	own   bool
 }
 
 type hiddenFolders struct {

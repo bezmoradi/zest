@@ -124,6 +124,8 @@ func (p Paths) Originals() string { return filepath.Join(p.State, "originals") }
 
 func (p Paths) Snapshots() string { return filepath.Join(p.State, "snapshots") }
 
+func (p Paths) ExtensionState(name string) string { return filepath.Join(p.State, "extensions", name) }
+
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
 type ProviderFacts struct {

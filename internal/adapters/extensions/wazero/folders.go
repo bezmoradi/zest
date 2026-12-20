@@ -47,7 +47,8 @@ func (s *Session) OpenFolders(e domain.ActiveExtension, root string, isolated bo
 		if _, errno := s.hidden.hidesOpen(fd); errno != 0 {
 			return errors.Join(fmt.Errorf("the folder of %s is one no extension may reach", f.Door), unix.Close(fd))
 		}
-		s.folders[folderKey(f)] = &grantTop{path: f.Path, real: real, fd: fd, write: f.Door.Kind == permission.DoorFilesWrite}
+		own := f.Door.Kind == permission.DoorState
+		s.folders[folderKey(f)] = &grantTop{path: f.Path, real: real, fd: fd, write: own || f.Door.Kind == permission.DoorFilesWrite, own: own}
 	}
 	return nil
 }
@@ -86,6 +87,10 @@ func (s *Session) grantFS(f domain.GrantFolder, door *doorCall) (*grantFS, error
 		return nil, fmt.Errorf("the folder of its grant %s isn't open in this process", f.Door)
 	}
 	g := &grantFS{top: top, hidden: &s.hidden, door: door, readOnly: !top.write || door.scope.Closes(permission.DoorFilesWrite)}
+	if top.own {
+		g.readOnly = false
+		return g, nil
+	}
 	if iso := s.isolation[door.scope.Root]; iso.isolated {
 		g.frozen = iso.frozen
 		if !iso.known {
