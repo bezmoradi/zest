@@ -20,6 +20,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -27,7 +28,7 @@ import (
 )
 
 const (
-	extensionUsage    = "zest extension takes add, pin, on, off, remove or list"
+	extensionUsage    = "zest extension takes add, pin, on, off, clear, remove or list"
 	confirmQuestion   = "Allow all of these? [y/N] "
 	maxAnswerBytes    = 64
 	copyFileMode      = 0o600
@@ -71,7 +72,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	}
 	cmd := &cobra.Command{
 		Use:   "extension",
-		Short: "Add, pin, turn on or off, remove or list WebAssembly extensions",
+		Short: "Add, pin, turn on or off, clear, remove or list WebAssembly extensions",
 		Long:  extensionLong,
 		Args:  exactArgs(0, extensionUsage),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -123,8 +124,16 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		})
 	}
 	cmd.AddCommand(&cobra.Command{
+		Use:   "clear <name>",
+		Short: "Empty an extension's state folder, keeping the extension",
+		Args:  exactArgs(1, "zest extension clear takes the name of one extension"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return m(cmd).clear(args[0])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <name>",
-		Short: "Remove an extension's entry, and Zest's copy of its module if it has one",
+		Short: "Remove an extension's entry and its state folder, and Zest's copy of its module if it has one",
 		Args:  exactArgs(1, "zest extension remove takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).remove(args[0])
@@ -581,6 +590,34 @@ func onOff(on bool) string {
 	return "off"
 }
 
+func (m *extensionManager) stateFailed(name string, err error) error {
+	*m.exitCode = agentdomain.ExitError
+	if errors.Is(err, wazero.ErrStateBusy) {
+		return fmt.Errorf("%s is running; try again", name)
+	}
+	return err
+}
+
+func (m *extensionManager) clear(name string) error {
+	cfg, err := m.config()
+	if err != nil {
+		return err
+	}
+	if _, err := m.entry(cfg, name); err != nil {
+		return err
+	}
+	deleted, found, err := wazero.ClearState(m.ctx, cfg.Paths.ExtensionState(name))
+	if err != nil {
+		return m.stateFailed(name, err)
+	}
+	if !found {
+		_, err = fmt.Fprintf(m.stdout, "%s has no data\n", name)
+		return err
+	}
+	_, err = fmt.Fprintf(m.stdout, "cleared %s: %s deleted\n", name, agentdomain.StateSize(deleted))
+	return err
+}
+
 func (m *extensionManager) remove(name string) error {
 	cfg, err := m.config()
 	if err != nil {
@@ -590,12 +627,25 @@ func (m *extensionManager) remove(name string) error {
 	if err != nil {
 		return err
 	}
+	folder := cfg.Paths.ExtensionState(name)
+	held, err := wazero.HoldState(m.ctx, folder)
+	if err != nil {
+		return m.stateFailed(name, err)
+	}
 	written, err := configs.RemoveExtension(m.sources(), name)
 	if err != nil {
-		return m.failed(err)
+		return errors.Join(m.failed(err), held.Release())
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Removed extension %s from %s.\n", name, m.sanitizer.Reveal(written))
+	deleted, found, err := held.Remove()
+	if err != nil {
+		*m.exitCode = agentdomain.ExitError
+		return fmt.Errorf("the entry was removed, but its state folder %s wasn't: %w", m.sanitizer.Reveal(folder), err)
+	}
+	if found {
+		fmt.Fprintf(&b, "Deleted its state folder %s (%s).\n", m.sanitizer.Reveal(folder), agentdomain.StateSize(deleted))
+	}
 	if zestCopy(cfg, entry.Module) {
 		if err := os.Remove(entry.Module); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			*m.exitCode = agentdomain.ExitError
@@ -632,9 +682,26 @@ func (m *extensionManager) list() error {
 		}
 		fmt.Fprintf(&b, "  module  %s\n", module)
 		fmt.Fprintf(&b, "  sha256  %s%s\n", e.SHA256[:shortHashDigits], fileState(e))
+		data, err := m.dataSize(cfg, e.Name)
+		if err != nil {
+			*m.exitCode = agentdomain.ExitError
+			return err
+		}
+		fmt.Fprintf(&b, "  data    %s\n", data)
 	}
 	_, err = io.WriteString(m.stdout, b.String())
 	return err
+}
+
+func (m *extensionManager) dataSize(cfg configs.Config, name string) (string, error) {
+	size, found, err := wazero.StateUsage(m.ctx, cfg.Paths.ExtensionState(name))
+	if err != nil {
+		return "", fmt.Errorf("counting the data of %s: %w", name, err)
+	}
+	if !found {
+		return "-", nil
+	}
+	return agentdomain.StateSize(size), nil
 }
 
 func fileState(e configs.Extension) string {

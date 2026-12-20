@@ -3,7 +3,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -34,6 +36,43 @@ func fileDoor(request string) string {
 		return fileAnswer("deleted:"+rest, os.Remove(rest))
 	case "mkdir":
 		return fileAnswer("made:"+rest, os.Mkdir(rest, 0o700))
+	case "fill":
+		name, size, _ := strings.Cut(rest, " ")
+		n, err := strconv.Atoi(size)
+		if err != nil {
+			return "fs: fill needs a size in bytes"
+		}
+		return fileAnswer("filled:"+name, os.WriteFile(name, make([]byte, n), 0o600))
+	case "many":
+		dir, count, _ := strings.Cut(rest, " ")
+		n, err := strconv.Atoi(count)
+		if err != nil {
+			return "fs: many needs a count"
+		}
+		for i := range n {
+			if err := os.WriteFile(fmt.Sprintf("%s/%d", dir, i), nil, 0o600); err != nil {
+				return fmt.Sprintf("made:%d err:%v", i, err)
+			}
+		}
+		return fmt.Sprintf("made:%d", n)
+	case "sparse":
+		name, offset, _ := strings.Cut(rest, " ")
+		at, err := strconv.ParseInt(offset, 10, 64)
+		if err != nil {
+			return "fs: sparse needs an offset"
+		}
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			return fileAnswer("", err)
+		}
+		_, err = f.WriteAt([]byte{1}, at)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return fileAnswer("sparse:"+name, err)
+	case "link":
+		target, name, _ := strings.Cut(rest, " ")
+		return fileAnswer("linked:"+name, os.Symlink(target, name))
 	case "touch":
 		then := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
 		return fileAnswer("touched:"+rest, os.Chtimes(rest, then, then))

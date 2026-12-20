@@ -22,10 +22,11 @@ type openedFile struct {
 	dir    bool
 	listed []fs.FileInfo
 	loaded bool
+	state  *stateFile
 }
 
-func wrapOpened(fd int, name string, st unix.Stat_t, hidden *hiddenFolders) (experimentalsys.File, experimentalsys.Errno) {
-	opened := &openedFile{file: os.NewFile(uintptr(fd), name), hidden: hidden, dir: st.Mode&unix.S_IFMT == unix.S_IFDIR}
+func wrapOpened(fd int, name string, st unix.Stat_t, hidden *hiddenFolders, state *stateFile) (experimentalsys.File, experimentalsys.Errno) {
+	opened := &openedFile{file: os.NewFile(uintptr(fd), name), hidden: hidden, dir: st.Mode&unix.S_IFMT == unix.S_IFDIR, state: state}
 	adapted := &sysfs.AdaptFS{FS: oneFile{opened: opened}}
 	return adapted.OpenFile(openedName, experimentalsys.O_RDONLY, 0)
 }
@@ -48,7 +49,7 @@ func (o oneFile) Open(name string) (fs.File, error) {
 	if _, err := unix.Seek(fd, 0, io.SeekStart); err != nil {
 		return nil, errors.Join(err, unix.Close(fd))
 	}
-	return &openedFile{file: os.NewFile(uintptr(fd), o.opened.file.Name()), hidden: o.opened.hidden, dir: o.opened.dir}, nil
+	return &openedFile{file: os.NewFile(uintptr(fd), o.opened.file.Name()), hidden: o.opened.hidden, dir: o.opened.dir, state: o.opened.state}, nil
 }
 
 type statInfo struct {
@@ -79,9 +80,19 @@ func (f *openedFile) Seek(offset int64, whence int) (int64, error) {
 	return f.file.Seek(offset, whence)
 }
 
-func (f *openedFile) Write(buf []byte) (int, error) { return f.file.Write(buf) }
+func (f *openedFile) Write(buf []byte) (int, error) {
+	if f.state == nil {
+		return f.file.Write(buf)
+	}
+	return f.state.write(f.file, len(buf), -1, func() (int, error) { return f.file.Write(buf) })
+}
 
-func (f *openedFile) WriteAt(buf []byte, off int64) (int, error) { return f.file.WriteAt(buf, off) }
+func (f *openedFile) WriteAt(buf []byte, off int64) (int, error) {
+	if f.state == nil {
+		return f.file.WriteAt(buf, off)
+	}
+	return f.state.write(f.file, len(buf), off, func() (int, error) { return f.file.WriteAt(buf, off) })
+}
 
 func (f *openedFile) Close() error { return f.file.Close() }
 

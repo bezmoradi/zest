@@ -24,6 +24,7 @@ const (
 	DoorLimit         = "limit"
 	DoorNotInDescribe = "not_in_describe"
 	DoorFailed        = "failed"
+	DoorNoSpace       = "nospc"
 )
 
 const (
@@ -48,6 +49,8 @@ const (
 	MaxDoorNetALPN         = 8
 	MaxDoorNetTimeoutMS    = 600000
 	minHiddenEnvValue      = 8
+	StateCapBytes          = 256 << 20
+	stateSizeUnit          = 1 << 20
 )
 
 const (
@@ -294,8 +297,21 @@ func (u DoorUse) Target() string {
 	return string(u.Door)
 }
 
+func StateSize(n int64) string {
+	if n >= StateCapBytes {
+		return fmt.Sprintf("%d MiB (full)", StateCapBytes/stateSizeUnit)
+	}
+	return fmt.Sprintf("%.1f MiB", float64(n)/stateSizeUnit)
+}
+
+func StorageFull(entry string) DoorUse {
+	return DoorUse{Entry: entry, Door: permission.DoorState, Error: DoorNoSpace, Message: fmt.Sprintf("storage full (%d MiB)", StateCapBytes/stateSizeUnit)}
+}
+
 func (u DoorUse) Line(root string) string {
 	switch {
+	case u.Door == permission.DoorState:
+		return fmt.Sprintf("%s: %s; run zest extension clear %s to empty it", u.Entry, u.Message, u.Entry)
 	case u.Refused():
 		return u.refusedLine(root)
 	case u.Door == permission.DoorExec && u.Ran:

@@ -95,11 +95,13 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		WithStderr(stderr)
 	config, err := applyGrants(ctx, config, e, door)
 	if err != nil {
+		door.endState()
 		return &runFailure{reason: domain.ReasonNotStarted, detail: err.Error()}
 	}
 	module, err := r.InstantiateModule(ctx, compiled, config)
 	door.closeSockets(context.WithoutCancel(ctx))
 	door.recordFiles(context.WithoutCancel(ctx))
+	door.endState()
 	if module != nil {
 		if cerr := module.Close(context.WithoutCancel(ctx)); cerr != nil {
 			err = errors.Join(err, cerr)
@@ -149,6 +151,11 @@ func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.Activ
 		g, err := door.session.grantFS(f, door)
 		if err != nil {
 			return config, err
+		}
+		if g.top.own {
+			if err := door.startState(g.top); err != nil {
+				return config, err
+			}
 		}
 		sysMounts, ok := mounts.(sysfs.FSConfig)
 		if !ok {

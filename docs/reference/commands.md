@@ -93,8 +93,9 @@ A server name that isn't in the config file, or `login` for a server Zest starts
 | `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Load a WebAssembly module, check it, list the doors it asks for and ask to allow all of them (without a terminal, `--grant` must name exactly those doors), then add it to the config file. `<kinds>` is one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`. `--copy` keeps Zest's own copy of the module in `<config folder>/extensions/`. |
 | `zest extension pin <name> [--copy <path>] [--grant <door>]...` | Trust a new build: show the pinned and new hash, the module's path and modification time and every door, new ones marked, and ask. `--copy <path>` replaces Zest's copy with the file at `<path>`. |
 | `zest extension off <name>`, `on <name>` | Turn an extension off, or check it against its pin and grants and turn it back on. |
-| `zest extension remove <name>` | Remove the entry, and Zest's copy of the module, never your own file. |
-| `zest extension list` | Each extension, on or off, its kinds, doors, module and short hash, and whether its file changed since it was pinned. |
+| `zest extension clear <name>` | Empty the extension's `state` folder and keep the extension; waits up to 10 s for a session running it. |
+| `zest extension remove <name>` | Remove the entry, its `state` folder, and Zest's copy of the module, never your own file. |
+| `zest extension list` | Each extension, on or off, its kinds, doors, module and short hash, whether its file changed since it was pinned, and the size of its `state` data. |
 
 Refused or not confirmed exits 2 with nothing written; a config file that can't be written exits 1. Changes apply from the next session. During a session, an extension's filter runs on the results of the tools its entry names, its checks run before the calls they cover, after the `before_tool` hooks, and its tools are offered as `x_<extension>__<tool>`; you see a line starting with `⚑` for each filtered result, warning, block and failure. A check's warning shows above the call's prompt, if it has one, as `⚑ go-guard warns: <message>`, and never changes whether or how the call asks. [Extensions](extensions.md#what-each-kind-does) has the details.
 

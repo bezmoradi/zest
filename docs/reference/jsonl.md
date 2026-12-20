@@ -208,8 +208,8 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `action_id` | string | the call the run was for |
 | `extension` | string | the extension's name |
 | `kind` | string | the run's kind, as in `extension_run` |
-| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect` or `net.listen` |
-| `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed` |
+| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect`, `net.listen` or `state` |
+| `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed`; for `state`, `nospc` when a write would pass the folder's 256 MiB, once per run |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
 | `exit_code` | integer, optional | for `exec`, when the command ran to its end |

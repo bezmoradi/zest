@@ -2,6 +2,7 @@ package wazero
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -32,6 +33,7 @@ type grantFS struct {
 	door     *doorCall
 	readOnly bool
 	frozen   []string
+	renaming func(dir int, name string) func() (int64, error)
 }
 
 var _ experimentalsys.FS = (*grantFS)(nil)
@@ -119,22 +121,38 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 	if errno := g.ask(w, write, change, requested, reached); errno != 0 {
 		return nil, errno
 	}
-	fd, err := unix.Openat(w.dir(), name, openFlags(flag, change), uint32(perm.Perm()))
-	if err != nil {
-		return nil, experimentalsys.UnwrapOSError(err)
+	fd := -1
+	var st unix.Stat_t
+	open := func() error {
+		opened, err := unix.Openat(w.dir(), name, openFlags(flag, change), uint32(perm.Perm()))
+		if err != nil {
+			return err
+		}
+		fd = opened
+		st, errno = g.hidden.hidesOpen(fd)
+		if errno == 0 {
+			errno = openable(&st)
+		}
+		if errno == 0 {
+			errno = experimentalsys.UnwrapOSError(blocking(fd))
+		}
+		if errno == 0 && flag&experimentalsys.O_TRUNC != 0 && st.Mode&unix.S_IFMT == unix.S_IFREG {
+			errno = experimentalsys.UnwrapOSError(unix.Ftruncate(fd, 0))
+		}
+		return nil
 	}
-	st, errno := g.hidden.hidesOpen(fd)
+	var grow int64
+	if change == changeCreate && write {
+		grow = stateEntryBytes
+	}
+	if err := g.counted(grow, func() (int64, error) { return fileCost(w.dir(), name) }, open); err != nil {
+		errno = experimentalsys.UnwrapOSError(err)
+		if fd < 0 {
+			return nil, errno
+		}
+	}
 	if errno == 0 {
-		errno = openable(&st)
-	}
-	if errno == 0 {
-		errno = experimentalsys.UnwrapOSError(blocking(fd))
-	}
-	if errno == 0 && flag&experimentalsys.O_TRUNC != 0 && st.Mode&unix.S_IFMT == unix.S_IFREG {
-		errno = experimentalsys.UnwrapOSError(unix.Ftruncate(fd, 0))
-	}
-	if errno == 0 {
-		file, errno = wrapOpened(fd, reached, st, g.hidden)
+		file, errno = wrapOpened(fd, reached, st, g.hidden, g.stateFile(flag))
 	}
 	if errno != 0 {
 		return nil, closeFD(fd, errno)
@@ -143,6 +161,34 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 		g.note(write, change, reached)
 	}
 	return file, 0
+}
+
+func (g *grantFS) stateFile(flag experimentalsys.Oflag) *stateFile {
+	if g.top.state == nil || flag&writeFlags == 0 {
+		return nil
+	}
+	return &stateFile{count: g.top.state, door: g.door, append: flag&experimentalsys.O_APPEND != 0}
+}
+
+func (g *grantFS) counted(grow int64, cost func() (int64, error), do func() error) error {
+	if g.top.state == nil {
+		return do()
+	}
+	var before int64
+	err := g.top.state.update(g.door.ctx, func() (int64, error) {
+		var err error
+		before, err = cost()
+		return grow, err
+	}, func() (int64, error) {
+		derr := do()
+		after, err := cost()
+		return after - before, firstError(derr, err)
+	})
+	if errors.Is(err, errStateFull) {
+		g.door.storageFull()
+		return unix.EIO
+	}
+	return err
 }
 
 func firstErrno(a, b experimentalsys.Errno) experimentalsys.Errno {
@@ -264,7 +310,15 @@ func (g *grantFS) change(rel, change string, mustExist bool, do func(dir int, na
 	if errno := g.ask(w, true, change, requested, reached); errno != 0 {
 		return "", errno
 	}
-	if err := do(w.dir(), name); err != nil {
+	var grow int64
+	if !mustExist && g.renaming == nil {
+		grow = stateEntryBytes
+	}
+	cost := func() (int64, error) { return fileCost(w.dir(), name) }
+	if g.renaming != nil {
+		cost = g.renaming(w.dir(), name)
+	}
+	if err := g.counted(grow, cost, func() error { return do(w.dir(), name) }); err != nil {
 		return "", experimentalsys.UnwrapOSError(err)
 	}
 	return reached, 0
@@ -333,6 +387,17 @@ func (g *grantFS) Rename(from, to string) (errno experimentalsys.Errno) {
 	if errno := g.ask(src, true, "rename to "+g.requested(to), g.requested(from), reachedFrom); errno != 0 {
 		return errno
 	}
+	g.renaming = func(dir int, name string) func() (int64, error) {
+		return func() (int64, error) {
+			from, err := fileCost(src.dir(), srcName)
+			if err != nil {
+				return 0, err
+			}
+			to, err := fileCost(dir, name)
+			return from + to, err
+		}
+	}
+	defer func() { g.renaming = nil }()
 	reachedTo, errno := g.change(to, "replace with "+g.requested(from), false, func(dir int, name string) error {
 		return unix.Renameat(src.dir(), srcName, dir, name)
 	})

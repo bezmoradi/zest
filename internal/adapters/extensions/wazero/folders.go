@@ -48,7 +48,11 @@ func (s *Session) OpenFolders(e domain.ActiveExtension, root string, isolated bo
 			return errors.Join(fmt.Errorf("the folder of %s is one no extension may reach", f.Door), unix.Close(fd))
 		}
 		own := f.Door.Kind == permission.DoorState
-		s.folders[folderKey(f)] = &grantTop{path: f.Path, real: real, fd: fd, write: own || f.Door.Kind == permission.DoorFilesWrite, own: own}
+		top := &grantTop{path: f.Path, real: real, fd: fd, write: own || f.Door.Kind == permission.DoorFilesWrite, own: own}
+		if own {
+			top.state = &stateCount{folder: f.Path}
+		}
+		s.folders[folderKey(f)] = top
 	}
 	return nil
 }

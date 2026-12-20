@@ -33,6 +33,7 @@ type grantTop struct {
 	fd    int
 	write bool
 	own   bool
+	state *stateCount
 }
 
 type hiddenFolders struct {

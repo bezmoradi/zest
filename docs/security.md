@@ -38,6 +38,7 @@ An approved command doing harm is how Zest works. These are security bugs:
 - a crash-recovery path that runs a command a second time;
 - an extension using a door it wasn't granted, such as an HTTP request to a host its `http` grants don't name, also after a redirect;
 - an extension reading or changing a file through a `files` grant outside the granted folder, in Zest's own folders, `/proc`, `/sys` or `/dev`, or through a hard link, or changing a protected path without asking when the `edit` tool would ask;
+- an extension's `state` folder growing past 256 MiB through the `state` door, or Zest deleting anything in it other than through `zest extension clear` or `remove`;
 - an extension's command running without your matching `before_tool` hooks, or a command autopilot would ask about running without asking or an allowlist entry;
 - an extension's command or HTTP request missing from the journal, or a record holding a granted `env` value of 8 bytes or more or a URL's query string.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"time"
 
@@ -102,6 +103,8 @@ type doorCall struct {
 	files        fileLog
 	sockets      netHandles
 	refusedPaths map[string]experimentalsys.Errno
+	stateFull    bool
+	stateHeld    []*os.File
 }
 
 type doorAnswer struct {
@@ -194,6 +197,37 @@ func (d *doorCall) record(ctx context.Context, use domain.DoorUse) {
 	if err := d.keeper.Record(ctx, d.scope, use); err != nil {
 		d.keepFatal(err)
 	}
+}
+
+func (d *doorCall) storageFull() {
+	if d.stateFull {
+		return
+	}
+	d.stateFull = true
+	d.record(context.WithoutCancel(d.ctx), domain.StorageFull(d.ext.Name))
+}
+
+func (d *doorCall) startState(top *grantTop) error {
+	d.timer.Pause()
+	held, err := top.state.start(d.ctx)
+	d.timer.Resume(0)
+	if err != nil {
+		return fmt.Errorf("opening the state folder: %w", err)
+	}
+	d.stateHeld = append(d.stateHeld, held)
+	return nil
+}
+
+func (d *doorCall) endState() {
+	if d == nil {
+		return
+	}
+	for _, f := range d.stateHeld {
+		if err := unlockFile(f); err != nil {
+			d.keepFatal(err)
+		}
+	}
+	d.stateHeld = nil
 }
 
 func (d *doorCall) keepFatal(err error) {
