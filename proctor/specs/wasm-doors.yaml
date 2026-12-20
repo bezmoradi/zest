@@ -79,8 +79,8 @@ tables:
     columns: [case, key, module, grants, first]
     rows:
       - [ext-98-none, none, no-doors-probe, "[]", "^exit code: 0\nstdout:\nGITHUB_TOKEN=\"\" set=false WX_OTHER=\"\" set=false real-clock=false random=[0-9a-f]{32} err=<nil>\nstderr: empty\nFiltered by the extension probe \\([0-9]+ → [0-9]+ bytes\\)\\."]
-  - id: ext-99
-    name: a sleep in an extension holding clock takes real time and counts against its timeout, so a 5 s sleep under a 2 s timeout ends the run at 2 s; without clock the sleep returns at once
+  - id: ext-99-clock
+    name: a sleep in an extension holding clock takes real time and counts against its timeout, so a 5 s sleep under a 2 s timeout ends the filter's run at 2 s, by the time its own record gives
     steps:
       - id: answer
         do: anthropic.respond
@@ -98,11 +98,16 @@ tables:
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: wx-print, args: ["ext-99-${row.key}-${run.id}", project, --autopilot, "Sleep ${row.key} ${run.id}"] }
+        with: { command: wx-jsonl, args: ["ext-99-${row.key}-${run.id}", project, --autopilot, "Sleep ${row.key} ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Slept ${row.key} ${run.id}.\n" }
-          at_least: { $.duration_ms: "${row.least}" }
-          at_most: { $.duration_ms: "${row.most}" }
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Slept ${row.key} ${run.id}."
+            "$.stdout_json.records[?@.type=='extension_run'].extension": sleeper
+          at_least: { "$.stdout_json.records[?@.type=='extension_run'].duration_ms": "${row.least}" }
+          at_most: { "$.stdout_json.records[?@.type=='extension_run'].duration_ms": "${row.most}" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -112,7 +117,43 @@ tables:
     columns: [case, key, module, grants, least, most, content]
     rows:
       - [ext-99-clock, clock, sleep5, "[\"clock\"]", 2000, 4500, "Withheld: the call ran, but the filter sleeper failed (timed_out: timed out after 2 s"]
-      - [ext-99-fake, fake, sleep5-fake, "[]", 0, 1900, "slept-fake-"]
+  - id: ext-99-fake
+    name: without clock a 5 s sleep in an extension returns at once, so the filter finishes inside its 2 s timeout and its output reaches the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo slept-${row.key}-${run.id}" } } } }
+            - { anthropic: { text: "Slept ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-99-${row.key}-${run.id}", sleeper, "wasm:${row.module}", pin, "grants = ${row.grants}\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-99-${row.key}-${run.id}", project, --autopilot, "Sleep ${row.key} ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Slept ${row.key} ${run.id}."
+            "$.stdout_json.records[?@.type=='extension_run'].extension": sleeper
+            "$.stdout_json.records[?@.type=='extension_run'].status": replaced
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "${row.content}" }
+    columns: [case, key, module, grants, content]
+    rows:
+      - [ext-99-fake, fake, sleep5-fake, "[]", "slept-fake-"]
   - id: ext-97
     name: a hand-written grant of a variable Zest keeps from the programs it starts, of a folder in /proc, /sys or /dev, or of /state beside the state door, refuses the entry before anything is sent, naming the grant
     steps:

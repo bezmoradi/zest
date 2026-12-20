@@ -22,7 +22,6 @@ tables:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Exec ${run.id}.\n" }
           contains: { $.stderr_text: ["⚑ x ran: sh -c 'echo hi-${run.id}; exit 3' (exit 3, ", "⚑ x ran: sleep 5 (timed_out: timed out after 1.0 s)", "⚑ x was refused exec touch ext102-${run.id}-denied (the user's rule"] }
-          at_most: { $.duration_ms: 4500 }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -33,7 +32,7 @@ tables:
     rows:
       - [ext-102]
   - id: ext-102-jsonl
-    name: "every exec use is an extension_io record in JSONL with the extension, kind, door, argv, cwd, exit code and the decision's source, valid against the strict schema"
+    name: "every exec use is an extension_io record in JSONL with the extension, kind, door, argv, cwd, exit code and the decision's source, valid against the strict schema, and a command outliving its timeout is stopped at it, by the time its own record gives"
     steps:
       - id: answer
         do: anthropic.respond
@@ -41,7 +40,7 @@ tables:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"echo\",\"jl-${run.id}\"]}\nWX"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"echo\",\"jl-${run.id}\"]}\nexec {\"argv\":[\"sleep\",\"5\"],\"timeout_seconds\":1}\nWX"} } } }
             - { anthropic: { text: "Jsonl ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -57,6 +56,7 @@ tables:
           any:
             $.stdout_json.records:
               - { type: extension_io, extension: x, kind: output_filter, door: exec, argv: [echo, "jl-${run.id}"], cwd: ".", exit_code: 0, decision: extension-exec }
+          at_most: { "$.stdout_json.records[?@.argv[0]=='sleep'].duration_ms": 4500 }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

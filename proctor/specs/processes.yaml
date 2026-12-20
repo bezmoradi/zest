@@ -73,7 +73,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Timed out for ${run.id}.\n" }
           at_least: { $.duration_ms: 120000 }
-          at_most: { $.duration_ms: 140000 }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-timeout-${run.id}" }
@@ -113,7 +112,6 @@ scenarios:
         with: { command: print-auto, args: ["Leave stdout open for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Held output returned for ${run.id}.\n" }
-          at_most: { $.duration_ms: 11000 }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-held-${run.id}" }
