@@ -49,6 +49,9 @@ type Settings interface {
 	SaveAutopilot(on bool) error
 	SavedReadOnly() (bool, error)
 	SaveReadOnly(on bool) error
+	ConfigKeys() ([]ConfigKey, error)
+	SetKey(key, value string) (string, error)
+	UnsetKey(key string) (bool, error)
 }
 
 type ProviderChoice struct {
@@ -72,6 +75,8 @@ const (
 	settingSession
 	settingFork
 	settingBuilder
+	settingAll
+	settingKey
 )
 
 var settingLabels = map[settingKind]string{
@@ -86,6 +91,7 @@ var settingLabels = map[settingKind]string{
 	settingProvider:  "Provider",
 	settingBuilder:   "Builder",
 	settingWeb:       "Web search",
+	settingAll:       allSettingsLabel,
 }
 
 type settingRow struct {
@@ -113,6 +119,8 @@ type settingsPanel struct {
 	text    bool
 	problem string
 	scope   *scopeQuestion
+	keys    []ConfigKey
+	key     string
 }
 
 type scopeQuestion struct {
@@ -201,7 +209,7 @@ func (m *model) settingRows() []settingRow {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
 	slices.SortStableFunc(rows, func(a, b settingRow) int { return byName(settingLabels[a.kind], settingLabels[b.kind]) })
-	return rows
+	return append(rows, settingRow{kind: settingAll, value: allSettingsRow})
 }
 
 func byName(a, b string) int {
@@ -350,6 +358,9 @@ func (m *model) openSetting(kind settingKind) {
 		p.pick = max(pickOf(p.choices, m.session.Info.ID), 0)
 		p.title = "Sessions"
 		p.note = "sessions started in " + shown
+	case settingAll:
+		m.openAllSettings(p.key)
+		return
 	case settingLimit:
 		saved, err := m.cfg.Settings.Limit()
 		if err != nil {
@@ -412,6 +423,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		m.scopeKey(stroke)
 		return nil
 	}
+	if m.allSettingsKey(stroke) {
+		return nil
+	}
 	if stroke == "esc" || stroke == "ctrl+c" {
 		m.panelDone()
 		return nil
@@ -419,7 +433,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.text {
 		if stroke != "enter" {
 			p.field.key(k)
-			m.limitEdited()
+			if p.kind == settingLimit {
+				m.limitEdited()
+			}
 			return nil
 		}
 		m.enterLimit(strings.TrimSpace(p.field.text()))
@@ -451,6 +467,12 @@ func (m *model) limitEdited() {
 
 func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	switch kind {
+	case settingAll:
+		m.openKey(value)
+		return nil
+	case settingKey:
+		m.saveKey(value)
+		return nil
 	case settingAutopilot:
 		if m.panel.direct {
 			m.panelDone()
@@ -926,12 +948,17 @@ func (m *model) panelLines() []string {
 				lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 			}
 			label := settingLabels[r.kind]
-			lines = append(lines, fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-len(label)), style}, span{r.value, th.plain}), m.width))
+			lines = append(lines, fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{r.value, th.plain}), m.width))
 		}
 		return append(lines, th.muted.Render(fit(panelRowsKeys, m.width)))
 	}
 	if p.text {
-		lines = append(lines, th.muted.Render(fit(panelLimitKeys, m.width)))
+		keys := panelLimitKeys
+		if p.kind == settingKey {
+			lines = append(lines, fit(spans(span{p.title, th.strong}, span{separator + p.note, th.muted}), m.width))
+			keys = panelKeyText
+		}
+		lines = append(lines, th.muted.Render(fit(keys, m.width)))
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys

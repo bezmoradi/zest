@@ -51,6 +51,28 @@ var valueKinds = map[string]valueKind{
 
 const providerRetriesKey = "max_retries"
 
+var keyChoices = map[string][]string{
+	"shell.runner":       {RunnerLocal, RunnerContainer},
+	"context.compaction": {CompactionAuto, CompactionOff},
+	"ui.notify":          {NotifyAuto, NotifyBell, NotifyOff},
+	"ui.settings_scope":  {ScopeAsk, ScopeSession, ScopeDefault},
+	"ui.verbosity":       {VerbosityMinimal, VerbosityNormal, VerbosityVerbose},
+	"ui.context_usage":   {ContextUsageAuto, ContextUsageAlways, ContextUsageOff},
+}
+
+func KeyChoices(src Sources, key string) []string {
+	if kindOf(key) == kindBool {
+		return []string{"true", "false"}
+	}
+	if key == "provider.name" {
+		return sortedKeys(src.Providers)
+	}
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, ".key_source") {
+		return slices.Clone(src.KeySources)
+	}
+	return slices.Clone(keyChoices[key])
+}
+
 func kindOf(key string) valueKind {
 	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, "."+providerRetriesKey) {
 		return kindWhole

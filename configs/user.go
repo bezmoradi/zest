@@ -478,7 +478,7 @@ func (d *userDecoder) shell(doc map[string]any) error {
 		}
 		d.user.Shell = exe
 	}
-	if d.user.ShellRunner, err = d.choice(t, "runner", RunnerLocal, RunnerContainer); err != nil {
+	if d.user.ShellRunner, err = d.choice(t, "runner", keyChoices["shell.runner"]...); err != nil {
 		return prefixed(err, "shell.")
 	}
 	seconds, err := d.whole(t, "timeout_seconds", 1, MaxTimeoutSeconds, "seconds")
@@ -521,7 +521,7 @@ func (d *userDecoder) context(doc map[string]any) error {
 	if err != nil || t == nil {
 		return err
 	}
-	if d.user.Compaction, err = d.choice(t, "compaction", CompactionAuto, CompactionOff); err != nil {
+	if d.user.Compaction, err = d.choice(t, "compaction", keyChoices["context.compaction"]...); err != nil {
 		return prefixed(err, "context.")
 	}
 	if d.user.CompactAtTokens, err = d.whole(t, "compact_at_tokens", MinCompactAtTokens, maxCompactAtTokens, "tokens"); err != nil {
@@ -646,13 +646,13 @@ func (d *userDecoder) ui(doc map[string]any) error {
 	if err := d.uiDisplay(t); err != nil {
 		return prefixed(err, "ui.")
 	}
-	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
+	if d.user.Notify, err = d.choice(t, "notify", keyChoices["ui.notify"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
-	if d.user.SettingsScope, err = d.choice(t, "settings_scope", ScopeAsk, ScopeSession, ScopeDefault); err != nil {
+	if d.user.SettingsScope, err = d.choice(t, "settings_scope", keyChoices["ui.settings_scope"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
-	if d.user.Verbosity, err = d.choice(t, "verbosity", VerbosityMinimal, VerbosityNormal, VerbosityVerbose); err != nil {
+	if d.user.Verbosity, err = d.choice(t, "verbosity", keyChoices["ui.verbosity"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]
@@ -669,7 +669,7 @@ func (d *userDecoder) ui(doc map[string]any) error {
 
 func (d *userDecoder) uiDisplay(t map[string]any) error {
 	var err error
-	if d.user.ContextUsage, err = d.choice(t, "context_usage", ContextUsageAuto, ContextUsageAlways, ContextUsageOff); err != nil {
+	if d.user.ContextUsage, err = d.choice(t, "context_usage", keyChoices["ui.context_usage"]...); err != nil {
 		return err
 	}
 	if d.user.Suggestions, err = d.flag(t, "suggestions"); err != nil {

@@ -190,11 +190,9 @@ func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value 
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	if key == themeKey && configs.ValidThemeName(value) {
-		if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
-			*exitCode = agentdomain.ExitUsage
-			return errors.New(sanitizer.Reveal(err.Error() + "; nothing was written"))
-		}
+	if err := themeLoads(paths, key, value); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return errors.New(sanitizer.Reveal(err.Error()))
 	}
 	change, err := configs.SetValue(src, key, value)
 	if err != nil {
@@ -203,6 +201,16 @@ func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value 
 	}
 	_, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path))
 	return err
+}
+
+func themeLoads(paths configs.Paths, key, value string) error {
+	if key != themeKey || !configs.ValidThemeName(value) {
+		return nil
+	}
+	if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
+		return errors.New(err.Error() + "; nothing was written")
+	}
+	return nil
 }
 
 func configWriteExit(err error) int {

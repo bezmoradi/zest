@@ -368,6 +368,46 @@ func (s uiSettings) SaveReadOnly(on bool) error {
 	return err
 }
 
+func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
+	keys := configs.SettableKeys(s.src)
+	out := make([]tui.ConfigKey, 0, len(keys))
+	for _, key := range keys {
+		setting, err := configs.GetValue(s.src, key)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tui.ConfigKey{Key: key, Value: setting.Value, Note: setting.Note, Edit: editableValue(setting.Value), Choices: configs.KeyChoices(s.src, key)})
+	}
+	return out, nil
+}
+
+func editableValue(value string) string {
+	if unquoted, err := strconv.Unquote(value); err == nil {
+		return unquoted
+	}
+	return value
+}
+
+func (s uiSettings) SetKey(key, value string) (string, error) {
+	paths, err := configs.Locate(s.src)
+	if err != nil {
+		return "", err
+	}
+	if err := themeLoads(paths, key, value); err != nil {
+		return "", err
+	}
+	change, err := configs.SetValue(s.src, key, value)
+	if err != nil {
+		return "", err
+	}
+	return change.Literal, nil
+}
+
+func (s uiSettings) UnsetKey(key string) (bool, error) {
+	change, err := configs.UnsetValue(s.src, key)
+	return change.Wrote, err
+}
+
 func (s uiSettings) SaveWeb(on bool) error {
 	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
 	return err

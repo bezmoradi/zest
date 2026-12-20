@@ -2175,9 +2175,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Spending limit" }
+      - id: limit-up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up, Up, Up, Up, Up] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: limit-open
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Up, Up, Up, Up, Enter] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-field
         do: zest.run
