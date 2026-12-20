@@ -233,7 +233,7 @@ scenarios:
             "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)"
 
   - id: rd-04-secret-names
-    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, and --autopilot still holds it
+    name: inside the project, a read of a secret-looking name such as .env or a .pem file still asks, so with no approval channel it is not run, and --autopilot still holds it with a reason that names the read and the file, and holds a search of it with a reason that names the search
     steps:
       - id: fixture
         do: zest.run
@@ -255,6 +255,8 @@ scenarios:
             - { anthropic: { text: "Pem asked for ${run.id}." } }
             - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
             - { anthropic: { text: "Env held for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: RD_ENV, path: .env } } } }
+            - { anthropic: { text: "Env search held for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: env
@@ -287,21 +289,32 @@ scenarios:
             "$.stdout_json.records[?@.type=='decision'].allowed": false
             "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
-            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a secret-looking file, and nobody could approve it in this non-interactive run, so it never ran."
+            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a read of a secret-looking file: .env, and nobody could approve it in this non-interactive run, so it never ran."
+      - id: env-search-autopilot
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd-${run.id}-sec", --autopilot, "Search the env file under autopilot for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].output": "Not run (no-approval-channel): autopilot asks: a search of a secret-looking file: .env, and nobody could approve it in this non-interactive run, so it never ran."
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 6
+            $.count: 8
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[3].body.messages[2].content[0].is_error": true
             "$.entries[5].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
-            "$.entries[5].body.messages[2].content[0].content": "autopilot asks: a secret-looking file"
+            "$.entries[5].body.messages[2].content[0].content": "autopilot asks: a read of a secret-looking file: .env"
+            "$.entries[7].body.messages[2].content[0].content": "autopilot asks: a search of a secret-looking file: .env"
           excludes:
             "$.entries[5].body.messages[2].content[0].content": rd-env-value
+            "$.entries[7].body.messages[2].content[0].content": rd-env-value
 
   - id: rd-05-zest-files
     name: a read of Zest's own config and state folder, such as its API key file or its sessions, is refused even with --autopilot, also through a link in the project, with a reason the model sees, and is never shown for approval

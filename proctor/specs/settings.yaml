@@ -2068,7 +2068,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the ne…\n✗ no OpenAI API key: set $ST12_NO_KEY,\n  or add one with zest key set once\n  OpenAI is the provider; nothing was\n  written\n" }
+          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the\nnext /new\n✗ no OpenAI API key: set $ST12_NO_KEY,\n  or add one with zest key set once\n  OpenAI is the provider; nothing was\n  written\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }

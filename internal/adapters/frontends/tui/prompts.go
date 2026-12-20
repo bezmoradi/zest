@@ -103,6 +103,9 @@ func (m *model) approvalBody() []bodyLine {
 	add := func(lead span, text string, style lipgloss.Style) {
 		out = append(out, m.exactLines(lead, text, style)...)
 	}
+	prose := func(lead span, text string, style lipgloss.Style) {
+		out = append(out, m.proseLines(lead, text, style)...)
+	}
 	a := m.approval
 	switch {
 	case a.kind == promptRecovery:
@@ -118,7 +121,7 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"", th.plain}, fmt.Sprintf("process group %d, session %s", l.Launch.PGID, l.SessionID), th.muted)
 		}
 	case a.batch:
-		m.addBatch(add, a.batchCalls())
+		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
 		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
 		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
@@ -136,11 +139,26 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
 		}
 		if a.req.Action.Background {
-			add(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
+			prose(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
 	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
-		add(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
+		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
+	}
+	return out
+}
+
+func (m *model) proseLines(lead span, text string, style lipgloss.Style) []bodyLine {
+	leadWidth := cellWidth(lead.text)
+	indent := span{strings.Repeat(" ", leadWidth), m.th.plain}
+	rows := wrapSpans([]span{{text, lipgloss.NewStyle()}}, m.width-2-leadWidth)
+	out := make([]bodyLine, 0, len(rows))
+	for i, row := range rows {
+		l := lead
+		if i > 0 {
+			l = indent
+		}
+		out = append(out, bodyLine{lead: l, parts: []span{{row, style}}})
 	}
 	return out
 }
@@ -170,7 +188,7 @@ func (m *model) addCommand(add func(span, string, lipgloss.Style), command strin
 	}
 }
 
-func (m *model) addBatch(add func(span, string, lipgloss.Style), calls []permission.ApprovalRequest) {
+func (m *model) addBatch(add, prose func(span, string, lipgloss.Style), calls []permission.ApprovalRequest) {
 	th := m.th
 	for i, call := range calls {
 		what := "command"
@@ -178,14 +196,14 @@ func (m *model) addBatch(add func(span, string, lipgloss.Style), calls []permiss
 			what = "edit"
 		}
 		add(span{"", th.plain}, fmt.Sprintf("call %d of %d%s%s", i+1, len(calls), separator, what), th.muted)
-		m.addBatchCall(add, call)
+		m.addBatchCall(add, prose, call)
 		if call.Reason != "" {
-			add(span{"", th.plain}, m.sanitize(call.Reason), th.muted)
+			prose(span{"", th.plain}, m.sanitize(call.Reason), th.muted)
 		}
 	}
 }
 
-func (m *model) addBatchCall(add func(span, string, lipgloss.Style), call permission.ApprovalRequest) {
+func (m *model) addBatchCall(add, prose func(span, string, lipgloss.Style), call permission.ApprovalRequest) {
 	th := m.th
 	if call.Action.Kind == permission.ActionEdit {
 		m.addEdit(add, call.Action.Edit)
@@ -200,7 +218,7 @@ func (m *model) addBatchCall(add func(span, string, lipgloss.Style), call permis
 		for j, h := range hints {
 			texts[j] = string(h)
 		}
-		add(span{"note  ", th.warning}, strings.Join(texts, separator), th.warning)
+		prose(span{"note  ", th.warning}, strings.Join(texts, separator), th.warning)
 	}
 }
 
@@ -258,8 +276,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	case a.batch:
 		for _, call := range a.batchCalls() {
 			if call.Action.Kind == permission.ActionCommand {
-				root := m.reveal(a.req.SessionRoot)
-				return []string{bar + spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain})}
+				return barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.SessionRoot), th.plain}}, inner))
 			}
 		}
 		return nil
@@ -275,22 +292,62 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		for i, h := range hints {
 			texts[i] = string(h)
 		}
-		lines = append(lines, bar+fit(spans(span{"note: ", th.warning}, span{strings.Join(texts, separator), th.warning}), inner))
+		lines = append(lines, barred(bar, wrapSpans([]span{{"note: " + strings.Join(texts, separator), th.warning}}, inner))...)
 	}
 	if a.req.OutcomeUnknownRepeat {
-		lines = append(lines, bar+th.warning.Render(fit(glyphNotice+" "+fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), inner)))
+		lines = append(lines, barred(bar, wrapSpans([]span{{glyphNotice + " " + fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), th.warning}}, inner))...)
 	}
 	if !a.isEdit() && !a.isMCP() && !a.isRead() && !a.isSearch() {
-		root := m.reveal(a.req.SessionRoot)
-		lines = append(lines, bar+spans(span{"in ", th.muted}, span{fit(root, inner-3), th.plain}))
+		lines = append(lines, barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.SessionRoot), th.plain}}, inner))...)
 	}
 	return lines
+}
+
+func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
+	var groups [][]span
+	group := []span{}
+	for _, p := range parts {
+		if p.text == separator {
+			groups = append(groups, group)
+			group = []span{}
+			continue
+		}
+		group = append(group, p)
+	}
+	groups = append(groups, group)
+	var rows []string
+	var row []span
+	used := 0
+	for _, g := range groups {
+		size := 0
+		for _, p := range g {
+			size += cellWidth(p.text)
+		}
+		if len(row) > 0 && used+cellWidth(separator)+size > width {
+			rows = append(rows, fit(spans(row...), width))
+			row, used = nil, 0
+		}
+		if len(row) > 0 {
+			row = append(row, span{separator, sepStyle})
+			used += cellWidth(separator)
+		}
+		row = append(row, g...)
+		used += size
+	}
+	return append(rows, fit(spans(row...), width))
+}
+
+func barred(bar string, rows []string) []string {
+	for i, row := range rows {
+		rows[i] = bar + row
+	}
+	return rows
 }
 
 func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
 	total = len(m.approvalBody())
 	room := m.approvalRoom()
-	visible = room - 2 - len(m.promptExtras("", m.width-2))
+	visible = room - 1 - len(keyRows(m.promptKeys(), m.th.rule, m.width-2)) - len(m.promptExtras("", m.width-2))
 	if visible < total {
 		visible--
 	}
@@ -375,7 +432,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, bar+cellTruncate(spans(m.promptKeys()...), inner, ellipsis))
+	lines = append(lines, barred(bar, keyRows(m.promptKeys(), m.th.rule, inner))...)
 	return lines
 }
 

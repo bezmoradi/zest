@@ -1,0 +1,447 @@
+scenarios:
+  - id: nw-01-review-saved-path-wraps
+    name: on an 80-column window the review's Saved to line keeps the whole report path, wrapped after a path separator onto rows indented under it instead of cut with …, on the screen and in the scrollback
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "nw01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "nw01-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "nw01-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "nw01-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw01-${run.id}/notes.txt", "Plain notes nw01 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "nw01-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "60", "nw01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          matches: { $.stdout_text: '(?s).*\n  Saved to /[^\n ]*/\n(?:  [^\n /][^\n ]*/\n)*  (?:[^\n /]+/)*[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md\n.*' }
+      - id: scrollback
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  Saved to /[^\n ]*/\n(?:  [^\n /][^\n ]*/\n)*  (?:[^\n /]+/)*[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md\n.*' }
+
+  - id: nw-02-model-lists-fit
+    name: on an 80-column window the /model picker and the welcome screen's model list show each model's whole price, wrapping a description that doesn't fit onto the next row of its column instead of cutting the price
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/model"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\nModel · ↑↓ to move · Enter to choose · Esc to close\n  Claude Fable 5.2    The most capable, at      $8 / $40 per million tokens\n                      twice Opus's price\n  Claude Haiku 5.5    The fastest and           $0.10 / $0.50 per million tokens\n                      cheapest\n› Claude Opus 5.5     Very capable              $4 / $20 per million tokens\n  Claude Sonnet 5.5   Balanced                  $2 / $10 per million tokens\n"
+          excludes: { $.stdout_text: ["pe…", "per mi…"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w-${run.id}", "80", "30", "nw02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: [keys, "w-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w-${run.id}", "proctor-narrow-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "w-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n? Model    ↑↓ to move, Enter to choose\n    1 Claude Fable 5.2    The most capable,     $8 / $40 per million tokens\n                          at twice Opus's\n                          price\n    2 Claude Haiku 5.5    The fastest and       $0.10 / $0.50 per million tokens\n                          cheapest\n  › 3 Claude Opus 5.5     Very capable          $4 / $20 per million tokens\n    4 Claude Sonnet 5.5   Balanced              $2 / $10 per million tokens\n"
+          excludes: { $.stdout_text: ["pe…", "per mi…"] }
+
+  - id: nw-03-background-note-wraps-at-spaces
+    name: on an 80-column window the note of a background command's approval wraps between words, its second row indented under the first, while the command itself keeps its exact wrapping
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30", background: true } } } }
+            - { anthropic: { text: "Background denied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw03-${run.id}/notes.txt", "nw03\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "24", "nw03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start it in the background ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n┃ Run this command in the background?\n┃ ▶ sleep 30\n┃ note  keeps running after this reply, until it ends, the model stops it with\n┃       shell_stop, or the session ends; /shells stop stops it sooner\n┃ asks: not on your allowlist\n"
+          excludes: { $.stdout_text: "↪" }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Background denied for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2 } }
+      - id: folder-kept
+        do: files.read
+        with: { root: project, path: "nw03-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "nw03\n" } }
+
+  - id: nw-04-recovery-prompt-fits
+    name: on an 80-column window the crash-recovery question wraps its lines between words and its keys between key groups, so Ctrl+C don't resume is readable, and the status line shows no cost until the session has opened, then shows it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID; sleep 10" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: print-auto-sh-at, args: ["nw04-${run.id}", "Crash before the recovery question ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=137" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "24", "nw04-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n┃ A command from before the crash may still be running\n┃ ▶ kill -KILL $PPID; sleep 10\n"
+              - "\n┃ Zest checked that it is the same process\n┃ w wait for it · t terminate it · c carry on, outcome unknown\n┃ Ctrl+C don't resume\n"
+          matches: { $.stdout_text: '(?s).*\n┃ process group [0-9]+ · Zest stopped while it ran, so its result wasn''t(?: recorded|\n┃ recorded)\n.*\n [^\n]*Opus 5\.5 · [^\n$]*\n.*' }
+          excludes: { $.stdout_text: ["don't r…", "$0.00"] }
+      - id: carry-on
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["you chose to carry on", "cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n [^\n]*Opus 5\.5 · [^\n]* · \$[0-9]+\.[0-9]{2}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: nw-05-autopilot-reasons-wrap-between-words
+    name: on an 80-column window an autopilot reason wraps between words or after a path separator, never inside a word, a subject longer than 80 characters keeps its start and its end, the file name, with … between, and a read of a secret-looking file names the read
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest config set ui.theme dark" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: ".git/hooks/pre-commit", old_text: "", new_text: "echo nw05\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "deeply/nested/folders/that/go/on/for/a/while/.git/hooks/pre-commit-checks-for-the-nw05-run", old_text: "", new_text: "echo nw05\n" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
+            - { anthropic: { text: "All held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw05-${run.id}/.env", "NW05=never-shown\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "nw05-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Change the settings ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n┃ ▶ zest config set ui.theme dark\n┃ autopilot asks: it changes Zest's own config or permissions: zest config set\n┃ ui.theme dark\n┃ in "
+      - id: deny-config
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n┃ autopilot asks: an edit of a git hook or a repository's git config:\n┃ .git/hooks/pre-commit\n┃ y or Enter apply it"
+      - id: deny-hook
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n┃ autopilot asks: an edit of a git hook or a repository's git config: deeply/\n┃ nested/folders/th…or/a/while/.git/hooks/pre-commit-checks-for-the-nw05-run\n┃ y or Enter apply it"
+      - id: deny-long
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n┃ Read this file?\n", "\n┃ autopilot asks: a read of a secret-looking file: .env\n┃ y or Enter read it"] }
+      - id: deny-read
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: held
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["All held for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5 } }
+      - id: env-kept
+        do: files.read
+        with: { root: project, path: "nw05-${run.id}/.env" }
+        expect: { equal: { $.text: "NW05=never-shown\n" } }
+
+  - id: nw-06-permissions-panel-wraps
+    name: on an 80-column window the /permissions panel's note and the Add a rule field's keys wrap between words instead of being cut with …
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\nEdit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\nEnter on an entry removes it after asking; saved in the config file, then\nreloaded as /reload does\n"
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\nAdd a rule…\nA command, such as npm test, or npm * for every npm command · Enter to go on ·\nEsc to go back\n›"

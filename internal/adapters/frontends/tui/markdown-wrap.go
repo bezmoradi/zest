@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -20,8 +21,11 @@ type spanWrapper struct {
 }
 
 func wrapSpans(spans []span, width int) []string {
-	w := &spanWrapper{spans: spans, width: max(width, 1)}
-	for i, s := range spans {
+	return (&spanWrapper{spans: spans, width: max(width, 1)}).wrap()
+}
+
+func (w *spanWrapper) wrap() []string {
+	for i, s := range w.spans {
 		for j, line := range strings.Split(s.text, "\n") {
 			if j > 0 {
 				w.flushWord()
@@ -74,7 +78,7 @@ func (w *spanWrapper) flushWord() {
 		w.word = nil
 		return
 	}
-	if w.used > 0 && w.used+size > w.width {
+	if w.used > 0 && w.used+size > w.width && (size <= w.width || !w.wordHasSeparator()) {
 		w.endRow()
 	}
 	for _, p := range w.word {
@@ -92,6 +96,9 @@ func (w *spanWrapper) place(p piece) {
 			return
 		}
 		head := cellTruncate(p.text, room, "")
+		if cut := separatorCut(head); cut != "" || w.used > 0 {
+			head = cut
+		}
 		if head == "" || !strings.HasPrefix(p.text, head) {
 			if w.used > 0 {
 				w.endRow()
@@ -105,6 +112,22 @@ func (w *spanWrapper) place(p piece) {
 		p.text = p.text[len(head):]
 		w.endRow()
 	}
+}
+
+func (w *spanWrapper) wordHasSeparator() bool {
+	for _, p := range w.word {
+		if strings.ContainsRune(p.text, filepath.Separator) {
+			return true
+		}
+	}
+	return false
+}
+
+func separatorCut(head string) string {
+	if at := strings.LastIndexByte(head, filepath.Separator); at >= 0 {
+		return head[:at+1]
+	}
+	return ""
 }
 
 func (w *spanWrapper) endRow() {

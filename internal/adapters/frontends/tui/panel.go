@@ -957,7 +957,7 @@ func (m *model) panelLines() []string {
 	if !p.editing {
 		rows := m.settingRows()
 		p.row = min(p.row, len(rows)-1)
-		lines = append(lines, fit(spans(span{"Settings", th.strong}, span{separator + "saved in ", th.muted}, span{shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}), m.width))
+		lines = append(lines, wrapSpans([]span{{"Settings", th.strong}, {separator + "saved in ", th.muted}, {shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width)...)
 		for i, r := range rows {
 			lead, style := span{"  ", th.plain}, th.plain
 			if i == p.row {
@@ -966,22 +966,22 @@ func (m *model) panelLines() []string {
 			label := settingLabels[r.kind]
 			lines = append(lines, fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{r.value, th.plain}), m.width))
 		}
-		return append(lines, th.muted.Render(fit(panelRowsKeys, m.width)))
+		return append(lines, wrapSpans([]span{{panelRowsKeys, th.muted}}, m.width)...)
 	}
 	if p.text {
 		keys := panelLimitKeys
 		switch p.kind {
 		case settingKey:
-			lines = append(lines, fit(spans(span{p.title, th.strong}, span{separator + p.note, th.muted}), m.width))
+			lines = append(lines, wrapSpans([]span{{p.title, th.strong}, {separator + p.note, th.muted}}, m.width)...)
 			keys = panelKeyText
 		case settingRuleText:
-			lines = append(lines, fit(spans(span{p.title, th.strong}), m.width))
+			lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
 			keys = panelRuleText
 			if p.hooks {
 				keys = panelHookText
 			}
 		}
-		lines = append(lines, th.muted.Render(fit(keys, m.width)))
+		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys
@@ -1003,10 +1003,11 @@ func (m *model) panelLines() []string {
 		if p.scope != nil {
 			title = p.scope.title
 		}
-		lines = append(lines, fit(spans(span{title, th.strong}, span{separator + keys, th.muted}), m.width))
-		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width))...)
+		head := wrapSpans([]span{{title, th.strong}, {separator + keys, th.muted}}, m.width)
+		lines = append(lines, head...)
+		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(head))...)
 		if p.note != "" {
-			lines = append(lines, th.muted.Render(fit(p.note, m.width)))
+			lines = append(lines, wrapSpans([]span{{p.note, th.muted}}, m.width)...)
 		}
 	}
 	if p.problem != "" {
@@ -1015,27 +1016,45 @@ func (m *model) panelLines() []string {
 	return lines
 }
 
-func (m *model) visibleChoices(rows []string) []string {
+func (m *model) visibleChoices(rows [][]string, head int) []string {
 	p := m.panel
-	room := m.approvalRoom() - 1
+	room := m.approvalRoom() - head
 	if p.note != "" {
-		room--
+		room -= len(wrapSpans([]span{{p.note, m.th.muted}}, m.width))
 	}
 	if p.problem != "" {
 		room -= len(problemRows(m.th, p.problem, m.width))
 	}
-	shown := min(len(rows), max(room, 1))
-	pick := max(p.pick, 0)
+	room = max(room, 1)
+	pick := min(max(p.pick, 0), len(rows)-1)
 	p.top = min(p.top, pick)
-	if pick >= p.top+shown {
-		p.top = pick - shown + 1
+	for p.top < pick && linesIn(rows[p.top:pick+1]) > room {
+		p.top++
 	}
-	p.top = min(p.top, len(rows)-shown)
-	return rows[p.top : p.top+shown]
+	for p.top > 0 && linesIn(rows[p.top-1:]) <= room {
+		p.top--
+	}
+	var out []string
+	for _, row := range rows[p.top:] {
+		if len(out) > 0 && len(out)+len(row) > room {
+			break
+		}
+		out = append(out, row...)
+	}
+	return out
 }
 
-func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
-	var widths []int
+func linesIn(rows [][]string) int {
+	n := 0
+	for _, row := range rows {
+		n += len(row)
+	}
+	return n
+}
+
+const minWrappedColumn = 16
+
+func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int) {
 	for _, c := range choices {
 		for i, col := range c.cols {
 			if i >= len(widths) {
@@ -1044,25 +1063,67 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
 			widths[i] = max(widths[i], cellWidth(col))
 		}
 	}
-	rows := make([]string, 0, len(choices))
+	total := 2 + 3*max(len(widths)-1, 0)
+	for _, w := range widths {
+		total += w
+	}
+	wrapped = -1
+	if total <= width || len(widths) < 2 {
+		return widths, wrapped
+	}
+	last := max(len(widths)-2, 1)
+	for i := 1; i <= last; i++ {
+		if wrapped < 0 || widths[i] > widths[wrapped] {
+			wrapped = i
+		}
+	}
+	if widths[wrapped]-(total-width) < minWrappedColumn {
+		return widths, -1
+	}
+	widths[wrapped] -= total - width
+	return widths, wrapped
+}
+
+func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
+	widths, wrapped := choiceWidths(choices, width)
+	rows := make([][]string, 0, len(choices))
 	for i, c := range choices {
 		lead, style := span{"  ", th.plain}, th.plain
 		if i == pick {
 			lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 		}
-		parts := []span{lead}
+		cells := make([][]string, len(c.cols))
+		height := 1
 		for j, col := range c.cols {
-			s := th.muted
-			if j == 0 {
-				s = style
+			cells[j] = []string{col}
+			if j == wrapped {
+				cells[j] = wrapLines(col, widths[j])
 			}
-			pad := ""
-			if j < len(c.cols)-1 {
-				pad = strings.Repeat(" ", widths[j]-cellWidth(col)+3)
-			}
-			parts = append(parts, span{col + pad, s})
+			height = max(height, len(cells[j]))
 		}
-		rows = append(rows, fit(spans(parts...), width))
+		row := make([]string, 0, height)
+		for line := range height {
+			parts := []span{lead}
+			if line > 0 {
+				parts = []span{{"  ", th.plain}}
+			}
+			for j, cell := range cells {
+				text := ""
+				if line < len(cell) {
+					text = cell[line]
+				}
+				s := th.muted
+				if j == 0 {
+					s = style
+				}
+				if j < len(cells)-1 {
+					text += strings.Repeat(" ", max(widths[j]-cellWidth(text), 0)+3)
+				}
+				parts = append(parts, span{text, s})
+			}
+			row = append(row, fit(spans(parts...), width))
+		}
+		rows = append(rows, row)
 	}
 	return rows
 }

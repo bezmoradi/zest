@@ -433,7 +433,7 @@ func (w *welcome) lines() []string {
 		if key.From != "" {
 			hint = "Enter keeps the key from " + w.reveal(key.From) + "; type a new one to replace it."
 		}
-		lines = append(lines, w.indented(hint, th.muted))
+		lines = append(lines, w.indented(hint, th.muted)...)
 	case stepModel:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
@@ -446,10 +446,10 @@ func (w *welcome) lines() []string {
 			lines = append(lines, w.row(span{"✓ ", th.success}, "Model", w.modelLine))
 		}
 		if defaults := w.provider().Defaults; defaults != "" {
-			lines = append(lines, w.indented(defaults, th.muted))
+			lines = append(lines, w.indented(defaults, th.muted)...)
 		}
 		if w.cfg.Closing != "" {
-			lines = append(lines, w.indented(w.cfg.Closing, th.plain))
+			lines = append(lines, w.indented(w.cfg.Closing, th.plain)...)
 		}
 		lines = append(lines, "")
 	}
@@ -463,10 +463,7 @@ func (w *welcome) keyRows() []string {
 	if w.keyNote == "" {
 		return []string{w.row(span{"✓ ", w.th.success}, "API key", w.keyLine)}
 	}
-	return []string{
-		w.row(span{glyphNotice + " ", w.th.warning.Bold(true)}, "API key", w.keyLine),
-		w.indented(w.keyNote, w.th.warning),
-	}
+	return append([]string{w.row(span{glyphNotice + " ", w.th.warning.Bold(true)}, "API key", w.keyLine)}, w.indented(w.keyNote, w.th.warning)...)
 }
 
 func (w *welcome) providerRow() string {
@@ -477,8 +474,12 @@ func (w *welcome) row(mark span, label, value string) string {
 	return fit(spans(mark, span{label + strings.Repeat(" ", welcomeLabel-len(label)+1), w.th.plain})+value, w.width)
 }
 
-func (w *welcome) indented(text string, style lipgloss.Style) string {
-	return "  " + style.Render(fit(text, w.width-2))
+func (w *welcome) indented(text string, style lipgloss.Style) []string {
+	rows := wrapSpans([]span{{text, style}}, w.width-2)
+	for i, row := range rows {
+		rows[i] = "  " + row
+	}
+	return rows
 }
 
 func (w *welcome) providerRows() []string {
@@ -499,9 +500,11 @@ func (w *welcome) modelRows() []string {
 }
 
 func (w *welcome) indentedChoices(choices []settingChoice, pick int) []string {
-	rows := choiceRows(w.th, choices, pick, w.width-2)
-	for i, r := range rows {
-		rows[i] = "  " + r
+	var out []string
+	for _, row := range choiceRows(w.th, choices, pick, w.width-2) {
+		for _, line := range row {
+			out = append(out, "  "+line)
+		}
 	}
-	return rows
+	return out
 }

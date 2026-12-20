@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- On an 80-column window nothing Zest says about a path or a choice is cut with `…` any more: the `/review` `Saved to` path, the fork and allowlist lines, the sessions and theme folders, the `/settings` header and every panel's keys and note wrap, a path after a `/`; the model lists of `/model`, `/settings` and the welcome screen wrap a long description so every price shows whole; an approval's reason and notes, the background-command note included, wrap between words instead of inside one; and the crash-recovery question wraps its lines and keys, so `Ctrl+C don't resume` shows. The status line shows no cost while a session is still opening, such as while that question waits, instead of `$0.00`.
+- An autopilot reason whose subject is longer than 80 characters keeps its start and its end, with `…` between, so a long path still shows its file name; the reasons for a read and for a search of a secret-looking file now say so, `autopilot asks: a read of a secret-looking file: .env` and `a search of …`, as the edit's reason does.
 - An interactive `--trace` session that ends before its first prompt or `/review` leaves no trace file, as it leaves no session ([trace.md](docs/reference/trace.md)).
 - Two Zest processes starting at once with a full `zest.log` no longer both move it aside, which could replace the full `zest.log.1` with the new, nearly empty log: the move happens under `logs/zest.log.lock` ([files.md](docs/reference/files.md)).
 - Text-mode `--print` says `zest: run ended: cancelled` instead of `cancelled: cancelled`, and `zest --version` given an argument exits 2 saying it takes none, as `zest version` does.

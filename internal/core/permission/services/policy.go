@@ -207,7 +207,11 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
-			return domain.HoldReadSecret
+			hold := domain.HoldReadSecret
+			if req.Action.Kind == domain.ActionSearch {
+				hold = domain.HoldSearchSecret
+			}
+			return domain.HoldOn(hold, domain.ShownEditPath(req.Action.Read.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
 	}
 	return ""

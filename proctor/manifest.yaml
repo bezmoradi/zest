@@ -205,3 +205,5 @@ specifications:
     path: specs/config-knobs.yaml
   - id: builder
     path: specs/builder.yaml
+  - id: narrow-screen
+    path: specs/narrow-screen.yaml

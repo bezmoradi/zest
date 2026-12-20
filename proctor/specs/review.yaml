@@ -6155,7 +6155,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Saved to", "✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
-        save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/' } }
+        save: { review: { from: $.stdout_text, capture: 'reviews/(?:\n  )?([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/' } }
       - id: saved-while-open
         do: files.tree
         with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}", depth: 1 }

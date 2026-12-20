@@ -34,10 +34,12 @@ const (
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
 	HoldPublish         = autopilotAsks + "it publishes"
 	HoldDisk            = autopilotAsks + "it can wipe a disk"
-	HoldReadSecret      = autopilotAsks + "a secret-looking file"
+	HoldReadSecret      = autopilotAsks + "a read of a secret-looking file"
+	HoldSearchSecret    = autopilotAsks + "a search of a secret-looking file"
 	askListFromSettings = " is on your ask list (permissions.ask)"
 	alwaysAsks          = " always asks"
 	maxSubjectRunes     = 80
+	subjectHeadRunes    = 24
 )
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
@@ -74,7 +76,7 @@ func HoldOn(hold, subject string) string {
 		subject = line + "…"
 	}
 	if runes := []rune(subject); len(runes) > maxSubjectRunes {
-		subject = string(runes[:maxSubjectRunes]) + "…"
+		subject = string(runes[:subjectHeadRunes]) + "…" + string(runes[len(runes)-(maxSubjectRunes-subjectHeadRunes):])
 	}
 	return hold + ": " + subject
 }
@@ -685,7 +687,7 @@ func autopilotHolds() []string {
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
-		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
+		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))
 	for _, e := range builtinAsk {

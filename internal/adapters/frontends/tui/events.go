@@ -497,10 +497,11 @@ func (m *model) commitUsage(text string) {
 
 func (m *model) commitInfo(lines ...[]span) {
 	m.commit(func() string {
-		out := make([]string, 0, len(lines))
+		var out []string
 		for _, parts := range lines {
-			row := spans(append([]span{{"  ", m.th.plain}}, parts...)...)
-			out = append(out, cellTruncate(row, max(m.width, 1), ellipsis))
+			for _, row := range wrapSpans(parts, m.width-2) {
+				out = append(out, "  "+row)
+			}
 		}
 		return strings.Join(out, "\n")
 	})

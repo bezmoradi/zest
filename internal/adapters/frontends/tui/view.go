@@ -137,10 +137,8 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 	if call.Identity != execSame {
 		identity = "Zest can't confirm it is the same process: its leader is gone or was started at another time, so it won't terminate it"
 	}
-	return []string{
-		bar + cellTruncate(spans(span{"process group ", th.muted}, span{fmt.Sprintf("%d", call.Launch.PGID), th.plain}, span{separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}), inner, ellipsis),
-		bar + th.muted.Render(fit(identity, inner)),
-	}
+	lines := barred(bar, wrapSpans([]span{{"process group ", th.muted}, {fmt.Sprintf("%d", call.Launch.PGID), th.plain}, {separator + "Zest stopped while it ran, so its result wasn't recorded", th.muted}}, inner))
+	return append(lines, barred(bar, wrapSpans([]span{{identity, th.muted}}, inner))...)
 }
 
 func (m *model) bottomLines() []string {
@@ -239,7 +237,10 @@ func (m *model) statusLine(empty bool) string {
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
-	right := cellWidth(name) + 2*cellWidth(separator) + cellWidth(cost) + 1
+	right := cellWidth(name) + cellWidth(separator) + 1
+	if cost != "" {
+		right += cellWidth(separator) + cellWidth(cost)
+	}
 	if fillOn {
 		right += cellWidth(separator) + cellWidth(fill.text)
 	}
@@ -281,7 +282,10 @@ func (m *model) statusLine(empty bool) string {
 	if shells != "" {
 		parts = append(parts, sep, span{shells, th.plain})
 	}
-	rightText := spans(append(parts, sep, span{cost, th.muted}, span{" ", th.plain})...)
+	if cost != "" {
+		parts = append(parts, sep, span{cost, th.muted})
+	}
+	rightText := spans(append(parts, span{" ", th.plain})...)
 	leftText := spans(leftSpans...)
 	pad := max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)
 	line := leftText + strings.Repeat(" ", pad) + rightText
@@ -340,6 +344,9 @@ func (m *model) contextFlag() (span, bool) {
 }
 
 func (m *model) costItem() string {
+	if m.opening != nil {
+		return ""
+	}
 	limit := m.cfg.MaxRunCostMicroUSD
 	if m.run == nil || limit <= 0 {
 		return agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
