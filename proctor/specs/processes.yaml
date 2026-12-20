@@ -55,8 +55,13 @@ tables:
 
 scenarios:
   - id: s17-timeout
-    name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run
+    name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run at once, by the times Zest's own trace gives
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -69,10 +74,11 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-auto-slow, args: ["Run past the timeout for ${run.id}"] }
+        with: { command: print-auto-slow-traced, args: ["Run past the timeout for ${run.id}"], env: { ZEST_HOME: "${state}/s17t-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Timed out for ${run.id}.\n" }
           at_least: { $.duration_ms: 120000 }
+          matches: { $.stderr_text: '(?s).*\nzest-trace tool_ms=12[0-4][0-9]{3} rest_ms=-?[0-9]{1,4}\n' }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-timeout-${run.id}" }

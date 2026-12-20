@@ -281,6 +281,41 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-auto-slow-traced:
+          program: /bin/sh
+          args:
+            - -c
+            - |
+              zest --print --autopilot --trace "$1"
+              code=$?
+              trace=$(find "$ZEST_HOME" -name 'trace-*.jsonl' | head -n 1)
+              [ -n "$trace" ] || { echo "print-auto-slow-traced: no trace file under $ZEST_HOME" >&2; exit 70; }
+              awk '
+                function field(name) { if (match($0, "\"" name "\":-?[0-9]+")) { v = substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); return v + 0 } return 0 }
+                {
+                  kind = ""
+                  if (match($0, /"kind":"[a-z_]+"/)) kind = substr($0, RSTART + 8, RLENGTH - 9)
+                  if (kind == "tool") tool += field("duration_ms")
+                  else if (kind == "model_call") calls += field("duration_ms")
+                  else if (kind == "hook") hooks += field("duration_ms")
+                  else if (kind == "snapshot" && index($0, "as the session opened") == 0) snaps += field("duration_ms")
+                  else if (kind == "run_end") run = field("duration_ms")
+                }
+                END { printf "zest-trace tool_ms=%d rest_ms=%d\n", tool, run - tool - calls - hooks - snaps }
+              ' "$trace" >&2
+              exit $code
+            - zest-print-auto-slow-traced
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 170s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/bin:/bin"
         print-egress:
           program: zest
           args: [--print]
