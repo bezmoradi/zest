@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A filter's line on a call an `explore` helper made shows under the `explore` call, with the original's path, under `--print`, in the terminal UI and in `zest acp`, as a top-level call's does, and the JSONL output gets its `extension_run` record with the `explore` call as `parent_action_id`; before, only the helper's summary showed, and the original's path appeared nowhere ([jsonl.md](docs/reference/jsonl.md#extension_run)).
 - A check's warning shows as a line inside the call's approval prompt when the call asks, in the terminal UI, under `--print` and in `zest acp`, and on the call's line only when it doesn't; before, it printed on the call's line, outside the prompt ([extensions.md](docs/reference/extensions.md#command_check-and-edit_check)).
 - A command that names a filtered call's saved original, such as `cat` with its path, always asks, under autopilot and even when the allowlist covers the command, naming why; before, autopilot or an allowlist entry ran it, and the original reached the model.
 - An extension's `output_filter` covers every source its ABI names: `shell_output` and `shell_stop`, `search`, `skill`, MCP tools, named `<server>__<tool>` and also when called through the toolbox, and `explore`, each with its own fields; before, Zest refused an entry that named any tool but `bash`, a command tool or `read`, and accepted `toolbox`, which filtered nothing ([extensions.md](docs/reference/extensions.md#output_filter)).

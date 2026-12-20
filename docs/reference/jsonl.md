@@ -57,7 +57,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for |
+| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` record of an `explore` helper's call, the `explore` call |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -180,7 +180,7 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 
 ### `extension_run`
 
-One run of an [extension](extensions.md) on a call: a check before the call's `decision`, a filter or a tool before its `action_result`, and before the call's `after_tool` `hook_run` records.
+One run of an [extension](extensions.md) on a call: a check before the call's `decision`, a filter or a tool before its `action_result`, and before the call's `after_tool` `hook_run` records. A run on a call an `explore` helper made comes before the `explore` call's `action_result`, with that call's ID in `parent_action_id`.
 
 | Field | Type | Meaning |
 |---|---|---|

@@ -97,7 +97,7 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 		if refused != "" {
 			return domain.ExploreResult{Helper: a.Helper, Op: a.HelperOp, Refused: refused}
 		}
-		return rn.ask(ctx, h, a)
+		return rn.ask(ctx, callID, h, a)
 	}
 	sink := &exploreSink{outer: rn}
 	h := &exploreHelper{id: a.Helper, sink: sink}
@@ -113,10 +113,10 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 		filters:      true,
 	})
 	rn.helpers.add(h)
-	return rn.ask(ctx, h, a)
+	return rn.ask(ctx, callID, h, a)
 }
 
-func (rn *run) ask(ctx context.Context, h *exploreHelper, a permission.Action) domain.ExploreResult {
+func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permission.Action) domain.ExploreResult {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	rn.usageMu.Lock()
@@ -126,6 +126,7 @@ func (rn *run) ask(ctx context.Context, h *exploreHelper, a permission.Action) d
 	h.sink.start()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
 	sink := h.sink
+	rn.keepHelperRuns(callID, sink.runs)
 	switch {
 	case sink.journalErr != nil:
 		end = journalEnd(sink.journalErr)
@@ -141,12 +142,38 @@ type exploreSink struct {
 	outer      *run
 	answer     string
 	calls      []string
+	runs       []domain.ExtensionRun
 	err        error
 	journalErr error
 }
 
 func (s *exploreSink) start() {
-	s.answer, s.calls, s.err, s.journalErr = "", nil, nil, nil
+	s.answer, s.calls, s.runs, s.err, s.journalErr = "", nil, nil, nil, nil
+}
+
+func (rn *run) keepHelperRuns(callID string, runs []domain.ExtensionRun) {
+	if len(runs) == 0 {
+		return
+	}
+	rn.usageMu.Lock()
+	defer rn.usageMu.Unlock()
+	if rn.helperRuns == nil {
+		rn.helperRuns = map[string][]domain.ExtensionRun{}
+	}
+	rn.helperRuns[callID] = append(rn.helperRuns[callID], runs...)
+}
+
+func (rn *run) emitHelperRuns(callID string) error {
+	rn.usageMu.Lock()
+	runs := rn.helperRuns[callID]
+	delete(rn.helperRuns, callID)
+	rn.usageMu.Unlock()
+	for _, run := range runs {
+		if err := rn.emit(domain.Event{Kind: domain.EventExtensionRun, CallID: run.CallID, ParentCallID: callID, Extension: run}); err != nil {
+			return &outputFailure{err}
+		}
+	}
+	return nil
 }
 
 func (s *exploreSink) Emit(ev domain.Event) error {
@@ -157,6 +184,8 @@ func (s *exploreSink) Emit(ev domain.Event) error {
 		s.calls = append(s.calls, exploreCall(ev.Action))
 	case domain.EventAssistantText:
 		s.answer = ev.Text
+	case domain.EventExtensionRun:
+		s.runs = append(s.runs, ev.Extension)
 	}
 	return nil
 }

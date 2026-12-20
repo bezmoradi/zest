@@ -1928,6 +1928,49 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].is_error": true }
+  - id: ext-36-explore-line
+    name: an explore helper's filtered read shows the user the same filtered line with the original's path as a top-level call does, and neither the helper's model nor the main one gets that path
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext36l-${run.id}.txt", "ok-${run.id}\n--- FAIL: L\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext36l-${run.id}.txt" }
+        expect: { equal: { $.text: "ok-${run.id}\n--- FAIL: L\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What fails for ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "ext36l-${run.id}.txt" } } } }
+            - { anthropic: { text: "L fails for ${run.id}." } }
+            - { anthropic: { text: "Explored ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-36l-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-36l-${run.id}", project, "Explore it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Explored ${run.id}.\n" }
+          contains: { $.stderr_text: "  completed: explore-1 answered after 1 call: read ext36l-${run.id}.txt\n" }
+          matches: { $.stderr_text: "(?s).*\n» explore-1 What fails for ${run.id}\\?\n  ⚑ filtered by kf: [0-9]+ → [0-9]+ bytes · original: /[^ ]*/originals/[0-9a-z-]+/[A-Za-z0-9_-]+\\.txt\n  completed: explore-1 .*" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": ["--- FAIL: L\n", "Filtered by the extension kf ("] }
+          excludes:
+            "$.entries[2].body.messages[2].content[0].content": "/originals/"
+            "$.entries[3].body.messages[2].content[0].content": "/originals/"
   - id: ext-40-acp
     name: under zest acp a command_check's warning is a line of the permission request's description, not a separate notice, and rejecting denies the command as usual
     steps:
