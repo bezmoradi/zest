@@ -799,7 +799,7 @@ scenarios:
           equal: { $.count: 1, "$.entries[0].status": 401 }
 
   - id: oa-16-cache-write-price
-    name: with OpenAI, input tokens the API reports as written to its cache are priced at 1.25 times the input price
+    name: with OpenAI, input tokens the API reports as written to its cache are stored apart, as cache_write_5m_tokens in JSON Lines and the journal, and priced at 1.25 times the input price, while the cached ones are cache_read_tokens and only the rest is input_tokens
     steps:
       - id: state
         do: zest.run
@@ -834,7 +834,7 @@ scenarios:
                 data: {"type":"response.output_text.delta","delta":"Priced the cache write for ${run.id}."}
 
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":1000000}}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced the cache write for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000000,"output_tokens":0,"input_tokens_details":{"cached_tokens":200000,"cache_write_tokens":300000}}}}
 
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -847,7 +847,14 @@ scenarios:
             $.stdout_json.invalid: []
             "$.stdout_json.records[-1].reason": finished
           any:
-            $.stdout_json.records: { type: usage, input_tokens: 1000000, cost_usd: 2.5 }
+            $.stdout_json.records: { type: usage, input_tokens: 500000, cache_read_tokens: 200000, cache_write_5m_tokens: 300000, cache_write_1h_tokens: 0, cost_usd: 1.77 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "oa16-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"usage":\{"input_tokens":500000,"cache_read_tokens":200000,"cache_write_5m_tokens":300000,"cost_micro_usd":1770000[,}].*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }

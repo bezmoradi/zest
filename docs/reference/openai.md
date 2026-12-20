@@ -25,7 +25,7 @@ The welcome screen and `zest key set` store the key in OpenAI's own key file, `o
 | `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2 | $2.50 | $0.10 | $10 |
 | `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8 | $10 | $0.40 | $40 |
 
-Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. Input tokens OpenAI reports as written to its cache (`cache_write_tokens`) cost 1.25 times the input price. `/model`, `/settings` and the welcome screen offer these two.
+Prices are US dollars per million tokens, OpenAI's standard rates for prompts up to 272,000 tokens, as OpenAI's pricing page listed them on 2026-12-12. Input tokens OpenAI reports as written to its cache (`cache_write_tokens`) cost 1.25 times the input price; Zest counts them apart from the other input tokens, as `cache_write_5m_tokens` in [JSON Lines](jsonl.md) and the [journal](journal.md) and as `cache written` in `/status`, as it counts Anthropic's 5-minute cache writes. `/model`, `/settings` and the welcome screen offer these two.
 
 ## How it differs from Anthropic
 

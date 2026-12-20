@@ -51,7 +51,7 @@ func (a *Adapter) CompactionTrigger(string) int64 {
 	return int64(a.compactAt)
 }
 
-func priced(model string, u domain.Usage, written int64) domain.Usage {
+func priced(model string, u domain.Usage) domain.Usage {
 	p, known := priceOf(model)
 	if !known {
 		p = highestPrice()
@@ -60,9 +60,9 @@ func priced(model string, u domain.Usage, written int64) domain.Usage {
 	u.InputTokens = max(u.InputTokens, 0)
 	u.OutputTokens = max(u.OutputTokens, 0)
 	u.CacheReadTokens = max(u.CacheReadTokens, 0)
+	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
 	var total float64
-	written = min(max(written, 0), u.InputTokens)
-	for _, part := range [][2]int64{{u.InputTokens - written, p.input}, {written, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
+	for _, part := range [][2]int64{{u.InputTokens, p.input}, {u.CacheWrite5mTokens, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
 		total += float64(part[0]) * float64(part[1]) / 1_000_000
 	}
 	u.CostMicroUSD = int64(math.Min(math.Ceil(total), math.MaxInt64/2))

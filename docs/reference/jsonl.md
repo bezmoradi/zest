@@ -212,7 +212,7 @@ Tokens and cost of one model reply.
 | `input_tokens` | integer | input tokens not read from or written to the cache |
 | `output_tokens` | integer | output tokens |
 | `cache_read_tokens` | integer | input tokens read from the prompt cache |
-| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache |
+| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache |
 | `cache_write_1h_tokens` | integer | input tokens written to the 1-hour cache |
 | `cost_usd` | number | this reply's cost in US dollars |
 | `run_cost_usd` | number | the run's cost so far, this reply included |

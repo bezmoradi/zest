@@ -330,15 +330,17 @@ func webCall(item outputItem) (domain.WebCall, bool) {
 
 func (s *assembled) usage(body []byte) domain.Usage {
 	if s.result == nil || s.result.Usage == nil {
-		return priced(s.model, s.estimatedUsage(body), 0)
+		return priced(s.model, s.estimatedUsage(body))
 	}
 	return s.result.Usage.priced(s.model)
 }
 
 func (u *apiUsage) priced(model string) domain.Usage {
-	cached := min(max(u.InputTokensDetails.CachedTokens, 0), u.InputTokens)
-	usage := domain.Usage{InputTokens: u.InputTokens - cached, CacheReadTokens: cached, OutputTokens: u.OutputTokens}
-	return priced(model, usage, u.InputTokensDetails.CacheWriteTokens)
+	input := max(u.InputTokens, 0)
+	cached := min(max(u.InputTokensDetails.CachedTokens, 0), input)
+	written := min(max(u.InputTokensDetails.CacheWriteTokens, 0), input-cached)
+	usage := domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens}
+	return priced(model, usage)
 }
 
 func (s *assembled) estimatedUsage(body []byte) domain.Usage {
