@@ -193,7 +193,7 @@ These cover what `proctor-docker/specs/isolation-hardening.yaml` can't: CI runs 
 ### HC-25: Session-root guard and git protections on every runtime (ISO-02)
 
 - Steps: on rootless Docker and on rootless and rootful Podman on Linux, start `zest --print --isolate` (a) in your home folder, (b) in a project folder whose `--config` file is inside it, (c) on macOS only, in your home folder spelled with other letter case (`cd /Users/<NAME>` for `/Users/<name>`). Then (d), in a project with a nested repository `sub/.git` and `core.hooksPath = .husky` in its `.git/config`, have the model run `mv sub sub-old; echo x > .husky/pre-commit; mkdir -p new/.git`.
-- Expected: (a) to (c) refuse with "is or holds" and name the folder, and no container starts. In (d) `mv` fails with "Device or resource busy" and the hook write with "Read-only file system"; the run ends with an error naming `new/.git` and `new/zest-quarantined-git-<call ID>`, and that folder exists.
+- Expected: (a) and (c) refuse with "is a folder an isolated command must not reach", (b) with "holds" and the config file's folder, each with exit code 2, and no container starts. In (d) `mv` fails with "Device or resource busy" and the hook write with "Read-only file system"; the run ends with an error naming `new/.git` and `new/zest-quarantined-git-<call ID>`, and that folder exists.
 
 ### HC-26: The default isolation image starts (ISO-04)
 
@@ -807,6 +807,13 @@ Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session
 
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
 - Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
+
+### HC-281: One semantic-convention schema in every export
+
+Proctor's OTLP receiver doesn't show a resource's or a scope's `schema_url`.
+
+- Steps: run a small receiver that saves each request body, such as a Python `http.server` handler on `127.0.0.1:4318` that writes every POST body to a file and answers 200; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 ANTHROPIC_BASE_URL=http://127.0.0.1:1 zest -p hi` with a dummy key; then `strings` each saved body and list every `opentelemetry.io/schemas/` URL.
+- Expected: the traces and the metrics bodies each name only `https://opentelemetry.io/schemas/1.41.0`, the version [Telemetry](reference/telemetry.md) names, for the resource and the scope alike.
 
 ### HC-270: Ctrl+C while the keychain is still answering
 

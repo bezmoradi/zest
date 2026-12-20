@@ -13,7 +13,7 @@ With `--isolate`, or `shell.runner = "container"` in the [config file](config.md
 - A project folder that isn't, and doesn't hold, a temporary or runtime folder (`/tmp`, `/var/tmp`, `$TMPDIR`, `$XDG_RUNTIME_DIR`, `/run/user/<your user ID>`), where other programs keep their sockets.
 - A project folder that isn't inside a `.git` folder or a folder git treats as a repository (one that holds `HEAD`, `objects` and `refs`). Zest compares the folders both by path, symbolic links resolved, and by identity, so another spelling of the same folder, such as a different letter case on macOS, is refused too. Start Zest in the project's own folder instead.
 
-If any check below fails, Zest refuses to start and says why. It never falls back to running commands on your machine.
+If any check below fails, Zest refuses to start and says why. It never falls back to running commands on your machine. A refusal because of the project folder or its git settings, such as a folder this list rules out, a symbolic-link `.git`, a `core.hooksPath` Zest can't place or a path holding a comma, exits with code 2, as other usage errors do; a runtime that is missing, broken or fails the probe, a `.git` that appeared while no session watched, or a file Zest can't read exits with code 1.
 
 ## What happens at startup
 

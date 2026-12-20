@@ -560,3 +560,45 @@ tables:
     rows:
       - [upd-08-ci, u08-ci, "true", ""]
       - [upd-08-github-actions, u08-gha, "", "true"]
+
+  - id: upd-12-bad-source-url
+    name: a ZEST_RELEASES_URL with a user name and password, or with a fragment, makes zest update exit 2 naming the real rule it breaks, never showing the URL or its password, asking nothing and changing nothing
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["${row.dir}-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/${row.dir}-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update-source, args: ["${row.dir}-${run.id}", "${row.change}", "${row.text}-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ZEST_RELEASES_URL: the release source URL must ${row.rule}\n" }
+      - id: not-asked
+        do: github.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/${row.dir}-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].sha256": "${old}" }
+    columns: [case, dir, change, text, rule]
+    rows:
+      - [upd-12-userinfo, u12-user, userinfo, "u:pw12", "not hold a user name or password"]
+      - [upd-12-fragment, u12-frag, fragment, "frag12", "not have a fragment"]

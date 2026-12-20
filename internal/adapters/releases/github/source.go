@@ -24,6 +24,8 @@ const (
 
 var (
 	ErrBadURL      = errors.New("the release source URL must be an absolute http or https URL")
+	ErrUserinfo    = errors.New("the release source URL must not hold a user name or password")
+	ErrFragment    = errors.New("the release source URL must not have a fragment")
 	ErrPlainHTTP   = errors.New("the release source URL must use https (http is allowed only for 127.0.0.1, ::1 and localhost)")
 	ErrStatus      = errors.New("the release source answered with an unexpected status")
 	ErrBody        = errors.New("the release source's answer isn't a release")
@@ -55,8 +57,13 @@ func New(rawURL string) (*Source, error) {
 
 func parseSourceURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" {
+	switch {
+	case err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "":
 		return nil, ErrBadURL
+	case u.User != nil:
+		return nil, ErrUserinfo
+	case u.Fragment != "":
+		return nil, ErrFragment
 	}
 	if u.Scheme == "http" && !loopback(u.Hostname()) {
 		return nil, ErrPlainHTTP

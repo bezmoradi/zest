@@ -1,6 +1,7 @@
 package print
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -181,7 +182,8 @@ func (s *Sink) end(end domain.RunEnd) error {
 		answer += "\n"
 	}
 	if _, err := io.WriteString(s.cfg.Stdout, answer); err != nil {
-		return fmt.Errorf("write the final answer to stdout: %w", err)
+		err = fmt.Errorf("write the final answer to stdout: %w", err)
+		return errors.Join(err, s.progress("zest: run ended: error: writing output: "+s.cfg.Sanitizer.Sanitize(err.Error())))
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"sync"
@@ -40,6 +41,13 @@ func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, s
 		return nil, err
 	}
 	return &telemetry{exporter: exporter, notices: notices}, nil
+}
+
+func telemetryExit(err error) int {
+	if _, setting := errors.AsType[otel.SettingError](err); setting {
+		return agentdomain.ExitUsage
+	}
+	return agentdomain.ExitError
 }
 
 func (n *telemetryNotices) failed(err error, first bool) {

@@ -625,7 +625,7 @@ scenarios:
           equal: { $.exists: true, $.sha256: "${damaged}" }
 
   - id: s34-wrong-arguments
-    name: zest sessions, zest sessions list and zest sessions rm given the wrong arguments exit 2 saying what each takes, in Zest's words rather than cobra's, and delete nothing
+    name: zest sessions, zest sessions list and zest sessions rm given the wrong arguments exit 2 saying what each takes, in Zest's words rather than cobra's, and delete nothing; an ID no session has, given to zest sessions rm or --resume, is a usage error too and exits 2
     steps:
       - id: answer
         do: anthropic.respond
@@ -674,6 +674,17 @@ scenarios:
         with: { command: sessions-cmd, args: ["s34-extra-${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest sessions takes list or rm <id>\n" }
+      - id: rm-unknown
+        do: zest.run
+        with: { command: sessions-rm, args: ["20000101-000000-0000a534"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: no such session 20000101-000000-0000a534\n" }
+      - id: resume-unknown
+        do: zest.run
+        with: { command: print-resume, args: ["20000101-000000-0000a534", "s34 resumes nothing ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: no such session 20000101-000000-0000a534\n" }
       - id: journal-kept
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }

@@ -143,7 +143,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
 	if err != nil {
-		return agentdomain.ExitError, err
+		return telemetryExit(err), err
 	}
 	defer tel.finish(ctx)
 	defer func() {
@@ -163,7 +163,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr, logger)
 	if err != nil {
-		return agentdomain.ExitError, err
+		return isolateExit(err), err
 	}
 	if err := shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
 		shell.release()

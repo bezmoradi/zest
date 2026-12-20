@@ -124,7 +124,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
 	if err != nil {
-		return agentdomain.ExitError, err
+		return telemetryExit(err), err
 	}
 	defer tel.finish(ctx)
 	defer func() {
@@ -188,7 +188,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
 	if _, _, err := sessions.shellFor(root); err != nil {
-		return agentdomain.ExitError, err
+		return isolateExit(err), err
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
 		return agentdomain.ExitError, err

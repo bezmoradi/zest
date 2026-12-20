@@ -35,8 +35,9 @@ func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
 			}
 			done, err := updateZest(cmd.Context(), os.Getenv, notify)
 			if err != nil {
+				_, usage := errors.AsType[usageError](err)
 				switch {
-				case errors.Is(err, errUpdateInCI):
+				case usage || errors.Is(err, errUpdateInCI):
 					*exitCode = agentdomain.ExitUsage
 				case cmd.Context().Err() != nil:
 					*exitCode = agentdomain.ExitInterrupted
@@ -60,18 +61,18 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", zestVersion)
 	}
 	rawURL, override := releaseSourceURL(getenv)
+	source, err := github.New(rawURL)
+	if err != nil {
+		return tui.UpdateOutcome{}, usageError{fmt.Sprintf("%s: %v", releasesURLEnv, err)}
+	}
+	assets, err := github.NewAssets(rawURL)
+	if err != nil {
+		return tui.UpdateOutcome{}, usageError{fmt.Sprintf("%s: %v", releasesURLEnv, err)}
+	}
 	if override != "" {
 		if err := notify(releaseSourceNotice(override)); err != nil {
 			return tui.UpdateOutcome{}, err
 		}
-	}
-	source, err := github.New(rawURL)
-	if err != nil {
-		return tui.UpdateOutcome{}, fmt.Errorf("%s: %w", releasesURLEnv, err)
-	}
-	assets, err := github.NewAssets(rawURL)
-	if err != nil {
-		return tui.UpdateOutcome{}, fmt.Errorf("%s: %w", releasesURLEnv, err)
 	}
 	sanitizer := newSanitizer()
 	running, err := os.Executable()

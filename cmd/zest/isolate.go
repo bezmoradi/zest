@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -63,6 +64,13 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 		}
 	}
 	return sh, nil
+}
+
+func isolateExit(err error) int {
+	if _, refused := errors.AsType[*container.RefusalError](err); refused {
+		return agentdomain.ExitUsage
+	}
+	return agentdomain.ExitError
 }
 
 func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner) (*container.Runner, error) {

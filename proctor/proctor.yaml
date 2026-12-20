@@ -47,6 +47,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-closed-stdout:
+          program: /bin/sh
+          args: [-c, '{ zest --print --output "$1" "$2" 2>&3; echo "zest exited $?" >&3; } 3>&2 | case $1 in jsonl) head -c 1 >/dev/null;; *) true;; esac', print-closed-stdout]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-stdin-file:
           program: /bin/sh
           args: [-c, 'case $2 in "" | /* | *..*) echo "print-stdin-file: $2 must be a file in the project" >&2; exit 64;; esac; exec zest --print "$1" <"$2"', print-stdin-file]
@@ -1004,6 +1018,33 @@ drivers:
           timeout: 60s
           env: [ZEST_RELEASES_URL]
           step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-source:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-source: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              scheme=$${ZEST_RELEASES_URL%%://*}; rest=$${ZEST_RELEASES_URL#*://};
+              case $2 in
+              userinfo) ZEST_RELEASES_URL="$scheme://$3@$rest";;
+              fragment) ZEST_RELEASES_URL="$rest#$3"; ZEST_RELEASES_URL="$scheme://$ZEST_RELEASES_URL";;
+              *) echo "update-source: unknown change $2" >&2; exit 2;;
+              esac;
+              export ZEST_RELEASES_URL; exec "$UPDATE_DIRS/$1/zest" update
+            - zest-update-source
+          kind: act
+          targets: [releases]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             HOME: "${instance.dir}/run/home"
             PATH: "/usr/local/bin:/usr/bin:/bin"
@@ -3124,7 +3165,7 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"

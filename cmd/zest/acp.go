@@ -161,7 +161,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	}
 	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
 	if err != nil {
-		return agentdomain.ExitError, err
+		return telemetryExit(err), err
 	}
 	defer tel.finish(ctx)
 	host := &acpHost{

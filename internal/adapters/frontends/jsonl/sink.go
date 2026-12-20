@@ -2,6 +2,7 @@ package jsonl
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 
@@ -18,7 +19,8 @@ type Config struct {
 }
 
 type Sink struct {
-	cfg Config
+	cfg       Config
+	stdoutErr error
 }
 
 var _ ports.EventSink = (*Sink)(nil)
@@ -282,11 +284,14 @@ func (s *Sink) runEnd(end domain.RunEnd) error {
 			return fmt.Errorf("writing a notice to stderr: %w", err)
 		}
 	}
+	if s.stdoutErr != nil {
+		return s.endOnStderr(reason, end.Message)
+	}
 	var changed []string
 	for _, p := range end.CheckFiles.Files {
 		changed = append(changed, s.exact(p))
 	}
-	return s.write(runEndRecord{
+	err := s.write(runEndRecord{
 		header:            head("run_end"),
 		Reason:            reason,
 		Limit:             s.clean(string(end.Limit)),
@@ -294,6 +299,21 @@ func (s *Sink) runEnd(end domain.RunEnd) error {
 		Message:           s.clean(end.Message),
 		CheckFilesChanged: changed,
 	})
+	if err != nil && s.stdoutErr != nil {
+		return errors.Join(err, s.endOnStderr(endReasons[domain.EndError], "writing output: "+err.Error()))
+	}
+	return err
+}
+
+func (s *Sink) endOnStderr(reason, message string) error {
+	line := "zest: run ended: " + reason
+	if message != "" {
+		line += ": " + s.clean(message)
+	}
+	if _, err := io.WriteString(s.cfg.Stderr, line+"\n"); err != nil {
+		return fmt.Errorf("writing a notice to stderr: %w", err)
+	}
+	return nil
 }
 
 func (s *Sink) write(record any) error {
@@ -302,6 +322,7 @@ func (s *Sink) write(record any) error {
 		return fmt.Errorf("jsonl: encode record: %w", err)
 	}
 	if _, err := s.cfg.Stdout.Write(append(line, '\n')); err != nil {
+		s.stdoutErr = err
 		return fmt.Errorf("jsonl: write record to stdout: %w", err)
 	}
 	return nil

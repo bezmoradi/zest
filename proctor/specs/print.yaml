@@ -288,6 +288,54 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: none, ended by signal SIGKILL", "before-${run.id}"] }
 
+  - id: prt-09-closed-stdout-text
+    name: --print whose stdout is a pipe nobody reads says on stderr that writing the answer failed, and why, and exits 1
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Nobody reads this ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-closed-stdout, args: [text, "Answer into a closed pipe ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: error: writing output: write the final answer to stdout: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Answer into a closed pipe ${run.id}" }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: prt-10-closed-stdout-jsonl
+    name: --print --output jsonl whose reader goes away after the first byte says on stderr that the run ended because writing a record failed, and why, and exits 1
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Nobody reads this record ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-closed-stdout, args: [jsonl, "Records into a closed pipe ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: error: writing output: jsonl: write record to stdout: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Records into a closed pipe ${run.id}" }
+        expect:
+          equal: { $.unmatched: 0 }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

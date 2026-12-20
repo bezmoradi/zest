@@ -170,7 +170,7 @@ scenarios:
         do: zest.run
         with: { command: isolate-at, args: ["link-${run.id}", plain, "Run beside a linked repository for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "link-${run.id}/sub/.git", "symbolic link", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -311,7 +311,7 @@ scenarios:
         do: zest.run
         with: { command: isolate-at, args: ["nohooks-${run.id}", plain, "Run without the hooks folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -398,7 +398,7 @@ scenarios:
         do: zest.run
         with: { command: isolate-at, args: ["locked-${run.id}", plain, "Run beside a locked folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "can't list ", "locked-${run.id}/locked", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -555,7 +555,7 @@ tables:
         do: zest.run
         with: { command: isolate-at, args: ["${row.mode}-${run.id}", "${row.mode}", "Run in the guarded folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: the session root ", "${row.mode}-${run.id}", "your home folder or Zest's own files", "commands never run on this machine instead"] }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: nothing-sent

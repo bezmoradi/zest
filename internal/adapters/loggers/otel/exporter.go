@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/sdk"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -30,6 +31,7 @@ import (
 const (
 	exportTimeout = 5 * time.Second
 	FlushTimeout  = 3 * time.Second
+	sdkName       = "opentelemetry"
 )
 
 type Exporter struct {
@@ -70,12 +72,15 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
 	res, err := resource.New(ctx,
-		resource.WithAttributes(semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion), semconv.ServiceInstanceID(uuid.New().String())),
-		resource.WithTelemetrySDK(),
+		resource.WithSchemaURL(semconv.SchemaURL),
+		resource.WithAttributes(
+			semconv.ServiceName(defaultServiceName), semconv.ServiceVersion(s.ServiceVersion), semconv.ServiceInstanceID(uuid.New().String()),
+			semconv.TelemetrySDKName(sdkName), semconv.TelemetrySDKLanguageGo, semconv.TelemetrySDKVersion(sdk.Version()),
+		),
 		resource.WithFromEnv(),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("telemetry: reading OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES: %w", err)
+		return nil, SettingError("telemetry: reading OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES: " + err.Error())
 	}
 	if p.traces.on {
 		exp, err := otlptracehttp.New(ctx, traceOptions(s, p.traces)...)

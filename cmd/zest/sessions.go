@@ -122,7 +122,10 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if cerr := closeLog(); cerr != nil {
 		err = errors.Join(err, cerr)
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, session.ErrNotFound):
+		*exitCode = agentdomain.ExitUsage
+	case err != nil:
 		*exitCode = agentdomain.ExitError
 	}
 	return err
@@ -136,7 +139,7 @@ func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg
 		removed, oerr := store.RemoveOrphan(id)
 		switch {
 		case oerr != nil:
-			err = errors.Join(err, oerr)
+			err = fmt.Errorf("%s\n%w", err.Error(), oerr)
 		case removed:
 			err, what = nil, "Deleted the files of session %s, which had no journal.\n"
 		}

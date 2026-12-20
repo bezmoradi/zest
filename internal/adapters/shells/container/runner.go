@@ -128,7 +128,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 		return nil, err
 	}
 	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
-		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
+		return nil, refuse("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
 	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}}
 	r.fixed = fixedArgs(rt, root, parents, protected)
@@ -541,7 +541,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
 		}
 		if holds(g) {
-			return fmt.Errorf("the session root %s is or holds %s, and an isolated command must not reach your home folder or Zest's own files; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s %s; start Zest in the project's own folder", root, guardedRelation(rootInfo, g, "a folder an isolated command must not reach: your home folder or Zest's own files", "and an isolated command must not reach your home folder or Zest's own files"))
 		}
 	}
 	for _, g := range cfg.Shared {
@@ -550,7 +550,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the temporary and runtime folders: %w", err)
 		}
 		if holds(g) {
-			return fmt.Errorf("the session root %s is or holds %s, a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s %s; start Zest in the project's own folder", root, guardedRelation(rootInfo, g, "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block", "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block"))
 		}
 	}
 	for _, g := range cfg.Private {
@@ -567,19 +567,33 @@ func checkGuarded(given, root string, cfg Config) error {
 			inside = contain.UnderByIdentity(root, info)
 		}
 		if inside {
-			return fmt.Errorf("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, shownPath(g))
 		}
 	}
 	return nil
 }
 
+func guardedRelation(rootInfo fs.FileInfo, guarded, isWhat, holdsWhy string) string {
+	if info, err := os.Stat(guarded); err == nil && os.SameFile(rootInfo, info) {
+		return "is " + isWhat
+	}
+	return "holds " + shownPath(guarded) + ", " + holdsWhy
+}
+
+func shownPath(path string) string {
+	if real, ok := contain.RealPath(path); ok {
+		return real
+	}
+	return path
+}
+
 func checkNotRepository(root string) error {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		if permission.SameName(filepath.Base(dir), ".git") {
-			return fmt.Errorf("the session root %s is inside the git folder %s, which commands must not change; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s is inside the git folder %s, which commands must not change; start Zest in the project's own folder", root, dir)
 		}
 		if looksLikeGitDir(dir) {
-			return fmt.Errorf("the session root %s is inside %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s is inside %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", root, dir)
 		}
 		if filepath.Dir(dir) == dir {
 			return nil

@@ -56,6 +56,6 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 
 - A URL that breaks these rules turns the check off for that session: nothing is sent, nothing is shown, and `logs/zest.log` gets one `release check failed` line with the reason.
 - The other rules still apply: the check runs only in an interactive session, and never when it's turned off.
-- `zest update` with it prints the same `using the release source` line on stderr before it sends anything, refuses a URL that breaks these rules, and downloads the assets from the same scheme, host and port, at `/bezmoradi/zest/releases/download/<tag>/<name>`; a redirect may lead only to that same scheme, host and port. Whoever serves that URL chooses the `zest` that gets installed, since `SHA256SUMS` comes from there too.
+- `zest update` with it refuses a URL that breaks these rules with exit code 2 and a message that names the rule but never the URL, so a password in it isn't shown; otherwise it prints the same `using the release source` line on stderr before it sends anything, and downloads the assets from the same scheme, host and port, at `/bezmoradi/zest/releases/download/<tag>/<name>`; a redirect may lead only to that same scheme, host and port. Whoever serves that URL chooses the `zest` that gets installed, since `SHA256SUMS` comes from there too.
 
 A tool that sets variables for a project folder, such as direnv, can set it too, so if you see that notice and didn't set the variable, check what your shell exports, and don't run `zest update` until you know where it comes from.

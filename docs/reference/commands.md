@@ -381,9 +381,9 @@ The system prompt says when the session is read-only, and the first prompt after
 
 | Code | Meaning |
 |---|---|
-| 0 | Success. |
-| 1 | A runtime or provider error, a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks the model to continue in smaller steps, at most twice per run. |
-| 2 | A usage or config error, such as an unknown flag, a subcommand given arguments it doesn't take, an invalid config file or no API key, or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
+| 0 | Success, and quitting the interactive UI however you quit: `/exit`, Ctrl+D, or Ctrl+C twice on an empty input, which is a quit, not an interruption. |
+| 1 | A runtime or provider error, a failed write to stdout (such as a pipe whose reader went away, which Zest reports on stderr as `zest: run ended: error: writing output: …`), a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks the model to continue in smaller steps, at most twice per run. |
+| 2 | A usage or config error, such as an unknown flag, a subcommand given arguments it doesn't take, an invalid config file or no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, a session ID for `--resume` or `zest sessions rm` that no session has, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal, and the action not one autopilot runs). |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). At a turn, tool-call or cost limit, Zest first asks the model, with no tool allowed, for a short summary of what is done, what isn't and what to do next, and shows it as the final answer; the exit code stays 4 whether or not a summary came. |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
