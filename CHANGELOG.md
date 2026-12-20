@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A command that names a filtered call's saved original, such as `cat` with its path, always asks, under autopilot and even when the allowlist covers the command, naming why; before, autopilot or an allowlist entry ran it, and the original reached the model.
 - An extension's `output_filter` covers every source its ABI names: `shell_output` and `shell_stop`, `search`, `skill`, MCP tools, named `<server>__<tool>` and also when called through the toolbox, and `explore`, each with its own fields; before, Zest refused an entry that named any tool but `bash`, a command tool or `read`, and accepted `toolbox`, which filtered nothing ([extensions.md](docs/reference/extensions.md#output_filter)).
 - A count of one byte reads `1 byte`, not `1 bytes`, in a filter's line, the model's filtered line and an extension's door lines.
 - `/extensions` in the session lists your extensions as `zest extension list` does and opens a panel that adds one (with a `Copy into Zest's folder` checkbox, off by default), turns one on or off, re-pins it, clears its data or removes it, running the same code and printing the same messages as the `zest extension` commands ([extensions.md](docs/reference/extensions.md#managing-extensions)).

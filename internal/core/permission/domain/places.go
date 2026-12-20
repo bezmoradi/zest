@@ -22,8 +22,9 @@ var protectedPairs = [][2]string{
 }
 
 type Places struct {
-	Home string
-	Own  []string
+	Home      string
+	Own       []string
+	Originals []string
 }
 
 func (p Places) OwnFolder(path string) bool {

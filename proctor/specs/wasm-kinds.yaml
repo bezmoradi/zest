@@ -1709,3 +1709,110 @@ scenarios:
             "$.entries[2].body.messages[2].content[0].content": "{\n  \"id\": \"${run.id}\"\n}"
           any:
             "$.entries[2].body.tools": { name: x_jt__pretty, description: "Pretty-print the JSON text given as json.", input_schema: { type: object, properties: { json: { type: string } }, required: [json] } }
+  - id: ext-33
+    name: a command naming a filtered call's saved original always asks, naming why, under autopilot and with the command allowlisted, and without a terminal it never runs, so none of the original reaches the model
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'secret-raw-${run.id}\\n--- FAIL: T\\n'" } } } }
+            - { anthropic: { text: "Filtered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-33-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"cat\"] }]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-33-${run.id}/config.toml" }
+        expect: { contains: { $.text: "allow = [{ prefix = [\"cat\"] }]\n" } }
+      - id: filtered
+        do: zest.run
+        with: { command: wx-print, args: ["ext-33-${run.id}", project, --autopilot, "Filter it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filtered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*· original: /[^\n]+/originals/[^\n]+\\.txt\n.*" }
+        save: { orig: { from: $.stderr_text, capture: '· original: (/[^\n]+\.txt)\n' } }
+      - id: answer-cat
+        do: anthropic.respond
+        as: cats
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat ${orig}" } } } }
+            - { anthropic: { text: "Autopilot asked ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat ${orig}" } } } }
+            - { anthropic: { text: "Allowlist asked ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat ${orig}" } } } }
+            - { anthropic: { text: "Never ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: auto
+        do: zest.start
+        as: auto
+        with: { command: tty-home-auto, args: ["Cat it under autopilot for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-33-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: auto-prompt
+        do: zest.output
+        on: auto
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["cat ${orig}", "autopilot asks: it names a filtered call's saved original, which Zest keeps for you, not for the model"] }
+      - id: auto-no
+        do: zest.stdin
+        on: auto
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: auto-exited
+        do: zest.output
+        on: auto
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Autopilot asked ${run.id}." }
+      - id: listed
+        do: zest.start
+        as: listed
+        with: { command: tty-home, args: ["Cat it allowlisted for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-33-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: listed-prompt
+        do: zest.output
+        on: listed
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["cat ${orig}", "asks: it names a filtered call's saved original, which Zest keeps for you, not for the model"] }
+      - id: listed-no
+        do: zest.stdin
+        on: listed
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: listed-exited
+        do: zest.output
+        on: listed
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: "Allowlist asked ${run.id}." }
+      - id: print
+        do: zest.run
+        with: { command: wx-print, args: ["ext-33-${run.id}", project, --autopilot, "Cat it without a terminal for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: "not run: no-approval-channel" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": "secret-raw-"
+            "$.entries[3].body.messages[2].content[0].content": "secret-raw-"
+            "$.entries[5].body.messages[2].content[0].content": "secret-raw-"

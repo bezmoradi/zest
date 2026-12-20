@@ -264,6 +264,9 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	if c.Unreadable {
 		return domain.HoldUnreadable
 	}
+	if depth == 0 && p.namesOriginal(c, root, 0) {
+		return domain.HoldReadOriginal
+	}
 	if hold := domain.PipeHold(c.Calls); hold != "" {
 		return hold
 	}
@@ -308,7 +311,30 @@ func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
 	if req.Action.Kind != domain.ActionCommand || p.cfg.Classifier == nil {
 		return ""
 	}
+	if p.namesOriginal(req.Shell, req.SessionRoot, 0) {
+		return domain.OriginalAsks
+	}
 	return p.callsAlwaysAsk(req.Shell, req.SessionRoot, 0)
+}
+
+func (p *Policy) namesOriginal(c domain.Classification, root string, depth int) bool {
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath}
+	for _, call := range c.Calls {
+		reached := domain.Unwrap(call.Words)
+		if spot.NamesOriginal(reached.Commands, call) {
+			return true
+		}
+		if depth == domain.MaxShellDepth {
+			continue
+		}
+		for _, script := range reached.Scripts {
+			script.AfterCd, script.Folders = call.AfterCd, c.Folders
+			if p.namesOriginal(p.cfg.Classifier.Classify(script, root), root, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (p *Policy) asklist() domain.Asklist {
@@ -395,6 +421,9 @@ func (p *Policy) onAllowlist(req domain.ApprovalRequest) bool {
 }
 
 func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
+	if p.cfg.Classifier != nil && p.namesOriginal(req.Shell, req.SessionRoot, 0) {
+		return domain.Decision{}, false
+	}
 	if p.cfg.Allowlist != nil {
 		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
 			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true

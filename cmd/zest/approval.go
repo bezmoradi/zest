@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/shells/gitconfig"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -48,5 +50,16 @@ func gitConfigGit(root string) (string, error) {
 }
 
 func places(paths configs.Paths) permission.Places {
-	return permission.Places{Home: paths.UserHome, Own: zestFolders(paths)}
+	return permission.Places{Home: paths.UserHome, Own: zestFolders(paths), Originals: originalsFolders(paths)}
+}
+
+func originalsFolders(paths configs.Paths) []string {
+	dir := paths.Originals()
+	dirs := []string{dir}
+	if real, ok := contain.RealPath(filepath.Dir(dir)); ok {
+		if spelled := filepath.Join(real, filepath.Base(dir)); spelled != dir {
+			dirs = append(dirs, spelled)
+		}
+	}
+	return dirs
 }
