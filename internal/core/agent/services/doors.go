@@ -199,7 +199,7 @@ func doorRecord(u domain.DoorUse) session.DoorRecord {
 		Entry: u.Entry, Kind: u.Kind, Door: string(u.Door), Error: u.Error, Message: u.Message, Argv: u.Argv, Dir: u.Dir,
 		ExitCode: u.ExitCode, Ran: u.Ran, Decision: u.Decision, Method: u.Method, URL: u.URL, Status: u.Status,
 		SentBytes: u.SentBytes, ReceivedBytes: u.ReceivedBytes, Remote: u.Remote, DurationMS: u.Duration.Milliseconds(),
-		Path: u.Path, Files: fileRecord(u.Files),
+		Path: u.Path, Files: fileRecord(u.Files), Net: session.DoorNet(u.Net),
 	}
 }
 

@@ -208,7 +208,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `action_id` | string | the call the run was for |
 | `extension` | string | the extension's name |
 | `kind` | string | the run's kind, as in `extension_run` |
-| `door` | string | `exec`, `http`, `files.read` or `files.write` |
+| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect` or `net.listen` |
 | `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed` |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
@@ -216,8 +216,12 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `decision` | string, optional | for `exec`, the source of the approval decision, such as `extension-exec`, `allowlist`, `user`, `hook` or `deny-rule` |
 | `method`, `url` | string, optional | for `http`; the URL without its query string, user name or password |
 | `status` | integer, optional | for `http`, the answer's status |
-| `sent_bytes`, `received_bytes` | integer, optional | for `http`, the bodies' sizes |
-| `remote` | string, optional | for `http`, the address the request reached |
+| `sent_bytes`, `received_bytes` | integer, optional | for `http`, the bodies' sizes; for `net`, the bytes the handle moved |
+| `remote` | string, optional | for `http` and `net`, the address reached |
+| `op`, `protocol`, `host`, `port` | strings and integer, optional | for `net`, one record per handle when it ends, and one per refused operation: the op that opened it (`connect`, `listen` or `accept`), `tcp` or `udp`, and the host or address and port as requested |
+| `local`, `tls_version`, `server_name` | string, optional | for `net`, the local address, and the TLS version and server name when the handle used TLS |
+| `datagrams_sent`, `datagrams_received`, `connections` | integer, optional | for `net`, a UDP handle's datagrams and the connections a TCP listener accepted |
+| `ended` | string, optional | for `net`, how the handle ended: `closed`, `peer_closed`, `timed_out`, `error` or `request_end` |
 | `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
 | `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
 | `duration_ms` | integer | how long the use took |

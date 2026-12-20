@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,7 +41,27 @@ const (
 	MaxDoorHTTPRedirects   = 5
 	MaxDoorRequestBytes    = 22 << 20
 	MaxDoorFilePaths       = 1000
+	MaxDoorNetHandles      = 64
+	MaxDoorNetData         = 1 << 20
+	MaxDoorNetDatagram     = 65507
+	MaxDoorNetPEM          = 1 << 20
+	MaxDoorNetALPN         = 8
+	MaxDoorNetTimeoutMS    = 600000
 	minHiddenEnvValue      = 8
+)
+
+const (
+	NetOpConnect = "connect"
+	NetOpListen  = "listen"
+	NetOpAccept  = "accept"
+
+	NetEndedClosed     = "closed"
+	NetEndedPeerClosed = "peer_closed"
+	NetEndedTimedOut   = "timed_out"
+	NetEndedError      = "error"
+	NetEndedRequestEnd = "request_end"
+
+	NetUDP = "udp"
 )
 
 var (
@@ -180,8 +201,76 @@ type DoorUse struct {
 	Remote        string
 	Path          string
 	Files         *DoorFiles
+	Net           DoorNet
 	Duration      time.Duration
 }
+
+type DoorNet struct {
+	Op                string
+	Protocol          string
+	Host              string
+	Port              int
+	Local             string
+	TLSVersion        string
+	ServerName        string
+	DatagramsSent     int
+	DatagramsReceived int
+	Connections       int
+	Ended             string
+}
+
+func (n DoorNet) target() string {
+	return n.Protocol + " " + HostPort(n.Host, n.Port)
+}
+
+func HostPort(host string, port int) string {
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	return host + ":" + strconv.Itoa(port)
+}
+
+func addressHost(address string) string {
+	host, _, found := strings.CutLast(address, ":")
+	if !found {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+}
+
+func (u DoorUse) netLine() string {
+	n := u.Net
+	switch {
+	case u.Error != "":
+		return fmt.Sprintf("%s ⇄ %s (%s: %s)", u.Entry, u.Target(), u.Error, u.Message)
+	case n.Op == NetOpAccept:
+		return ""
+	case n.Op == NetOpListen && n.Protocol == NetUDP:
+		return fmt.Sprintf("%s listened on udp %s: %s, %s", u.Entry, n.Local, datagrams(n.DatagramsReceived, "received"), datagrams(n.DatagramsSent, "sent"))
+	case n.Op == NetOpListen:
+		return fmt.Sprintf("%s listened on tcp %s: %s", u.Entry, n.Local, counted(n.Connections, "connection"))
+	}
+	reached := ""
+	if host := addressHost(u.Remote); host != "" {
+		reached = " → " + host
+	}
+	if n.TLSVersion != "" {
+		reached += " (TLS " + n.TLSVersion + ")"
+	}
+	if n.Protocol == NetUDP {
+		return fmt.Sprintf("%s ⇄ %s%s: %s, %d received", u.Entry, u.Target(), reached, datagrams(n.DatagramsSent, "sent"), n.DatagramsReceived)
+	}
+	return fmt.Sprintf("%s ⇄ %s%s: %s sent, %s received", u.Entry, u.Target(), reached, ByteCount(int(u.SentBytes)), ByteCount(int(u.ReceivedBytes)))
+}
+
+func counted(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+func datagrams(n int, verb string) string { return counted(n, "datagram") + " " + verb }
 
 func (u DoorUse) Refused() bool {
 	return u.Error != "" && u.Error != DoorFailed && u.Error != DoorTimedOut
@@ -193,6 +282,10 @@ func (u DoorUse) Target() string {
 		return execution.CommandLine(u.Argv)
 	case permission.DoorHTTP:
 		return u.Method + " " + URLHost(u.URL)
+	case permission.DoorNetConnect, permission.DoorNetListen:
+		if u.Net.Protocol != "" {
+			return u.Net.target()
+		}
 	case permission.DoorFilesRead, permission.DoorFilesWrite:
 		if u.Path != "" {
 			return u.Path
@@ -213,6 +306,8 @@ func (u DoorUse) Line(root string) string {
 		return fmt.Sprintf("%s → %s (%s: %s)", u.Entry, u.Target(), u.Error, u.Message)
 	case u.Door == permission.DoorHTTP:
 		return fmt.Sprintf("%s → %s (%d)", u.Entry, u.Target(), u.Status)
+	case u.Door == permission.DoorNetConnect || u.Door == permission.DoorNetListen:
+		return u.netLine()
 	case u.Files != nil:
 		return filesLine(u.Entry, u.Files.Changes())
 	}
@@ -287,8 +382,9 @@ func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
 	clean := func(text string) string { return RecordText(HideEnv(ExtensionText(text, keys), env)) }
 	out := u
 	out.Method, out.Dir, out.URL, out.Message, out.Path = clean(u.Method), clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
+	out.Net.Host, out.Net.ServerName = clean(u.Net.Host), clean(u.Net.ServerName)
 	budget := MaxDoorRecord - doorRecordFrame - doorRecordCutMark
-	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path} {
+	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path, out.Net.Host, out.Net.ServerName} {
 		budget -= recordedSize(text)
 	}
 	if u.Argv != nil {

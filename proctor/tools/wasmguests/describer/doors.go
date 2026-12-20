@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"unsafe"
@@ -47,7 +48,8 @@ func runDoors(lines []string) []string {
 				answer = fileDoor(request)
 				continue
 			}
-			answer = callDoor(door, request)
+			answer = callDoor(door, remembered(request))
+			remember(answer)
 		}
 		out = append(out, answer)
 	}
@@ -90,5 +92,31 @@ func repeated(request string) string {
 		b.WriteString(request[:start])
 		b.WriteString(strings.Repeat(text, n))
 		request = request[start+end+1:]
+	}
+}
+
+var memory = map[string]string{}
+
+func remembered(request string) string {
+	for name, value := range memory {
+		request = strings.ReplaceAll(request, "{"+name+"}", value)
+	}
+	return request
+}
+
+func remember(answer string) {
+	var got struct {
+		OK map[string]any `json:"ok"`
+	}
+	if json.Unmarshal([]byte(answer), &got) != nil {
+		return
+	}
+	for _, name := range []string{"local", "from"} {
+		if v, ok := got.OK[name].(string); ok {
+			memory[name] = v
+			if _, port, found := strings.CutLast(v, ":"); found {
+				memory[name+"_port"] = port
+			}
+		}
 	}
 }

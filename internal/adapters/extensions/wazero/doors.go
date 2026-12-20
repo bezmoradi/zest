@@ -100,6 +100,7 @@ type doorCall struct {
 	ctx          context.Context
 	realRoot     string
 	files        fileLog
+	sockets      netHandles
 	refusedPaths map[string]experimentalsys.Errno
 }
 
@@ -158,6 +159,8 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 		return d.exec(ctx, data)
 	case "http":
 		return d.http(ctx, data)
+	case "net":
+		return d.net(ctx, data)
 	}
 	return refused(domain.DoorFailed, "this Zest doesn't carry out zest.%s yet", name)
 }

@@ -56,6 +56,21 @@ type extensionIORecord struct {
 	Path          string       `json:"path,omitempty"`
 	Files         *filesRecord `json:"files,omitempty"`
 	DurationMS    int64        `json:"duration_ms"`
+	netRecord
+}
+
+type netRecord struct {
+	Op                string `json:"op,omitempty"`
+	Protocol          string `json:"protocol,omitempty"`
+	Host              string `json:"host,omitempty"`
+	Port              int    `json:"port,omitempty"`
+	Local             string `json:"local,omitempty"`
+	TLSVersion        string `json:"tls_version,omitempty"`
+	ServerName        string `json:"server_name,omitempty"`
+	DatagramsSent     int    `json:"datagrams_sent,omitempty"`
+	DatagramsReceived int    `json:"datagrams_received,omitempty"`
+	Connections       int    `json:"connections,omitempty"`
+	Ended             string `json:"ended,omitempty"`
 }
 
 type filesRecord struct {
@@ -87,7 +102,9 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 		DurationMS: u.Duration.Milliseconds(),
 
 		ReceivedBytes: u.ReceivedBytes,
+		netRecord:     netRecord(u.Net),
 	}
+	rec.Host, rec.ServerName = s.exact(u.Net.Host), s.exact(u.Net.ServerName)
 	for _, a := range u.Argv {
 		rec.Argv = append(rec.Argv, s.exact(a))
 	}

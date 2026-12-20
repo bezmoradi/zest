@@ -1,4 +1,4 @@
-//go:build wasip1 && (zestexec || zesthttp)
+//go:build wasip1 && (zestexec || zesthttp || zestnet)
 
 package main
 

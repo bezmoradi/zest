@@ -554,6 +554,155 @@ tables:
     columns: [case]
     rows:
       - [ext-149]
+  - id: ext-150
+    name: "net.connect and net.listen on 127.0.0.1: a TCP listener accepts a connection and data goes across to end-of-stream, a UDP listener answers the address that wrote to it, ungranted hosts and addresses are denied, a timed-out read leaves its handle usable, and every handle gets one record when it ends, the open ones at request end"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/e150-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port}}
+              net {"op":"accept","handle":1,"timeout_ms":5000}
+              net {"op":"read","handle":3,"max_bytes":100,"timeout_ms":0}
+              net {"op":"write","handle":2,"data_base64":"aGk="}
+              net {"op":"read","handle":3,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"close_write","handle":2}
+              net {"op":"read","handle":3,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"close","handle":3}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.2","port":9}
+              net {"op":"listen","protocol":"tcp","address":"0.0.0.0","port":0}
+              net {"op":"read","handle":99,"max_bytes":1}
+              net {"op":"accept","handle":2}
+              net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+              net {"op":"connect","protocol":"udp","host":"127.0.0.1","port":{local_port}}
+              net {"op":"write","handle":5,"data_base64":"cGluZw=="}
+              net {"op":"read","handle":4,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"write","handle":4,"to":"{from}","data_base64":"cG9uZw=="}
+              net {"op":"read","handle":5,"max_bytes":2,"timeout_ms":5000}
+              net {"op":"write","handle":4,"to":"127.0.0.2:9","data_base64":"eA=="}
+              x1001:net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e150-${run.id}.txt" }
+        expect: { contains: { $.text: "\"op\":\"close_write\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e150-${run.id}.txt" } } } }
+            - { anthropic: { text: "Net ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-150-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-150-${run.id}", project, "Net for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, door: net.listen, op: listen, protocol: tcp, host: 127.0.0.1, connections: 1, ended: request_end }
+              - { type: extension_io, door: net.connect, op: connect, protocol: tcp, host: 127.0.0.1, sent_bytes: 2, ended: request_end }
+              - { type: extension_io, door: net.listen, op: accept, protocol: tcp, received_bytes: 2, ended: peer_closed }
+              - { type: extension_io, door: net.connect, op: connect, host: 127.0.0.2, port: 9, error: denied }
+              - { type: extension_io, door: net.listen, op: listen, host: 0.0.0.0, error: denied }
+              - { type: extension_io, door: net.listen, op: listen, protocol: udp, datagrams_received: 1, datagrams_sent: 1, ended: request_end }
+              - { type: extension_io, door: net.connect, op: connect, protocol: udp, datagrams_sent: 1, datagrams_received: 1, ended: request_end }
+              - { type: extension_io, door: net.listen, protocol: udp, host: 127.0.0.2, port: 9, error: denied }
+              - { type: extension_io, door: net.listen, op: listen, protocol: udp, error: limit, message: "this request already holds 64 open handles" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"code\":\"timed_out\",\"message\":\"no answer within the timeout\"}"
+              - "\"data_base64\":\"aGk=\",\"eof\":false}"
+              - "\"data_base64\":\"\",\"eof\":true}"
+              - "\"code\":\"denied\",\"message\":\"the host 127.0.0.2 isn't granted\"}"
+              - "\"code\":\"denied\",\"message\":\"the address 0.0.0.0 isn't granted\"}"
+              - "\"code\":\"bad_request\",\"message\":\"no open handle 99\"}"
+              - "\"code\":\"bad_request\",\"message\":\"handle 2 isn't a tcp listener\"}"
+              - "\"data_base64\":\"cGluZw==\",\"from\":\"127.0.0.1:"
+              - "\"data_base64\":\"cG8=\",\"truncated\":true}"
+              - "\"code\":\"denied\",\"message\":\"the address 127.0.0.2:9 sent nothing to this socket and isn't granted\"}"
+    columns: [case]
+    rows:
+      - [ext-150]
+  - id: ext-151
+    name: "net transcript lines and limits: a closed connection and a listener each get one line naming the address reached, a TLS connect whose handshake times out closes its handle, tls over udp and a ca_pem that doesn't parse are refused, the 65th open handle is limit and the 1,001st operation is limit"
+    steps:
+      - id: file
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/e151-${run.id}.txt"
+            - |
+              net {"op":"listen","protocol":"tcp","address":"127.0.0.1","port":0}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port}}
+              net {"op":"accept","handle":1,"timeout_ms":5000}
+              net {"op":"write","handle":2,"data_base64":"aGk="}
+              net {"op":"read","handle":3,"max_bytes":100,"timeout_ms":5000}
+              net {"op":"close","handle":2}
+              net {"op":"close","handle":3}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port},"tls":{"ca_pem":"x"}}
+              net {"op":"connect","protocol":"tcp","host":"127.0.0.1","port":{local_port},"tls":{},"timeout_ms":500}
+              net {"op":"connect","protocol":"udp","host":"127.0.0.1","port":{local_port},"tls":{}}
+              x1001:net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e151-${run.id}.txt" }
+        expect: { contains: { $.text: "x1001:net" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e151-${run.id}.txt" } } } }
+            - { anthropic: { text: "Lines ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-151-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-151-${run.id}", project, "Lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Lines ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ⇄ tcp 127.0.0.1:", " → 127.0.0.1: 2 bytes sent, 0 bytes received\n", " (timed_out: no answer within the timeout)\n", "⚑ x listened on tcp 127.0.0.1:"] }
+          matches: { $.stderr_text: '(?s).*\n⚑ x listened on tcp 127\.0\.0\.1:\d+: 1 connection\n.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content":
+              - "\"code\":\"failed\",\"message\":\"ca_pem holds no certificate that parses\"}"
+              - "\"code\":\"timed_out\",\"message\":\"no answer within the timeout\"}"
+              - "\"code\":\"bad_request\",\"message\":\"tls works only over tcp\"}"
+              - "\"code\":\"limit\",\"message\":\"this request already made 1000 recorded operations\"}"
+    columns: [case]
+    rows:
+      - [ext-151]
   - id: ext-147
     name: "an exec a command_check's extension runs while checking a batch-approved call asks on its own and never takes or drops that call's batch approval, so the call then runs without asking again"
     steps:

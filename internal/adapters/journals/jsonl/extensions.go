@@ -71,6 +71,21 @@ type wireDoor struct {
 	Path          string     `json:"path,omitzero"`
 	Files         *wireFiles `json:"files,omitzero"`
 	DurationMS    int64      `json:"duration_ms"`
+	wireNet
+}
+
+type wireNet struct {
+	Op                string `json:"op,omitzero"`
+	Protocol          string `json:"protocol,omitzero"`
+	Host              string `json:"host,omitzero"`
+	Port              int    `json:"port,omitzero"`
+	Local             string `json:"local,omitzero"`
+	TLSVersion        string `json:"tls_version,omitzero"`
+	ServerName        string `json:"server_name,omitzero"`
+	DatagramsSent     int    `json:"datagrams_sent,omitzero"`
+	DatagramsReceived int    `json:"datagrams_received,omitzero"`
+	Connections       int    `json:"connections,omitzero"`
+	Ended             string `json:"ended,omitzero"`
 }
 
 type wireFiles struct {
@@ -88,7 +103,7 @@ func encodeDoor(w *wireEntry, e domain.Entry) {
 	door := &wireDoor{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Decision: d.Decision,
 		Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes, Remote: d.Remote, DurationMS: d.DurationMS,
-		Path: d.Path,
+		Path: d.Path, wireNet: wireNet(d.Net),
 	}
 	if f := d.Files; f != nil {
 		door.Files = &wireFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}
@@ -114,10 +129,16 @@ func decodeDoor(w wireEntry, e *domain.Entry) error {
 	if d.Error != "" && !slices.Contains(domain.DoorRecordErrors, d.Error) {
 		return fmt.Errorf("an extension_io record with an unknown error %q", d.Error)
 	}
+	if d.Op != "" && !slices.Contains(domain.DoorNetOps, d.Op) {
+		return fmt.Errorf("an extension_io record with an unknown op %q", d.Op)
+	}
+	if d.Ended != "" && !slices.Contains(domain.DoorNetEnded, d.Ended) {
+		return fmt.Errorf("an extension_io record with an unknown end %q", d.Ended)
+	}
 	e.Door = domain.DoorRecord{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Ran: d.ExitCode != nil,
 		Decision: d.Decision, Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes,
-		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path,
+		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path, Net: domain.DoorNet(d.wireNet),
 	}
 	if f := d.Files; f != nil {
 		e.Door.Files = &domain.DoorFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}

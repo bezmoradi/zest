@@ -1065,7 +1065,9 @@
             "exec",
             "http",
             "files.read",
-            "files.write"
+            "files.write",
+            "net.connect",
+            "net.listen"
           ]
         },
         "error": {
@@ -1118,6 +1120,44 @@
         },
         "remote": {
           "type": "string"
+        },
+        "op": {
+          "enum": ["connect", "listen", "accept"]
+        },
+        "protocol": {
+          "enum": ["tcp", "udp"]
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "local": {
+          "type": "string"
+        },
+        "tls_version": {
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "datagrams_sent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "datagrams_received": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended": {
+          "enum": ["closed", "peer_closed", "timed_out", "error", "request_end"]
         },
         "path": {
           "type": "string"
