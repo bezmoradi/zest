@@ -41,6 +41,13 @@ type Decision struct {
 	Reason    string
 }
 
+func (r ApprovalRequest) RunsIn() string {
+	if r.Action.Dir != "" {
+		return r.Action.Dir
+	}
+	return r.SessionRoot
+}
+
 type ApprovalRequest struct {
 	CallID               string
 	Reply                string

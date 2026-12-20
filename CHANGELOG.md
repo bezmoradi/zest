@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The prompt for an extension's `exec` with a `cwd` names the folder the command runs in, in the terminal UI (`in …`) and under `--print` (`runs in:`); before, it named the session root.
 - An extension's `exec` runs in the folder you approved: when a part of its `cwd` is swapped for a symbolic link or stops being a folder while the prompt waits, the door answers `failed` and nothing runs; before, the command followed the link and could run outside the project ([extensions.md](docs/reference/extensions.md#host-functions)).
 - `/undo` takes back what an extension holding `files.write` or `exec` changed in the project, whether it ran as a tool, a filter or a check: such a run counts as a change, so Zest snapshots the project before it, and a check's change made before you answer its call's prompt is no longer folded into the task's starting snapshot ([commands.md](docs/reference/commands.md#undo)).
 - Telemetry has a `zest.extension <name>` span for each run of an extension, under its call's `execute_tool` span, and a `zest.extension.<door>` span under it for each recorded door use, one per handle for `net`, with the door, the grant that allowed it, the error code and byte counts; the URL, host, addresses, argv and paths only with `telemetry.include_content`. The trace file gets `extension_run` and `extension_io` records ([telemetry.md](docs/reference/telemetry.md), [trace.md](docs/reference/trace.md)).

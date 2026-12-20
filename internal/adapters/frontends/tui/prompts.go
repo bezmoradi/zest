@@ -315,7 +315,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 		lines = append(lines, barred(bar, wrapSpans([]span{{glyphNotice + " " + fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), th.warning}}, inner))...)
 	}
 	if !a.isEdit() && !a.isTool() && !a.isRead() && !a.isSearch() {
-		lines = append(lines, barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.SessionRoot), th.plain}}, inner))...)
+		lines = append(lines, barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.RunsIn()), th.plain}}, inner))...)
 	}
 	return lines
 }

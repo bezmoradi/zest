@@ -382,7 +382,7 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
-	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
+	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.RunsIn()))
 	p.block(&b, "command", req.Action.Command)
 	if len(req.Shell.Hints) > 0 {
 		hints := make([]string, len(req.Shell.Hints))
