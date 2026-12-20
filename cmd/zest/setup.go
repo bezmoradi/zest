@@ -206,13 +206,9 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	if err != nil {
 		return err
 	}
-	checker, ok := provider.(keyChecker)
-	if !ok {
-		return fmt.Errorf("provider %q has no model list", cfg.Provider)
-	}
 	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
 	defer cancel()
-	err = checker.ChecksKey(ctx)
+	err = provider.ChecksKey(ctx)
 	switch {
 	case errors.Is(err, conversation.ErrKeyRejected):
 		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)

@@ -27,7 +27,7 @@ const modelListTimeout = 10 * time.Second
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error)
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error)
 	keyEnv  string
 	keyFile string
 	baseURL string
@@ -66,7 +66,7 @@ func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.Pro
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: openai.DefaultModel}, nil
 }
 
-func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (conversationports.Provider, error) {
+func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (wiredProvider, error) {
 	adapter, err := openai.New(openai.Config{
 		BaseURL:    cfg.BaseURL,
 		Keys:       keys,
@@ -92,11 +92,9 @@ func anthropicModels() []modelChoice {
 	return choices
 }
 
-type modelLister interface {
+type wiredProvider interface {
+	conversationports.Provider
 	ListsModel(ctx context.Context, id string) (bool, error)
-}
-
-type keyChecker interface {
 	ChecksKey(ctx context.Context) error
 }
 
@@ -108,7 +106,7 @@ func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries}, nil
 }
 
-func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
 		BaseURL:        cfg.BaseURL,
 		Keys:           keys,
@@ -193,7 +191,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
@@ -209,7 +207,10 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	if err := registry.Register(adapter); err != nil {
 		return nil, err
 	}
-	return registry.Lookup(cfg.Provider)
+	if _, err := registry.Lookup(cfg.Provider); err != nil {
+		return nil, err
+	}
+	return adapter, nil
 }
 
 func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {
@@ -232,13 +233,9 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	if err != nil {
 		return notChecked(err.Error())
 	}
-	lister, ok := provider.(modelLister)
-	if !ok {
-		return notChecked(fmt.Sprintf("provider %q has no model list", cfg.Provider))
-	}
 	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
 	defer cancel()
-	listed, err := lister.ListsModel(ctx, cfg.Model)
+	listed, err := provider.ListsModel(ctx, cfg.Model)
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return notChecked("the model list request timed out")
