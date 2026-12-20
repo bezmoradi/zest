@@ -79,6 +79,8 @@ if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
 	export ZEST_DOCKER_GID
 fi
+docker run --rm --pull never --network none --user "$(id -u):$(id -g)" --entrypoint cp -v "$run:/out" "$image" -R /usr/local/share/zest-wasm /out/wasm || fail "can't copy the WebAssembly test modules out of $image"
+chmod -R go-w "$run/wasm"
 "$here/fixtures.sh" "$run/zest-home/sessions" "$home/run/project"
 printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.env"
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"

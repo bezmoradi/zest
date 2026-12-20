@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+umask 077
+out=${1:?usage: wasm.sh FOLDER}
+here=$(cd "$(dirname "$0")" && pwd -P)
+guests="$here/../tools/wasmguests"
+mkdir -p "$out"
+guest() {
+	name=$1
+	shift
+	CGO_ENABLED=0 GOOS=wasip1 GOARCH=wasm go build -C "$guests/describer" -trimpath "$@" -o "$out/$name.wasm.part" .
+	mv -f "$out/$name.wasm.part" "$out/$name.wasm"
+}
+guest filter
+guest mem16 -tags bigdata -ldflags "-X main.variant=mem16"
+guest c-shared -buildmode=c-shared
+guest exec-undeclared -tags zestexec
+for variant in unknown-kind all-kinds min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big; do
+	guest "$variant" -ldflags "-X main.variant=$variant"
+done
+guest door-tcp -ldflags "-X main.doors=tcp"
+guest exec -tags zestexec -ldflags "-X main.doors=exec"
+guest exec-state -tags zestexec -ldflags "-X main.doors=exec,state"
+guest exec-state-v2 -tags zestexec -ldflags "-X main.doors=exec,state -X main.variant=v2"
+guest net-words -ldflags "-X main.doors=net.connect:*,net.listen:127.0.0.1,net.listen:*,http:netfake.test"
+guest words -ldflags "-X main.doors=files.read:{project},files.write:/srv/data,http:api.github.com,http:192.0.2.7,net.connect:db.internal.example,net.listen:[::1],net.listen:192.0.2.10,exec,env:GITHUB_TOKEN,state,model,user,clock,random"
+guest grants-same -ldflags "-X main.doors=files.read:{project},files.write:{project}"
+guest grants-nested -ldflags "-X main.doors=files.write:/tmp/zest-wx,files.read:/tmp/zest-wx/y"
+guest grants-home -ldflags "-X main.doors=files.write:~,files.read:{project}"
+guest grants-project -ldflags "-X main.doors=files.read:{project}"
+guest grants-state -ldflags "-X main.doors=state,files.read:{project}"
+CGO_ENABLED=0 go build -C "$here/../tools/wasmgen" -trimpath -o "$out/zest-wasmgen.part" .
+"$out/zest-wasmgen.part" "$out"
+rm -f "$out/zest-wasmgen.part"
+echo "wasm: built the test modules into $out"

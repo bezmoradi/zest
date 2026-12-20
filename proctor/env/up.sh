@@ -23,6 +23,7 @@ for tool in curl proctor-sim; do
 	command -v "$tool" >/dev/null || missing="$missing $tool"
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
+[ -f "$shared/wasm/filter.wasm" ] || fail "$shared/wasm has no WebAssembly test modules; prepare.sh builds them"
 for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy; do
 	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
 done
@@ -33,6 +34,8 @@ cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
+rm -rf "$home/run/wasm"
+cp -R "$shared/wasm" "$home/run/wasm"
 "$here/fixtures.sh" "$home/run/zest-home/sessions" "$(cd "$home/run/project" && pwd -P)"
 
 answers() {

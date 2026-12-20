@@ -36,7 +36,8 @@ loopback)
 	mv -f "$shared/bin/zest-mcp-fake.part" "$shared/bin/zest-mcp-fake"
 	mv -f "$shared/bin/zest-acp-client.part" "$shared/bin/zest-acp-client"
 	mv -f "$shared/bin/zest-split-proxy.part" "$shared/bin/zest-split-proxy"
-	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check, zest-mcp-fake, zest-acp-client and zest-split-proxy into $shared/bin"
+	"$here/wasm.sh" "$shared/wasm"
+	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check, zest-mcp-fake, zest-acp-client and zest-split-proxy into $shared/bin, and the WebAssembly test modules into $shared/wasm"
 	;;
 *)
 	fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"
