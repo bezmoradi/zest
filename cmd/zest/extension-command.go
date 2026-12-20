@@ -72,7 +72,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	}
 	cmd := &cobra.Command{
 		Use:   "extension",
-		Short: "Add, pin, turn on or off, clear, remove or list WebAssembly extensions",
+		Short: "Add, pin, turn on or off, clear, remove or list Wasm extensions",
 		Long:  extensionLong,
 		Args:  exactArgs(0, extensionUsage),
 		RunE: func(cmd *cobra.Command, _ []string) error {
