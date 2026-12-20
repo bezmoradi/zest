@@ -272,7 +272,23 @@ func (rn *run) snapshotsOn() bool {
 }
 
 func (rn *run) changesFiles(a permission.Action) bool {
-	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || a.Kind == permission.ActionBuild || rn.hasHooks(domain.HookBeforeTool) || rn.hasHooks(domain.HookAfterTool)
+	return a.Kind == permission.ActionCommand || a.Kind == permission.ActionEdit || a.Kind == permission.ActionBuild || a.Kind == permission.ActionExtension && rn.extensionChangesFiles(a.Extension.Entry) || rn.hasHooks(domain.HookBeforeTool) || rn.hasHooks(domain.HookAfterTool)
+}
+
+func (rn *run) extensionChangesFiles(name string) bool {
+	return slices.ContainsFunc(rn.cfg.Extensions, func(e domain.ActiveExtension) bool { return e.Name == name && e.ChangesFiles() })
+}
+
+func (rn *run) snapshotBeforeExtension(e domain.ActiveExtension) error {
+	if !rn.snapshotsOn() || !e.ChangesFiles() {
+		return nil
+	}
+	if notice := rn.startTask(); notice != "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return &outputFailure{err}
+		}
+	}
+	return rn.recordTaskBefore(true)
 }
 
 func (rn *run) hasHooks(event domain.HookEvent) bool {

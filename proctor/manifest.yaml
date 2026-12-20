@@ -19,6 +19,8 @@ specifications:
     path: specs/wasm-files.yaml
   - id: wasm-net
     path: specs/wasm-net.yaml
+  - id: wasm-undo
+    path: specs/wasm-undo.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print

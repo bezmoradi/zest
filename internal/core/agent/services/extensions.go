@@ -142,6 +142,9 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 		if e.Unavailable != "" {
 			err = unavailable(e)
 		} else {
+			if err := rn.snapshotBeforeExtension(e); err != nil {
+				return notRun(domain.NotRunInterrupted), haltFor(err), true
+			}
 			scope := rn.doorScope(call.ID, in.Kind, prepared.Tool)
 			reply, err = rn.deps.Checks.Check(rn.ctx, scope, rn.doorKeeper(), e, in)
 			if derr := rn.doorsEnded(scope, e.Name); derr != nil {
@@ -232,6 +235,9 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 		if f.Unavailable != "" {
 			err = unavailable(f)
 		} else {
+			if err := rn.snapshotBeforeExtension(f); err != nil {
+				return haltFor(err)
+			}
 			in := domain.FilterInput{Tool: a.prepared.Tool, CallID: a.id, Root: rn.cfg.SessionRoot, Raw: current.ForExtension(rn.cfg.HiddenKeys, f.MaxInputBytes)}
 			scope := rn.doorScope(a.id, domain.KindOutputFilter, a.prepared.Tool)
 			reply, err = rn.deps.Filters.Filter(rn.ctx, scope, rn.doorKeeper(), f, in)

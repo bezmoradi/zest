@@ -73,6 +73,10 @@ func (e ActiveExtension) Holds(kind permission.DoorKind) bool {
 	return slices.ContainsFunc(e.Doors, func(d permission.Door) bool { return d.Kind == kind })
 }
 
+func (e ActiveExtension) ChangesFiles() bool {
+	return e.Unavailable == "" && (e.Holds(permission.DoorFilesWrite) || e.Holds(permission.DoorExec))
+}
+
 func (e ActiveExtension) Filters(tool string) bool { return slices.Contains(e.FilterTools, tool) }
 
 func (e ActiveExtension) Checks(tool string) bool { return slices.Contains(e.CheckTools, tool) }
