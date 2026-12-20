@@ -35,6 +35,7 @@ type hookAction struct {
 	Path        string  `json:"path,omitzero"`
 	Location    string  `json:"location,omitzero"`
 	Pattern     string  `json:"pattern,omitzero"`
+	Query       string  `json:"query,omitzero"`
 	Question    string  `json:"question,omitzero"`
 	Helper      string  `json:"helper,omitzero"`
 	Background  bool    `json:"background,omitzero"`
@@ -48,6 +49,7 @@ type hookAction struct {
 	File        string  `json:"file,omitzero"`
 	Offset      int     `json:"offset,omitzero"`
 	Limit       int     `json:"limit,omitzero"`
+	Page        int     `json:"page,omitzero"`
 	Server      string  `json:"server,omitzero"`
 	Name        string  `json:"name,omitzero"`
 	Args        string  `json:"arguments,omitzero"`
@@ -170,7 +172,7 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
 	case permission.ActionToolbox:
 		t := a.Toolbox
-		return &hookAction{Kind: "toolbox", Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}, nil
+		return &hookAction{Kind: "toolbox", Operation: t.Operation, Query: t.Query, Server: t.Group, Name: t.Tool, Page: t.Page}, nil
 	}
 	return nil, fmt.Errorf("encoding a hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

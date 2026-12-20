@@ -2249,6 +2249,46 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
           excludes: { "$.entries[2].body.messages[4].content[0].content": "after_tool" }
 
+  - id: hk-35-toolbox-hook-input
+    name: a before_tool hook with tools toolbox runs for a look through the MCP tools and gets tool_name toolbox and the action as the journal records it, with query, server and page under those names
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/hk35-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "before_tool"\ntools = ["toolbox"]\ncommand = ["/bin/sh", "-c", "cat > hk35-${run.id}.json"]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: search, query: echo, server: fake, page: 2 } } } }
+            - { anthropic: { text: "Looked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Look for a tool for ${run.id}"], env: { ZEST_HOME: "${state}/hk35-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records: { type: hook_run, event: before_tool, status: passed }
+      - id: input
+        do: files.read
+        with: { root: project, path: "hk35-${run.id}.json" }
+        expect:
+          contains: { $.text: ["\"tool_name\":\"toolbox\"", "\"action\":{\"kind\":\"toolbox\",\"query\":\"echo\",\"operation\":\"search\",\"page\":2,\"server\":\"fake\"}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
   - id: hk-32-ui-add-and-remove-a-hook
     name: /hooks opens a panel under its list whose first row, Add a hook…, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and remove it takes it out of the file
     steps:
