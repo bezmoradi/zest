@@ -6,13 +6,15 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const shownCheckFiles = 10
 
 var (
 	buildFileNames = []string{
-		"Makefile", "makefile", "GNUmakefile", "justfile", "Justfile", ".justfile",
+		"Makefile", "GNUmakefile", "justfile", ".justfile",
 		"Taskfile.yml", "Taskfile.yaml", "package.json", "pyproject.toml", "setup.cfg",
 		"tox.ini", "pytest.ini", "noxfile.py", "conftest.py",
 	}
@@ -26,12 +28,12 @@ func ChangedCheckFiles(hooks []Hook, rootSpellings []string, changed []string) C
 	named := map[string]bool{}
 	for _, word := range commandWords(hooks) {
 		if p, ok := projectPath(rootSpellings, word); ok {
-			named[p] = true
+			named[permission.FoldName(p)] = true
 		}
 	}
 	var files []string
 	for _, p := range changed {
-		if named[p] || isBuildFile(p) || isTestFile(p) {
+		if named[permission.FoldName(p)] || isBuildFile(p) || isTestFile(p) {
 			files = append(files, p)
 		}
 	}
@@ -84,8 +86,9 @@ func commandWordBreak(r rune) bool {
 
 func projectPath(rootSpellings []string, word string) (string, bool) {
 	if path.IsAbs(word) {
+		folded := permission.FoldName(path.Clean(word))
 		for _, root := range rootSpellings {
-			if rest, ok := strings.CutPrefix(path.Clean(word), strings.TrimSuffix(path.Clean(root), "/")+"/"); ok && rest != "" {
+			if rest, ok := strings.CutPrefix(folded, strings.TrimSuffix(permission.FoldName(path.Clean(root)), "/")+"/"); ok && rest != "" {
 				return rest, true
 			}
 		}
@@ -96,8 +99,10 @@ func projectPath(rootSpellings []string, word string) (string, bool) {
 }
 
 func isBuildFile(p string) bool {
-	base := path.Base(p)
-	return slices.Contains(buildFileNames, base) || path.Ext(base) == ".mk" || strings.HasPrefix(p, workflowFolder)
+	folded := permission.FoldName(p)
+	base := path.Base(folded)
+	return slices.ContainsFunc(buildFileNames, func(name string) bool { return permission.FoldName(name) == base }) ||
+		path.Ext(base) == ".mk" || strings.HasPrefix(folded, workflowFolder)
 }
 
 func isTestFile(p string) bool {

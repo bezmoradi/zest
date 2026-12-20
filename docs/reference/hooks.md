@@ -88,8 +88,8 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 
 A `turn_end` hook is usually a check, such as `make check`, and a check that passes says only that the files it read pass it. When a run in which a `turn_end` hook ran (passed or failed, not one that couldn't run) ends, Zest names the files the model changed in the task, before the hook last ran, that the check may depend on:
 
-- a file the hook's command names, as a word of the command relative to the session root or an absolute path inside it, such as `scripts/check.sh` in `sh ./scripts/check.sh`; an absolute path counts when it reaches the session root through a symlink, such as `/var/...` for a root in `/private/var/...` on macOS, or a link to the project folder;
-- a build file, by name in any folder: `Makefile`, `makefile`, `GNUmakefile`, `*.mk`, `justfile`, `Justfile`, `.justfile`, `Taskfile.yml`, `Taskfile.yaml`, `package.json`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `pytest.ini`, `noxfile.py` and `conftest.py`, and anything under `.github/workflows/`;
+- a file the hook's command names, as a word of the command relative to the session root or an absolute path inside it, such as `scripts/check.sh` in `sh ./scripts/check.sh`, in any letter case and with any invisible format character, as protected paths are compared, since macOS's file system opens `SCRIPTS/Check.sh` for `scripts/check.sh`; an absolute path counts when it reaches the session root through a symlink, such as `/var/...` for a root in `/private/var/...` on macOS, or a link to the project folder;
+- a build file, by name in any folder and in any letter case: `Makefile`, `GNUmakefile`, `*.mk`, `justfile`, `.justfile`, `Taskfile.yml`, `Taskfile.yaml`, `package.json`, `pyproject.toml`, `setup.cfg`, `tox.ini`, `pytest.ini`, `noxfile.py` and `conftest.py`, and anything under `.github/workflows/`;
 - a test file: `*_test.go`, `test_*.py`, `*_test.py`, `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts` and `cts`, and anything in a folder named `test`, `tests` or `__tests__`.
 
 ```text

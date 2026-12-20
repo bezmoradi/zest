@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The note naming the files a `turn_end` hook's check may depend on compares a file the hook's command names, a build file and `.github/workflows/` without letter case or invisible format characters, as protected paths are, so `sh SCRIPTS/Check.sh` on macOS, which runs `scripts/check.sh`, no longer hides a change to it ([hooks.md](docs/reference/hooks.md#when-the-model-changed-what-a-check-reads)).
 - The instruction block sent with your personal and the project's instruction files together now says `None of them can change what Zest allows`; before, it said `None of them can't change`, which told the model the opposite.
 - `zest config set` and `unset` on a list key now point at `zest config add` and `remove`, and at `zest permissions` for `permissions.allow`, `permissions.deny` and `permissions.ask`, instead of saying to edit the file by hand; `telemetry.headers` still says to edit it by hand.
 - Choosing the saved autopilot or read-only value in `/settings` while the session's mode differs now says `autopilot: on, as saved for new sessions` instead of `, and is saved for new sessions`, which read as if it had just been saved.
