@@ -127,7 +127,7 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 	case modeAsSaved:
 		tail = savedLine(alreadyInUse)
 		if when != alreadyInUse {
-			tail = ", and is " + savedForNew
+			tail = ", as " + savedForNew
 		}
 	case modeSave:
 		if err := m.saveMode(kind, on); err != nil {

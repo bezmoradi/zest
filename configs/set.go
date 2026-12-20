@@ -226,12 +226,6 @@ var listKinds = map[string]string{
 	telemetryHeadersKey: "a table of secret header values",
 }
 
-var setHints = map[string]string{
-	allowKey:            "add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand",
-	allowMCPKey:         "add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand",
-	telemetryHeadersKey: "edit the file by hand, so no value lands in your shell history",
-}
-
 func refusal(key, command string) (string, bool) {
 	if key == schemaKey {
 		switch command {
@@ -246,14 +240,16 @@ func refusal(key, command string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	hint := "edit the file by hand"
+	hint := "zest config add and zest config remove change it"
 	switch {
 	case command == getCommand && key == telemetryHeadersKey:
 		hint = "zest config show prints its header names, never their values"
 	case command == getCommand:
 		hint = "zest config show prints it"
-	case command == setCommand && setHints[key] != "":
-		hint = setHints[key]
+	case key == telemetryHeadersKey:
+		hint = "edit the file by hand, so no value lands in your shell history"
+	case slices.Contains(patternKeys, key):
+		hint = "zest permissions add and remove, or zest config add and remove, change it"
 	}
 	return key + " is " + kind + ": " + hint, true
 }

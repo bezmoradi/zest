@@ -652,9 +652,9 @@ tables:
       - [cs-04-provider-case, provider-case, provider.anthropic.Effort, "did you mean \"provider.anthropic.effort\"?"]
       - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]
       - [cs-04-schema, schema, schema_version, "schema_version is the config file's format version, which Zest writes itself"]
-      - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
-      - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"]
-      - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: edit the file by hand"]
+      - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: zest permissions add and remove, or zest config add and remove, change it"]
+      - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: zest config add and zest config remove change it"]
+      - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: zest config add and zest config remove change it"]
       - [cs-04-near, near, model.idd, "zest: unknown key \"model.idd\"; did you mean \"model.id\"? zest config show lists every key\n"]
 
   - id: cs-05-set-refuses-what-it-cant-edit-safely

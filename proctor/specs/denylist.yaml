@@ -453,7 +453,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: dn-08-config-show-and-set
-    name: zest config show lists permissions.deny with each entry, an empty list when none is set, and zest config set refuses permissions.deny with exit 2, saying to edit the file by hand
+    name: zest config show lists permissions.deny with each entry, an empty list when none is set, and zest config set refuses permissions.deny with exit 2, pointing at zest permissions and zest config add and remove
     steps:
       - id: state
         do: zest.run
@@ -481,7 +481,7 @@ scenarios:
         with: { command: config-set, args: [permissions.deny, "dn08-${run.id}"], env: { ZEST_HOME: "${state}/cfg/dn08-${run.id}-set" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.deny is a list: edit the file by hand" }
+          contains: { $.stderr_text: "permissions.deny is a list: zest permissions add and remove, or zest config add and remove, change it" }
       - id: no-file
         do: files.read
         with: { root: state, path: "cfg/dn08-${run.id}-set/config.toml" }

@@ -411,7 +411,7 @@ scenarios:
         with: { command: config-home, args: [set, tools, x], env: { ZEST_HOME: "${state}/ct03-${run.id}-set" } }
         expect:
           equal: { $.exit_code: 2 }
-          contains: { $.stderr_text: "tools is a list of tables: edit the file by hand" }
+          contains: { $.stderr_text: "tools is a list of tables: zest config add and zest config remove change it" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
