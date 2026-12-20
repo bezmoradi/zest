@@ -94,7 +94,7 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 		return domain.DoorExecResult{}, errNoDoorCommands
 	}
 	ran, err := rn.deps.DoorCommands.Run(ctx, domain.DoorCommand{
-		CallID: scope.CallID, Argv: x.Argv, Dir: dir, Stdin: x.Stdin,
+		CallID: scope.CallID, Argv: x.Argv, Root: rn.cfg.SessionRoot, Dir: x.Dir, Stdin: x.Stdin,
 		Timeout: x.Timeout, MaxOutputBytes: x.MaxOutputBytes, HardenGit: decision.HardenGit,
 	})
 	if failure, ok := errors.AsType[*domain.DoorError](err); ok {

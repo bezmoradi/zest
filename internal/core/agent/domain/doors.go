@@ -252,6 +252,7 @@ type DoorExecResult struct {
 type DoorCommand struct {
 	CallID         string
 	Argv           []string
+	Root           string
 	Dir            string
 	Stdin          string
 	Timeout        time.Duration

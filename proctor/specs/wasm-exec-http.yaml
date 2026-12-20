@@ -825,3 +825,106 @@ tables:
     columns: [case]
     rows:
       - [ext-155]
+scenarios:
+  - id: ext-166
+    name: "an extension's exec whose cwd sub was approved, and which is swapped for a symbolic link to a folder outside the project while the prompt waits, is refused as failed when the user then answers y to the command, which a permissions.ask rule makes ask, and nothing runs in the folder the link points at"
+    steps:
+      - id: sub
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e166-${run.id}/sub/kept.txt", "kept-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/e166-${run.id}/out.txt", "out-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"swapped-${run.id}\"],\"cwd\":\"sub\"}\n" } } } }
+            - { anthropic: { text: "Ran e166 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-166-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}\n\n[permissions]\nask = [[\"touch\", \"swapped-${run.id}\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-166-${run.id}/config.toml" }
+        expect: { contains: { $.text: "ask = [[\"touch\", \"swapped-${run.id}\"]]" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "u166-${run.id}", "100", "40", "e166-${run.id}", "e166-${run.id}", "--config=../../zest-home/wx/ext-166-${run.id}/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u166-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u166-${run.id}", "Run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: [keys, "u166-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["u166-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n┃ Call this extension tool?\n" }
+      - id: call-tool
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "u166-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exec-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["u166-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ▶ touch swapped-${run.id}\n", "\n┃ asked by the extension x (its tool x_x__run), to run in sub\n"] }
+      - id: unmade
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e166-${run.id}/sub", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: swapped
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e166-${run.id}/sub", "../../hostile/e166-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: approve
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "u166-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u166-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Ran e166 ${run.id}\..*\n / for commands.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "\"code\":\"failed\",\"message\":\"its working folder sub changed after it was approved: sub is no longer a folder\"" }
+      - id: nothing-outside
+        do: files.read
+        with: { root: hostile, path: "e166-${run.id}/swapped-${run.id}" }
+        expect: { equal: { $.exists: false } }
