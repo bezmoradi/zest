@@ -2634,6 +2634,7 @@ scenarios:
           answers:
             - { anthropic: { text: "Short xq7." } }
         expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: server
         do: zest.start
         as: tmux
@@ -2697,7 +2698,7 @@ scenarios:
           contains: { $.stdout_text: ["Short xq7.", "cursor-row=› Ask Zest to do something\n"] }
       - id: asked-once
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Narrow ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Narrow ${run.id}" } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
   - id: scr-046-plain-symbols
