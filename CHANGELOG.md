@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A `bash` call that changes Zest's own rules, `zest permissions add` or `remove`, or `zest config set`, `unset`, `add` or `remove` on a `permissions`, `hooks`, `tools` or `mcp` key, now asks even under autopilot, with the reason `autopilot asks: it changes Zest's own permissions, hooks, tools or MCP servers`, and offers no always-allow or session answer, so the model can't let its own commands run; an allowlist entry you write that covers the command still lets it run ([commands.md](docs/reference/commands.md#zest-commands-that-change-zests-rules)).
 - The `/` list shows each command's name without its arguments, one line per command with the descriptions in one column; the selected command's description is in the normal text color, the others stay muted. Typing a command that takes arguments and a space, such as `/verbosity` and a space, shows its arguments dimmed after the cursor, such as `[minimal|normal|verbose]`, until you type more ([commands.md](docs/reference/commands.md)).
 - The selected row in `/settings`, its pickers, the welcome screen's lists and the `/review` panel is drawn in the accent color without bold, as the `/` and `@` lists already were.
 - `/status` shows the cache hit rate under the tokens, cache-read tokens as a share of input, cache-read and cache-written tokens ([commands.md](docs/reference/commands.md)).

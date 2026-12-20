@@ -84,12 +84,15 @@ func HoldBuiltin(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return autopilotAsks + strings.Join(e.Words, " ") + alwaysAsks
 	}
-	return ""
+	return SelfGrantHold(calls)
 }
 
 func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return strings.Join(e.Words, " ") + alwaysAsks
+	}
+	if slices.ContainsFunc(calls, selfGrant) {
+		return selfGrantWhy
 	}
 	if e, ok := matchCalls(ask.Entries, calls); ok {
 		return e.String() + askListFromSettings
@@ -102,7 +105,7 @@ func (e Entry) coversAlwaysAsk(ask Asklist) bool {
 		return true
 	}
 	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
-	return slices.ContainsFunc(slices.Concat(builtinAsk, ask.Entries), func(a Entry) bool {
+	return slices.ContainsFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
 		return folded.Matches(withFoldedProgram(a.Words))
 	})
 }
@@ -521,13 +524,13 @@ func BuiltinAsk() []Entry {
 }
 
 func AutopilotAlwaysAsks() []string {
-	out := make([]string, 0, len(builtinAsk)+24)
+	out := make([]string, 0, len(builtinAsk)+25)
 	for _, e := range builtinAsk {
 		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
 	}
 	return append(out,
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
-		HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
+		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	)
