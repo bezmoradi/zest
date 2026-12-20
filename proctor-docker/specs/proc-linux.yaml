@@ -84,7 +84,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].is_error": true
             "$.entries[1].body.messages[2].content[2].is_error": true
           contains:
-            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: a secret-looking file"
-            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: a secret-looking file"
-            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: a secret-looking file"
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: a read of a secret-looking file: /proc/1/environ,"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: a read of a secret-looking file: /proc/1/task/1/environ,"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: a search of a secret-looking file: /proc/1/environ,"
           excludes: { "$.entries[1].body": ["PATH=", "HOME="] }
