@@ -541,7 +541,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
 		}
 		if holds(g) {
-			return refuse("the session root %s %s; start Zest in the project's own folder", root, guardedRelation(rootInfo, g, "a folder an isolated command must not reach: your home folder or Zest's own files", "and an isolated command must not reach your home folder or Zest's own files"))
+			return refuse("the session root %s; start Zest in the project's own folder", guardedRelation(root, rootInfo, g, "a folder an isolated command must not reach: your home folder or Zest's own files", "and an isolated command must not reach your home folder or Zest's own files"))
 		}
 	}
 	for _, g := range cfg.Shared {
@@ -550,7 +550,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the temporary and runtime folders: %w", err)
 		}
 		if holds(g) {
-			return refuse("the session root %s %s; start Zest in the project's own folder", root, guardedRelation(rootInfo, g, "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block", "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block"))
+			return refuse("the session root %s; start Zest in the project's own folder", guardedRelation(root, rootInfo, g, "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block", "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block"))
 		}
 	}
 	for _, g := range cfg.Private {
@@ -573,11 +573,12 @@ func checkGuarded(given, root string, cfg Config) error {
 	return nil
 }
 
-func guardedRelation(rootInfo fs.FileInfo, guarded, isWhat, holdsWhy string) string {
+func guardedRelation(root string, rootInfo fs.FileInfo, guarded, isWhat, holdsWhy string) string {
+	shown := shownPath(guarded)
 	if info, err := os.Stat(guarded); err == nil && os.SameFile(rootInfo, info) {
-		return "is " + isWhat
+		return shown + " is " + isWhat
 	}
-	return "holds " + shownPath(guarded) + ", " + holdsWhy
+	return root + " holds " + shown + ", " + holdsWhy
 }
 
 func shownPath(path string) string {
