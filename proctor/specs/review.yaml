@@ -6224,6 +6224,135 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: rv-56-approval-replaces-panel-keys
+    name: on an 80-column window, while the review panel has focus, a reviewer's approval prompt takes the keys, so the status line drops the panel's keys, and they come back once the prompt is answered
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv56-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv56-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rv56-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv56-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv56-${run.id}/notes.txt", "Plain notes rv56 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv56-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { delay: 4s, anthropic: { tool_use: { name: bash, input: { command: "touch rv56-adv-${run.id}" } } } }
+            - { delay: 3s, anthropic: { text: "Report of the adversarial reviewer rv56.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with:
+          route: reviewer_security
+          answers:
+            - { delay: 9s, anthropic: { text: "Report of the security reviewer rv56.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "rv56-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "• adversarial" }
+      - id: focus
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: focused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 3s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n Up/Down to pick · s to stop · Tab or Esc to go back" }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "\n┃ y or Enter run · a always · s session · n or Esc deny · Ctrl+C stop\n"] }
+          excludes: { $.stdout_text: ["Up/Down to pick", "Tab or Esc to go back"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n Up/Down to pick · s to stop · Tab or Esc to go back" }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 40s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+      - id: denied-not-run
+        do: files.read
+        with: { root: project, path: "rv56-${run.id}/rv56-adv-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 2 } }
+      - id: security-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 1 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

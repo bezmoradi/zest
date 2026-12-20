@@ -835,6 +835,67 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◇ b.txt · more than one hard link, may be outside the project\n", "asks: more than one hard link, may be outside the project\n"] }
           excludes: { $.stdout_text: ["asks: outside the project", "rd14 text"] }
+  - id: rd-40-failed-read-line
+    name: on an 80-column window a read that fails, such as of a binary file, shows its reason once under the read, naming the file, without a second couldn't read or read failed in front of it
+    steps:
+      - id: binary
+        do: zest.run
+        with: { command: fixture, args: [format, "project/rd40-${run.id}/bin.dat", "a\\000b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: binary-there
+        do: files.read
+        with: { root: project, path: "rd40-${run.id}/bin.dat" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: bin.dat } } } }
+            - { anthropic: { text: "Binary seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "rd40-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Read the binary ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  ↳ bin.dat looks binary: it has a NUL byte in its first 8 KiB\n", "Binary seen for ${run.id}."] }
+          excludes: { $.stdout_text: ["read failed", "couldn't read"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "read failed: bin.dat looks binary" }
+
 tables:
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model

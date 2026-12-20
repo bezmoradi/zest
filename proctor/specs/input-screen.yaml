@@ -1519,7 +1519,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  model claude-opus-5-5 is already in use, and is the default for new sessions\n" }
+          contains: { $.stdout_text: "\n  model claude-opus-5-5 is already in use, and is saved for new sessions\n" }
           excludes: { $.stdout_text: "from the next request" }
       - id: model-saved
         do: files.read
@@ -2081,7 +2081,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Look at @src/main.go @do\n" }
           excludes: { $.stdout_text: "docs/manual.md" }
   - id: ins-26-steer-and-queue
-    name: "during a run, Enter steers it: the text reaches the model at its next request, marked as a mid-run correction, and the screen shows it; Alt+Enter queues it as a new task; the line under the input names Enter and /queue"
+    name: "during a run, Enter steers it: the text reaches the model at its next request, marked as a mid-run correction, and the screen shows it; Alt+Enter queues it as a new task; the line under the input names Enter and /queue, also while the input holds text"
     steps:
       - id: answer
         do: anthropic.respond
@@ -2131,6 +2131,13 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Use the blue file ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 3s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› Use the blue file ${run.id}\n", "\n Enter steers · /queue queues · autopilot on"] }
       - id: steer-send
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -3005,7 +3012,7 @@ scenarios:
           contains:
             $.stdout_text:
               - "\n› /\n▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n  /autopilot           Run most commands and edits without asking, or ask again\n"
-              - "\n  /model               Switch the model from the next request and make it the default\n"
+              - "\n  /model               Switch the model for this session or as the default\n"
               - "\n  /verbosity           How much of each tool call the conversation shows\n"
           excludes: { $.stdout_text: ["[on|off]", "[<id>]", "[minimal|normal|verbose]", "<message>"] }
       - id: colors
@@ -3222,3 +3229,66 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+
+  - id: ins-39-slash-list-wraps-around
+    name: on an 80-column window, Up on the first row of the / list selects the last command and Down on the last selects the first again, as in every picker
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ins39-${run.id}/notes.txt", "ins39\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "ins39-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "ins39\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "ins39-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /verbosity " }
+          excludes: { $.stdout_text: "▸ /allowlist-defaults" }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
+          excludes: { $.stdout_text: "▸ /verbosity" }

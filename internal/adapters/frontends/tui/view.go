@@ -86,10 +86,14 @@ func (m *model) liveLines(room int) []string {
 		shown.bytes, shown.width, shown.at = m.live.text.Len(), m.width, time.Now()
 	}
 	lines := shown.lines
-	if len(lines) > room {
-		return m.answerGutter(false, lines[len(lines)-room:])
+	first := m.live.doneBlocks == 0
+	if first && opensIndented(lines) {
+		room--
 	}
-	return m.answerGutter(m.live.doneBlocks == 0, lines)
+	if len(lines) > room {
+		return m.answerGutter(false, lines[len(lines)-max(room, 0):])
+	}
+	return m.answerGutter(first, lines)
 }
 
 func (m *model) renderLive(text string, shown *liveRender) []string {
@@ -164,7 +168,7 @@ func (m *model) bottomLines() []string {
 	} else if items := m.fileItems(); len(items) > 0 {
 		lines = append(lines, m.fileLines(items, m.height-len(lines)-4)...)
 	}
-	lines = append(lines, rule, m.statusLine(m.input.Value() == ""))
+	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
 	return lines
 }
 
@@ -262,8 +266,8 @@ func (m *model) statusLine(empty bool) string {
 			break
 		}
 	}
-	if m.picking {
-		left = []span{{reviewPickKeys, th.accent}}
+	if m.picking && m.approval == nil {
+		left = []span{{reviewPickKeys, th.accentRegular}}
 	}
 	fixed := leftWidth(left) + right
 	if room := m.width - fixed; cellWidth(root) > room {
@@ -304,7 +308,7 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 		items = append(items, span{hint, th.muted})
 	}
 	if m.readOnly {
-		items = append(items, span{readOnlyText, th.accent})
+		items = append(items, span{readOnlyText, th.accentRegular})
 	}
 	if !c.autopilot {
 		return items

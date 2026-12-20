@@ -64,6 +64,8 @@ func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) 
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "read "+path+", "+m.sanitize(o.Summary), m.th.success)
 	case o.Status == agentdomain.StatusNotRun:
 		m.commitResult(o)
+	case o.Summary != "":
+		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, m.sanitize(o.Summary), m.th.danger)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't read "+path+": "+reason, m.th.danger)

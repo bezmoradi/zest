@@ -37,7 +37,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "Paste your Anthropic API key and press Enter; Ctrl+C quits without saving"] }
+          contains: { $.stdout_text: ["Welcome to Zest", "? API key", "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n"] }
+          excludes: { $.stdout_text: "without saving" }
       - id: type-key
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", "proctor-welcome-key-${run.id}"] }
@@ -883,7 +884,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n? API key", "Paste your OpenAI API key and press Enter; Ctrl+C quits without saving"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n? API key", "\n  Paste your OpenAI API key and press Enter; Ctrl+C quits without storing it.\n"] }
+          excludes: { $.stdout_text: "without saving" }
       - id: provider-saved
         do: files.read
         with: { root: state, path: "keys/wl11-${run.id}/config.toml" }

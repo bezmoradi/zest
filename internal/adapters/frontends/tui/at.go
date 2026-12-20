@@ -111,9 +111,9 @@ func (m *model) fileKey(stroke string, items []string) bool {
 	m.at.sel = min(m.at.sel, len(items)-1)
 	switch stroke {
 	case "up":
-		m.at.sel = max(m.at.sel-1, 0)
+		m.at.sel = (m.at.sel + len(items) - 1) % len(items)
 	case "down":
-		m.at.sel = min(m.at.sel+1, len(items)-1)
+		m.at.sel = (m.at.sel + 1) % len(items)
 	case "tab":
 		token, _ := m.atToken()
 		value := m.input.Value()

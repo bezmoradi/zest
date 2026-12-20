@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
@@ -81,7 +82,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitCommand(ev.Action.Command)
 		}
 	case agentdomain.EventDecision:
-		if !ev.Decision.Allowed {
+		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
 			m.commitDenied(ev.Decision)
 		}
 	case agentdomain.EventActionResult:
@@ -234,8 +235,15 @@ func (m *model) answerGutter(first bool, lines []string) []string {
 	lead := span{"  ", m.th.plain}
 	if first {
 		lead = span{glyphAssistant + " ", m.th.assistant}
+		if opensIndented(lines) {
+			return append([]string{spans(span{glyphAssistant, m.th.assistant})}, gutter(span{"  ", m.th.plain}, "  ", lines, m.th.plain)...)
+		}
 	}
 	return gutter(lead, "  ", lines, m.th.plain)
+}
+
+func opensIndented(lines []string) bool {
+	return len(lines) > 0 && strings.HasPrefix(ansi.Strip(lines[0]), " ")
 }
 
 func (m *model) dropLive() {

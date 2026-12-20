@@ -410,7 +410,7 @@ func (t *Tool) refused(text string) error {
 }
 
 func (t *Tool) failure(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(failedPrefix + text), IsError: true}
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(failedPrefix + text), Summary: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func cancelled() domain.Outcome {

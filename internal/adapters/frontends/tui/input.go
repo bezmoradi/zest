@@ -65,9 +65,9 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 	m.menuSel = min(m.menuSel, len(items)-1)
 	switch stroke {
 	case "up":
-		m.menuSel = max(m.menuSel-1, 0)
+		m.menuSel = (m.menuSel + len(items) - 1) % len(items)
 	case "down":
-		m.menuSel = min(m.menuSel+1, len(items)-1)
+		m.menuSel = (m.menuSel + 1) % len(items)
 	case "tab":
 		m.setInput(items[m.menuSel].fill)
 	case "esc":

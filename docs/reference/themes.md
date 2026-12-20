@@ -128,4 +128,6 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 The system prompt and the tools of a session never change during it: the shell's and the read tool's settings are part of the tool descriptions and the system prompt, so they wait for `/new`, as a reloaded `model.id` does; `/model` switches the model from the next request instead. Hooks and command tools are set up when a session opens, so a changed list leaves the session you're in as it was: the session `/new` opens runs the new hooks and offers the new tools, and a session you `/resume` runs the new hooks and offers the tools it was created with ([command tools](command-tools.md)). With `--clean`, hooks and command tools stay off, so `/reload` doesn't list them. `/reload` also undoes a `/theme <name>`, since it applies the theme the config names. A `--model` flag keeps its model for every session of that run of Zest, whatever `model.id` says.
 
+A theme, notification setting, verbosity or model you chose for this session only stays, and when the file now names another one, `/reload` says so under `kept for this session only:`, such as `theme probe (the file says ocean)`, instead of `nothing changed`.
+
 `/reload` isn't accepted while a run is active: like every slash command, it stays in the input box with a hint until the run ends.

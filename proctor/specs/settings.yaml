@@ -69,7 +69,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model claude-sonnet-5-5 from the next request, and the default for new sessions", "› Model            Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
+          contains: { $.stdout_text: ["model claude-sonnet-5-5 from the next request, and saved for new sessions", "› Model            Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Up, Enter] }
@@ -529,7 +529,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, and the default for new sessions\n", " Sonnet 5.5 · ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, and saved for new sessions\n", " Sonnet 5.5 · ", "cursor-row=› Ask Zest to do something\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", "Hello after the pickers ${run.id}"] }
@@ -707,7 +707,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "✓ model claude-haiku-5-5 from the next request, and the default for new sessions\n" }
+          contains: { $.stdout_text: "✓ model claude-haiku-5-5 from the next request, and saved for new sessions\n" }
       - id: effort
         do: zest.run
         with: { command: tmux, args: [type, "st4-${run.id}", /effort high] }
@@ -963,7 +963,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: st-06-settings-scope
-    name: a changed model, effort, spending limit or theme asks whether it is for this session only (t) or the default for new sessions (d, preselected); this session only applies it and leaves config.toml alone, Esc goes back to the choice, and ui.settings_scope set to session or default skips the question
+    name: a changed model, effort, spending limit or theme asks whether it is for this session only or the default for new sessions, which is preselected; this session only applies it and leaves config.toml alone, Esc goes back to the choice, and ui.settings_scope set to session or default skips the question
     steps:
       - id: state
         do: zest.run

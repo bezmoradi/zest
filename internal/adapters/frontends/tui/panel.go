@@ -742,11 +742,7 @@ func (m *model) applyModel(id string, save bool) error {
 		m.commitWarning("model " + m.reveal(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
-	if when == alreadyInUse {
-		m.commitInfo([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" is already in use, and is the default for new sessions", m.th.muted}})
-		return nil
-	}
-	m.commitDone([]span{{"model ", m.th.muted}, {m.reveal(id), m.th.plain}, {" from the next request, and the default for new sessions", m.th.muted}})
+	m.commitChoice(when, span{"model ", m.th.muted}, span{m.reveal(id), m.th.plain}, span{savedLine(when), m.th.muted})
 	return nil
 }
 

@@ -37,7 +37,7 @@ The builder's system prompt is the main conversation's, followed by a note sayin
 
 ## Where you see it
 
-- **The terminal UI** shows `⚒ build` and the task's first line, then the builder's calls as the main conversation's would show, then a line with how the builder ended, how long it took and what it cost. The builder's report isn't shown: the main conversation reads it and answers you.
+- **The terminal UI** shows `⚒ build` and the task's first line, then the builder's calls as the main conversation's would show, then a line that starts with `⚒` again, with how the builder ended, how long it took and what it cost, such as `⚒ the builder finished after 3 tool calls · 41s · $0.12`, or `⚒ the builder stopped: cancelled · 5s · $0.02` when you stop it. The builder's report isn't shown: the main conversation reads it and answers you.
 - **`--print`** writes `⚒ build` and the task's first line on stderr, then the builder's lines indented by two spaces, then the build's result.
 - **`--output jsonl`** writes the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records with `parent_action_id` naming the `build` call ([JSONL output](jsonl.md)).
 - **ACP:** the builder's tool calls reach the editor as tool call updates whose `_meta.parentToolCallId` names the `build` call, and the title of an approval request for one starts `The builder asks:`.

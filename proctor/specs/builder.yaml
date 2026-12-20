@@ -1009,7 +1009,7 @@ scenarios:
           length: { "$.entries[5].body.messages": 3 }
 
   - id: bm-06-undo-takes-back-the-builders-work
-    name: in the terminal UI the builder's edit shows under the build line, and /undo yes takes back the whole prompt's work, the builder's edit included
+    name: in the terminal UI the builder's edit shows under the build line and the build ends on a line of its own starting with ⚒, not as a result under the builder's last call, and /undo yes takes back the whole prompt's work, the builder's edit included
     steps:
       - id: config
         do: zest.run
@@ -1069,7 +1069,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n  ↳ the builder finished after 1 tool call · [^\n]*\n\n◆ Changed for ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n⚒ the builder finished after 1 tool call · [0-9]+s · \$[0-9]+\.[0-9]{2}\n\n◆ Changed for ${run.id}\..*\n / for commands.*' }
           excludes: { $.stdout_text: "Changed keep.txt bm06." }
       - id: changed
         do: files.read
@@ -2137,3 +2137,82 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "bm18-${run.id}" }
         expect: { equal: { $.count: 4 } }
+
+  - id: bm-27-cancelled-build-line
+    name: on an 80-column window a build stopped with Ctrl+C ends on a ⚒ line saying the builder stopped because it was cancelled, in words for the user, not the model's [the builder ended without a report]
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm27-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm27-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm27-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bm27-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Slow work for bm27" } } } }
+            - { delay: 15s, anthropic: { text: "Never seen bm27." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "bm27-${run.id}", "80", "30", "bm27-${run.id}", "bm27-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "bm27-${run.id}", "Build slowly for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "bm27-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: building
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n⚒ build Slow work for bm27\n", "Ctrl+C to stop"] }
+      - id: builder-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2 } }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "bm27-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm27-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n⚒ build Slow work for bm27\n(?:.*\n)?⚒ the builder stopped: cancelled · [0-9]+s · \$[0-9]+\.[0-9]{2}\n.*' }
+          excludes: { $.stdout_text: ["ended without a report", "Never seen bm27.", "↳ the builder"] }

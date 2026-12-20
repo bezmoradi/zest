@@ -1287,7 +1287,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-016-cancelled-calls-show-their-command
-    name: after Ctrl+C at the first of two approval prompts, the second call shows its command above its not run (cancelled) line, not a bare line
+    name: after Ctrl+C at the first of two approval prompts, each call shows its command above one not run (cancelled) line, the first without a second line saying the same, and the second not as a bare line
     steps:
       - id: answer
         do: anthropic.respond
@@ -1343,8 +1343,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
-          matches: { $.stdout_text: '(?s).*\n▶ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
+          contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n", "\n▶ echo one-${run.id}\n  ↳ not run (cancelled)\n▶ echo two-${run.id}\n  ↳ not run (cancelled)\n"] }
+          excludes: { $.stdout_text: ["denied (cancelled)", "the approval prompt was cancelled"] }
       - id: asked-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
@@ -1508,6 +1508,83 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ui-021-failed-resume-keeps-suggestion
+    name: after a run stopped with Ctrl+C, a /resume that fails keeps the continue suggestion in the input, since the session didn't change
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo one-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "u21-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u21-${run.id}", "One command for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "u21-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Run this command?" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "u21-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: suggested
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+      - id: resume
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "u21-${run.id}", "/resume 20990101-000000-0badf00d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "u21-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["20990101-000000-0badf00d", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: "resumed session" }
+      - id: asked-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
 tables:
   - id: ui-011-quit

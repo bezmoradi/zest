@@ -337,3 +337,64 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n    Model +Opus 5\.5[^\n]*\n    Explore +Haiku 5\.5\n.*' }
+
+  - id: eh-05-close-line
+    name: in the terminal UI closing an explore helper shows ↳ explore-1 closed, as explore.md documents, without a time or a cost, since a close sends no request, while an answer still shows both
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/eh05-${run.id}/notes.txt", "eh05\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "eh05-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "eh05\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where are the notes eh05 ${run.id}?" } } } }
+            - { anthropic: { text: "In notes.txt eh05 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { close: explore-1 } } } }
+            - { anthropic: { text: "Closed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "eh05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Explore and close ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n◎ close explore-1\n  ↳ explore-1 closed\n", "Closed for ${run.id}."] }
+          matches: { $.stdout_text: '(?s).*\n  ↳ explore-1 answered[^\n]* · [0-9]+s · \$[0-9]+\.[0-9]{2}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4 } }

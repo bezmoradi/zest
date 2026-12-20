@@ -97,7 +97,6 @@ func (m *model) resumeCommand(args []string) tea.Cmd {
 }
 
 func (m *model) onSession(msg sessionMsg) tea.Cmd {
-	m.resume = ""
 	if msg.open != m.opening {
 		if msg.err == nil {
 			if err := closeSession(msg.session); err != nil {
@@ -115,6 +114,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		failed := m.openFailed(o, msg.err)
 		return tea.Batch(failed, m.wakeIfDue())
 	}
+	m.resume = ""
 	old := m.session
 	m.session = msg.session
 	m.usage = msg.session.Usage

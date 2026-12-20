@@ -20,7 +20,7 @@ const (
 	welcomeTitle    = "Welcome to Zest"
 	welcomeChecking = "checking…"
 	welcomeRefused  = "%s refused this key"
-	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without saving."
+	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
 	welcomeLabel    = 8
 	welcomeListKeys = "↑↓ to move, Enter to choose"
 	welcomeKeyMax   = 4096

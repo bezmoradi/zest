@@ -127,6 +127,22 @@ func (m *model) reloadCommand(args []string) {
 	if len(now) > 0 {
 		rows = append(rows, m.reloadRow("applied now: ", now))
 	}
+	var kept []string
+	if themeKept && r.Theme.Name() != m.theme.Name() {
+		kept = append(kept, "theme "+m.reveal(m.theme.Name())+" (the file says "+m.reveal(r.Theme.Name())+")")
+	}
+	if notifyKept && m.cfg.Notifier != nil && r.Notify != m.cfg.Notify.setting {
+		kept = append(kept, "notifications "+m.cfg.Notify.setting+" (the file says "+r.Notify+")")
+	}
+	if verbosityKept && r.Verbosity != "" && r.Verbosity != m.cfg.Verbosity {
+		kept = append(kept, "verbosity "+m.cfg.Verbosity+" (the file says "+r.Verbosity+")")
+	}
+	if modelKept && r.Model != "" && r.Model != m.session.Info.Model {
+		kept = append(kept, "model "+m.reveal(m.session.Info.Model)+" (the file says "+m.reveal(r.Model)+")")
+	}
+	if len(kept) > 0 {
+		rows = append(rows, m.reloadRow("kept for this session only: ", kept))
+	}
 	if m.session.Limits != nil {
 		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
 	}

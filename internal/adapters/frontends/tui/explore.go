@@ -13,12 +13,14 @@ import (
 const glyphExplore = "◎"
 
 type exploreStart struct {
-	at   time.Time
-	cost int64
+	at    time.Time
+	cost  int64
+	close bool
+	build bool
 }
 
 func (m *model) commitExploreCall(callID string, a permission.Action) {
-	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD}
+	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, close: a.HelperOp == permission.HelperClose}
 	m.commit(func() string {
 		var lines []string
 		add := func(lead span, text string, style lipgloss.Style) {
@@ -42,12 +44,20 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 	}
 	delete(m.explores, callID)
 	lead := span{"  " + glyphResult + " ", m.th.muted}
+	if start.build {
+		lead = span{glyphBuild + " ", m.th.command}
+	}
 	took := separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
+	if start.close {
+		took = ""
+	}
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
 		m.commitWrapped(lead, m.sanitize(o.Summary)+took, m.th.success)
 	case o.Status == agentdomain.StatusNotRun:
 		m.commitResult(o)
+	case start.build && o.Summary != "":
+		m.commitWrapped(lead, m.sanitize(o.Summary)+took, m.th.danger)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
 		m.commitWrapped(lead, reason+took, m.th.danger)
