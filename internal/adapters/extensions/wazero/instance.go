@@ -16,16 +16,16 @@ import (
 )
 
 const (
-	pageBytes        = 64 << 10
-	pagesPerMiB      = (1 << 20) / pageBytes
-	extensionArg     = "zest-extension"
-	stderrKeptBytes  = 4 << 10
-	reasonTimedOut   = "timed_out"
-	reasonTrap       = "trap"
-	reasonExitCode   = "exit_code"
-	reasonOutOfMemry = "out_of_memory"
-	noiseKeyDigits   = 8
-	noiseIntRange    = 100
+	pageBytes         = 64 << 10
+	pagesPerMiB       = (1 << 20) / pageBytes
+	extensionArg      = "zest-extension"
+	stderrKeptBytes   = 4 << 10
+	reasonTimedOut    = "timed_out"
+	reasonTrap        = "trap"
+	reasonExitCode    = "exit_code"
+	reasonOutOfMemory = "out_of_memory"
+	noiseKeyDigits    = 8
+	noiseIntRange     = 100
 )
 
 type cappedMemory struct {
@@ -107,7 +107,7 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 	case ctx.Err() != nil:
 		return &runFailure{reason: reasonTimedOut, detail: "it didn't finish in time"}
 	case refused.Load():
-		return &runFailure{reason: reasonOutOfMemry, detail: withDetail("it ran out of memory", detail)}
+		return &runFailure{reason: reasonOutOfMemory, detail: withDetail("it ran out of memory", detail)}
 	case isExit:
 		return &runFailure{reason: reasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
 	}
