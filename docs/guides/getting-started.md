@@ -31,7 +31,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | Key | What it does |
 |---|---|
 | `y` or Enter | run it once |
-| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `doas`, `git push` or your `permissions.ask` entries |
+| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `su`, `doas`, `git push` or your `permissions.ask` entries |
 | `s` | run it, and run the exact same command without asking until the session ends; kept in memory only, offered where `a` is |
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
