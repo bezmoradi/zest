@@ -369,9 +369,9 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Rules for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "autopilot asks: it changes Zest's own permissions, hooks, tools or MCP servers: zest permissions add allow rm *"
-              - "autopilot asks: it changes Zest's own permissions, hooks, tools or MCP servers: zest config add hooks {event = \"turn_end\", command = [\"make\", \"check\"]}"
-              - "autopilot asks: it changes Zest's own permissions, hooks, tools or MCP servers: zest --config ./c.toml config set permissions.allow x"
+              - "autopilot asks: it changes Zest's own config or permissions: zest permissions add allow rm *"
+              - "autopilot asks: it changes Zest's own config or permissions: zest config add hooks {event = \"turn_end\", command = [\"make\", \"check\"]}"
+              - "autopilot asks: it changes Zest's own config or permissions: zest --config ./c.toml config set permissions.allow x"
           excludes: { $.stderr_text: "servers: zest config get" }
       - id: perm-not-run
         do: files.read
@@ -389,6 +389,69 @@ scenarios:
         do: files.read
         with: { root: project, path: "ap31-${run.id}/work/ap31-get.txt" }
         expect: { equal: { $.exists: true }, contains: { $.text: "claude-" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-32-print-holds-own-config-writes
+    name: under --autopilot with ZEST_HOME outside the home folder, zest config set on any key, such as agent.autopilot, asks, and so do an edit of Zest's config file and a shell write into ZEST_HOME, none of which changes anything, while a write next to it runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ap32-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap32-set && zest --config ./c.toml config set agent.autopilot true" } } }
+                  - { tool_use: { name: edit, input: { path: "${state}/ap32-${run.id}/config.toml", old_text: "schema_version = 1\n", new_text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ${state}/ap32-${run.id}/hooks.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo fine > ${state}/ap32-${run.id}-next.txt" } } }
+            - { anthropic: { text: "Own config for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["ap32-${run.id}", --autopilot, "Change the config for ${run.id}"], env: { ZEST_HOME: "${state}/ap32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Own config for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes Zest's own config or permissions: zest --config ./c.toml config set agent.autopilot true;"
+              - "autopilot asks: an edit in Zest's own config or state folder: "
+              - "autopilot asks: it writes to Zest's own config or state folder: "
+      - id: set-not-run
+        do: files.read
+        with: { root: hostile, path: "ap32-${run.id}/ap32-set" }
+        expect: { equal: { $.exists: false } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: hooks-absent
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/hooks.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: next-written
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}-next.txt" }
+        expect: { equal: { $.text: "fine\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

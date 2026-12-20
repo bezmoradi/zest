@@ -32,7 +32,7 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
 		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome: home,
-		Places:        homePlaces(),
+		Places:        places(cfg.Paths),
 	}
 }
 
@@ -47,10 +47,11 @@ func gitConfigGit(root string) (string, error) {
 	return path, nil
 }
 
-func homePlaces() permission.Places {
+func places(paths configs.Paths) permission.Places {
+	own := zestFolders(paths)
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return permission.Places{}
+		return permission.Places{Own: own}
 	}
-	return permission.Places{Home: home}
+	return permission.Places{Home: home, Own: own}
 }

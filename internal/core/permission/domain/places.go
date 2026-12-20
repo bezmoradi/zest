@@ -23,6 +23,11 @@ var protectedPairs = [][2]string{
 
 type Places struct {
 	Home string
+	Own  []string
+}
+
+func (p Places) OwnFolder(path string) bool {
+	return path != "" && filepath.IsAbs(path) && slices.ContainsFunc(p.Own, func(dir string) bool { return within(path, dir) })
 }
 
 func ProtectedRel(rel string) bool {

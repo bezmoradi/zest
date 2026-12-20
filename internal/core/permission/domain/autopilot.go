@@ -26,6 +26,8 @@ const (
 	HoldGitUnread       = autopilotAsks + "a git word Zest can't read"
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
+	HoldWriteOwn        = autopilotAsks + "it writes to Zest's own config or state folder"
+	HoldEditOwn         = autopilotAsks + "an edit in Zest's own config or state folder"
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
 	HoldPublish         = autopilotAsks + "it publishes"
 	HoldDisk            = autopilotAsks + "it can wipe a disk"
@@ -58,7 +60,7 @@ type Asklist struct {
 type Spot struct {
 	Root     string
 	RealRoot string
-	Home     string
+	Places   Places
 	Folders  []string
 }
 
@@ -232,23 +234,23 @@ func (s Spot) deletes(paths []string, afterCd, find bool) string {
 			return HoldOn(HoldDeleteUnread, p)
 		}
 		if slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
-			return HoldOn(HoldDeleteUp, Tilde(p, s.Home))
+			return HoldOn(HoldDeleteUp, Tilde(p, s.Places.Home))
 		}
 		abs := filepath.Clean(p)
 		if !filepath.IsAbs(p) {
 			if afterCd {
-				return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Home))
+				return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Places.Home))
 			}
 			abs = filepath.Join(s.Root, p)
 		}
 		root, inside := s.projectOf(abs)
 		switch {
 		case inside && gitFolder(root, abs, find):
-			return HoldOn(HoldDeleteGit, Tilde(p, s.Home))
+			return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
 		case inside:
 		case slices.ContainsFunc(tempFolders, func(t string) bool { return within(abs, t) && !same(abs, t) }):
 		default:
-			return HoldOn(HoldDeleteOutside, Tilde(p, s.Home))
+			return HoldOn(HoldDeleteOutside, Tilde(p, s.Places.Home))
 		}
 	}
 	return ""
@@ -555,7 +557,7 @@ func shellReadsInput(args []string) bool {
 }
 
 func (s Spot) WriteHold(w Write) string {
-	if Unread(w.Path) || s.Home == "" {
+	if Unread(w.Path) {
 		return ""
 	}
 	candidates := []string{filepath.Clean(w.Path)}
@@ -567,8 +569,11 @@ func (s Spot) WriteHold(w Write) string {
 			}
 		}
 	}
-	if slices.ContainsFunc(candidates, func(path string) bool { return HomeSettings(path, s.Home) }) {
-		return HoldOn(HoldWriteSettings, Tilde(w.Path, s.Home))
+	if slices.ContainsFunc(candidates, func(path string) bool { return HomeSettings(path, s.Places.Home) }) {
+		return HoldOn(HoldWriteSettings, Tilde(w.Path, s.Places.Home))
+	}
+	if slices.ContainsFunc(candidates, s.Places.OwnFolder) {
+		return HoldOn(HoldWriteOwn, Tilde(w.Path, s.Places.Home))
 	}
 	return ""
 }
@@ -632,7 +637,7 @@ func AutopilotAlwaysAsks() []string {
 	return append(out,
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldDownloadShell, HoldPublish, HoldDisk,
+		HoldWriteSettings, HoldEditSettings, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	)
 }

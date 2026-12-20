@@ -1,23 +1,17 @@
 package domain
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 const (
-	selfGrantWhy  = "it changes Zest's own permissions, hooks, tools or MCP servers"
+	selfGrantWhy  = "it changes Zest's own config or permissions"
 	HoldSelfGrant = autopilotAsks + selfGrantWhy
 	zestProgram   = "zest"
 )
 
 var (
-	selfGrantConfigVerbs      = []string{"set", "unset", "add", "remove"}
-	selfGrantPermissionsVerbs = []string{"add", "remove"}
-	selfGrantKeys             = []string{"permissions", "hooks", "tools", "mcp"}
-	selfGrantEntries          = []Entry{
-		PrefixEntry(zestProgram, "permissions", "add"),
-		PrefixEntry(zestProgram, "permissions", "remove"),
+	selfGrantConfigVerbs = []string{"set", "unset", "add", "remove"}
+	selfGrantEntries     = []Entry{
+		PrefixEntry(zestProgram, "permissions"),
 		PrefixEntry(zestProgram, "config", "set"),
 		PrefixEntry(zestProgram, "config", "unset"),
 		PrefixEntry(zestProgram, "config", "add"),
@@ -39,28 +33,18 @@ func selfGrant(words []string) bool {
 		return false
 	}
 	args := words[1:]
-	unread := slices.ContainsFunc(args, Unread)
+	if slices.ContainsFunc(args, Unread) {
+		return true
+	}
 	for i, a := range args {
 		switch Written(a) {
 		case "permissions":
-			if unread || slices.ContainsFunc(args[i+1:], func(w string) bool { return slices.Contains(selfGrantPermissionsVerbs, Written(w)) }) {
-				return true
-			}
+			return true
 		case "config":
-			verb := slices.IndexFunc(args[i+1:], func(w string) bool { return slices.Contains(selfGrantConfigVerbs, Written(w)) })
-			if verb < 0 {
-				continue
-			}
-			if unread || slices.ContainsFunc(args[i+1+verb+1:], func(w string) bool { return selfGrantKey(Written(w)) }) {
+			if slices.ContainsFunc(args[i+1:], func(w string) bool { return slices.Contains(selfGrantConfigVerbs, Written(w)) }) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func selfGrantKey(word string) bool {
-	return slices.ContainsFunc(selfGrantKeys, func(k string) bool {
-		return word == k || strings.HasPrefix(word, k+".")
-	})
 }

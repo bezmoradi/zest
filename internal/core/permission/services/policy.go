@@ -178,6 +178,11 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 				return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, p.cfg.Places.Home))
 			}
 		}
+		for _, path := range []string{req.Action.Edit.Path, req.Action.Edit.Target} {
+			if p.cfg.Places.OwnFolder(path) {
+				return domain.HoldOn(domain.HoldEditOwn, domain.Tilde(path, p.cfg.Places.Home))
+			}
+		}
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
 			return domain.HoldReadSecret
@@ -193,7 +198,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	if hold := domain.PipeHold(c.Calls); hold != "" {
 		return hold
 	}
-	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Home: p.cfg.Places.Home, Folders: c.Folders}
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders}
 	for _, call := range c.Calls {
 		reached := domain.Unwrap(call.Words)
 		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {
