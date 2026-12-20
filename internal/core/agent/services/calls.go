@@ -404,7 +404,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}
 	keeper := rn.doorKeeper()
-	hooks.Doors = domain.DoorHooks{Exec: keeper.Exec, File: keeper.File, Record: keeper.Record}
+	hooks.Doors = domain.DoorHooks{Exec: keeper.Exec, File: keeper.File, Model: keeper.Model, Record: keeper.Record}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit
 	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)

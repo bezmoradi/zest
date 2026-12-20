@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -49,6 +50,9 @@ const (
 	MaxDoorNetALPN         = 8
 	MaxDoorNetTimeoutMS    = 600000
 	minHiddenEnvValue      = 8
+	MaxDoorModelCalls      = 20
+	MaxDoorModelTokens     = 16384
+	MaxDoorModelBytes      = 1 << 20
 	StateCapBytes          = 256 << 20
 	stateSizeUnit          = 1 << 20
 )
@@ -114,6 +118,46 @@ type DoorExec struct {
 }
 
 func (x DoorExec) Line() string { return execution.CommandLine(x.Argv) }
+
+const (
+	DoorModelUser      = "user"
+	DoorModelAssistant = "assistant"
+)
+
+type DoorModelMessage struct {
+	Role string
+	Text string
+}
+
+type DoorModel struct {
+	Entry     string
+	System    string
+	Messages  []DoorModelMessage
+	MaxTokens int
+}
+
+type DoorModelResult struct {
+	Text         string
+	Stop         string
+	InputTokens  int64
+	OutputTokens int64
+	CostMicroUSD int64
+	Refused      *DoorError
+}
+
+func ModelStop(kind conversation.StopKind) string {
+	switch kind {
+	case conversation.StopFinished:
+		return "finished"
+	case conversation.StopOutputLimit:
+		return "output_limit"
+	case conversation.StopContextLimit:
+		return "context_limit"
+	case conversation.StopRefused:
+		return "refused"
+	}
+	return "other"
+}
 
 type DoorFile struct {
 	Entry     string
@@ -205,7 +249,14 @@ type DoorUse struct {
 	Path          string
 	Files         *DoorFiles
 	Net           DoorNet
+	Model         DoorModelUse
 	Duration      time.Duration
+}
+
+type DoorModelUse struct {
+	InputTokens  int64
+	OutputTokens int64
+	CostMicroUSD int64
 }
 
 type DoorNet struct {
@@ -324,6 +375,10 @@ func (u DoorUse) Line(root string) string {
 		return fmt.Sprintf("%s → %s (%d)", u.Entry, u.Target(), u.Status)
 	case u.Door == permission.DoorNetConnect || u.Door == permission.DoorNetListen:
 		return u.netLine()
+	case u.Door == permission.DoorModel && u.Error != "":
+		return fmt.Sprintf("%s asked the model (%s: %s)", u.Entry, u.Error, u.Message)
+	case u.Door == permission.DoorModel:
+		return fmt.Sprintf("%s asked the model: %s input and %s output tokens, %s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), FormatMicroUSD(u.Model.CostMicroUSD))
 	case u.Files != nil:
 		return filesLine(u.Entry, u.Files.Changes())
 	}

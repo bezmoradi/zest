@@ -191,6 +191,7 @@ type usageRecord struct {
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
 	Compactions        int64   `json:"compactions,omitzero"`
+	Purpose            string  `json:"purpose,omitempty"`
 }
 
 type webRecord struct {

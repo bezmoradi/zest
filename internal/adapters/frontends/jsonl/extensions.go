@@ -1,6 +1,9 @@
 package jsonl
 
-import "github.com/bezmoradi/zest/internal/core/agent/domain"
+import (
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
 
 type extensionRunRecord struct {
 	header
@@ -57,6 +60,9 @@ type extensionIORecord struct {
 	Files         *filesRecord `json:"files,omitempty"`
 	DurationMS    int64        `json:"duration_ms"`
 	netRecord
+	InputTokens  int64    `json:"input_tokens,omitempty"`
+	OutputTokens int64    `json:"output_tokens,omitempty"`
+	CostUSD      *float64 `json:"cost_usd,omitempty"`
 }
 
 type netRecord struct {
@@ -105,6 +111,10 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 		netRecord:     netRecord(u.Net),
 	}
 	rec.Host, rec.ServerName = s.exact(u.Net.Host), s.exact(u.Net.ServerName)
+	if u.Door == permission.DoorModel {
+		cost := usd(u.Model.CostMicroUSD)
+		rec.InputTokens, rec.OutputTokens, rec.CostUSD = u.Model.InputTokens, u.Model.OutputTokens, &cost
+	}
 	for _, a := range u.Argv {
 		rec.Argv = append(rec.Argv, s.exact(a))
 	}

@@ -72,6 +72,13 @@ type wireDoor struct {
 	Files         *wireFiles `json:"files,omitzero"`
 	DurationMS    int64      `json:"duration_ms"`
 	wireNet
+	wireModel
+}
+
+type wireModel struct {
+	InputTokens  int64 `json:"input_tokens,omitzero"`
+	OutputTokens int64 `json:"output_tokens,omitzero"`
+	CostMicroUSD int64 `json:"cost_micro_usd,omitzero"`
 }
 
 type wireNet struct {
@@ -103,7 +110,7 @@ func encodeDoor(w *wireEntry, e domain.Entry) {
 	door := &wireDoor{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Decision: d.Decision,
 		Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes, Remote: d.Remote, DurationMS: d.DurationMS,
-		Path: d.Path, wireNet: wireNet(d.Net),
+		Path: d.Path, wireNet: wireNet(d.Net), wireModel: wireModel(d.Model),
 	}
 	if f := d.Files; f != nil {
 		door.Files = &wireFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}
@@ -138,7 +145,7 @@ func decodeDoor(w wireEntry, e *domain.Entry) error {
 	e.Door = domain.DoorRecord{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Ran: d.ExitCode != nil,
 		Decision: d.Decision, Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes,
-		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path, Net: domain.DoorNet(d.wireNet),
+		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path, Net: domain.DoorNet(d.wireNet), Model: domain.DoorModel(d.wireModel),
 	}
 	if f := d.Files; f != nil {
 		e.Door.Files = &domain.DoorFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}

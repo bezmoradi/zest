@@ -1,0 +1,65 @@
+scenarios:
+  - id: ext-105
+    name: "zest.model sends a side request through the session's provider and model with the extension's system and messages and no tools, returns the answer with Zest's stop and the tokens, counts its cost in the run with a usage record of purpose extension and an extension_io record, and once the run's spending limit is reached answers limit without sending the side request, before the run ends at that limit"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "model {\"system\":\"You classify ${run.id}.\",\"messages\":[{\"role\":\"user\",\"text\":\"why ${run.id}\"},{\"role\":\"assistant\",\"text\":\"Because\"},{\"role\":\"user\",\"text\":\"say more\"}],\"max_tokens\":64}\n" } } } }
+            - { anthropic: { text: "flaky ${run.id}", usage: { input_tokens: 812, output_tokens: 9 } } }
+            - { anthropic: { text: "Classified ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "model {\"messages\":[{\"role\":\"user\",\"text\":\"first ${run.id}\"}],\"max_tokens\":16}\nmodel {\"messages\":[{\"role\":\"user\",\"text\":\"second ${run.id}\"}],\"max_tokens\":16}\n" } } } }
+            - { anthropic: { text: "costly ${run.id}", usage: { input_tokens: 2000000, output_tokens: 9 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-105-${run.id}", x, "wasm:door-tool-model", pin, "grants = [\"model\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: side
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-105-${run.id}", project, "Classify for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: usage, purpose: extension, input_tokens: 812, output_tokens: 9 }
+              - { type: extension_io, extension: x, kind: tool, door: model, input_tokens: 812, output_tokens: 9 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.system[0].text": "You classify ${run.id}."
+            "$.entries[1].body.messages[0].content[0].text": "why ${run.id}"
+            "$.entries[1].body.messages[1].content[0].text": "Because"
+            "$.entries[1].body.messages[2].content[0].text": "say more"
+            "$.entries[1].body.max_tokens": 64
+          absent: ["$.entries[1].body.tools"]
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": ["\"text\":\"flaky ${run.id}\"", "\"stop\":\"finished\"", "\"input_tokens\":812", "\"output_tokens\":9"]
+      - id: limited-config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-105-limit-${run.id}", x, "wasm:door-tool-model", pin, "grants = [\"model\"]\ntool = {}\n\n[agent]\nmax_run_cost_usd = 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limited
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-105-limit-${run.id}", project, "Spend for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": limit }
+          any:
+            $.stdout_json.records:
+              - { type: usage, purpose: extension, input_tokens: 2000000 }
+              - { type: extension_io, extension: x, kind: tool, door: model, error: limit }
+      - id: spent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[4].body.messages[0].content[0].text": "first ${run.id}"
+            "$.entries[5].body.messages[0].content[0].text": "Spend for ${run.id}"

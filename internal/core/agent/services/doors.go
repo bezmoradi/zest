@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -177,6 +178,62 @@ func refusalText(d permission.Decision) string {
 	return d.Reason
 }
 
+const doorModelPurpose = "extension"
+
+func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain.DoorModel) (domain.DoorModelResult, error) {
+	rn := k.rn
+	k.mu.Lock()
+	over := rn.budget.OverCost()
+	k.mu.Unlock()
+	if over {
+		return domain.DoorModelResult{Refused: &domain.DoorError{Code: domain.DoorLimit, Message: "the run reached its spending limit (agent.max_run_cost_usd)"}}, nil
+	}
+	messages := make([]conversation.Message, 0, len(m.Messages))
+	for _, msg := range m.Messages {
+		role := conversation.RoleUser
+		if msg.Role == domain.DoorModelAssistant {
+			role = conversation.RoleAssistant
+		}
+		messages = append(messages, conversation.Message{Role: role, Blocks: []conversation.Block{{Kind: conversation.BlockText, Text: msg.Text}}})
+	}
+	req := conversation.Request{
+		Model: rn.cfg.Model, System: m.System, Messages: messages, MaxOutputTokens: m.MaxTokens,
+		Trace: conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: scope.CallID},
+	}
+	resp, err := rn.callModel(doorModelPurpose, req, func() (conversation.Response, error) {
+		return rn.deps.Provider.Stream(ctx, req, func(conversation.TextDelta) {})
+	})
+	usage := resp.Usage
+	if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
+		usage = perr.Usage
+	}
+	if usage != (conversation.Usage{}) {
+		if cerr := k.countModel(usage); cerr != nil {
+			return domain.DoorModelResult{}, cerr
+		}
+	}
+	result := domain.DoorModelResult{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CostMicroUSD: max(usage.CostMicroUSD, 0)}
+	if err != nil {
+		result.Refused = &domain.DoorError{Code: domain.DoorFailed, Message: err.Error()}
+		return result, nil
+	}
+	result.Text, result.Stop = domain.ExtensionText(resp.Message.Text(), rn.cfg.HiddenKeys), domain.ModelStop(resp.Stop.Kind)
+	return result, nil
+}
+
+func (k *doorKeeper) countModel(u conversation.Usage) error {
+	rn := k.rn
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := rn.recordUsage(u); err != nil {
+		return err
+	}
+	if err := rn.countUsageFor(u, doorModelPurpose); err != nil {
+		return &outputFailure{err}
+	}
+	return nil
+}
+
 func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domain.DoorUse) error {
 	rn := k.rn
 	var env []domain.EnvValue
@@ -199,7 +256,7 @@ func doorRecord(u domain.DoorUse) session.DoorRecord {
 		Entry: u.Entry, Kind: u.Kind, Door: string(u.Door), Error: u.Error, Message: u.Message, Argv: u.Argv, Dir: u.Dir,
 		ExitCode: u.ExitCode, Ran: u.Ran, Decision: u.Decision, Method: u.Method, URL: u.URL, Status: u.Status,
 		SentBytes: u.SentBytes, ReceivedBytes: u.ReceivedBytes, Remote: u.Remote, DurationMS: u.Duration.Milliseconds(),
-		Path: u.Path, Files: fileRecord(u.Files), Net: session.DoorNet(u.Net),
+		Path: u.Path, Files: fileRecord(u.Files), Net: session.DoorNet(u.Net), Model: session.DoorModel(u.Model),
 	}
 }
 

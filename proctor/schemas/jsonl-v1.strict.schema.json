@@ -865,6 +865,9 @@
         "compactions": {
           "type": "integer",
           "minimum": 1
+        },
+        "purpose": {
+          "const": "extension"
         }
       },
       "required": [
@@ -1068,7 +1071,8 @@
             "files.write",
             "net.connect",
             "net.listen",
-            "state"
+            "state",
+            "model"
           ]
         },
         "error": {
@@ -1175,6 +1179,18 @@
             "deleted": {"type": "array", "items": {"type": "string"}},
             "more": {"type": "integer", "minimum": 1}
           }
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
         },
         "duration_ms": {
           "type": "integer",

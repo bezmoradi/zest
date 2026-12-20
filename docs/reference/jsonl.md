@@ -208,7 +208,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `action_id` | string | the call the run was for |
 | `extension` | string | the extension's name |
 | `kind` | string | the run's kind, as in `extension_run` |
-| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect`, `net.listen` or `state` |
+| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect`, `net.listen`, `state` or `model` |
 | `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed`; for `state`, `nospc` when a write would pass the folder's 256 MiB, once per run |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
@@ -224,6 +224,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `ended` | string, optional | for `net`, how the handle ended: `closed`, `peer_closed`, `timed_out`, `error` or `request_end` |
 | `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
 | `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
+| `input_tokens`, `output_tokens`, `cost_usd` | integer, integer, number, optional | for `model`, the side request's tokens and cost |
 | `duration_ms` | integer | how long the use took |
 
 ```json
@@ -276,6 +277,7 @@ Tokens and cost of one model reply.
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
 | `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
+| `purpose` | string, optional | `extension` for an extension's side request through its `model` door; absent for the conversation's own requests |
 
 Costs are Zest's estimate from list prices, not the bill.
 

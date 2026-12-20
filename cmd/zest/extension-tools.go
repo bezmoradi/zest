@@ -55,12 +55,16 @@ func (k hookKeeper) File(ctx context.Context, scope agentdomain.DoorScope, f age
 	return k.hooks.File(ctx, scope, f)
 }
 
+func (k hookKeeper) Model(ctx context.Context, scope agentdomain.DoorScope, m agentdomain.DoorModel) (agentdomain.DoorModelResult, error) {
+	return k.hooks.Model(ctx, scope, m)
+}
+
 func (k hookKeeper) Record(ctx context.Context, scope agentdomain.DoorScope, use agentdomain.DoorUse) error {
 	return k.hooks.Record(ctx, scope, use)
 }
 
 func doorKeeperOf(hooks agentdomain.DoorHooks) agentports.DoorKeeper {
-	if hooks.Exec == nil || hooks.File == nil || hooks.Record == nil {
+	if hooks.Exec == nil || hooks.File == nil || hooks.Model == nil || hooks.Record == nil {
 		return nil
 	}
 	return hookKeeper{hooks: hooks}

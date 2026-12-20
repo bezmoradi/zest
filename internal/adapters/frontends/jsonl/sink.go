@@ -306,6 +306,7 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		Estimated:          u.Estimated,
 		PriceAssumed:       u.PriceAssumed,
 		Compactions:        u.Compactions,
+		Purpose:            ev.UsagePurpose,
 	}
 }
 
