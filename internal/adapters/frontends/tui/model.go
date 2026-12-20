@@ -22,6 +22,7 @@ import (
 const (
 	keyGuard        = 400 * time.Millisecond
 	typedFlush      = 8 * time.Millisecond
+	largePasteBytes = 1 << 20
 	minWidth        = 20
 	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
 	tooNarrow       = "too narrow: widen the window"
@@ -396,6 +397,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		flushed := m.flushTyped()
 		m.pasted = time.Now()
 		msg.Content = unixLineEndings(msg.Content)
+		if len(msg.Content) >= largePasteBytes {
+			flushed = tea.Batch(flushed, releaseMemory)
+		}
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
 			return flushed
 		}

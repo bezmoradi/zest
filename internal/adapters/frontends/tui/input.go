@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -264,14 +265,7 @@ func (m *model) paste(text string) bool {
 	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
-	shown := m.input.Value() + "\n" + m.draft
-	kept := m.pastes[:0]
-	for _, p := range m.pastes {
-		if strings.Contains(shown, p.label) {
-			kept = append(kept, p)
-		}
-	}
-	m.pastes = kept
+	m.prunePastes()
 	count := plural(lines, "line", "lines")
 	label := chipLabelHead + ", " + count + "]"
 	for n := 2; m.chipTaken(label); n++ {
@@ -280,6 +274,27 @@ func (m *model) paste(text string) bool {
 	m.pastes = append(m.pastes, pastedText{label: label, text: text})
 	m.input.InsertString(label)
 	return true
+}
+
+func (m *model) prunePastes() int {
+	shown := m.input.Value() + "\n" + m.draft
+	kept := m.pastes[:0]
+	dropped := 0
+	for _, p := range m.pastes {
+		if strings.Contains(shown, p.label) {
+			kept = append(kept, p)
+		} else {
+			dropped += len(p.text)
+		}
+	}
+	clear(m.pastes[len(kept):])
+	m.pastes = kept
+	return dropped
+}
+
+func releaseMemory() tea.Msg {
+	debug.FreeOSMemory()
+	return nil
 }
 
 func (m *model) chipTaken(label string) bool {

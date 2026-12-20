@@ -231,6 +231,9 @@ func (m *model) interrupt() tea.Cmd {
 		m.input.Reset()
 		m.quitArm = time.Time{}
 		m.clearHint()
+		if m.prunePastes() >= largePasteBytes {
+			return releaseMemory
+		}
 		return nil
 	}
 	if !m.quitArm.IsZero() && time.Since(m.quitArm) <= quitWindow {

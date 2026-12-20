@@ -362,6 +362,13 @@ A fast drag used to leave old copies of the input box's horizontal lines, one pe
 - Steps: in iTerm2, Ghostty, kitty and Terminal.app, start `zest`, click another window, then click back. Repeat with `ui.notify = "off"`.
 - Expected: while another window has focus, no cursor box shows in the input; it is back after `›` when the window has focus again. With `ui.notify = "off"`, and in a terminal that doesn't report focus, the cursor stays as it was.
 
+### HC-278: Memory after a large paste
+
+Proctor reads a step's own process, not the Zest a tmux pane runs, so a paste's memory is checked by hand. Measure the physical footprint, what Activity Monitor shows, since macOS keeps memory Go has given back in `ps`'s RSS until another program needs it.
+
+- Steps: on macOS, start `zest` in tmux against the simulator, then load a 20 MB text file of short lines into a tmux buffer and paste it with `tmux paste-buffer -p`. Once the input shows `[pasted text, … lines]`, wait 3 seconds and run `footprint -p <zest's pid>`; press Ctrl+C to clear the input, wait 3 seconds and run it again. On Linux, read `VmRSS` in `/proc/<pid>/status` at the same points.
+- Expected: about 60 MB after the paste and about 20 MB after Ctrl+C on macOS (before this check existed: 430 MB both times), and on Linux an RSS that falls back to within about 50 MB of what it was before the paste.
+
 ## Command tool and hook checks
 
 The main Proctor suite has no Docker, so how command tools and hooks run under `--isolate` is checked by hand.
