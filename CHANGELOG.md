@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- [telemetry.md](docs/reference/telemetry.md) says why Zest sends no OpenTelemetry logs or events: the GenAI conventions make their events optional, and the spans and metrics already hold what they would.
 - Telemetry's `execute_tool build` span carries `zest.build.tasks`, the handoff's task count, and `zest.build.report`, whether the builder's report was complete, and the trace file gets a `build_report` record ([telemetry.md](docs/reference/telemetry.md)).
 - In builder mode, the builder ends each build with a `build_report` call that gives every task ID a status, `done`, `not_done` or `blocked`, with its evidence, and lists its decisions, the problems it found and its changes outside the tasks. Zest sends a report that misses an ID, names an unknown one or lacks evidence back once, and marks the next one incomplete if it still falls short; the main conversation gets the report in one fixed form, and the terminal UI, `--print`, `--output jsonl` (`report` on the `build` call's `action_result`), ACP and the journal show it ([builder.md](docs/reference/builder.md#the-report)).
 - **Breaking:** in builder mode, `build` takes numbered tasks, `tasks`, each with an `id`, the `task` and `done_when`, beside `task`, which now says what the whole handoff is for; `fresh: true` starts a new builder with a new conversation. The JSONL `build` action, the hook `action` and the journal's `build` action carry `tasks` and `fresh` ([builder.md](docs/reference/builder.md)).

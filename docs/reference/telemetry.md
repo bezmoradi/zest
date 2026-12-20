@@ -62,6 +62,16 @@ Metrics:
 
 Metric attributes hold no session, run or call ID. Each Zest process is its own metric source, though: its random `service.instance.id` starts a new set of series every time Zest starts, which a Prometheus-style backend turns into an `instance` label. Where active series cost money, have the collector drop or aggregate away `service.instance.id`.
 
+## No logs or events
+
+Zest sends traces and metrics only, no OpenTelemetry logs or events, on purpose:
+
+- **The conventions make GenAI events optional.** Version 1.41.0 defines two: `gen_ai.client.inference.operation.details`, an opt-in event that holds a request's messages apart from the trace, and `gen_ai.evaluation.result`, for scoring a model's output, which Zest doesn't do.
+- **The spans already hold what that event would.** With `include_content = true`, Zest puts the system instructions, the messages and the tool calls on the spans, which is one of the patterns the conventions name. Sending the same content again as events would double what reaches the collector, and with it the code and output a collector holds.
+- **What you watch is in the spans and metrics.** A run's outcome, each request's tokens, cost, time and failure kind, and each tool call's approval and outcome are span attributes and metrics, and an error is a span's status and `error.type`.
+
+The one thing events would add is content kept apart from the trace's sampling. If you sample traces and still need every prompt, keep the [trace file](trace.md) with `--trace` instead.
+
 ## What is never sent
 
 - **The API key**, in any form, and no request header Zest sends to the model.
