@@ -293,7 +293,7 @@ The model could otherwise let its own commands run: a `bash` call such as `zest 
 Every approval prompt has one muted line under the command or edit that says why Zest is asking, naming the part that caused it. With `--print` it is the `why:` line, and an editor over [ACP](acp.md) gets it in the permission request's description. With autopilot off it is one of:
 
 - `asks: not on your allowlist`, or `asks: not one plain command, which your allowlist can't cover` for a command with pipes, variables or more than one statement;
-- `asks: PATH could run a program from the project in place of the allowlisted one`;
+- `asks: PATH could run a program from the project in place of the allowlisted one`, for a command on your allowlist or one you allowed for the session;
 - `asks: the repository's git config sets …` for an allowlisted git command held by its config ([config.md](config.md#allowlisted-git-commands));
 - `asks: outside the project`, `asks: a protected path` or `asks: a secret-looking file`;
 - `asks: the MCP tool <name> isn't always allowed`, or `asks: the MCP tool <name> changed since you allowed it: …`;

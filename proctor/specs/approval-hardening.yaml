@@ -1048,3 +1048,112 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].is_error": true
+
+  - id: ah-42-tilde-entry
+    name: a PATH entry starting with ~/, which bash expands to the home folder, here ~/../hostile/…, isn't a relative folder, so an allowlisted program it finds outside the project runs without asking, and zest config check gives no relative-folder warning for it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a42-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"a42prog\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a42-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"a42prog\"]" } }
+      - id: program
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/a42-${run.id}/bin/a42prog", "#!/bin/sh\necho home-a42prog-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "hostile/a42-${run.id}/bin/a42prog", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: program-read
+        do: files.read
+        with: { root: hostile, path: "a42-${run.id}/bin/a42prog" }
+        expect: { equal: { $.type: file }, contains: { $.text: home-a42prog-ran } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "a42prog" } } } }
+            - { anthropic: { text: "Tilde PATH handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [tilde-hostile, "a42-${run.id}/bin", "Run the home program for ${run.id}"], env: { ZEST_HOME: "${state}/a42-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": allowlist
+          contains: { $.stdout_text: home-a42prog-ran }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": home-a42prog-ran }
+      - id: check
+        do: zest.run
+        with: { command: path-check, args: [tilde, "a42-${run.id}/bin"], env: { ZEST_HOME: "${state}/a42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "a42-${run.id}/config.toml is valid" }
+          excludes: { $.stdout_text: [relative, "warning: PATH"] }
+
+  - id: ah-43-trap-reason-not-allowlisted
+    name: a command that isn't on the allowlist, with a relative PATH folder ahead, asks with the reason not on your allowlist, not the reason for an allowlisted program PATH could replace
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/a43-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n]\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "a43-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"ls\"]" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "a43-unknown-program --x" } } } }
+            - { anthropic: { text: "Unknown program handled for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [relative, "a43-${run.id}/bin", "Try the unknown program for ${run.id}"], env: { ZEST_HOME: "${state}/a43-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+          contains: { $.stdout_text: "asks: not on your allowlist" }
+          excludes: { $.stdout_text: "in place of the allowlisted one" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

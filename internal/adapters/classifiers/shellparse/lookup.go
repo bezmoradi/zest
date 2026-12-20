@@ -5,17 +5,19 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const executeAccess = 1
 
-func pathTrap(name, pathList, root string) string {
+func pathTrap(name, pathList, root string, homeOf func(string) (string, bool)) string {
 	if name == "" || strings.Contains(name, "/") {
 		return ""
 	}
@@ -34,12 +36,13 @@ func pathTrap(name, pathList, root string) string {
 	if pathList == "" {
 		return fmt.Sprintf("PATH is empty, so bash may look for %s in the folder the command runs in", name)
 	}
-	for _, dir := range filepath.SplitList(pathList) {
+	for _, entry := range filepath.SplitList(pathList) {
+		dir := domain.ExpandPathEntry(entry, homeOf)
 		switch {
 		case dir == "":
 			return fmt.Sprintf("PATH has an empty entry, which means the folder the command runs in, ahead of where %s is found, so the project can supply %s", name, name)
 		case !filepath.IsAbs(dir):
-			return fmt.Sprintf("PATH lists the relative folder %q ahead of where %s is found, so the project can supply %s", dir, name, name)
+			return fmt.Sprintf("PATH lists the relative folder %q ahead of where %s is found, so the project can supply %s", entry, name, name)
 		}
 		candidate := filepath.Join(dir, name)
 		if !executable(candidate) {
@@ -54,6 +57,23 @@ func pathTrap(name, pathList, root string) string {
 		return ""
 	}
 	return ""
+}
+
+func UserHome(name string) (string, bool) {
+	if name != "" {
+		return accountHome(user.Lookup(name))
+	}
+	if home, ok := os.LookupEnv("HOME"); ok {
+		return home, true
+	}
+	return accountHome(user.Current())
+}
+
+func accountHome(account *user.User, err error) (string, bool) {
+	if err != nil {
+		return "", false
+	}
+	return account.HomeDir, true
 }
 
 func executable(path string) bool {

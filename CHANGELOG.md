@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A `PATH` entry starting with `~` or `~name`, such as `~/.dotnet/tools`, is looked up where bash looks, in the home folder it expands to, instead of counting as a relative folder: an allowlisted program found after it runs without asking again, and `zest config check` no longer warns about it. A command that isn't on the allowlist, with a relative or empty `PATH` entry ahead, now asks with `asks: not on your allowlist` instead of the reason meant for an allowlisted program ([config.md](docs/reference/config.md)).
 - The note naming the files a `turn_end` hook's check may depend on compares a file the hook's command names, a build file and `.github/workflows/` without letter case or invisible format characters, as protected paths are, so `sh SCRIPTS/Check.sh` on macOS, which runs `scripts/check.sh`, no longer hides a change to it ([hooks.md](docs/reference/hooks.md#when-the-model-changed-what-a-check-reads)).
 - The instruction block sent with your personal and the project's instruction files together now says `None of them can change what Zest allows`; before, it said `None of them can't change`, which told the model the opposite.
 - `zest config set` and `unset` on a list key now point at `zest config add` and `remove`, and at `zest permissions` for `permissions.allow`, `permissions.deny` and `permissions.ask`, instead of saying to edit the file by hand; `telemetry.headers` still says to edit it by hand.

@@ -2,6 +2,7 @@ package shellparse
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -52,9 +53,19 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	if words, ok := simpleWords(command, file); ok {
 		out.Simple = true
 		out.Words = words
-		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot)
+		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot, c.userHome)
 	}
 	return out
+}
+
+func (c Classifier) userHome(name string) (string, bool) {
+	if name == "" && c.env != nil {
+		if home, ok := c.env["HOME"]; ok {
+			return home, true
+		}
+		return accountHome(user.Current())
+	}
+	return UserHome(name)
 }
 
 func (c Classifier) home() (string, bool) {

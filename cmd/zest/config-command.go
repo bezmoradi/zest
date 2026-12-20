@@ -317,7 +317,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range configs.Lint(cfg, shellparse.RepositoryTop) {
+	for _, w := range configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

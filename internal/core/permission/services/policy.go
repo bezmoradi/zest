@@ -298,6 +298,11 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 	return domain.Decision{}, false
 }
 
+func (p *Policy) onAllowlist(req domain.ApprovalRequest) bool {
+	_, listed := p.listed(req)
+	return listed
+}
+
 func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
 	if p.cfg.Allowlist != nil {
 		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
@@ -498,7 +503,7 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		switch {
 		case !req.Shell.Simple:
 			return domain.AsksNotPlain
-		case req.Shell.PathTrap != "":
+		case req.Shell.PathTrap != "" && p.onAllowlist(req):
 			return domain.AsksPathTrap
 		}
 		if why := p.alwaysAsksWhy(req); why != "" {
