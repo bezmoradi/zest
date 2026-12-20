@@ -10,7 +10,7 @@ import (
 const (
 	detailKeys      = "↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close"
 	detailEmpty     = "no tool output yet in this session"
-	detailChrome    = 3
+	detailChrome    = 2
 	lastOutputTitle = "Last tool output"
 )
 
@@ -47,7 +47,7 @@ func (m *model) openDetail() tea.Cmd {
 }
 
 func (m *model) detailRows() int {
-	return max(m.height-detailChrome, 1)
+	return max(m.frameRows()-detailChrome, 1)
 }
 
 func (m *model) detailKey(stroke string) tea.Cmd {

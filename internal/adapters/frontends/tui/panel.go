@@ -983,15 +983,18 @@ func (m *model) panelLines() []string {
 		rows := m.settingRows()
 		p.row = min(p.row, len(rows)-1)
 		lines = append(lines, wrapSpans([]span{{"Settings", th.strong}, {separator + "saved in ", th.muted}, {shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width)...)
+		shown := make([][]string, 0, len(rows))
 		for i, r := range rows {
 			lead, style := span{"  ", th.plain}, th.plain
 			if i == p.row {
 				lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 			}
 			label := settingLabels[r.kind]
-			lines = append(lines, fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{r.value, th.plain}), m.width))
+			shown = append(shown, []string{fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{r.value, th.plain}), m.width)})
 		}
-		return append(lines, wrapSpans([]span{{panelRowsKeys, th.muted}}, m.width)...)
+		keys := wrapSpans([]span{{panelRowsKeys, th.muted}}, m.width)
+		lines = append(lines, m.visibleRows(shown, p.row, len(lines)+len(keys))...)
+		return append(lines, keys...)
 	}
 	if p.text {
 		keys := panelLimitKeys
@@ -1043,15 +1046,19 @@ func (m *model) panelLines() []string {
 
 func (m *model) visibleChoices(rows [][]string, head int) []string {
 	p := m.panel
-	room := m.approvalRoom() - head
 	if p.note != "" {
-		room -= len(wrapSpans([]span{{p.note, m.th.muted}}, m.width))
+		head += len(wrapSpans([]span{{p.note, m.th.muted}}, m.width))
 	}
+	return m.visibleRows(rows, p.pick, head)
+}
+
+func (m *model) visibleRows(rows [][]string, pick, reserved int) []string {
+	p := m.panel
 	if p.problem != "" {
-		room -= len(problemRows(m.th, p.problem, m.width))
+		reserved += len(problemRows(m.th, p.problem, m.width))
 	}
-	room = max(room, 1)
-	pick := min(max(p.pick, 0), len(rows)-1)
+	room := max(m.approvalRoom()-reserved, 1)
+	pick = min(max(pick, 0), len(rows)-1)
 	p.top = min(p.top, pick)
 	for p.top < pick && linesIn(rows[p.top:pick+1]) > room {
 		p.top++

@@ -82,6 +82,10 @@ Zest snapshots the project once before a task's first command or edit and once w
 - **A session that never got a prompt leaves nothing.** The first snapshot starts before the journal exists, so the session takes its lock as it opens; one that ends without a journal deletes its snapshot, and each start deletes the snapshots of sessions with no journal whose lock no process holds, which covers a crash.
 - **Racily clean files stay exact.** Git rereads a file whose modification time isn't older than the index, so a change made in the same second as the previous snapshot is still caught.
 
+## Why the terminal UI never draws on the screen's top row
+
+Bubble Tea draws Zest's input, lists and panels as an inline frame below the conversation, and redraws the whole frame whenever its height changes, erasing from the frame's top-left cell to the bottom of the screen. When that cell is the screen's top-left corner, tmux and other terminals take the erase for a clear and copy the screen into the scrollback first, so every frame of a shrinking `/` list or panel stayed in the scrollback (seen in bubbletea v2.3.0 and v2.4.1). So no frame is taller than the screen less one row (`frameRows` in `internal/adapters/frontends/tui/view.go`), long lists scroll inside that room, and `/clear` prints its erase as a line above the frame, so the frame starts on the second row.
+
 ## Pinned versions
 
 | Tool | Version | Where |

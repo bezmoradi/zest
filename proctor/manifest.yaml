@@ -125,6 +125,8 @@ specifications:
     path: specs/pricing.yaml
   - id: screen
     path: specs/screen.yaml
+  - id: screen-frames
+    path: specs/screen-frames.yaml
   - id: export
     path: specs/export.yaml
   - id: effort

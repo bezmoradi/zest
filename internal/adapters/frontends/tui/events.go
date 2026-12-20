@@ -218,7 +218,7 @@ func (m *model) settleLive() {
 	if settled == 0 {
 		return
 	}
-	room := m.height - len(m.bottomLines()) - len(m.pollLine()) - 2
+	room := m.frameRows() - len(m.bottomLines()) - len(m.pollLine()) - 1
 	if len(renderBlocks(blocks, m.th, max(m.width-2, 1), true)) <= room {
 		return
 	}

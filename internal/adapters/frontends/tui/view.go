@@ -53,7 +53,7 @@ func (m *model) view() tea.View {
 	poll := m.pollLine()
 	var top []string
 	if m.live != nil {
-		top = m.liveLines(m.height - len(bottom) - len(poll) - 2)
+		top = m.liveLines(m.frameRows() - len(bottom) - len(poll) - 1)
 	}
 	lines := []string{""}
 	lines = append(lines, top...)
@@ -131,8 +131,12 @@ func (m *model) approvalBottom() []string {
 	return []string{rule, m.statusLine(false)}
 }
 
+func (m *model) frameRows() int {
+	return m.height - 1
+}
+
 func (m *model) approvalRoom() int {
-	return m.height - len(m.approvalBottom()) - 1
+	return m.frameRows() - len(m.approvalBottom()) - 1
 }
 
 func (m *model) recoveryInfo(bar string, inner int) []string {
@@ -156,9 +160,9 @@ func (m *model) bottomLines() []string {
 	lines = append(lines, rule)
 	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
-		lines = append(lines, m.menuLines(items, m.height-len(lines)-3)...)
+		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
 	} else if items := m.fileItems(); len(items) > 0 {
-		lines = append(lines, m.fileLines(items, m.height-len(lines)-4)...)
+		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-4)...)
 	}
 	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
 	return lines
