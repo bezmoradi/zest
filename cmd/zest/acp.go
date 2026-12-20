@@ -349,7 +349,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
 	switch {
 	case auto:
-		notices = append(notices, autopilotConfigNotice)
+		notices = append(notices, autopilotNotice(false, h.readOnly))
 	case homeNotice != "":
 		notices = append(notices, homeNotice)
 	}

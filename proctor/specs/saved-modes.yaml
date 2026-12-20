@@ -164,7 +164,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
   - id: sm-04-acp-config-modes
-    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, and offers only the read tools
+    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says read-only mode wins over autopilot and where each came from, and offers only the read tools
     steps:
       - id: state
         do: zest.run
@@ -224,6 +224,8 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[?@.configId=='mode'].currentValue": "autopilot"
             "$.stdout_json.got.new.result.configOptions[?@.configId=='read_only'].currentValue": "on"
             $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: ["autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on.", "read-only mode is on, as agent.read_only in the config file says: the model can only read"] }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
       - id: requests

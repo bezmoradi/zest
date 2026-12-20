@@ -127,8 +127,10 @@ func checkEndpointVariable(name, raw string) error {
 	}
 	u, err := url.Parse(raw)
 	switch {
-	case err == nil && u.User != nil, err != nil && strings.Contains(raw, "@"):
+	case err == nil && u.User != nil:
 		return SettingError(fmt.Sprintf("%s must not hold a user name or password: put credentials in %s", name, envHeaders))
+	case err != nil && strings.Contains(raw, "@"):
+		return SettingError(fmt.Sprintf("%s isn't an http or https URL Zest can read; its value isn't shown, since it may hold a password", name))
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, raw))
 	}
