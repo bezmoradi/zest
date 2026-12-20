@@ -17,6 +17,7 @@ zest acp setup
 | `--isolate`, `--isolate=false` | Run each session's commands in a container, or on this machine, overriding `shell.runner` ([Container isolation](isolation.md)). As with `--resume`, a session keeps the runner it started with, so resuming it with the other one fails and says which flag to use. MCP servers are off under `--isolate`, the editor's included. |
 | `--model <id>` | The model for new sessions, and for resumed ones from their next request. It takes what `--model` for `zest` takes ([Commands](commands.md)). The editor can switch it per session. |
 | `--effort <level>` | The effort level, as `--effort` for `zest` ([Commands](commands.md)). The editor can switch it per session. |
+| `--read-only` | Start every session in [read-only mode](commands.md#read-only-mode), as `--read-only` for `zest` does; `agent.read_only = true` in the config file does the same, and `--read-only=false` overrides it. The editor sees it as the `read_only` option. |
 
 `zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags that only make sense in a terminal, such as `--print`, `--autopilot`, `--resume` and `--continue`: approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
 

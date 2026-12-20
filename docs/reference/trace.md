@@ -32,6 +32,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `run_start` | when a run starts | `session_id`, `provider`, `model` |
 | `run_end` | when a run has ended | `reason` (as in `--output jsonl`'s `run_end`), `exit_code`, `duration_ms` |
 | `model_call` | after each model request, its retries included | `purpose` (`turn`, `summary`, `compaction` or `review_merge`), `provider`, `model`, `max_output_tokens`, `duration_ms`; after an answer `response_model`, `request_id`, `stop`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` and `cost_micro_usd`, counting a compaction's own tokens; after a failure `error_kind` and `error` |
+| `snapshot` | after each [undo snapshot](commands.md#undo) of the project is taken | `of` (`the project as the session opened`, `before this task`, `after this task` or `the project after these calls`), `ok` (false when it failed), `duration_ms` |
 | `hook` | after each [hook](hooks.md) ran | `call_id` for `before_tool` and `after_tool`, `event`, `command`, `status`, `duration_ms` |
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
