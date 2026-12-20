@@ -3,10 +3,13 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 type stream struct {
@@ -55,7 +58,7 @@ type request struct {
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -78,7 +81,7 @@ func describeKinds(d *description) {
 		d.Kinds = map[string]any{"output_filter": filter, "command_check": empty, "edit_check": empty, "tool": toolKind{Tools: []tool{{Name: "run", Description: "Run the extension's tool.", InputSchema: map[string]any{"type": "object"}}}}}
 	}
 	switch variant {
-	case "spin":
+	case "spin", "sleep5":
 		d.Resources.TimeoutSeconds = 2
 	case "oom":
 		d.Resources.MemoryMiB = 16
@@ -166,6 +169,11 @@ func filter(req request) {
 	}
 	var out string
 	switch variant {
+	case "doors-probe":
+		out = doorsProbe()
+	case "sleep5":
+		time.Sleep(5 * time.Second)
+		out = text
 	case "tag-a", "tag-b":
 		out = strings.TrimRight(text, "\n") + "[" + strings.TrimPrefix(variant, "tag-") + "]\n"
 	default:
@@ -178,6 +186,14 @@ func filter(req request) {
 		out = strings.Join(kept, "\n") + "\n"
 	}
 	respond("output_filter", map[string]any{"action": "replace", f.Source: replacement(f.Source, out)})
+}
+
+func doorsProbe() string {
+	token, tokenSet := os.LookupEnv("GITHUB_TOKEN")
+	other, otherSet := os.LookupEnv("WX_OTHER")
+	buf := make([]byte, 16)
+	_, err := rand.Read(buf)
+	return fmt.Sprintf("GITHUB_TOKEN=%q set=%v WX_OTHER=%q set=%v real-clock=%v random=%s err=%v\n", token, tokenSet, other, otherSet, time.Now().After(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)), hex.EncodeToString(buf), err)
 }
 
 func replacement(source, text string) map[string]any {

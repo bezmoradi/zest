@@ -260,6 +260,15 @@ func activeExtension(entry configs.Extension, loaded agentdomain.LoadedExtension
 	if !entry.Use.Check {
 		active.CheckTools = nil
 	}
+	if unavailable != "" {
+		return active
+	}
+	active.Doors = entry.Grants
+	for _, d := range entry.Grants {
+		if value, set := os.LookupEnv(d.Target); d.Kind == permission.DoorEnv && set {
+			active.Env = append(active.Env, agentdomain.EnvValue{Name: d.Target, Value: value})
+		}
+	}
 	return active
 }
 

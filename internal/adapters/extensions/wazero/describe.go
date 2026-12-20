@@ -82,7 +82,7 @@ func (l *Loader) describe(ctx context.Context, name string, compiled wazero.Comp
 	runCtx, cancel := context.WithTimeout(ctx, describeDeadline)
 	defer cancel()
 	stdout := &capturedOutput{limit: describeAnswerBytes}
-	if err := runInstance(runCtx, l.runtime, compiled, describeMemoryBytes, describeRequest(), stdout); err != nil {
+	if err := runInstance(runCtx, l.runtime, compiled, domain.ActiveExtension{}, describeMemoryBytes, describeRequest(), stdout); err != nil {
 		if ctx.Err() != nil {
 			return domain.ExtensionDescription{}, ctx.Err()
 		}

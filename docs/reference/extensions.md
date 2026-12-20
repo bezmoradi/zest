@@ -2,7 +2,7 @@
 
 An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the doors you allowed when you installed it.
 
-This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). The doors themselves come in a later release: until then every host function answers as it does in `describe`, and the tools of an extension that holds a door aren't offered.
+This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). Of the doors, `env`, `clock` and `random` work ([what the doors give](#what-the-doors-give)); the others come in a later release: until then every host function answers as it does in `describe`, and the tools of an extension that holds a door aren't offered.
 
 ## Trust
 
@@ -101,6 +101,14 @@ A door string names what the extension may reach. `<folder>` is `{project}` (the
 `net.listen` takes only a literal IP address or `*`, since a name could lead to an address you didn't see.
 
 Refused at every load even when granted: a `files` folder that is or lies inside Zest's config or state folder, the key file's folder, the `--config` file's folder, `/proc`, `/sys` or `/dev`; for an extension with `state`, a `files` folder that is `/state`, inside it, or `/`; two `files` grants on one folder or one inside the other, such as `files.read:{project}` with `files.write:{project}` (`files.write` reads too, so declare one); and `env:` of a variable Zest keeps from the programs it starts. When the refusal depends on where the session runs, such as `files.write:~` with `files.read:{project}` in a project under your home folder, the extension is unavailable for that session with a warning naming the grants and the folder, and Zest starts; the same entry works in a session started elsewhere.
+
+### What the doors give
+
+Each request starts with only what the extension's grants open; without a door the instance gets what `describe` gets (below).
+
+- `env:<NAME>`: the variable's value from Zest's own environment when the session started; absent when it was unset. Only granted variables are there, never one Zest keeps from the programs it starts.
+- `clock`: the real wall clock and monotonic clock, and a sleep that takes real time. Sleeping counts against the extension's `timeout_seconds`, so a sleep past it ends the run as `timed_out` when the time is up. Without `clock`, the clock is fake (it starts at 2022-01-01 and moves 1 ms per reading) and a sleep returns at once.
+- `random`: the operating system's random source. Without it, random bytes come from a fixed seed, the same in every run.
 
 ## When a session starts
 

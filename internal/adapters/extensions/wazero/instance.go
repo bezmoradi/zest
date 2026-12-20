@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync/atomic"
+	"time"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -15,6 +16,7 @@ import (
 	"github.com/tetratelabs/wazero/sys"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -81,7 +83,7 @@ type runFailure struct {
 
 func (f *runFailure) Error() string { return f.detail }
 
-func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.CompiledModule, limitBytes uint64, stdin []byte, stdout *capturedOutput) error {
+func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.CompiledModule, e domain.ActiveExtension, limitBytes uint64, stdin []byte, stdout *capturedOutput) error {
 	ctx, refused := instanceContext(context.WithValue(ctx, callKey{}, &hostCall{}), limitBytes)
 	stderr := &capturedOutput{limit: stderrKeptBytes}
 	config := wazero.NewModuleConfig().
@@ -90,6 +92,7 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		WithStdin(newRequestReader(stdin)).
 		WithStdout(stdout).
 		WithStderr(stderr)
+	config = applyGrants(ctx, config, e)
 	module, err := r.InstantiateModule(ctx, compiled, config)
 	if module != nil {
 		if cerr := module.Close(context.WithoutCancel(ctx)); cerr != nil {
@@ -110,6 +113,26 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		return &runFailure{reason: domain.ReasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
 	}
 	return &runFailure{reason: domain.ReasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
+}
+
+func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.ActiveExtension) wazero.ModuleConfig {
+	for _, v := range e.Env {
+		config = config.WithEnv(v.Name, v.Value)
+	}
+	if e.Holds(permission.DoorClock) {
+		config = config.WithSysWalltime().WithSysNanotime().WithNanosleep(func(ns int64) {
+			timer := time.NewTimer(time.Duration(ns))
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+			}
+		})
+	}
+	if e.Holds(permission.DoorRandom) {
+		config = config.WithRandSource(rand.Reader)
+	}
+	return config
 }
 
 func withDetail(what, stderr string) string {

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -58,6 +59,17 @@ type ActiveExtension struct {
 	EditCheck     bool
 	MaxInputBytes int
 	Unavailable   string
+	Doors         []permission.Door
+	Env           []EnvValue
+}
+
+type EnvValue struct {
+	Name  string
+	Value string
+}
+
+func (e ActiveExtension) Holds(kind permission.DoorKind) bool {
+	return slices.ContainsFunc(e.Doors, func(d permission.Door) bool { return d.Kind == kind })
 }
 
 func (e ActiveExtension) Filters(tool string) bool { return slices.Contains(e.FilterTools, tool) }

@@ -102,7 +102,7 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, e domain.Acti
 	defer cancel()
 	stdout := &capturedOutput{limit: max(minAnswerBytes, answerPerOutput*maxOutput)}
 	limit := uint64(k.description.Resources.MemoryMiB) << 20
-	if err := runInstance(runCtx, s.loader.runtime, k.compiled, limit, append(stdin, '\n'), stdout); err != nil {
+	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, limit, append(stdin, '\n'), stdout); err != nil {
 		failure, ok := errors.AsType[*runFailure](err)
 		switch {
 		case ctx.Err() != nil:

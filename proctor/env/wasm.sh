@@ -18,6 +18,10 @@ guest exec-undeclared -tags zestexec
 for variant in unknown-kind all-kinds min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big keep-failures keep tag-a tag-b guard spin oom bad error exit3 too-long json-tools echo-input every-source; do
 	guest "$variant" -ldflags "-X main.variant=$variant"
 done
+guest doors-probe -ldflags "-X main.variant=doors-probe -X main.doors=env:GITHUB_TOKEN,clock,random"
+guest no-doors-probe -ldflags "-X main.variant=doors-probe"
+guest sleep5 -ldflags "-X main.variant=sleep5 -X main.doors=clock"
+guest sleep5-fake -ldflags "-X main.variant=sleep5"
 guest door-tcp -ldflags "-X main.doors=tcp"
 guest exec -tags zestexec -ldflags "-X main.doors=exec"
 guest exec-state -tags zestexec -ldflags "-X main.doors=exec,state"
