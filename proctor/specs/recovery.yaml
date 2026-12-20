@@ -103,14 +103,14 @@ tables:
           equal: { $.exists: false }
     columns: [case, session, call, calls, result, lines, marker]
     rows:
-      - [s15f-tool-requested, f15f-requested, toolu_f15f_requested_1, 1, "Not run (interrupted)", 13, mf15f_requested]
-      - [s15f-approval-resolved, f15f-approved, toolu_f15f_approved_1, 1, "Not run (interrupted)", 14, mf15f_approved]
-      - [s15f-tool-started, f15f-started, toolu_f15f_started_1, 1, "Not run (interrupted)", 15, mf15f_started]
-      - [s15f-tool-launched, f15f-launched, toolu_f15f_launched_1, 1, "Outcome unknown", 16, mf15f_launched]
-      - [s15f-tool-completed, f15f-completed, toolu_f15f_completed_1, 1, "exit code: 0", 16, mf15f_completed]
-      - [s15f-half-recovered, f15f-half, toolu_f15f_half_1, 2, "fixture recovery record for call one", 13, mf15f_half_two]
-      - [s15f-shell-stop-started, f15f-shell-stop, toolu_f15f_shell_stop_1, 1, "Outcome unknown", 15, mf15f_shell_stop]
-      - [s15f-shell-output-started, f15f-shell-output, toolu_f15f_shell_output_1, 1, "Not run (interrupted)", 15, mf15f_shell_output]
+      - [s15f-tool-requested, f15f-requested, toolu_f15f_requested_1, 1, "Not run (interrupted)", 12, mf15f_requested]
+      - [s15f-approval-resolved, f15f-approved, toolu_f15f_approved_1, 1, "Not run (interrupted)", 13, mf15f_approved]
+      - [s15f-tool-started, f15f-started, toolu_f15f_started_1, 1, "Not run (interrupted)", 14, mf15f_started]
+      - [s15f-tool-launched, f15f-launched, toolu_f15f_launched_1, 1, "Outcome unknown", 15, mf15f_launched]
+      - [s15f-tool-completed, f15f-completed, toolu_f15f_completed_1, 1, "exit code: 0", 15, mf15f_completed]
+      - [s15f-half-recovered, f15f-half, toolu_f15f_half_1, 2, "fixture recovery record for call one", 12, mf15f_half_two]
+      - [s15f-shell-stop-started, f15f-shell-stop, toolu_f15f_shell_stop_1, 1, "Outcome unknown", 14, mf15f_shell_stop]
+      - [s15f-shell-output-started, f15f-shell-output, toolu_f15f_shell_output_1, 1, "Not run (interrupted)", 14, mf15f_shell_output]
 
 scenarios:
   - id: s15g-edit-leftover
