@@ -83,7 +83,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err := checkDir(opts.Dir); err != nil {
 		return domain.BackgroundShell{}, err
 	}
-	program, _, err := programArgs(info.Path, opts)
+	plan, err := planLaunch(info.Path, opts)
 	if err != nil {
 		return domain.BackgroundShell{}, err
 	}
@@ -96,7 +96,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 		return domain.BackgroundShell{}, errors.Join(err, closeGate(gateRead), closeGate(gateWrite))
 	}
 	s := &bgShell{command: opts.Command, ended: opts.Ended, done: make(chan struct{})}
-	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
+	cmd := exec.Command(info.Path, plan.args...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
 	cmd.Stdout = out.writer
@@ -120,7 +120,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	b.shells[s.id] = s
 	b.order = append(b.order, s.id)
 	b.mu.Unlock()
-	gateErr := release(s.pgid, launched, gateWrite, held)
+	gateErr := release(s.pgid, launched, gateWrite, plan.feed, held)
 	go b.wait(cmd, s, out)
 	if gateErr != nil {
 		_, stopErr := b.stop(s, notStarted)

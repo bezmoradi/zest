@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -23,6 +24,7 @@ import (
 
 const (
 	gateScript     = `IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$@"`
+	argsGateScript = `IFS= read -r g <&3; [ "$g" = go ] || exit 125; a=(); i=0; while IFS= read -r -d '' x <&3; do a[i++]=$x; done; exec 3<&-; set -- "$1" "${a[@]}"; ` + domain.ArgsScript
 	gateName       = "zest"
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
@@ -195,7 +197,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err := checkDir(opts.Dir); err != nil {
 		return domain.RunResult{}, err
 	}
-	program, marker, err := programArgs(info.Path, opts)
+	plan, err := planLaunch(info.Path, opts)
 	if err != nil {
 		return domain.RunResult{}, err
 	}
@@ -230,7 +232,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	}
 	var termAt atomic.Int64
 	var cancelled atomic.Bool
-	cmd := exec.CommandContext(runCtx, info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
+	cmd := exec.CommandContext(runCtx, info.Path, plan.args...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
 	if opts.Stdin != nil {
@@ -261,7 +263,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	go stderrPipe.drain(stderr.keep)
 	held := errors.Join(readErr, stdoutPipe.closeWriter(), stderrPipe.closeWriter())
 
-	gateErr := release(pgid, launched, gateWrite, held)
+	gateErr := release(pgid, launched, gateWrite, plan.feed, held)
 	waitErr := cmd.Wait()
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
@@ -294,8 +296,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
-	if marker != "" {
-		if err := domain.StartFailure(result, marker); err != nil {
+	if plan.marker != "" {
+		if err := domain.StartFailure(result, plan.marker); err != nil {
 			return domain.RunResult{}, errors.Join(err, cleanupErr)
 		}
 	}
@@ -305,7 +307,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
-func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, held error) error {
+func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) error {
 	err := held
 	if err == nil {
 		start, serr := processStartTime(pgid)
@@ -315,11 +317,11 @@ func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, 
 			err = fmt.Errorf("launch hook: %w", hookErr)
 		}
 	}
-	line := "go\n"
+	line := append([]byte("go\n"), feed...)
 	if err != nil {
-		line = "no\n"
+		line = []byte("no\n")
 	}
-	if _, werr := io.WriteString(gate, line); werr != nil {
+	if _, werr := gate.Write(line); werr != nil {
 		err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
 	}
 	return errors.Join(err, closeGate(gate))
@@ -332,20 +334,33 @@ func closeGate(gate io.Closer) error {
 	return nil
 }
 
-func programArgs(shell string, opts domain.RunOptions) ([]string, string, error) {
+type launchPlan struct {
+	args   []string
+	feed   []byte
+	marker string
+}
+
+func planLaunch(shell string, opts domain.RunOptions) (launchPlan, error) {
 	switch {
 	case opts.Command != "" && len(opts.Args) > 0:
-		return nil, "", errors.New("run command: both a command line and an argument list are set")
+		return launchPlan{}, errors.New("run command: both a command line and an argument list are set")
 	case len(opts.Args) > 0:
 		marker, err := domain.StartMarker()
 		if err != nil {
-			return nil, "", err
+			return launchPlan{}, err
 		}
-		return append([]string{shell, "-c", domain.ArgsScript, gateName, marker}, opts.Args...), marker, nil
+		var feed []byte
+		for _, arg := range opts.Args {
+			if strings.IndexByte(arg, 0) >= 0 {
+				return launchPlan{}, errors.New("run command: an argument holds a NUL byte")
+			}
+			feed = append(append(feed, arg...), 0)
+		}
+		return launchPlan{args: []string{"-c", argsGateScript, gateName, marker}, feed: feed, marker: marker}, nil
 	case opts.Command != "":
-		return []string{shell, "-c", "--", opts.Command}, "", nil
+		return launchPlan{args: []string{"-c", gateScript, gateName, shell, "-c", "--", opts.Command}}, nil
 	}
-	return nil, "", errors.New("run command: no command line or argument list is set")
+	return launchPlan{}, errors.New("run command: no command line or argument list is set")
 }
 
 func checkDir(dir string) error {

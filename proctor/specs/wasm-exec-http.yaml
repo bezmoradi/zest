@@ -516,6 +516,44 @@ tables:
     columns: [case]
     rows:
       - [ext-143]
+  - id: ext-149
+    name: "an exec of 100,000 short arguments starts the program with all of them and ends well inside its 10-second timeout"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e149-${run.id}.txt", "exec {\"argv\":[\"awk\",\"BEGIN { print ARGC - 1, ARGV[ARGC - 1] }\"{rep:99999:,\"a\"},\"last-${run.id}\"],\"timeout_seconds\":10}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e149-${run.id}.txt" }
+        expect: { contains: { $.text: "{rep:99999:" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e149-${run.id}.txt" } } } }
+            - { anthropic: { text: "Many ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-149-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-149-${run.id}", project, --autopilot, "Many for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Many ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"exit_code\":0,\"stderr\":\"\",\"stderr_omitted_bytes\":0,\"stdout\":\"100000 last-${run.id}\\n\""] }
+    columns: [case]
+    rows:
+      - [ext-149]
   - id: ext-147
     name: "an exec a command_check's extension runs while checking a batch-approved call asks on its own and never takes or drops that call's batch approval, so the call then runs without asking again"
     steps:
