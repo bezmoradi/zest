@@ -3,10 +3,10 @@ package anthropic
 import (
 	"context"
 	"encoding/json/jsontext"
-	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -17,9 +17,6 @@ const (
 	betaCompactNow  = "compact-2026-09-04"
 
 	summaryTask     = "Summarize the transcript inside <summary></summary> tags, so the work can continue in the next context window from the summary alone."
-	summaryKeeps    = "Summaries tend to lose the following, so keep each of them, with exact values: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the approaches tried or rejected, and why; the absolute paths of the files created, changed or saved, such as reports and plans; how the user asked for the work to be done, in their own words; the ID and command of each background shell still running; and the last question you asked the user that is still open, word for word, with any numbered options and their numbers, since the user may answer with just a number."
-	summaryLayout   = "Start the summary with this line: \"Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ.\" Then use these headings, in this order, leaving out any that would be empty: ## Goal, ## How the user asked for the work to be done, ## Done, ## In progress, ## Background shells, ## Next steps, ## Decisions, ## Open questions, ## Gotchas, ## Workspace. Be honest: say what is broken, untested or uncertain. Your session notes, kept with the notes tool, are sent again after the summary, so leave out what they already hold."
-	summaryFocus    = "The user asked for this summary with the request below. Where it differs from the list above, follow the request.\n<focus>\n%s\n</focus>"
 	summaryTextOnly = "Do not call any tools while writing this summary; respond with text only."
 
 	rejectedDetail = "the API endpoint rejected compaction (" + betaCompactAuto + "), so Zest sends the conversation without it"
@@ -147,11 +144,7 @@ func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
 }
 
 func summaryInstructions(focus string) string {
-	parts := []string{summaryTask + " " + summaryKeeps, summaryLayout}
-	if focus != "" {
-		parts = append(parts, fmt.Sprintf(summaryFocus, focus))
-	}
-	return strings.Join(append(parts, summaryTextOnly), "\n\n")
+	return wire.SummaryInstructions(summaryTask, focus, summaryTextOnly)
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {

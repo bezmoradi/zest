@@ -62,6 +62,7 @@ type apiRequest struct {
 	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
+	ToolChoice      string     `json:"tool_choice,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
@@ -78,7 +79,7 @@ type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, effort string, extra []inputMessage, noTools bool) ([]byte, error) {
+func buildBody(req domain.Request, effort string, extra []inputMessage, summarize bool) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
@@ -103,7 +104,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
-	if !req.NoToolUse && !noTools && len(req.Tools) > 0 {
+	if len(req.Tools) > 0 {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
@@ -114,6 +115,9 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 		}
 		if req.Web {
 			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
+		}
+		if req.NoToolUse || summarize {
+			body.ToolChoice = "none"
 		}
 	}
 	return json.Marshal(body)

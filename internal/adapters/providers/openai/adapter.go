@@ -27,8 +27,8 @@ const (
 	minBackoff        = 500 * time.Millisecond
 	maxBackoff        = 8 * time.Second
 	maxRetryAfter     = 60 * time.Second
-	compactPrompt     = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, the ID and command of each background shell still running, and the last open question word for word. Answer with the summary only."
-	focusLead         = "\n\nPay most attention to: "
+	compactTask       = "Write a summary of the conversation so far, so the work can continue from the summary alone."
+	compactClosing    = "Answer with the summary only, as text; call no tools."
 )
 
 type Config struct {
@@ -152,10 +152,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	prompt := compactPrompt
-	if focus != "" {
-		prompt += focusLead + focus
-	}
+	prompt := wire.SummaryInstructions(compactTask, focus, compactClosing)
 	body, err := buildBody(req, a.Effort(), []inputMessage{{Role: "user", Content: prompt}}, true)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
