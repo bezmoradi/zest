@@ -300,6 +300,37 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: TestR\n", "Filtered by the extension kf ("] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["MARK-${run.id}", "line one"] }
+  - id: ext-28
+    name: a filter reads a colored line with its escape sequence unchanged, so keep-failures keeps all 21 bytes of it, and the model gets it only after Zest's sanitizer
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf '\\033[31m--- FAIL: TestX\\n'; echo pass-${run.id}" } } } }
+            - { anthropic: { text: "Colored ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-28-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-28-${run.id}", project, --autopilot, "Color it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Colored ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by kf: " }
+          matches: { $.stderr_text: "(?s).*⚑ filtered by kf: [0-9]+ → 21 bytes.*" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: TestX\n", "Filtered by the extension kf ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\u001b", "pass-${run.id}"] }
   - id: ext-29
     name: filters chain in config order, each reading the one before's replacement, and the filtered line names both
     steps:
@@ -389,6 +420,55 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncurl-${run.id}\nstderr: empty" }
+  - id: ext-43
+    name: a command_check that answers pass can't let a call through, so a deny-listed command is still refused, and a delete autopilot still asks about is still asked, so without a terminal it never runs
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext43-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext43-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ext43-${run.id}-denied" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "rm ../project/ext43-${run.id}/keep.txt" } } } }
+            - { anthropic: { text: "Done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-43-${run.id}", g, "wasm:guard", pin, "command_check = { tools = [\"bash\"] }\n\n[permissions]\ndeny = [[\"touch\", \"ext43-${run.id}-denied\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-43-${run.id}", project, --autopilot, "Clean up for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["rm ../project/ext43-${run.id}/keep.txt", "not run: no-approval-channel"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "permissions.deny" }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "ext43-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: not-made
+        do: files.read
+        with: { root: project, path: "ext43-${run.id}-denied" }
+        expect: { equal: { $.exists: false } }
   - id: ext-50
     name: an edit_check that blocks an edit under gen/ leaves the file unwritten, also under autopilot
     steps:
