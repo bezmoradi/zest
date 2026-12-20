@@ -18,7 +18,7 @@ type extensionMenu struct {
 }
 
 func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *extensionManager {
-	return &extensionManager{ctx: ctx, stdin: strings.NewReader(""), stdout: out, exitCode: new(int), load: e.load, sources: e.sources, loader: processExtensionLoader(), sanitizer: newSanitizer()}
+	return &extensionManager{ctx: ctx, stdin: strings.NewReader(""), stdout: out, exitCode: new(int), load: e.load, sources: e.sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: menuWords}
 }
 
 func (e extensionMenu) run(ctx context.Context, act func(*extensionManager) error) (string, error) {

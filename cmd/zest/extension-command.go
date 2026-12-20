@@ -54,7 +54,35 @@ type extensionManager struct {
 	sources   func() configs.Sources
 	loader    agentports.ExtensionLoader
 	sanitizer contracts.Sanitizer
+	words     managerWords
 }
+
+type managerWords struct {
+	giveName    string
+	otherName   string
+	listed      string
+	copyNothing string
+	pinOwn      string
+	copyAgain   string
+}
+
+var (
+	commandWords = managerWords{
+		giveName:    "give one with --name",
+		otherName:   "pick another --name",
+		listed:      "; zest extension list shows them",
+		copyNothing: "--copy has nothing to replace",
+		pinOwn:      "run zest extension pin %s without --copy",
+		copyAgain:   "--copy",
+	}
+	menuWords = managerWords{
+		giveName:    "type one in Name",
+		otherName:   "type another Name",
+		copyNothing: "a new file has nothing to replace",
+		pinOwn:      "re-pin %s with no file",
+		copyAgain:   "Copy into Zest's folder ticked",
+	}
+)
 
 type addOptions struct {
 	name         string
@@ -68,7 +96,7 @@ type addOptions struct {
 
 func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	m := func(cmd *cobra.Command) *extensionManager {
-		return &extensionManager{ctx: cmd.Context(), stdin: stdin, stdout: stdout, exitCode: exitCode, load: load, sources: sources, loader: processExtensionLoader(), sanitizer: newSanitizer()}
+		return &extensionManager{ctx: cmd.Context(), stdin: stdin, stdout: stdout, exitCode: exitCode, load: load, sources: sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: commandWords}
 	}
 	cmd := &cobra.Command{
 		Use:   "extension",
@@ -175,7 +203,7 @@ func (m *extensionManager) config() (configs.Config, error) {
 func (m *extensionManager) entry(cfg configs.Config, name string) (configs.Extension, error) {
 	i := slices.IndexFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name })
 	if i < 0 {
-		return configs.Extension{}, m.refuse("there is no extension named %s in %s; zest extension list shows them", m.sanitizer.Reveal(name), m.sanitizer.Reveal(cfg.Paths.UserConfig()))
+		return configs.Extension{}, m.refuse("there is no extension named %s in %s%s", m.sanitizer.Reveal(name), m.sanitizer.Reveal(cfg.Paths.UserConfig()), m.words.listed)
 	}
 	return cfg.User.Extensions[i], nil
 }
@@ -222,19 +250,19 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 		name = defaultExtensionName(abs)
 	}
 	if !configs.ValidExtensionName(name) {
-		return addPlan{}, m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; give one with --name", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength)
+		return addPlan{}, m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength, m.words.giveName)
 	}
 	cfg, err := m.config()
 	if err != nil {
 		return addPlan{}, err
 	}
 	if slices.ContainsFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name }) {
-		return addPlan{}, m.refuse("there is already an extension named %s; pick another --name, or remove it first", name)
+		return addPlan{}, m.refuse("there is already an extension named %s; %s, or remove it first", name, m.words.otherName)
 	}
 	copyPath := filepath.Join(cfg.Paths.Config, copiesFolder, name+wasmSuffix)
 	if o.copy {
 		if _, err := os.Lstat(copyPath); err == nil {
-			return addPlan{}, m.refuse("%s already exists; remove it, or pick another --name", m.sanitizer.Reveal(copyPath))
+			return addPlan{}, m.refuse("%s already exists; remove it, or %s", m.sanitizer.Reveal(copyPath), m.words.otherName)
 		}
 	}
 	loaded, err := m.loader.Load(m.ctx, name, abs, "")
@@ -559,7 +587,7 @@ func (m *extensionManager) planPin(name, copyFrom string) (pinPlan, bool, error)
 	source := entry.Module
 	if copyFrom != "" {
 		if !zestCopy(cfg, entry.Module) {
-			return pinPlan{}, false, m.refuse("%s uses your own file %s, not Zest's copy, so --copy has nothing to replace: run zest extension pin %s without --copy after rebuilding it there, or edit module in %s, or remove it and add it again with --copy", name, m.sanitizer.Reveal(entry.Module), name, m.sanitizer.Reveal(cfg.Paths.UserConfig()))
+			return pinPlan{}, false, m.refuse("%s uses your own file %s, not Zest's copy, so %s: %s after rebuilding it there, or edit module in %s, or remove it and add it again with %s", name, m.sanitizer.Reveal(entry.Module), m.words.copyNothing, fmt.Sprintf(m.words.pinOwn, name), m.sanitizer.Reveal(cfg.Paths.UserConfig()), m.words.copyAgain)
 		}
 		if source, err = filepath.Abs(copyFrom); err != nil {
 			return pinPlan{}, false, m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(copyFrom), err)
