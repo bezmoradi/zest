@@ -1,4 +1,5 @@
 FROM docker.io/library/alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 RUN apk add --no-cache bash util-linux-misc docker-cli tmux git
 COPY --chmod=0555 zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy /usr/local/bin/
-COPY --chmod=0444 wasm/ /usr/local/share/zest-wasm/
+COPY wasm/ /usr/local/share/zest-wasm/
+RUN chmod 0555 /usr/local/share/zest-wasm && chmod 0444 /usr/local/share/zest-wasm/*
