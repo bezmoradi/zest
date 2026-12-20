@@ -809,6 +809,25 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 - Steps: with a real key and the default model, start `zest` in a small git repository with a few source files and a test command, and ask it in turn to show one file's first lines, find every use of one function, rename that function and fix its uses, run the tests, start `sleep 30; echo done` and say when it ends, and answer a question that needs several files. Deny one `bash` call along the way and answer the question that follows.
 - Expected: the model reads with `read`, searches with `search` and changes files with `edit`, never with `cat`, `grep`, `sed -i`, `echo >` or `cat >>` through `bash`; it runs the slow command with `background` true and waits on it with `shell_output`'s `wait_seconds` or `shell_watch`, never `sleep`; it answers the several-file question through `explore`; after the denial it asks what to do instead of trying the same thing another way; each tool input is accepted the first time or after one correction.
 
+### HC-276: Refusing a module over ABI 1's shape limits is fast and small
+
+`ext-04` asserts each refusal within 3 s, since Proctor's time includes starting the process on a loaded machine, and Proctor can't measure a command's peak memory in the container binding. The limits promise less: under 1 s and a small fraction of the 200 MB the spec allows.
+
+- Steps: from the repository, build Zest and the test modules, then add each module with a fresh `ZEST_HOME`, measuring time and peak memory (on Linux, use `/usr/bin/time -v` and read `Elapsed (wall clock) time` and `Maximum resident set size (kbytes)`):
+
+  ```sh
+  w=$(mktemp -d)
+  go build -o "$w/zest" ./cmd/zest
+  sh proctor/env/wasm.sh "$w/wasm"
+  for m in locals-30m locals-2001 locals-total table-100001 huge-vector name-funcs name-locals funcs-100001 types-10001 globals-10001 exports-10001 imports-1001 data-100001 elems-10001 entries-100001 body-1mib-1 file-16mib-1 code-8mib-1 pages-8193 every-cap code-8mib; do
+    rm -rf "$w/home"; mkdir "$w/home"
+    echo "$m"; ZEST_HOME="$w/home" /usr/bin/time -l "$w/zest" extension add "$w/wasm/$m.wasm" --command-check bash 2>&1 >/dev/null | grep -E 'zest:| real|maximum resident'
+  done
+  rm -rf "$w"
+  ```
+
+- Expected: every module but the last two is refused with exit code 2 and a line naming its limit, each in under 1 s with a maximum resident set under 45 MB; `every-cap` and `code-8mib` are added, `code-8mib` (8 MiB of the densest code) with a peak under 1.5 GB. On an Apple M-series Mac each refusal took 0.01 to 0.02 s and 24 to 44 MB, `every-cap` 79 MB and `code-8mib` 1.9 s and 951 MB.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
