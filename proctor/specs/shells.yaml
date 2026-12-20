@@ -851,11 +851,11 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-first ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-release ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 3" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch bg18-${run.id}-first; sleep 3" } } } }
             - { anthropic: { text: "Waiting on bg2 for ${run.id}." } }
             - { anthropic: { text: "Saw bg2 end for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -884,6 +884,14 @@ scenarios:
       - id: release-gone
         do: files.read
         with: { root: project, path: "bg18-${run.id}-release" }
+        expect: { equal: { $.exists: false } }
+      - id: remove-first
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bg18-${run.id}-first", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-gone
+        do: files.read
+        with: { root: project, path: "bg18-${run.id}-first" }
         expect: { equal: { $.exists: false } }
 
   - id: bg-12-unwatch
