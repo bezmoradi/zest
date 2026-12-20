@@ -3173,3 +3173,52 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Claude Opus 5\.5 .*' }
+  - id: ins-38-long-typed-input-keeps-up
+    name: at 80 columns, 4,000 characters typed without bracketed paste, as a terminal without it or a slow link delivers them, are all in the input box within seconds, not minutes, and Ctrl+C right after clears the input at once instead of waiting behind them
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: fixture, args: [format, "project/ins38-${run.id}.txt", "%04000dEND"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: text-made
+        do: files.read
+        with: { root: project, path: "ins38-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.size: 4003 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type-file, "s-${run.id}", "ins38-${run.id}.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=  0*END\n.*' }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 3s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }

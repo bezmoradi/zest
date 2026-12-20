@@ -13,8 +13,12 @@ import (
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
+	if len(m.typed) > 0 && m.shownView != nil {
+		return *m.shownView
+	}
 	v := m.view()
 	v.Content = m.plain(v.Content)
+	m.shownView = &v
 	return v
 }
 

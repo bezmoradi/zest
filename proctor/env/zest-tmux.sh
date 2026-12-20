@@ -225,6 +225,14 @@ paste)
 	t set-buffer -b zest-paste -- "$1"
 	t paste-buffer -p -d -b zest-paste -t "$pane"
 	;;
+type-file)
+	[ $# -eq 1 ] || fail "usage: type-file SESSION FILE"
+	case $1 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a file is a path below the project folder, not '$1'" ;;
+	esac
+	[ -f "$PWD/$1" ] || fail "no file $1"
+	t send-keys -t "$pane" -l -- "$(cat "$PWD/$1")"
+	;;
 paste-file)
 	[ $# -eq 1 ] || fail "usage: paste-file SESSION FILE"
 	case $1 in

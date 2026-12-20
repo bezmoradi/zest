@@ -21,6 +21,7 @@ import (
 
 const (
 	keyGuard        = 400 * time.Millisecond
+	typedFlush      = 8 * time.Millisecond
 	minWidth        = 20
 	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
 	tooNarrow       = "too narrow: widen the window"
@@ -48,6 +49,7 @@ type (
 	backgroundTimeout struct{}
 	repaintMsg        struct{ id uint64 }
 	hintMsg           struct{ gen int }
+	typedMsg          struct{}
 	contextDoneMsg    struct{}
 	suspendMsg        struct{}
 	resumedMsg        struct{ err error }
@@ -114,6 +116,8 @@ type liveRender struct {
 type model struct {
 	cfg           Config
 	pasted        time.Time
+	typed         []byte
+	shownView     *tea.View
 	sessions      Sessions
 	parent        context.Context
 	session       Session
@@ -389,14 +393,15 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
+		flushed := m.flushTyped()
 		m.pasted = time.Now()
 		msg.Content = unixLineEndings(msg.Content)
 		if m.dropImages(msg.Content) || m.paste(msg.Content) {
-			return nil
+			return flushed
 		}
 		var cmd tea.Cmd
 		m.input, cmd = m.input.Update(msg)
-		return cmd
+		return tea.Batch(flushed, cmd)
 	case clipboardMsg:
 		m.onClipboard(msg)
 		return nil
@@ -485,6 +490,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.frame++
 		return m.nextFrame()
+	case typedMsg:
+		return m.flushTyped()
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint, m.hintWarn = m.undoing, false

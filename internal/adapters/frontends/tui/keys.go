@@ -26,6 +26,48 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
+	if m.typeable(k) {
+		return m.bufferTyped(k.Text)
+	}
+	flushed := m.flushTyped()
+	return tea.Batch(flushed, m.handleKey(k))
+}
+
+func (m *model) typeable(k tea.KeyPressMsg) bool {
+	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && m.leaving == leaveNone
+}
+
+func (m *model) bufferTyped(text string) tea.Cmd {
+	m.quitArm = time.Time{}
+	if m.hint == hintQuit {
+		m.clearHint()
+	}
+	first := len(m.typed) == 0
+	m.typed = append(m.typed, text...)
+	if !first {
+		return nil
+	}
+	return tea.Tick(typedFlush, func(time.Time) tea.Msg { return typedMsg{} })
+}
+
+func (m *model) flushTyped() tea.Cmd {
+	if len(m.typed) == 0 {
+		return nil
+	}
+	text := string(m.typed)
+	m.typed = m.typed[:0]
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(tea.PasteMsg{Content: text})
+	if m.input.Value() != m.menuClosed {
+		m.menuClosed = ""
+	}
+	if m.input.Value() != m.at.closed {
+		m.at.closed = ""
+	}
+	return tea.Batch(cmd, m.listFiles())
+}
+
+func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if k.Keystroke() == "ctrl+z" {
 		return m.suspend()
 	}
