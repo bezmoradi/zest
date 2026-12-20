@@ -1,6 +1,6 @@
 scenarios:
   - id: hk-01-turn-end-passes
-    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it, and hooks in project config files are never run
+    name: a turn_end hook from the user config runs once the model finishes with no tool call, in the session root, with hook_event_name, session_id and cwd as JSON on stdin; on exit 0 the run ends as usual, --print shows the hook run on stderr, the journal records it without its output, which it keeps only for a hook that didn't pass, and hooks in project config files are never run
     steps:
       - id: state
         do: zest.run
@@ -75,7 +75,7 @@ scenarios:
         with: { root: state, path: "hk01-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"assistant_message".*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/bin/sh","-c","cat > hook-input.json"\],"status":"passed","exit_code":0,"truncated":false,"output":"exit code: 0\\nstdout: empty\\nstderr: empty"\}}\n.*"type":"run_completed".*'
+            $.text: '(?s).*"type":"assistant_message".*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/bin/sh","-c","cat > hook-input.json"\],"status":"passed","exit_code":0,"truncated":false\}}\n.*"type":"run_completed".*'
 
   - id: hk-02-turn-end-sends-back
     name: a turn_end hook that exits non-zero sends the model back to work with the hook's output in a user message that names the hook and counts the tries, the run goes on until the hook passes, and a resumed session sends that message again from the journal

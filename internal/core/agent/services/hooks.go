@@ -222,6 +222,9 @@ func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCal
 }
 
 func hookRecord(res domain.HookRun, text string) session.Entry {
+	if res.Status == domain.HookPassed {
+		res.Output, res.Truncated = "", false
+	}
 	return session.Entry{
 		Type:   session.RecordHookRun,
 		CallID: res.CallID,

@@ -213,5 +213,5 @@ type wireHook struct {
 	Status    string   `json:"status"`
 	ExitCode  *int     `json:"exit_code,omitzero"`
 	Truncated bool     `json:"truncated"`
-	Output    string   `json:"output"`
+	Output    string   `json:"output,omitzero"`
 }
