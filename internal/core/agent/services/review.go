@@ -310,12 +310,14 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	if err := rn.recordUsage(u); err != nil && rv.err == nil {
 		rv.err = err
 	}
+	rn.usageMu.Lock()
 	rn.budget.AddCost(u.CostMicroUSD)
-	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
-	total := rn.budget.CostMicroUSD()
+	total, over := rn.budget.CostMicroUSD(), rn.budget.OverCost()
 	notice := u.PriceAssumed && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
-	hit := rn.budget.OverCost() && rv.limit == domain.LimitNone
+	rn.usageMu.Unlock()
+	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
+	hit := over && rv.limit == domain.LimitNone
 	if hit {
 		rv.limit = domain.LimitCost
 	}
@@ -355,7 +357,9 @@ func (rv *reviewRun) agent(id int, asker, system, brief string) agentResult {
 	if rv.stopped[id] {
 		cancel()
 	}
+	rn.usageMu.Lock()
 	limits := rn.budget.HelperLimits()
+	rn.usageMu.Unlock()
 	rv.mu.Unlock()
 	limits.MaxRunCostMicroUSD = 0
 	sink := &rowSink{rv: rv, id: id}

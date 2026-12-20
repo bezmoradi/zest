@@ -182,9 +182,9 @@ const doorModelPurpose = "extension"
 
 func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain.DoorModel) (domain.DoorModelResult, error) {
 	rn := k.rn
-	k.mu.Lock()
+	rn.usageMu.Lock()
 	over := rn.budget.OverCost()
-	k.mu.Unlock()
+	rn.usageMu.Unlock()
 	if over {
 		return domain.DoorModelResult{Refused: &domain.DoorError{Code: domain.DoorLimit, Message: "the run reached its spending limit (agent.max_run_cost_usd)"}}, nil
 	}
@@ -223,8 +223,8 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 
 func (k *doorKeeper) countModel(u conversation.Usage) error {
 	rn := k.rn
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	rn.usageMu.Lock()
+	defer rn.usageMu.Unlock()
 	if err := rn.recordUsage(u); err != nil {
 		return err
 	}
