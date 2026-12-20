@@ -356,16 +356,19 @@ func (rn *run) turns() domain.RunEnd {
 		if err := rn.sendBlocksIfDue(); err != nil {
 			return journalEnd(err)
 		}
-		if err := rn.nudgeNotesIfDue(); err != nil {
-			return journalEnd(err)
-		}
 		if end, ok := rn.deliverShellNotices(); !ok {
 			return end
 		}
 		if err := rn.warnNotes(); err != nil {
 			return outputError(err)
 		}
+		nudged := rn.nudgeNotesIfDue()
 		resp, end, ok := rn.request(turnRequest)
+		if nudged {
+			if err := rn.settleNudge(ok); err != nil {
+				return journalEnd(err)
+			}
+		}
 		if !ok {
 			return end
 		}

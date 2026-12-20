@@ -205,17 +205,11 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
 	resp, leftOut, err := rn.requestCompaction(focus)
 	if err != nil {
-		var perr *conversation.ProviderError
-		if errors.As(err, &perr) && perr.Usage != (conversation.Usage{}) {
-			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
-				return end
-			}
-		}
-		switch {
-		case errors.Is(err, conversation.ErrUnsupported):
+		if errors.Is(err, conversation.ErrUnsupported) {
 			return domain.RunEnd{Reason: domain.EndError, Message: "this provider can't compact a conversation; start a new session (/new)"}
-		case rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (perr != nil && perr.Kind == conversation.ErrorCancelled):
-			return cancelledEnd()
+		}
+		if end, ok := rn.compactionFailed(err); !ok {
+			return end
 		}
 		return domain.RunEnd{Reason: domain.EndError, Message: "the compaction request failed: " + err.Error() + "; the conversation is unchanged"}
 	}
@@ -257,15 +251,8 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.compactAt = 0
 	resp, leftOut, err := rn.requestCompaction("")
 	if err != nil {
-		var perr *conversation.ProviderError
-		isProvider := errors.As(err, &perr)
-		if isProvider && perr.Usage != (conversation.Usage{}) {
-			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
-				return end, false
-			}
-		}
-		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
-			return cancelledEnd(), false
+		if end, ok := rn.compactionFailed(err); !ok {
+			return end, false
 		}
 		return rn.autoCompactNotice("automatic compaction failed: " + err.Error() + "; the conversation goes on uncompacted")
 	}
@@ -315,6 +302,32 @@ func (rn *run) sendBlocksIfDue() error {
 func (rn *run) autoCompactNotice(text string) (domain.RunEnd, bool) {
 	if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
 		return outputError(err), false
+	}
+	return domain.RunEnd{}, true
+}
+
+func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
+	var perr *conversation.ProviderError
+	isProvider := errors.As(err, &perr)
+	if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
+		if isProvider && perr.Usage != (conversation.Usage{}) {
+			if end, ok := rn.countUnjournaled(perr.Usage); !ok {
+				return end, false
+			}
+		}
+		return cancelledEnd(), false
+	}
+	resp := conversation.Response{Stop: conversation.StopReason{Kind: conversation.StopCompactionFailed, Detail: err.Error()}}
+	if isProvider {
+		resp.Usage, resp.RequestID = perr.Usage, perr.RequestID
+	}
+	if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+		return journalEnd(err), false
+	}
+	if resp.Usage != (conversation.Usage{}) {
+		if err := rn.countUsage(resp.Usage); err != nil {
+			return outputError(err), false
+		}
 	}
 	return domain.RunEnd{}, true
 }

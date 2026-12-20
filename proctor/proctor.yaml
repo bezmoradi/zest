@@ -146,6 +146,20 @@ drivers:
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-home-stdin-file:
+          program: /bin/sh
+          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-no-home:
           program: /bin/sh
           args: [-c, 'unset HOME; exec zest --print "$@"', print-no-home]
