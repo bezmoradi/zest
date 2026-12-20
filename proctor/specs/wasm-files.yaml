@@ -382,7 +382,7 @@ tables:
         with: { command: wx-print, args: ["ext-124-${run.id}", project, --autopilot, "Protected for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Protected ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused files.write /", "⚑ x changed 2 files"] }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e124-${run.id}/.git/hooks/pre-commit (", "⚑ x changed 2 files"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -400,6 +400,43 @@ tables:
     columns: [case]
     rows:
       - [ext-124]
+  - id: ext-138
+    name: "a refused files.write line shows a path inside the project relative to it, and when the path is still too long it is shortened from its start, never the reason"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mkdir -p e138-${run.id}/.git/hooks e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks && cat <<'WX'\nfs write {root}/e138-${run.id}/.git/hooks/pre-commit short-${run.id}\nfs write {root}/e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks/pre-commit long-${run.id}\nWX"} } } }
+            - { anthropic: { text: "Refused ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-138-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-138-${run.id}", project, --autopilot, "Refuse for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Refused ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e138-${run.id}/.git/hooks/pre-commit (", "⚑ x was refused files.write …", "/.git/hooks/pre-commit ("] }
+          excludes: { $.stderr_text: ["files.write /", "files.write e138-${run.id}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e138-${run.id}/.git/hooks/pre-commit: Permission denied\n", "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/.git/hooks/pre-commit: Permission denied\n"] }
+      - id: hook
+        do: files.read
+        with: { root: project, path: "e138-${run.id}/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+    columns: [case]
+    rows:
+      - [ext-138]
   - id: ext-124-off
     name: "with autopilot off and nobody to ask, an extension's write to any protected path fails with permission denied and is recorded denied, while an ordinary file is written"
     steps:
@@ -434,7 +471,7 @@ tables:
         with: { command: wx-print, args: ["ext-124o-${run.id}", project, "Off for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Off ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused files.write /", "⚑ x changed 1 file"] }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e124o-${run.id}/", "⚑ x changed 1 file"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -493,7 +530,7 @@ tables:
         with: { command: wx-print, args: ["ext-132-${run.id}", project, --autopilot, "Secret for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Secret ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ x was refused files.read /", "⚑ x changed 1 file"] }
+          contains: { $.stderr_text: ["⚑ x was refused files.read e132-${run.id}/.env (", "⚑ x changed 1 file"] }
           excludes: { $.stderr_text: ["×2"] }
       - id: sent
         do: anthropic.received

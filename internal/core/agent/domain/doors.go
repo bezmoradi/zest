@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -196,10 +197,10 @@ func (u DoorUse) Target() string {
 	return string(u.Door)
 }
 
-func (u DoorUse) Line() string {
+func (u DoorUse) Line(root string) string {
 	switch {
 	case u.Refused():
-		return fmt.Sprintf("%s was refused %s %s (%s)", u.Entry, u.Door, u.Target(), u.Message)
+		return u.refusedLine(root)
 	case u.Door == permission.DoorExec && u.Ran:
 		return fmt.Sprintf("%s ran: %s (exit %d, %s)", u.Entry, u.Target(), u.ExitCode, Seconds(u.Duration))
 	case u.Door == permission.DoorExec:
@@ -212,6 +213,40 @@ func (u DoorUse) Line() string {
 		return filesLine(u.Entry, u.Files.Changes())
 	}
 	return fmt.Sprintf("%s used %s", u.Entry, u.Door)
+}
+
+const refusedTargetChars = 60
+
+func (u DoorUse) refusedLine(root string) string {
+	target := u.Target()
+	if u.Path != "" && (u.Door == permission.DoorFilesRead || u.Door == permission.DoorFilesWrite) {
+		target = projectRelative(root, u.Path)
+	}
+	head := fmt.Sprintf("%s was refused %s ", u.Entry, u.Door)
+	tail := fmt.Sprintf(" (%s)", u.Message)
+	room := max(ExtensionShownChars-utf8.RuneCountInString(head)-utf8.RuneCountInString(tail), refusedTargetChars)
+	return head + keepEnd(lineBreaksShown.Replace(target), room) + tail
+}
+
+var lineBreaksShown = strings.NewReplacer("\n", `\n`, "\r", `\r`)
+
+func projectRelative(root, p string) string {
+	if root == "" {
+		return p
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		return p
+	}
+	return rel
+}
+
+func keepEnd(s string, room int) string {
+	runes := []rune(s)
+	if len(runes) <= room {
+		return s
+	}
+	return "…" + string(runes[len(runes)-room+1:])
 }
 
 func filesLine(entry string, changed int) string {

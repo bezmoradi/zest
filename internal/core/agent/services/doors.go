@@ -219,7 +219,7 @@ func (k *doorKeeper) request(scope domain.DoorScope, entry string) *doorRequest 
 func (k *doorKeeper) show(scope domain.DoorScope, u domain.DoorUse) error {
 	k.mu.Lock()
 	r := k.request(scope, u.Entry)
-	line := u.Line()
+	line := u.Line(scope.Root)
 	if line == "" {
 		k.mu.Unlock()
 		return nil
