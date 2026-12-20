@@ -891,3 +891,71 @@ scenarios:
             "$.spans[0].attributes['openai.api.type']": responses
             "$.spans[0].attributes['gen_ai.usage.output_tokens']": 15
           absent: ["$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']"]
+
+  - id: otel-13-tool-description
+    name: with telemetry.include_content = true, an execute_tool span carries gen_ai.tool.description, the description the model was given for that tool, here a command tool's from the config file; without include_content no span carries it, since a description from the config, an MCP server or an extension is text Zest didn't write
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home-content
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel13c-${run.id}/config.toml", 'schema_version = 1\n\n[telemetry]\ninclude_content = true\n\n[[tools]]\nname = "say_mark"\ndescription = "Says the mark otel13-desc-${run.id}."\ncommand = ["/bin/echo", "otel13-said"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-content-written
+        do: files.read
+        with: { root: state, path: "otel13c-${run.id}/config.toml" }
+        expect: { contains: { $.text: "otel13-desc-${run.id}" }, equal: { $.type: file } }
+      - id: home-plain
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel13p-${run.id}/config.toml", 'schema_version = 1\n\n[[tools]]\nname = "say_mark"\ndescription = "Says the mark otel13-desc-${run.id}."\ncommand = ["/bin/echo", "otel13-said"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-plain-written
+        do: files.read
+        with: { root: state, path: "otel13p-${run.id}/config.toml" }
+        expect: { contains: { $.text: "otel13-desc-${run.id}" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: say_mark, input: {} } } }
+            - { anthropic: { text: "Described for ${run.id}." } }
+            - { anthropic: { tool_use: { name: say_mark, input: {} } } }
+            - { anthropic: { text: "Not described for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run-content
+        do: zest.run
+        with: { command: otel-print, args: ["Describe otel13-${run.id}"], env: { ZEST_HOME: "${state}/otel13c-${run.id}", OTEL_SERVICE_NAME: "zest-c-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Described for ${run.id}." } }
+      - id: run-plain
+        do: zest.run
+        with: { command: otel-print, args: ["Plain otel13-${run.id}"], env: { ZEST_HOME: "${state}/otel13p-${run.id}", OTEL_SERVICE_NAME: "zest-p-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Not described for ${run.id}." } }
+      - id: described
+        do: otel.spans
+        with: { service: "zest-c-${run.id}", name: execute_tool say_mark }
+        expect:
+          equal: { $.count: 1, "$.spans[0].attributes['zest.tool.outcome']": completed }
+          contains: { "$.spans[0].attributes['gen_ai.tool.description']": "Says the mark otel13-desc-${run.id}." }
+        eventually: { within: 10s, every: 250ms }
+      - id: plain-tool
+        do: otel.spans
+        with: { service: "zest-p-${run.id}", name: execute_tool say_mark }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['zest.tool.outcome']": completed } }
+        save: { trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: plain-trace
+        do: otel.spans
+        with: { trace_id: "${trace}" }
+        expect:
+          equal: { $.count: 4 }
+          excludes: { $.attribute_keys: [gen_ai.tool.description] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "otel13-desc-${run.id}" }
+        expect: { equal: { $.count: 4 } }

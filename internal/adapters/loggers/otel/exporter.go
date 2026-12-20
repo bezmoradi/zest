@@ -54,6 +54,7 @@ type Exporter struct {
 type runSpan struct {
 	span         trace.Span
 	conversation string
+	tools        map[string]string
 }
 
 type toolSpan struct {

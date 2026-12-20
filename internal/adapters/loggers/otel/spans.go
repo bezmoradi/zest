@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -141,7 +142,7 @@ func (e *Exporter) runStart(f fields) {
 			semconv.GenAIConversationID(f.text("session_id")),
 			keyRunID.String(f.text("run_id")),
 		))
-	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id")}
+	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id"), tools: map[string]string{}}
 }
 
 func (e *Exporter) runEnd(f fields) {
@@ -225,7 +226,9 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 	}
 	e.inst.duration.Record(context.Background(), now.Sub(started).Seconds(), genaiconv.OperationNameChat, genaiconv.ProviderNameAttr(provider), metricAttrs...)
 	if e.settings.IncludeContent {
-		attrs = append(attrs, requestContent(f.content("input"))...)
+		input := f.content("input")
+		e.learnTools(f.text("run_id"), input)
+		attrs = append(attrs, requestContent(input)...)
 		attrs = append(attrs, responseContent(f.content("output"), f.text("stop"))...)
 	}
 	_, span := e.tracer.Start(e.parent(f), "chat "+model, trace.WithSpanKind(trace.SpanKindClient), trace.WithTimestamp(started), trace.WithAttributes(attrs...))
@@ -246,7 +249,7 @@ func (e *Exporter) approval(f fields, now time.Time) {
 	_, span := e.tracer.Start(e.parent(f), "execute_tool "+tool,
 		trace.WithSpanKind(trace.SpanKindInternal),
 		trace.WithTimestamp(started),
-		trace.WithAttributes(append(toolAttributes(f), keyApprovalSource.String(source), keyToolOutcome.String(outcomeDenied))...))
+		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(source), keyToolOutcome.String(outcomeDenied))...))
 	span.End(trace.WithTimestamp(now))
 	e.countToolCall(tool, source, outcomeDenied)
 }
@@ -261,7 +264,7 @@ func (e *Exporter) startTool(f fields) toolSpan {
 	delete(e.approvals, call)
 	_, span := e.tracer.Start(e.parent(f), "execute_tool "+f.text("tool"),
 		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(append(toolAttributes(f), keyApprovalSource.String(a.source))...))
+		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(a.source))...))
 	return toolSpan{span: span, source: a.source}
 }
 
@@ -299,12 +302,28 @@ func (e *Exporter) countToolCall(tool, source, outcome string) {
 	e.inst.toolCalls.Add(context.Background(), 1, metric.WithAttributes(semconv.GenAIToolName(tool), keyApprovalSource.String(source), keyToolOutcome.String(outcome)))
 }
 
-func toolAttributes(f fields) []attribute.KeyValue {
-	return []attribute.KeyValue{
+func (e *Exporter) toolAttributes(f fields) []attribute.KeyValue {
+	tool := f.text("tool")
+	attrs := []attribute.KeyValue{
 		semconv.GenAIOperationNameExecuteTool,
-		semconv.GenAIToolName(f.text("tool")),
+		semconv.GenAIToolName(tool),
 		semconv.GenAIToolCallID(f.text("call_id")),
 		semconv.GenAIToolType(toolTypeFunction),
+	}
+	if description, ok := e.runs[f.text("run_id")].tools[tool]; ok {
+		attrs = append(attrs, semconv.GenAIToolDescription(description))
+	}
+	return attrs
+}
+
+func (e *Exporter) learnTools(run string, input any) {
+	r, ok := e.runs[run]
+	req, isRequest := input.(conversation.Request)
+	if !ok || !isRequest {
+		return
+	}
+	for _, t := range req.Tools {
+		r.tools[t.Name] = validText(t.Description)
 	}
 }
 

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With `telemetry.include_content = true`, telemetry's `execute_tool` spans carry `gen_ai.tool.description`, the description the model was given for the tool ([telemetry.md](docs/reference/telemetry.md)).
 - Telemetry's `chat` spans carry the GenAI conventions' recommended `server.address` and `server.port`, `gen_ai.response.id`, `gen_ai.response.time_to_first_chunk`, `gen_ai.usage.reasoning.output_tokens` when OpenAI reports reasoning tokens, and `openai.api.type` with OpenAI; the trace file's `model_call` record gets `server_address`, `server_port`, `response_id`, `first_chunk_ms` and `reasoning_tokens` ([telemetry.md](docs/reference/telemetry.md), [trace.md](docs/reference/trace.md)).
 - [telemetry.md](docs/reference/telemetry.md) says why Zest sends no OpenTelemetry logs or events: the GenAI conventions make their events optional, and the spans and metrics already hold what they would.
 - Telemetry's `execute_tool build` span carries `zest.build.tasks`, the handoff's task count, and `zest.build.report`, whether the builder's report was complete, and the trace file gets a `build_report` record ([telemetry.md](docs/reference/telemetry.md)).
