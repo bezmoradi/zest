@@ -106,7 +106,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back", "› 0\n"] }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go back", "\n›\n"] }
+          excludes: { $.stdout_text: "› 0\n" }
       - id: limit-clear
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", BSpace, BSpace] }
@@ -2652,3 +2653,173 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+
+  - id: st-17-spending-limit-one-way
+    name: on an 80-column window the spending limit field opens empty when there is no limit, so typing doesn't add to a 0, a negative limit is refused ending with nothing was written, 1e2 is shown as $100 and written as 100, and 2.50 is shown as $2.50 in the question, the line, the row and after the panel opens again, and written as 2.5
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "st17-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Spending limit   no limit\n" }
+      - id: to-limit
+        do: zest.run
+        with: { command: tmux, args: [repeat, "s-${run.id}", "7", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field-empty
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nSpending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go\nback\n›\n" }
+      - id: negative
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: negative-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: negative-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› -5\n✗ agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000,\n  got -5; nothing was written\n" }
+      - id: hundred
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hundred-type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "1e2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hundred-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hundred-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nSpending limit $100 per run · ↑↓ and Enter · Esc to go back\n› save as the default for new sessions\n" }
+      - id: hundred-save
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hundred-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ spending limit $100 per run from the next request, and saved for new sessions\n", "\n› Spending limit   $100 per run\n"] }
+      - id: hundred-file
+        do: files.read
+        with: { root: state, path: "keys/st17-${run.id}/config.toml" }
+        expect: { contains: { $.text: "\nmax_run_cost_usd = 100\n" } }
+      - id: reopen
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reopened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› 100\n" }
+      - id: cents
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cents-type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "2.50"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cents-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cents-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nSpending limit $2.50 per run · ↑↓ and Enter · Esc to go back\n" }
+      - id: cents-save
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cents-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ spending limit $2.50 per run from the next request, and saved for new sessions\n", "\n› Spending limit   $2.50 per run\n"] }
+      - id: cents-file
+        do: files.read
+        with: { root: state, path: "keys/st17-${run.id}/config.toml" }
+        expect: { contains: { $.text: "\nmax_run_cost_usd = 2.5\n" } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Spending limit   $2.50 per run\n" }

@@ -2189,7 +2189,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 0\n" }
+          contains: { $.stdout_text: "\n›\n" }
+          excludes: { $.stdout_text: "› 0\n" }
       - id: limit-clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }

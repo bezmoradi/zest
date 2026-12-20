@@ -3,6 +3,8 @@ package domain
 import (
 	"fmt"
 	"math"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type Budget struct {
@@ -106,7 +108,7 @@ func (b *Budget) Describe(kind LimitKind) string {
 		return fmt.Sprintf("the run stopped at its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
 	case LimitCost:
 		return fmt.Sprintf("the run stopped at its spending limit (%s = %s); it has cost %s so far",
-			kind, FormatMicroUSD(b.limits.MaxRunCostMicroUSD), FormatMicroUSD(b.costMicroUSD))
+			kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD), FormatMicroUSD(b.costMicroUSD))
 	default:
 		return "the run stopped at a limit"
 	}

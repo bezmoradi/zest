@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -36,7 +38,7 @@ type Settings interface {
 	Limit() (string, error)
 	SaveLimit(dollars string) (string, error)
 	ValidLimit(dollars string) bool
-	ParseLimit(dollars string) (int64, string, error)
+	ParseLimit(dollars string) (int64, error)
 	SaveEffort(level string) error
 	SaveTheme(name string) error
 	SaveNotify(setting string) error
@@ -257,14 +259,18 @@ func (m *model) readLimit() string {
 	if err != nil {
 		return "can't be read: " + m.sanitize(err.Error())
 	}
-	return dollarsPerRun(m.reveal(saved))
+	micro, err := m.cfg.Settings.ParseLimit(saved)
+	if err != nil {
+		return "can't be read: " + m.sanitize(err.Error())
+	}
+	return dollarsPerRun(micro)
 }
 
-func dollarsPerRun(saved string) string {
-	if strings.Trim(saved, "0.") == "" {
+func dollarsPerRun(microUSD int64) string {
+	if microUSD == 0 {
 		return "no limit"
 	}
-	return "$" + saved + " per run"
+	return conversation.FormatDollars(microUSD) + " per run"
 }
 
 func (m *model) panelKey(k tea.KeyPressMsg) tea.Cmd {
@@ -382,7 +388,9 @@ func (m *model) openSetting(kind settingKind) {
 		}
 		p.text = true
 		p.field = lineField{limit: limitFieldMax}
-		p.field.set(m.reveal(saved))
+		if micro, err := m.cfg.Settings.ParseLimit(saved); err != nil || micro != 0 {
+			p.field.set(m.reveal(saved))
+		}
 	}
 	p.editing = true
 }
@@ -583,7 +591,7 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 	case settingBuilder:
 		return value != onOff(m.builderOn)
 	case settingLimit:
-		micro, _, err := m.cfg.Settings.ParseLimit(value)
+		micro, err := m.cfg.Settings.ParseLimit(value)
 		return err == nil && micro != m.cfg.MaxRunCostMicroUSD
 	}
 	return false
@@ -651,8 +659,8 @@ func (m *model) scopeValue(kind settingKind, value string) string {
 	case settingEffort:
 		return effortLabel(value)
 	case settingLimit:
-		if _, literal, err := m.cfg.Settings.ParseLimit(value); err == nil {
-			return dollarsPerRun(m.reveal(literal))
+		if micro, err := m.cfg.Settings.ParseLimit(value); err == nil {
+			return dollarsPerRun(micro)
 		}
 	}
 	return m.reveal(value)
@@ -785,7 +793,7 @@ func savedLine(when string) string {
 }
 
 func (m *model) enterLimit(text string) {
-	if _, _, err := m.cfg.Settings.ParseLimit(text); err != nil {
+	if _, err := m.cfg.Settings.ParseLimit(text); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return
 	}
@@ -807,7 +815,11 @@ func (m *model) applyLimit(text string, save bool) error {
 		return err
 	}
 	m.limitOverride = ""
-	limit := dollarsPerRun(m.reveal(saved))
+	micro, err := m.cfg.Settings.ParseLimit(saved)
+	if err != nil {
+		return err
+	}
+	limit := dollarsPerRun(micro)
 	if m.panel != nil {
 		m.panel.limit = limit
 	}
@@ -826,7 +838,7 @@ func (m *model) applyLimit(text string, save bool) error {
 }
 
 func (m *model) sessionLimit(text string) error {
-	micro, literal, err := m.cfg.Settings.ParseLimit(text)
+	micro, err := m.cfg.Settings.ParseLimit(text)
 	if err != nil {
 		return err
 	}
@@ -835,7 +847,7 @@ func (m *model) sessionLimit(text string) error {
 	}
 	m.session.Limits.SetRunCostLimit(micro)
 	m.cfg.MaxRunCostMicroUSD = micro
-	limit := dollarsPerRun(m.reveal(literal))
+	limit := dollarsPerRun(micro)
 	m.limitOverride = limit
 	if m.panel != nil {
 		m.panel.limit = limit

@@ -34,8 +34,8 @@ func ModelChoices() []ModelChoice {
 	}
 	for i, c := range choices {
 		p := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
 	}
 	return choices
 }

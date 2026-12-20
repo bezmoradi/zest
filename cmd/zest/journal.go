@@ -14,6 +14,7 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -165,7 +166,7 @@ func recoveredStatus(r session.Result) string {
 }
 
 func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Setting {
-	return []session.Setting{
+	settings := []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
 		{Name: "base_url", Value: cfg.BaseURL},
@@ -179,10 +180,14 @@ func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Se
 		{Name: "retention_days", Value: snapshotRetention(cfg.RetentionDays)},
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
-		{Name: "effort", Value: cfg.Effort},
-		{Name: session.ReadOnlySetting, Value: strconv.FormatBool(readOnly)},
-		{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
 	}
+	if cfg.Effort != "" {
+		settings = append(settings, session.Setting{Name: "effort", Value: cfg.Effort})
+	}
+	return append(settings,
+		session.Setting{Name: session.ReadOnlySetting, Value: strconv.FormatBool(readOnly)},
+		session.Setting{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
+	)
 }
 
 func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {
@@ -241,7 +246,7 @@ func snapshotCost(microUSD int64) string {
 	if microUSD == 0 {
 		return "off"
 	}
-	return agentdomain.FormatMicroUSD(microUSD)
+	return conversation.FormatDollars(microUSD)
 }
 
 func snapshotRetention(days int) string {

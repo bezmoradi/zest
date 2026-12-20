@@ -1899,7 +1899,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20.00); it has cost $", "; the 1 finished report is saved", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; the 1 finished report is saved", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["✓ review finished"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: saved

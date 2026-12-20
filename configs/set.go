@@ -152,20 +152,20 @@ func lastProviderKey(keys []string) int {
 }
 
 func ValidRunCost(dollars string) bool {
-	_, _, err := ParseRunCost(dollars)
+	_, err := ParseRunCost(dollars)
 	return err == nil
 }
 
-func ParseRunCost(dollars string) (int64, string, error) {
+func ParseRunCost(dollars string) (int64, error) {
 	literal, want, err := parseValue(runCostKey, dollars)
 	if err != nil {
-		return 0, "", err
+		return 0, err
 	}
 	micro, problem := runCostMicroUSD(dollarAmount(want), literal)
 	if problem != "" {
-		return 0, "", &ValueError{Problem: problem}
+		return 0, &ValueError{Problem: problem + "; nothing was written"}
 	}
-	return micro, literal, nil
+	return micro, nil
 }
 
 const (
@@ -339,11 +339,10 @@ func parseValue(key, value string) (string, any, error) {
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return "", nil, refuse("a number of dollars")
 		}
-		literal := strconv.FormatFloat(f, 'f', -1, 64)
-		if !strings.Contains(literal, ".") {
-			literal += ".0"
+		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+			return strconv.FormatInt(int64(f), 10), int64(f), nil
 		}
-		return literal, f, nil
+		return strconv.FormatFloat(f, 'f', -1, 64), f, nil
 	case kindBool:
 		if value != "true" && value != "false" {
 			return "", nil, refuse("true or false")

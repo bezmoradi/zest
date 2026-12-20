@@ -76,7 +76,7 @@ func GroupDigits(n int64) string {
 	return sign + s
 }
 
-func FormatPrice(microUSD int64) string {
+func FormatDollars(microUSD int64) string {
 	sign := ""
 	if microUSD < 0 {
 		sign, microUSD = "-", -microUSD

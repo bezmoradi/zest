@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
@@ -351,14 +352,7 @@ func (m *model) costItem() string {
 	if m.run == nil || limit <= 0 {
 		return agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
 	}
-	return "run " + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + limitUSD(limit)
-}
-
-func limitUSD(microUSD int64) string {
-	if microUSD%1_000_000 == 0 {
-		return fmt.Sprintf("$%d", microUSD/1_000_000)
-	}
-	return agentdomain.FormatMicroUSD(microUSD)
+	return "run " + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + conversation.FormatDollars(limit)
 }
 
 const execSame = "same"

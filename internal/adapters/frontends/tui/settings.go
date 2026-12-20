@@ -196,7 +196,7 @@ func (m *model) keepSessionLimit() {
 	if !ok || m.session.Limits == nil {
 		return
 	}
-	micro, _, err := m.cfg.Settings.ParseLimit(text)
+	micro, err := m.cfg.Settings.ParseLimit(text)
 	if err != nil {
 		m.commitWarning("couldn't keep spending limit " + m.reveal(text) + " for this session: " + m.sanitize(err.Error()))
 		return
