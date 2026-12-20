@@ -670,6 +670,51 @@ scenarios:
             "$.entries[0].body": ["skl-root-env-${run.id}", "skl-skill-env-${run.id}", "Root skill for"]
             "$.entries[1].body": ["skl-root-env-${run.id}", "skl-skill-env-${run.id}"]
 
+  - id: skl-13-notice-wording
+    name: a skill whose name has other characters gets one notice that says it can't be started as a command and was loaded anyway, and a skill skipped before its name was read starts its notice with its folder's name, like every other skill notice
+    steps:
+      - id: bad-case
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl13-${run.id}/home/.agents/skills/Bad_Case/SKILL.md", "---\nname: Bad_Case\ndescription: Badly named skill for skl13.\n---\nBody.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl13-${run.id}/home/.agents/skills/broken/SKILL.md", "---\nname: broken\ndescription: \"unclosed\n---\nBroken.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl13-${run.id}/proj/README.md", "Project for skl13.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "skl13-${run.id}/home/.agents/skills/Bad_Case/SKILL.md" }
+        expect: { contains: { $.text: "name: Bad_Case\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Notices shown for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skl13-${run.id}", "Check the skills for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Notices shown for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "\nzest: Bad_Case: the skill in /"
+              - "/skl13-${run.id}/home/.agents/skills/Bad_Case: its name has characters other than lowercase letters, digits and hyphens, so it can't be started as a command; loaded anyway\n"
+              - "\nzest: broken: skipped the skill in /"
+          excludes: { $.stderr_text: "zest: skipped the skill" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+
   - id: skl-11-resume-hides-blocks
     name: zest --continue shows the resumed session's first prompt as typed, without the AGENTS.md block and the skills list Zest sent in front of it
     steps:

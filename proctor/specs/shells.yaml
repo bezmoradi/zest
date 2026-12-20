@@ -378,6 +378,86 @@ scenarios:
         expect:
           equal: { $.count: 2 }
 
+  - id: bg-22-ui-stop-ended
+    name: in the terminal UI at 80 columns, /shells stop on a shell the model already stopped says it had already ended and how, instead of claiming to stop it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg22-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Stopped it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Start and stop a shell for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Run this command in the background?" }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stopped it for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: " · 1 shell · " }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /shells stop bg1] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stop-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "bg1 had already ended: stopped by shell_stop\n" }
+          excludes: { $.stdout_text: "stopped bg1" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+
   - id: bg-09-ui-count-plain
     name: in the terminal UI the running shells' count on the status line, 1 shell and then 2 shells, is drawn in the plain text style, number and word alike, not in the accent color or bold, while the model's name keeps its accent color
     steps:

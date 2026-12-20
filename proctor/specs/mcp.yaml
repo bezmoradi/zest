@@ -1627,15 +1627,48 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Many tools for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "MCP server many: left out 13 tools: a tool name may hold only letters, digits, _ and -: \"dotted.name\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\" and 10 more\n"
+              - "MCP server many: left out 13 tools: a tool name may hold only letters, digits, _ and -: \"dotted.name\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\", \"bad.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\" and 10 more\n"
               - "MCP server many: left out 15 tools: Zest takes at most 500 tools from one server: \"bulk_496\", \"bulk_497\", \"bulk_498\" and 12 more\n"
               - "MCP server many: connected, 500 tools\n"
-          excludes: { $.stderr_text: ["bulk_499", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] }
+          excludes: { $.stderr_text: ["bulk_499", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
+  - id: mcp-31-long-name-reason
+    name: an MCP tool whose name holds only allowed characters but makes <server>__<tool> longer than 64 characters is left out with the length as the reason and its whole name, not the reason for a name with other characters
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp31-${run.id}/tool.json", '{"name":"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll","description":"A tool with a long name.","inputSchema":{"type":"object"}}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp31-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--tool", "${state}/mcp31-${run.id}/tool.json"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "mcp31-${run.id}/tool.json" }
+        expect: { contains: { $.text: "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll" } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp31-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  left out its tool \"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\": fake__<tool> would be longer than the 64 characters a tool name may have\n" }
+          excludes: { $.stdout_text: ["llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll…", "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\": a tool name may hold only letters"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "mcp31-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "[mcp.servers.fake]" }
 
   - id: mcp-29-key-across-result-cut
     name: Zest's API key in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut

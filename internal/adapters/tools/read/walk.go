@@ -469,6 +469,29 @@ func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 	return re, nil
 }
 
+func holdsNewline(pattern string) bool {
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	return err == nil && needsNewline(tree)
+}
+
+func needsNewline(tree *syntax.Regexp) bool {
+	switch tree.Op {
+	case syntax.OpLiteral:
+		return slices.Contains(tree.Rune, '\n')
+	case syntax.OpCharClass:
+		return len(tree.Rune) == 2 && tree.Rune[0] == '\n' && tree.Rune[1] == '\n'
+	case syntax.OpConcat:
+		return slices.ContainsFunc(tree.Sub, needsNewline)
+	case syntax.OpAlternate:
+		return !slices.ContainsFunc(tree.Sub, func(sub *syntax.Regexp) bool { return !needsNewline(sub) })
+	case syntax.OpCapture, syntax.OpPlus:
+		return needsNewline(tree.Sub[0])
+	case syntax.OpRepeat:
+		return tree.Min > 0 && needsNewline(tree.Sub[0])
+	}
+	return false
+}
+
 func withinLine(tree *syntax.Regexp) {
 	switch tree.Op {
 	case syntax.OpAnyChar:

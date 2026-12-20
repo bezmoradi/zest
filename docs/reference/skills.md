@@ -44,11 +44,12 @@ Zest reads the YAML that front matter needs: `key: value` lines, quoted values, 
 | Problem | What Zest does |
 |---|---|
 | no front matter, front matter Zest can't read, no `name` or no `description` | skips the skill, with a notice |
-| a `name` that breaks the naming rule or differs from the folder's name | lists it under its `name`, with a notice |
+| a `name` that breaks the naming rule | lists it under its `name`, with one notice that says it can't be started as a command |
+| a `name` that differs from the folder's name | lists it under its `name`, with a notice |
 | a `description` over 1,024 characters | lists its first 1,024, with a notice |
 | two skills with the same name in one of the two places | uses the first it finds, with a notice |
 
-Notices appear when the session starts, on stderr with `--print`, and again in `/skills`.
+Each notice starts with the skill's name, or with its folder's name when Zest couldn't read the name. Notices appear when the session starts, on stderr with `--print`, and again in `/skills`.
 
 ## Yours and the project's with the same name
 

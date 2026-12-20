@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
@@ -19,14 +20,17 @@ const (
 	maxInputBytes = 64 << 10
 	maxTaskRunes  = 16000
 	maxDiffBytes  = 256 << 10
-	buildSchema   = `{"type":"object","properties":{"task":{"type":"string"}},"required":["task"],"additionalProperties":false}`
 	diffSchema    = `{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`
-	buildAbout    = "Hands a task to the builder, the only one in this session that edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
-		"The builder keeps one conversation for the whole session, so a later task can build on an earlier one; it gets the project's instruction files and skills, keeps its own notes, and asks for approval as the session's rules say. " +
-		"Write the task so it stands on its own: the goal, the files that matter, the rules to follow and the checks to run. Builds run one at a time, in order. " +
-		"The user can steer the builder while it works; what they said comes back with the report."
-	diffAbout = "Shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
+	diffAbout     = "Shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
 		"Give path, relative to the project, to see one file or folder. It only reads, and an empty result means nothing changed."
+)
+
+var (
+	buildSchema = `{"type":"object","properties":{"task":{"type":"string","maxLength":` + strconv.Itoa(maxTaskRunes) + `}},"required":["task"],"additionalProperties":false}`
+	buildAbout  = "Hands a task to the builder, the only one in this session that edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
+		"The builder keeps one conversation for the whole session, so a later task can build on an earlier one; it gets the project's instruction files and skills, keeps its own notes, and asks for approval as the session's rules say. " +
+		"Write the task so it stands on its own, in at most " + strconv.Itoa(maxTaskRunes) + " characters: the goal, the files that matter, the rules to follow and the checks to run. Builds run one at a time, in order. " +
+		"The user can steer the builder while it works; what they said comes back with the report."
 )
 
 type Tool struct {

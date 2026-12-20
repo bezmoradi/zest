@@ -584,6 +584,213 @@ scenarios:
             "$.entries[4].body.messages[2].content[0].text": "Second task bm10"
           length: { "$.entries[4].body.messages": 3 }
 
+  - id: bm-26-build-task-limit
+    name: the build tool's description and schema state its 16000-character task limit, and a longer task is refused before anything runs, with the limit named
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm26-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm26-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: build
+                  input:
+                    task: |-
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+                      task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
+            - { anthropic: { text: "Too long for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm26-${run.id}", "Build it for ${run.id}"], env: { ZEST_HOME: "${state}/bm26-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Too long for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[0].body.tools[?@.name=='build'].input_schema.properties.task.maxLength": 16000
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for build, so nothing ran: \"task\" is longer than 16000 characters"
+          contains:
+            "$.entries[0].body.tools[?@.name=='build'].description": "Write the task so it stands on its own, in at most 16000 characters: the goal,"
+
   - id: bm-03-settings-row-toggles-builder
     name: /settings has a Builder row, off by default; choosing on and saving it writes agent.builder = true, and the next prompt offers build; turning it off for this session gives the next prompt the full tools again and tells the model, and turning it on again reuses the same builder with its earlier conversation
     steps:

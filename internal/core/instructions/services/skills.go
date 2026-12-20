@@ -107,18 +107,19 @@ func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.S
 }
 
 func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.SkillScope, f domain.SkillFolder) (domain.Skill, bool) {
+	folder := filepath.Base(f.Found)
 	c, err := s.readText(ctx, src, domain.Skill{Scope: scope, Folder: f.Real, Found: f.Found}, domain.SkillFileName)
 	if err != nil {
-		s.note("skipped the skill in %s: its %s: %v", f.Found, domain.SkillFileName, err)
+		s.note("%s: skipped the skill in %s: its %s: %v", folder, f.Found, domain.SkillFileName, err)
 		return domain.Skill{}, false
 	}
 	fm, _, err := domain.ParseSkill(string(c.Data))
 	switch {
 	case err != nil:
-		s.note("skipped the skill in %s: %v", f.Found, err)
+		s.note("%s: skipped the skill in %s: %v", folder, f.Found, err)
 		return domain.Skill{}, false
 	case fm.Name == "":
-		s.note("skipped the skill in %s: its %s has no name", f.Found, domain.SkillFileName)
+		s.note("%s: skipped the skill in %s: its %s has no name", folder, f.Found, domain.SkillFileName)
 		return domain.Skill{}, false
 	}
 	description, cut := domain.ListedDescription(fm.Description)
@@ -127,9 +128,9 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 		return domain.Skill{}, false
 	}
 	if problem := domain.NameProblem(fm.Name); problem != "" {
-		s.note("%s: the skill in %s: %s; loaded anyway", fm.Name, f.Found, problem)
+		s.note("%s: the skill in %s: %s, so it can't be started as a command; loaded anyway", fm.Name, f.Found, problem)
 	}
-	if folder := filepath.Base(f.Found); fm.Name != folder {
+	if fm.Name != folder {
 		s.note("%s: the skill in %s isn't named %s like its folder; loaded anyway", fm.Name, f.Found, folder)
 	}
 	if cut {

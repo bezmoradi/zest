@@ -171,6 +171,9 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
 			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)
 		}
+		if holdsNewline(q.Pattern) {
+			return q, "", errors.New(`"pattern" holds a newline, which never matches: search matches one line at a time, so search for one of the lines`)
+		}
 	}
 	if q.Name != "" {
 		if _, err := path.Match(q.Name, ""); err != nil {

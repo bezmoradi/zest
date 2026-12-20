@@ -27,6 +27,7 @@ import (
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
@@ -759,11 +760,12 @@ func (u uiShells) Stop(id string) (string, error) {
 		if !b.Has(id) {
 			continue
 		}
+		running := slices.ContainsFunc(b.List(), func(s execution.BackgroundShell) bool { return s.ID == id && s.Running })
 		out, err := b.StopWith(id, stoppedByUser)
 		if err != nil {
 			return "", err
 		}
-		if !strings.HasPrefix(out.Shell.End, "stopped") {
+		if !running || out.Shell.End != stoppedByUser {
 			return id + " had already ended: " + out.Shell.End, nil
 		}
 		return "stopped " + id, nil

@@ -94,12 +94,12 @@ func (m *model) skillProblems() []string {
 		name := m.reveal(e.Name)
 		var why string
 		switch {
-		case BuiltIn(e.Name) && e.CommandOnly:
+		case !BuiltIn(e.Name):
+			continue
+		case e.CommandOnly:
 			why = "/" + name + " is Zest's own command, so this skill can't be started with it, and as a command only, nothing can start it"
-		case BuiltIn(e.Name):
-			why = "/" + name + " is Zest's own command, so this skill can't be started with it; the model can still load it"
 		default:
-			why = "this skill can't be started as a command: its name isn't lowercase letters, digits and single hyphens"
+			why = "/" + name + " is Zest's own command, so this skill can't be started with it; the model can still load it"
 		}
 		problems = append(problems, name+": "+why)
 	}

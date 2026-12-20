@@ -33,7 +33,7 @@ const (
 	leftoverPoll     = 50 * time.Millisecond
 )
 
-var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type Server struct {
 	Name         string
@@ -293,7 +293,7 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 }
 
 const (
-	shownToolName     = 64
+	shownToolName     = 128
 	shownLeftOutNames = 3
 )
 
@@ -353,7 +353,7 @@ func ToolName(server, tool string) (string, string) {
 	case !apiToolName.MatchString(tool):
 		return name, "a tool name may hold only letters, digits, _ and -"
 	case len(name) > MaxToolNameBytes:
-		return name, fmt.Sprintf("%s is longer than the %d characters a tool name may have", name, MaxToolNameBytes)
+		return name, fmt.Sprintf("%s%s<tool> would be longer than the %d characters a tool name may have", server, Separator, MaxToolNameBytes)
 	}
 	return name, ""
 }
