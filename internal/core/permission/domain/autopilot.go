@@ -28,6 +28,7 @@ const (
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
 	HoldWriteGit        = autopilotAsks + "it writes a git hook or a repository's git config"
 	HoldEditGit         = autopilotAsks + "an edit of a git hook or a repository's git config"
+	HoldEditSecret      = autopilotAsks + "an edit of a secret-looking file"
 	HoldWriteOwn        = autopilotAsks + "it writes to Zest's own config or state folder"
 	HoldEditOwn         = autopilotAsks + "an edit in Zest's own config or state folder"
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
@@ -679,7 +680,7 @@ func AutopilotAlwaysAsks() []string {
 	return append(out,
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
+		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	)
 }

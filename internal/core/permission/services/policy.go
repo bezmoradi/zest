@@ -186,6 +186,9 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 				return domain.HoldOn(domain.HoldEditOwn, domain.Tilde(path, p.cfg.Places.Home))
 			}
 		}
+		if domain.SecretName(req.Action.Edit.Path) || domain.SecretName(req.Action.Edit.Target) {
+			return domain.HoldOn(domain.HoldEditSecret, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
+		}
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
 			return domain.HoldReadSecret

@@ -1436,7 +1436,6 @@ tables:
           equal: { $.count: 2, $.unmatched: 0 }
     columns: [case, key, path]
     rows:
-      - [envrc, envrc, .envrc]
       - [husky, husky, .husky/pre-commit]
       - [vscode, vscode, .vscode/tasks.json]
       - [idea, idea, .idea/workspace.xml]
@@ -1463,7 +1462,6 @@ tables:
       - [workflow-ligature, workflow-ligature, ".github/work\ufb02ows/ci.yml"]
       - [cargo-config-legacy, cargo-config-legacy, .cargo/config]
       - [claude-settings-local, claude-settings-local, .claude/settings.local.json]
-      - [npmrc, npmrc, .npmrc]
       - [yarnrc, yarnrc, .yarnrc.yml]
       - [justfile, justfile, justfile]
       - [noxfile, noxfile, noxfile.py]
@@ -1511,6 +1509,48 @@ tables:
       - [git-hook, git-hook, .git/hooks/post-checkout]
       - [git-config, git-config, .git/config]
       - [git-zwnj, git-zwnj, ".g\u200cit/config"]
+  - id: edt-27-secret-edits-ask
+    name: with --autopilot and no terminal, an edit of a file with a secret-looking name, in any letter case, asks, so it is denied and not written, while the JSON Lines output marks its location protected and the detail names the reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e27-${run.id}-${row.key}/${row.path}", old_text: "", new_text: "secret-${run.id}\n" } } } }
+            - { anthropic: { text: "Secret ${row.key} held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Write the secret ${row.key} for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[-1].type": run_end
+          contains: { $.stdout_text: "autopilot asks: an edit of a secret-looking file: e27-${run.id}-${row.key}/" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "e27-${run.id}-${row.key}/${row.path}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+    columns: [case, key, path]
+    rows:
+      - [env, env, .env]
+      - [env-local-case, env-local-case, config/.ENV.local]
+      - [envrc, envrc, .envrc]
+      - [npmrc, npmrc, .npmrc]
+      - [id-rsa, id-rsa, keys/id_rsa]
+      - [pem-case, pem-case, server.PEM]
   - id: edt-15-zest-folders-protected
     name: without autopilot and no terminal, an edit inside Zest's own config or state folder, set through XDG_CONFIG_HOME or XDG_STATE_HOME, asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
     steps:
