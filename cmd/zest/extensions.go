@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -74,6 +75,9 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 	}
 	for _, tool := range entry.Use.FilterTools {
 		source, known := c.filterSource(tool)
+		if tool == toolbox.Name {
+			return refuse("output_filter names the tool %s, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>", tool)
+		}
 		if !known {
 			return refuse("output_filter names the tool %s, which no filter source covers", tool)
 		}

@@ -75,7 +75,7 @@ command_check = { tools = ["bash"] }
 | `sha256` | Required. The module's SHA-256, 64 lowercase hex digits: the pin |
 | `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares |
 | `enabled` | `false` turns the extension off; default `true` |
-| `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and an MCP tool, named `<server>__<tool>` as the toolbox names it, is `mcp`, whether the model calls it directly or through the toolbox. Any other tool is refused |
+| `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and an MCP tool, named `<server>__<tool>` as the toolbox names it, is `mcp`. A call through the toolbox is filtered under that MCP tool's own name, so `toolbox` names no tool to filter: list `<server>__<tool>` instead. Any other tool is refused |
 | `command_check` | `{ tools = [...] }`: `bash` or command tools whose commands it checks |
 | `edit_check` | `{}` |
 | `tool` | `{}`: offer the module's tools |

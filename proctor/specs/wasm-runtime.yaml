@@ -309,3 +309,24 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["there is already an extension named x; type another Name, or remove it first"] }
           excludes: { $.stdout_text: ["--name"] }
+  - id: ext-185-toolbox-is-no-filter-source
+    name: "an output_filter naming toolbox is refused at start, saying a call through the toolbox is filtered under the MCP tool's own name, and nothing is sent"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-185-${run.id}", t, "wasm:every-source", pin, "output_filter = { tools = [\"toolbox\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/ext-185-${run.id}/config.toml" }
+        expect: { contains: { $.text: "output_filter = { tools = [\"toolbox\"] }\n" } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-185-${run.id}", project, "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
+        expect: { equal: { $.count: 0 } }
