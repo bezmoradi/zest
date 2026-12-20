@@ -469,3 +469,50 @@ tables:
     columns: [case]
     rows:
       - [ext-139]
+  - id: ext-143
+    name: "a door record stays within 8 KiB whatever the extension sends: a 2 MiB method is bad_request and recorded nowhere, an exec with 100,000 arguments keeps a bounded argv, and a granted variable's value in the method shows as its name"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e143-${run.id}.txt", "exec {\"argv\":[\"true\"{rep:100000:,\"a\"}]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e143-${run.id}.txt" }
+        expect: { contains: { $.text: "{rep:100000:" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: {"path": "e143-${run.id}.txt"} } }
+                  - { tool_use: { name: bash, input: {"command": "cat <<'WX'\nhttp {\"method\":\"{rep:2097152:A}\",\"url\":\"http://ungranted.example/\"}\nhttp {\"method\":\"wx-github-token-dummy\",\"url\":\"http://ungranted.example/\"}\nWX"} } }
+            - { anthropic: { text: "Bounded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-143-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[[extensions]]\n@wasm:door-http-env@\ngrants = [\"http:127.0.0.1\", \"env:GITHUB_TOKEN\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-143-${run.id}", project, --autopilot, "Bound for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          at_most: { $.stdout_json.longest.extension_io: 8192 }
+          matches: { "$.stdout_json.records[?@.door=='exec'].argv[-1]": '^… \(\d+ more arguments\)$' }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: door-http-env, door: http, error: denied, method: "[env:GITHUB_TOKEN]" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[1].content": ["\"code\":\"bad_request\",\"message\":\"the method must be an HTTP token of at most 32 characters\"}"] }
+    columns: [case]
+    rows:
+      - [ext-143]

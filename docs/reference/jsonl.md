@@ -201,7 +201,7 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 
 ### `extension_io`
 
-One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`; for the `files` doors, one record per run listing the files it read and changed, and one for each change that was refused. Strings the extension chose are cut to 1 KiB, and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
+One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`; for the `files` doors, one record per run listing the files it read and changed, and one for each change that was refused. Strings the extension chose are cut to 1 KiB, a record stays within 8 KiB (an `argv` that would pass it ends with `… (<n> more arguments)`, and paths that would pass it are counted in `more`), and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
 
 | Field | Type | Meaning |
 |---|---|---|

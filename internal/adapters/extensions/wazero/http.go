@@ -21,10 +21,12 @@ import (
 )
 
 const (
-	dialTimeout  = 30 * time.Second
-	idleTimeout  = 90 * time.Second
-	tlsTimeout   = 10 * time.Second
-	maxIdleConns = 100
+	dialTimeout     = 30 * time.Second
+	idleTimeout     = 90 * time.Second
+	tlsTimeout      = 10 * time.Second
+	maxIdleConns    = 100
+	maxMethodLength = 32
+	tokenChars      = "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )
 
 type httpRequest struct {
@@ -108,6 +110,9 @@ func (d *doorCall) http(ctx context.Context, data []byte) doorAnswer {
 	}
 	if req.Method == nil || *req.Method == "" || req.URL == nil {
 		return refused(domain.DoorBadRequest, "method and url are needed")
+	}
+	if !httpToken(*req.Method) {
+		return refused(domain.DoorBadRequest, "the method must be an HTTP token of at most %d characters", maxMethodLength)
 	}
 	target, err := url.Parse(*req.URL)
 	if err != nil {
@@ -242,4 +247,16 @@ func (d *doorCall) sendFailure(ctx, reqCtx context.Context, err error) doorAnswe
 		err = urlErr.Err
 	}
 	return refused(domain.DoorFailed, "%s", firstLine(err.Error()))
+}
+
+func httpToken(method string) bool {
+	if len(method) > maxMethodLength {
+		return false
+	}
+	for _, c := range []byte(method) {
+		if !strings.ContainsRune(tokenChars, rune(c)) {
+			return false
+		}
+	}
+	return true
 }

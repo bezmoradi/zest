@@ -3,6 +3,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"unsafe"
 )
@@ -35,6 +36,7 @@ func runDoors(lines []string) []string {
 		if !ok {
 			continue
 		}
+		request = repeated(request)
 		times := 1
 		if rest, found := strings.CutPrefix(door, "x1001:"); found {
 			door, times = rest, 1001
@@ -68,4 +70,25 @@ func doorCheck(line string) {
 		message = message[:maxCheckMessage]
 	}
 	respond("command_check", map[string]any{"action": "warn", "message": message})
+}
+
+func repeated(request string) string {
+	var b strings.Builder
+	for {
+		start := strings.Index(request, "{rep:")
+		end := strings.IndexByte(request[max(start, 0):], '}')
+		if start < 0 || end < 0 {
+			b.WriteString(request)
+			return b.String()
+		}
+		count, text, found := strings.Cut(request[start+len("{rep:"):start+end], ":")
+		n, err := strconv.Atoi(count)
+		if !found || err != nil || n < 0 {
+			b.WriteString(request)
+			return b.String()
+		}
+		b.WriteString(request[:start])
+		b.WriteString(strings.Repeat(text, n))
+		request = request[start+end+1:]
+	}
 }

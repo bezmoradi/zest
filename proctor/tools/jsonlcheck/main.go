@@ -23,11 +23,12 @@ type problem struct {
 }
 
 type summary struct {
-	ExitCode int       `json:"exit_code"`
-	Lines    int       `json:"lines"`
-	Invalid  []problem `json:"invalid"`
-	Types    []string  `json:"types"`
-	Records  []any     `json:"records"`
+	ExitCode int            `json:"exit_code"`
+	Lines    int            `json:"lines"`
+	Invalid  []problem      `json:"invalid"`
+	Types    []string       `json:"types"`
+	Records  []any          `json:"records"`
+	Longest  map[string]int `json:"longest"`
 }
 
 func main() {
@@ -142,7 +143,7 @@ func exitCode(err error) (int, error) {
 }
 
 func check(schema *jsonschema.Schema, stdout []byte) summary {
-	out := summary{Invalid: []problem{}, Types: []string{}, Records: []any{}}
+	out := summary{Invalid: []problem{}, Types: []string{}, Records: []any{}, Longest: map[string]int{}}
 	if len(stdout) == 0 {
 		return out
 	}
@@ -162,6 +163,7 @@ func check(schema *jsonschema.Schema, stdout []byte) summary {
 		if record != nil {
 			out.Records = append(out.Records, record)
 			out.Types = append(out.Types, typ)
+			out.Longest[typ] = max(out.Longest[typ], len(line))
 		}
 	}
 	return out

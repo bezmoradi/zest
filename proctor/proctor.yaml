@@ -3366,6 +3366,7 @@ drivers:
           env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            GITHUB_TOKEN: wx-github-token-dummy
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color

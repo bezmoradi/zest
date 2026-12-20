@@ -28,6 +28,9 @@ const (
 const (
 	MaxDoorOperations      = 1000
 	MaxDoorRecordText      = 1 << 10
+	MaxDoorRecord          = 8 << 10
+	doorRecordFrame        = 1 << 10
+	doorRecordCutMark      = 64
 	MaxDoorTranscriptLines = 20
 	MinDoorTimeout         = 1
 	MaxDoorTimeout         = 600
@@ -282,30 +285,68 @@ func RecordedURL(raw string) string {
 func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
 	clean := func(text string) string { return RecordText(HideEnv(ExtensionText(text, keys), env)) }
 	out := u
+	out.Method, out.Dir, out.URL, out.Message, out.Path = clean(u.Method), clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
+	budget := MaxDoorRecord - doorRecordFrame - doorRecordCutMark
+	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path} {
+		budget -= recordedSize(text)
+	}
 	if u.Argv != nil {
-		out.Argv = make([]string, len(u.Argv))
+		out.Argv = make([]string, 0, min(len(u.Argv), MaxDoorRecord))
 		for i, a := range u.Argv {
-			out.Argv[i] = clean(a)
+			a = clean(a)
+			if budget -= recordedSize(a); budget < 0 {
+				out.Argv = append(out.Argv, fmt.Sprintf("… (%d more arguments)", len(u.Argv)-i))
+				break
+			}
+			out.Argv = append(out.Argv, a)
 		}
 	}
-	out.Dir, out.URL, out.Message, out.Path = clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
 	if u.Files != nil {
-		cleanAll := func(paths []string) []string {
+		more := u.Files.More
+		keep := func(paths []string) []string {
 			if paths == nil {
 				return nil
 			}
-			out := make([]string, len(paths))
-			for i, p := range paths {
-				out[i] = clean(p)
+			kept := make([]string, 0, len(paths))
+			for _, p := range paths {
+				p = clean(p)
+				if budget < 0 {
+					more++
+					continue
+				}
+				if budget -= recordedSize(p); budget < 0 {
+					more++
+					continue
+				}
+				kept = append(kept, p)
 			}
-			return out
+			return kept
 		}
 		out.Files = &DoorFiles{
-			Read: cleanAll(u.Files.Read), Created: cleanAll(u.Files.Created), Changed: cleanAll(u.Files.Changed),
-			Renamed: cleanAll(u.Files.Renamed), Deleted: cleanAll(u.Files.Deleted), More: u.Files.More,
+			Read: keep(u.Files.Read), Created: keep(u.Files.Created), Changed: keep(u.Files.Changed),
+			Renamed: keep(u.Files.Renamed), Deleted: keep(u.Files.Deleted),
 		}
+		out.Files.More = more
 	}
 	return out
+}
+
+func recordedSize(text string) int {
+	size := len(`"",`)
+	for _, r := range text {
+		size += recordedRune(r)
+	}
+	return size
+}
+
+func recordedRune(r rune) int {
+	switch {
+	case r == '"' || r == '\\':
+		return len(`\"`)
+	case r < 0x20 || r == '<' || r == '>' || r == '&' || r == 0x2028 || r == 0x2029 || r == utf8.RuneError:
+		return len(`\u0000`)
+	}
+	return utf8.RuneLen(r)
 }
 
 func HideEnv(text string, env []EnvValue) string {
@@ -318,14 +359,13 @@ func HideEnv(text string, env []EnvValue) string {
 }
 
 func RecordText(text string) string {
-	if len(text) <= MaxDoorRecordText {
-		return text
+	size := 0
+	for i, r := range text {
+		if size += recordedRune(r); size > MaxDoorRecordText {
+			return fmt.Sprintf("%s… (%d bytes)", text[:i], len(text))
+		}
 	}
-	cut := MaxDoorRecordText
-	for cut > 0 && !utf8.RuneStart(text[cut]) {
-		cut--
-	}
-	return fmt.Sprintf("%s… (%d bytes)", text[:cut], len(text))
+	return text
 }
 
 type DoorLine struct {
