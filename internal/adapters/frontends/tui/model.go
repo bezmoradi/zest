@@ -201,6 +201,7 @@ type model struct {
 
 	menuFor      string
 	themeNames   []string
+	themesFailed string
 	menuSel      int
 	menuTop      int
 	menuClosed   string
@@ -329,6 +330,7 @@ func (m *model) Init() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
 	m.refreshPlaceholder()
+	m.syncMenu()
 	return m, tea.Batch(cmd, m.flush())
 }
 

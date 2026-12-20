@@ -54,11 +54,24 @@ func (m *model) menuItems() []slashCommand {
 	if len(items) == 1 && items[0].name() == typed {
 		return nil
 	}
-	if typed != m.menuFor {
-		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
-		m.refreshThemeNames()
-	}
 	return items
+}
+
+func (m *model) syncMenu() {
+	typed := m.input.Value()
+	if typed == m.menuFor || len(m.menuItems()) == 0 {
+		return
+	}
+	m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
+	err := m.refreshThemeNames()
+	if err == nil {
+		m.themesFailed = ""
+		return
+	}
+	if err.Error() != m.themesFailed {
+		m.themesFailed = err.Error()
+		m.commitFailure(err, "")
+	}
 }
 
 func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {

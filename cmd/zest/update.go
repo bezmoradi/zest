@@ -92,7 +92,7 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 	switch {
 	case errors.Is(err, releasedomain.ErrNotWritable):
 		return tui.UpdateOutcome{}, fmt.Errorf("can't write in %s, so zest update can't replace %s (%s). Install Zest %s with the install command instead:\n  %s",
-			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(writeFailure(err)), outcome.Latest, installCommand)
+			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(pathFailure(err)), outcome.Latest, installCommand)
 	case err != nil:
 		return tui.UpdateOutcome{}, fmt.Errorf("%s; %s wasn't changed", sanitizer.Reveal(err.Error()), sanitizer.Reveal(program.Path()))
 	case !outcome.Newer:
@@ -101,7 +101,7 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 	return tui.UpdateOutcome{Text: fmt.Sprintf("Updated Zest from %s to %s; the new version runs from the next start.", outcome.Current, outcome.Latest), Installed: true}, nil
 }
 
-func writeFailure(err error) string {
+func pathFailure(err error) string {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		return pathErr.Err.Error()
 	}

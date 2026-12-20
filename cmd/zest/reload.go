@@ -55,7 +55,7 @@ func (t themeFiles) List() ([]tui.ThemeInfo, error) {
 		return list, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", t.dir, err)
+		return nil, fmt.Errorf("reading %s: %s", t.dir, pathFailure(err))
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)

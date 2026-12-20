@@ -208,14 +208,14 @@ func (m *model) choiceValues(choices []settingChoice) []string {
 	return values
 }
 
-func (m *model) refreshThemeNames() {
+func (m *model) refreshThemeNames() error {
 	m.themeNames = nil
 	if m.cfg.Themes == nil {
-		return
+		return nil
 	}
 	themes, err := m.cfg.Themes.List()
 	if err != nil {
-		return
+		return err
 	}
 	for _, t := range themes {
 		if t.Problem == "" {
@@ -223,6 +223,7 @@ func (m *model) refreshThemeNames() {
 		}
 	}
 	slices.SortStableFunc(m.themeNames, byName)
+	return nil
 }
 
 func (m *model) commandUsage(name, rest string) string {
@@ -256,7 +257,9 @@ func wrapChoices(key string, width int) []string {
 }
 
 func (m *model) commitHelp() {
-	m.refreshThemeNames()
+	if err := m.refreshThemeNames(); err != nil {
+		m.commitFailure(err, "")
+	}
 	commands := make([]reportRow, 0, len(slashCommands))
 	for _, c := range slashCommands {
 		commands = append(commands, m.helpRow(m.commandKey(c), c.about))

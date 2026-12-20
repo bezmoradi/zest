@@ -57,7 +57,9 @@ func (m *model) themeCommand(args []string) {
 			m.commitFailure(err, "the theme stays "+m.reveal(m.theme.Name()))
 		}
 	default:
-		m.refreshThemeNames()
+		if err := m.refreshThemeNames(); err != nil {
+			m.commitFailure(err, "")
+		}
 		m.commitUsage(m.commandUsage("/theme", ", with at most one theme name"))
 	}
 }
