@@ -855,7 +855,7 @@ scenarios:
         with: { command: config-home, args: [get, model.name], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "unknown key \"model.name\"; zest config get takes model.id, model.max_output_tokens, explore.model, provider.name, " }
+          contains: { $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
       - id: get-case
         do: zest.run
         with: { command: config-home, args: [get, Model.Id], env: { ZEST_HOME: "${state}/cfg/c21-${run.id}" } }
@@ -916,7 +916,7 @@ scenarios:
         with: { command: config-unset, args: [model.name], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "unknown key \"model.name\"; zest config unset takes model.id, model.max_output_tokens, explore.model, provider.name, " }
+          contains: { $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
       - id: unset-schema
         do: zest.run
         with: { command: config-unset, args: [schema_version], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }

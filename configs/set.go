@@ -269,6 +269,8 @@ func checkKey(src Sources, key, command string) error {
 	return unknownKeyError(src, key, command)
 }
 
+const closeKeyEdits = 2
+
 func unknownKeyError(src Sources, key, command string) error {
 	keys := SettableKeys(src)
 	if command == addCommand || command == removeCommand {
@@ -279,7 +281,44 @@ func unknownKeyError(src Sources, key, command string) error {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}
 	}
-	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config %s takes %s", key, command, plainList(keys))}
+	if near, ok := closestKey(key, keys); ok {
+		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, near)}
+	}
+	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config show lists every key", key)}
+}
+
+func closestKey(key string, keys []string) (string, bool) {
+	best, bestEdits, ties := "", closeKeyEdits+1, 0
+	for _, k := range keys {
+		switch d := editDistance(key, k); {
+		case d < bestEdits:
+			best, bestEdits, ties = k, d, 1
+		case d == bestEdits:
+			ties++
+		}
+	}
+	return best, bestEdits <= closeKeyEdits && ties == 1
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	row := make([]int, len(rb)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		diag := row[0]
+		row[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			next := min(row[j]+1, row[j-1]+1, diag+cost)
+			diag, row[j] = row[j], next
+		}
+	}
+	return row[len(rb)]
 }
 
 func parseValue(key, value string) (string, any, error) {

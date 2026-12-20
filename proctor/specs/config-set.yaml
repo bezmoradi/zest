@@ -506,8 +506,12 @@ scenarios:
         do: zest.run
         with: { command: config-add, args: [model.name, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "unknown key \"model.name\"" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
+      - id: near
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allows, "1"], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown key \"permissions.allows\"; did you mean \"permissions.allow\"? zest config show lists every key\n" }
       - id: scalar
         do: zest.run
         with: { command: config-add, args: [model.id, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
@@ -623,7 +627,7 @@ tables:
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
   - id: cs-04-set-refuses-unknown-keys
-    name: zest config set refuses an unknown key with exit 2 naming the keys it takes, hints at the right case, refuses schema_version, permissions.allow and the MCP lists saying why, never offers the MCP lists as settable, and creates no file
+    name: zest config set refuses an unknown key with exit 2, pointing at zest config show and naming the one key two edits or fewer away, hints at the right case, refuses schema_version, permissions.allow and the MCP lists saying why, and creates no file
     steps:
       - id: state
         do: zest.run
@@ -643,15 +647,15 @@ tables:
     columns: [case, key, name, says]
     rows:
       - [cs-04-case, case, Model.Id, "unknown key \"Model.Id\"; keys are case-sensitive: did you mean \"model.id\"?"]
-      - [cs-04-unknown, unknown, model.name, "unknown key \"model.name\"; zest config set takes model.id, model.max_output_tokens, explore.model, provider.name, provider.anthropic.api_key_env, provider.anthropic.key_source, provider.anthropic.base_url, provider.anthropic.effort, provider.anthropic.max_retries, provider.openai.api_key_env, provider.openai.key_source, provider.openai.base_url, provider.openai.effort, provider.openai.max_retries, agent.max_turns"]
-      - [cs-04-table, table, agent, "unknown key \"agent\"; zest config set takes "]
+      - [cs-04-unknown, unknown, model.name, "zest: unknown key \"model.name\"; zest config show lists every key\n"]
+      - [cs-04-table, table, agent, "zest: unknown key \"agent\"; zest config show lists every key\n"]
       - [cs-04-provider-case, provider-case, provider.anthropic.Effort, "did you mean \"provider.anthropic.effort\"?"]
       - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]
       - [cs-04-schema, schema, schema_version, "schema_version is the config file's format version, which Zest writes itself"]
       - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
       - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"]
       - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: edit the file by hand"]
-      - [cs-04-list-end, list-end, ui.colour, "sessions.retention_days, isolate.image, read.max_lines, read.max_line_chars, updates.check, web.enabled, ui.theme, ui.notify, ui.settings_scope, ui.verbosity, ui.context_usage, ui.suggestions, ui.highlight_code, ui.paste_chip_lines, ui.paste_chip_chars, ui.prompt_history, ui.resumed_messages, telemetry.endpoint and telemetry.include_content"]
+      - [cs-04-near, near, model.idd, "zest: unknown key \"model.idd\"; did you mean \"model.id\"? zest config show lists every key\n"]
 
   - id: cs-05-set-refuses-what-it-cant-edit-safely
     name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was
