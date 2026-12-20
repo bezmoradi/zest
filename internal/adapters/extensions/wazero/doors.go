@@ -167,6 +167,8 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 		return d.net(ctx, data)
 	case "model":
 		return d.model(ctx, data)
+	case "user":
+		return d.user(ctx, data)
 	}
 	return refused(domain.DoorFailed, "this Zest doesn't carry out zest.%s yet", name)
 }

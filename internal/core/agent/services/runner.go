@@ -30,6 +30,7 @@ type Deps struct {
 	Provider conversationports.Provider
 	Tools    ports.ToolRegistry
 	Approver permissionports.Approver
+	Asker    ports.Questioner
 	Sink     ports.EventSink
 	Journal  sessionports.Journal
 	Hooks    ports.HookRunner

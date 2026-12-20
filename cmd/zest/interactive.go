@@ -293,7 +293,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
-	sessions.allowlist, sessions.prompter, sessions.sink = allowlist, ui.Prompter(), ui.Sink()
+	sessions.allowlist, sessions.prompter, sessions.asker, sessions.sink = allowlist, ui.Prompter(), ui.Questioner(), ui.Sink()
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:           lifecycle,
 		Workspaces:         sessions,
@@ -380,6 +380,7 @@ type uiSessions struct {
 	chooser    sessionports.RecoveryChooser
 	allowlist  *userConfig
 	prompter   permissionports.Prompter
+	asker      agentports.Questioner
 	sink       agentports.EventSink
 	logger     contracts.Logger
 	modelFlag  string
@@ -640,6 +641,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	policy := services.NewPolicy(policyConfig(s.allowlist, rootHoldsHome(started.Header.Root), s.cfg), s.prompter)
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
+	settings.Asker = s.asker
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
 	if err != nil {
 		return tui.Session{}, err

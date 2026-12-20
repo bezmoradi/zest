@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +19,7 @@ import (
 var (
 	variant string
 	doors   string
+	seconds string
 	hook    func()
 	spins   int
 )
@@ -122,6 +124,9 @@ func answer() envelope {
 		d.Resources.MemoryMiB = 16
 	default:
 		describeKinds(&d)
+	}
+	if n, err := strconv.Atoi(seconds); err == nil {
+		d.Resources.TimeoutSeconds = n
 	}
 	out := envelope{ABI: 1, Describe: &d}
 	if variant == "envelope-noise" {

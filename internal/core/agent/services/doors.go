@@ -234,6 +234,26 @@ func (k *doorKeeper) countModel(u conversation.Usage) error {
 	return nil
 }
 
+func (k *doorKeeper) Ask(ctx context.Context, scope domain.DoorScope, q domain.DoorQuestion) (domain.DoorAnswer, error) {
+	q.CallID = scope.CallID
+	asker := k.rn.deps.Asker
+	if asker == nil {
+		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorNoUser, Message: "nobody can answer here"}}, nil
+	}
+	answer, err := asker.AskQuestion(ctx, q)
+	switch {
+	case errors.Is(err, domain.ErrNoUser):
+		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorNoUser, Message: err.Error()}}, nil
+	case errors.Is(err, domain.ErrQuestionCancelled) || ctx.Err() != nil:
+		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorCancelled, Message: "the question was cancelled"}}, nil
+	case err != nil:
+		return domain.DoorAnswer{}, fmt.Errorf("asking %s's question: %w", q.Entry, err)
+	case len(answer) > domain.MaxDoorAnswerBytes:
+		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorTooLarge, Message: fmt.Sprintf("the answer is %d bytes, over %d", len(answer), domain.MaxDoorAnswerBytes)}}, nil
+	}
+	return domain.DoorAnswer{Answer: domain.ExtensionText(answer, k.rn.cfg.HiddenKeys)}, nil
+}
+
 func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domain.DoorUse) error {
 	rn := k.rn
 	var env []domain.EnvValue
@@ -257,6 +277,7 @@ func doorRecord(u domain.DoorUse) session.DoorRecord {
 		ExitCode: u.ExitCode, Ran: u.Ran, Decision: u.Decision, Method: u.Method, URL: u.URL, Status: u.Status,
 		SentBytes: u.SentBytes, ReceivedBytes: u.ReceivedBytes, Remote: u.Remote, DurationMS: u.Duration.Milliseconds(),
 		Path: u.Path, Files: fileRecord(u.Files), Net: session.DoorNet(u.Net), Model: session.DoorModel(u.Model),
+		User: session.DoorUser(u.User),
 	}
 }
 

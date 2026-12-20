@@ -208,8 +208,8 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `action_id` | string | the call the run was for |
 | `extension` | string | the extension's name |
 | `kind` | string | the run's kind, as in `extension_run` |
-| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect`, `net.listen`, `state` or `model` |
-| `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed`; for `state`, `nospc` when a write would pass the folder's 256 MiB, once per run |
+| `door` | string | `exec`, `http`, `files.read`, `files.write`, `net.connect`, `net.listen`, `state`, `model` or `user` |
+| `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `no_user` (for `user`: nobody can answer) or `failed`; for `state`, `nospc` when a write would pass the folder's 256 MiB, once per run |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
 | `exit_code` | integer, optional | for `exec`, when the command ran to its end |
@@ -224,6 +224,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `ended` | string, optional | for `net`, how the handle ended: `closed`, `peer_closed`, `timed_out`, `error` or `request_end` |
 | `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
 | `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
+| `op`, `text`, `answer` | strings, optional | for `user`, `show` or `ask`, the text shown or the question asked, and for an answered question the answer, the chosen choice or the text typed |
 | `input_tokens`, `output_tokens`, `cost_usd` | integer, integer, number, optional | for `model`, the side request's tokens and cost |
 | `duration_ms` | integer | how long the use took |
 

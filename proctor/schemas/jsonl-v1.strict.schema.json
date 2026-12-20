@@ -1072,7 +1072,8 @@
             "net.connect",
             "net.listen",
             "state",
-            "model"
+            "model",
+            "user"
           ]
         },
         "error": {
@@ -1085,7 +1086,8 @@
             "read_only",
             "limit",
             "failed",
-            "nospc"
+            "nospc",
+            "no_user"
           ]
         },
         "message": {
@@ -1128,7 +1130,13 @@
           "type": "string"
         },
         "op": {
-          "enum": ["connect", "listen", "accept"]
+          "enum": ["connect", "listen", "accept", "show", "ask"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
         },
         "protocol": {
           "enum": ["tcp", "udp"]

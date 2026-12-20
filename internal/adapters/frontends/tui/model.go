@@ -75,6 +75,7 @@ const (
 	promptRecovery
 	promptDefaults
 	promptLeftovers
+	promptQuestion
 )
 
 type pendingApproval struct {
@@ -92,6 +93,9 @@ type pendingApproval struct {
 	repaint   bool
 	leftovers []session.Leftover
 	defaults  []permission.Entry
+	question  agentdomain.DoorQuestion
+	answerTo  chan<- questionReply
+	typed     string
 }
 
 type alwaysChoice struct {
@@ -426,6 +430,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case choiceMsg:
 		return m.onChoice(msg)
+	case questionMsg:
+		return m.onQuestion(msg)
+	case questionGoneMsg:
+		if m.approval != nil && m.approval.kind == promptQuestion && m.approval.id == msg.id {
+			m.closeApproval()
+		}
+		return nil
 	case choiceGoneMsg:
 		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
 			m.closeApproval()

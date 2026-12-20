@@ -60,6 +60,7 @@ type SessionSettings struct {
 	Builder         bool
 	Web             bool
 	ExploreApprover permissionports.Approver
+	Asker           ports.Questioner
 }
 
 type Session struct {
@@ -160,6 +161,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Provider: settings.Client,
 		Tools:    sess.workspace.Tools,
 		Approver: approver,
+		Asker:    settings.Asker,
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,

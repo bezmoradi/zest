@@ -40,6 +40,7 @@ type DoorHooks struct {
 	Exec   func(ctx context.Context, scope DoorScope, x DoorExec) (DoorExecResult, error)
 	File   func(ctx context.Context, scope DoorScope, f DoorFile) (DoorFileAnswer, error)
 	Model  func(ctx context.Context, scope DoorScope, m DoorModel) (DoorModelResult, error)
+	Ask    func(ctx context.Context, scope DoorScope, q DoorQuestion) (DoorAnswer, error)
 	Record func(ctx context.Context, scope DoorScope, use DoorUse) error
 }
 

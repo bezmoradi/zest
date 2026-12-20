@@ -152,7 +152,7 @@ func (a *Agent) newSession(ctx context.Context, params jsontext.Value) (any, err
 		return nil, err
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s})
+	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
 	if err != nil {
 		return nil, hostError(err, "")
 	}
@@ -194,7 +194,7 @@ func (a *Agent) resumeSession(ctx context.Context, params jsontext.Value) (any, 
 		return s.resync(root, servers, replay)
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s})
+	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
 	if err != nil {
 		return nil, hostError(err, id)
 	}

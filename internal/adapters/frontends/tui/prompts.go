@@ -79,6 +79,8 @@ func (m *model) actionTitle() string {
 		return "Add these to the allowlist?"
 	case a.kind == promptLeftovers:
 		return "Stop these commands a crashed session left running?"
+	case a.kind == promptQuestion:
+		return "Question from the extension " + m.sanitize(a.question.Entry)
 	case a.batch:
 		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
@@ -112,6 +114,8 @@ func (m *model) approvalBody() []bodyLine {
 	}
 	a := m.approval
 	switch {
+	case a.kind == promptQuestion:
+		return m.questionBody()
 	case a.kind == promptRecovery:
 		m.addCommand(add, a.call.Action.Command)
 	case a.kind == promptDefaults:
@@ -284,7 +288,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	switch {
 	case a.kind == promptRecovery:
 		return m.recoveryInfo(bar, inner)
-	case a.kind == promptDefaults, a.kind == promptLeftovers, a.always != nil:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptQuestion, a.always != nil:
 		return nil
 	case a.batch:
 		for _, call := range a.batchCalls() {
@@ -419,8 +423,11 @@ func (m *model) approvalLines(room int) []string {
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
-		if a.kind == promptRecovery {
+		switch a.kind {
+		case promptRecovery:
 			way = "press Ctrl+C"
+		case promptQuestion:
+			way = "press Esc"
 		}
 		lines := []string{title, bar + th.warning.Render(fit("the window is too small to show it all: make it taller, or "+way, inner))}
 		if room < len(lines) {
@@ -474,6 +481,9 @@ func (m *model) promptKeys() []span {
 		return []span{{"n", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop")
+	if a.kind == promptQuestion {
+		return m.questionKeys(key, join)
+	}
 	calls := len(a.req.Batch) + 1
 	var all []span
 	if m.offersBatch() {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -335,6 +336,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}()
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
+	settings.Asker = lineQuestioner{prompter: terminal.New(terminal.Config{Sanitizer: sanitizer})}
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err

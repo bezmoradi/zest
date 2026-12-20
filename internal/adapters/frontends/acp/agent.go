@@ -40,6 +40,7 @@ type Setup struct {
 	MCPServers []MCPServer
 	Sink       agentports.EventSink
 	Prompter   permissionports.Prompter
+	Asker      agentports.Questioner
 }
 
 type MCPServer struct {

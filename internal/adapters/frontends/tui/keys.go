@@ -359,6 +359,10 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if time.Since(m.approval.shown) < keyGuard {
 		return nil
 	}
+	if m.approval.kind == promptQuestion {
+		m.questionKey(stroke, k)
+		return nil
+	}
 	if m.scrollKey(stroke) {
 		return nil
 	}
@@ -525,6 +529,9 @@ func (m *model) answer(choice permission.Choice) {
 		return
 	case promptLeftovers:
 		m.closeApproval()
+		return
+	case promptQuestion:
+		m.replyQuestion(questionReply{cancelled: true})
 		return
 	}
 	m.reply(permission.Answer{Choice: choice})

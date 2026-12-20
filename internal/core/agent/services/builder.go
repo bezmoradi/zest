@@ -201,6 +201,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Provider:     rn.deps.Provider,
 		Tools:        rn.deps.BuilderTools,
 		Approver:     builderApprover{inner: rn.deps.Approver},
+		Asker:        rn.deps.Asker,
 		Sink:         sink,
 		Hooks:        rn.deps.Hooks,
 		Outputs:      rn.deps.Outputs,

@@ -44,6 +44,7 @@ guest door-files-home -ldflags "-X main.variant=door-runner -X main.doors=files.
 guest door-tool-files -ldflags "-X main.variant=door-tool -X main.doors=files.write:{project}"
 guest door-tool-notes -ldflags "-X main.variant=door-tool -X main.doors=files.read:~/notes"
 guest door-tool-model -tags zestmodel -ldflags "-X main.variant=door-tool -X main.doors=model"
+guest door-tool-user -tags zestuser -ldflags "-X main.variant=door-tool -X main.doors=user -X main.seconds=2"
 guest door-tool-state -ldflags "-X main.variant=door-tool -X main.doors=state"
 guest door-tool-net -tags zestnet -ldflags "-X main.variant=door-tool -X main.doors=net.connect:127.0.0.1,net.listen:127.0.0.1"
 guest door-tool-exec -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec"

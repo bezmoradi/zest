@@ -549,6 +549,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	w.saved.set(folder, w.Header.SessionID)
 	policy := services.NewPolicy(policyConfig(h.allowlist, rootHoldsHome(w.Header.Root), h.cfg), setup.Prompter)
 	settings.ExploreApprover = exploreApprover(w.Header.Root)
+	settings.Asker = setup.Asker
 	runner, err := w.core.Runner(ctx, w.Session, settings, denyFirst(h.allowlist, isolateApprover(h.iso, policy)))
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)

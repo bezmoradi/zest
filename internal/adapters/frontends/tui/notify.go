@@ -13,6 +13,7 @@ import (
 const (
 	notifyTitle    = "Zest"
 	notifyApproval = "Zest needs your approval"
+	notifyQuestion = "An extension has a question for you"
 	notifyFinished = "Zest finished"
 	bell           = "\a"
 	notifyAuto     = "auto"

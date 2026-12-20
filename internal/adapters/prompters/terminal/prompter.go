@@ -220,7 +220,7 @@ func (l ttyLine) ask(question string) (string, error) {
 	if err := l.write(question); err != nil {
 		return "", err
 	}
-	text, err := readLine(l.ctx, l.fd)
+	text, err := readLine(l.ctx, l.fd, maxAnswerBytes)
 	switch {
 	case l.ctx.Err() != nil:
 		return "", fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err())
@@ -232,7 +232,7 @@ func (l ttyLine) ask(question string) (string, error) {
 	return strings.ToLower(strings.TrimSpace(text)), nil
 }
 
-func readLine(ctx context.Context, fd int) (string, error) {
+func readLine(ctx context.Context, fd, most int) (string, error) {
 	var line []byte
 	tooLong := false
 	var buf [256]byte
@@ -265,7 +265,7 @@ func readLine(ctx context.Context, fd int) (string, error) {
 				break
 			}
 		}
-		if len(line)+end > maxAnswerBytes {
+		if len(line)+end > most {
 			tooLong = true
 		} else {
 			line = append(line, chunk[:end]...)

@@ -60,6 +60,8 @@ type extensionIORecord struct {
 	Files         *filesRecord `json:"files,omitempty"`
 	DurationMS    int64        `json:"duration_ms"`
 	netRecord
+	Text         string   `json:"text,omitempty"`
+	Answer       *string  `json:"answer,omitempty"`
 	InputTokens  int64    `json:"input_tokens,omitempty"`
 	OutputTokens int64    `json:"output_tokens,omitempty"`
 	CostUSD      *float64 `json:"cost_usd,omitempty"`
@@ -114,6 +116,13 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 	if u.Door == permission.DoorModel {
 		cost := usd(u.Model.CostMicroUSD)
 		rec.InputTokens, rec.OutputTokens, rec.CostUSD = u.Model.InputTokens, u.Model.OutputTokens, &cost
+	}
+	if u.Door == permission.DoorUser {
+		rec.Op, rec.Text = u.User.Op, s.exact(u.User.Text)
+		if u.User.Op == domain.DoorUserAsk && u.Error == "" {
+			answer := s.exact(u.User.Answer)
+			rec.Answer = &answer
+		}
 	}
 	for _, a := range u.Argv {
 		rec.Argv = append(rec.Argv, s.exact(a))

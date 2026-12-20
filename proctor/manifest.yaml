@@ -13,6 +13,8 @@ specifications:
     path: specs/wasm-state.yaml
   - id: wasm-model
     path: specs/wasm-model.yaml
+  - id: wasm-user
+    path: specs/wasm-user.yaml
   - id: wasm-files
     path: specs/wasm-files.yaml
   - id: smoke

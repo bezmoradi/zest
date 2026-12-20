@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -26,6 +27,7 @@ const (
 	DoorNotInDescribe = "not_in_describe"
 	DoorFailed        = "failed"
 	DoorNoSpace       = "nospc"
+	DoorNoUser        = "no_user"
 )
 
 const (
@@ -53,6 +55,9 @@ const (
 	MaxDoorModelCalls      = 20
 	MaxDoorModelTokens     = 16384
 	MaxDoorModelBytes      = 1 << 20
+	MaxDoorShowBytes       = 2 << 10
+	MaxDoorAnswerBytes     = 4 << 10
+	MaxDoorChoices         = 9
 	StateCapBytes          = 256 << 20
 	stateSizeUnit          = 1 << 20
 )
@@ -143,6 +148,34 @@ type DoorModelResult struct {
 	OutputTokens int64
 	CostMicroUSD int64
 	Refused      *DoorError
+}
+
+const (
+	DoorUserShow = "show"
+	DoorUserAsk  = "ask"
+)
+
+var (
+	ErrNoUser            = errors.New("nobody can answer")
+	ErrQuestionCancelled = errors.New("the question was cancelled")
+)
+
+type DoorQuestion struct {
+	CallID   string
+	Entry    string
+	Question string
+	Choices  []string
+}
+
+type DoorAnswer struct {
+	Answer  string
+	Refused *DoorError
+}
+
+type DoorUserUse struct {
+	Op     string
+	Text   string
+	Answer string
 }
 
 func ModelStop(kind conversation.StopKind) string {
@@ -250,6 +283,7 @@ type DoorUse struct {
 	Files         *DoorFiles
 	Net           DoorNet
 	Model         DoorModelUse
+	User          DoorUserUse
 	Duration      time.Duration
 }
 
@@ -363,6 +397,8 @@ func (u DoorUse) Line(root string) string {
 	switch {
 	case u.Door == permission.DoorState:
 		return fmt.Sprintf("%s: %s; run zest extension clear %s to empty it", u.Entry, u.Message, u.Entry)
+	case u.Door == permission.DoorUser && u.Error != "":
+		return fmt.Sprintf("%s asked: %s (%s: %s)", u.Entry, u.User.Text, u.Error, u.Message)
 	case u.Refused():
 		return u.refusedLine(root)
 	case u.Door == permission.DoorExec && u.Ran:
@@ -379,6 +415,10 @@ func (u DoorUse) Line(root string) string {
 		return fmt.Sprintf("%s asked the model (%s: %s)", u.Entry, u.Error, u.Message)
 	case u.Door == permission.DoorModel:
 		return fmt.Sprintf("%s asked the model: %s input and %s output tokens, %s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), FormatMicroUSD(u.Model.CostMicroUSD))
+	case u.Door == permission.DoorUser && u.User.Op == DoorUserShow:
+		return u.Entry + ": " + u.User.Text
+	case u.Door == permission.DoorUser:
+		return fmt.Sprintf("%s asked: %s → %s", u.Entry, u.User.Text, u.User.Answer)
 	case u.Files != nil:
 		return filesLine(u.Entry, u.Files.Changes())
 	}
@@ -454,8 +494,9 @@ func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
 	out := u
 	out.Method, out.Dir, out.URL, out.Message, out.Path = clean(u.Method), clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
 	out.Net.Host, out.Net.ServerName = clean(u.Net.Host), clean(u.Net.ServerName)
+	out.User.Text, out.User.Answer = clean(u.User.Text), clean(u.User.Answer)
 	budget := MaxDoorRecord - doorRecordFrame - doorRecordCutMark
-	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path, out.Net.Host, out.Net.ServerName} {
+	for _, text := range []string{out.Method, out.Dir, out.URL, out.Message, out.Path, out.Net.Host, out.Net.ServerName, out.User.Text, out.User.Answer} {
 		budget -= recordedSize(text)
 	}
 	if u.Argv != nil {
