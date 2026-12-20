@@ -738,6 +738,90 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].content": ["plain.txt:1: plain rd13 text", "1 file with more than one hard link"]
           excludes: { "$.entries[1].body": "proctor-dummy-key-not-a-secret-rd13" }
 
+  - id: rd-14-hard-link-reason
+    name: a file inside the project with a second name inside the project asks, at 80 columns, with the hard link as its reason in the prompt and under --print instead of a bare outside the project, and a search of the project leaves it out and says why
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd14-${run.id}/a.txt", "rd14 text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hard-link
+        do: zest.run
+        with: { command: fixture, args: [hardlink, "project/rd14-${run.id}/b.txt", "project/rd14-${run.id}/a.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd14-${run.id}/c.txt", "plain rd14 c\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-written
+        do: files.read
+        with: { root: project, path: "rd14-${run.id}/c.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: { path: "rd14-${run.id}/b.txt" } } }
+                  - { tool_use: { name: search, input: { pattern: rd14, path: "rd14-${run.id}" } } }
+            - { anthropic: { text: "Hard link print for ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: { path: b.txt } } } }
+            - { anthropic: { text: "Hard link screen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Read the linked file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Hard link print for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: more than one hard link, may be outside the project;" }
+          excludes: { $.stderr_text: "asks: outside the project" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[1].content": "Not searched: 2 files with more than one hard link, which read asks for, since each may be a file outside the project under another name"
+          excludes: { "$.entries[1].body.messages[2].content[1].content": "rd14 text" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "rd14-${run.id}", "80", "24", "rd14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["rd14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "rd14-${run.id}", "Read b for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "rd14-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["rd14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◇ b.txt · more than one hard link, may be outside the project\n", "asks: more than one hard link, may be outside the project\n"] }
+          excludes: { $.stdout_text: ["asks: outside the project", "rd14 text"] }
 tables:
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model

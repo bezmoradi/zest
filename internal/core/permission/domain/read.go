@@ -8,6 +8,8 @@ import (
 )
 
 const (
+	HardLinkReason        = "more than one hard link, so it may be a file outside the project under another name"
+	readHardLinkWhere     = "more than one hard link, may be outside the project"
 	readSecretDescription = "inside the project, secret-looking name: always asks"
 	gitFolderName         = ".git"
 	gitConfigName         = "config"
@@ -96,7 +98,10 @@ func (r FileRead) SavedOutputOf(folder string) bool {
 }
 
 func (r FileRead) Where() string {
-	if r.Location == LocationProtected {
+	switch {
+	case r.HardLinked:
+		return readHardLinkWhere
+	case r.Location == LocationProtected:
 		return readSecretDescription
 	}
 	return r.Location.Describe()

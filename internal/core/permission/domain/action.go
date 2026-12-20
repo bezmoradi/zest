@@ -88,14 +88,15 @@ const (
 )
 
 type FileRead struct {
-	Path     string
-	Shown    string
-	Real     string
-	Linked   bool
-	Dir      bool
-	Location Location
-	Offset   int
-	Limit    int
+	Path       string
+	Shown      string
+	Real       string
+	Linked     bool
+	HardLinked bool
+	Dir        bool
+	Location   Location
+	Offset     int
+	Limit      int
 }
 
 type SearchQuery struct {

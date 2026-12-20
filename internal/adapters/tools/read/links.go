@@ -3,9 +3,11 @@ package read
 import (
 	"io/fs"
 	"syscall"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const hardLinkedOutside = " has more than one hard link, so it may be a file outside the project under another name"
+const hardLinkedOutside = " has " + permission.HardLinkReason
 
 func hardLinked(info fs.FileInfo) bool {
 	if info == nil || !info.Mode().IsRegular() {

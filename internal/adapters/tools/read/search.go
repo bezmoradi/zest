@@ -123,7 +123,7 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 		if cfg.InsideOnly != "" {
 			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)
 		}
-		inside = false
+		inside, read.HardLinked = false, true
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
@@ -352,9 +352,16 @@ func (r *searchRun) skipped() string {
 		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
 	}
 	if r.linked > 0 {
-		parts = append(parts, count(r.linked, "file", "files")+" with more than one hard link, which read asks for")
+		parts = append(parts, count(r.linked, "file", "files")+" with more than one hard link, which read asks for, since "+pronoun(r.linked)+" may be a file outside the project under another name")
 	}
 	return strings.Join(parts, ", ")
+}
+
+func pronoun(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "each"
 }
 
 func count(n int, one, many string) string {

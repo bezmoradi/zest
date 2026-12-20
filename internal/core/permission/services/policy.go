@@ -534,6 +534,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		return domain.AsksMCPNotAllowed(a.Tool)
 	case a.Kind == domain.ActionRead, a.Kind == domain.ActionSearch:
 		switch {
+		case a.Read.HardLinked:
+			return domain.AsksHardLink
 		case a.Read.Location == domain.LocationOutside:
 			return domain.AsksOutside
 		case domain.SecretName(a.Read.Path) || domain.SecretName(a.Read.Real):

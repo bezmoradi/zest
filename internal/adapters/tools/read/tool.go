@@ -127,7 +127,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 			if t.cfg.InsideOnly != "" && !saved {
 				return domain.PreparedCall{}, t.refused(read.Shown + hardLinkedOutside + ", and " + t.cfg.InsideOnly)
 			}
-			inside = false
+			inside, read.HardLinked = false, true
 		}
 		read.Dir = info.IsDir()
 	}

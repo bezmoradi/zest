@@ -309,6 +309,7 @@ Every approval prompt has one muted line under the command or edit that says why
 - `asks: PATH could run a program from the project in place of the allowlisted one`, for a command on your allowlist or one you allowed for the session;
 - `asks: the repository's git config sets …` for an allowlisted git command held by its config ([config.md](config.md#allowlisted-git-commands));
 - `asks: outside the project`, `asks: a protected path` or `asks: a secret-looking file`;
+- `asks: more than one hard link, may be outside the project`, for a read or search of a file inside the project that has another name, which may be outside it ([read.md](read.md));
 - `asks: the MCP tool <name> isn't always allowed`, or `asks: the MCP tool <name> changed since you allowed it: …`;
 - `asks: git push always asks`, `asks: zest extension always asks` and the like, `asks: it changes Zest's own config or permissions`, or `asks: <entry> is on your ask list (permissions.ask)`, for a [command that always asks](#commands-that-always-ask);
 - `asks: it repeats an action whose outcome is unknown after a crash`;

@@ -8,6 +8,7 @@ const (
 	AsksPathTrap       = asks + "PATH could run a program from the project in place of the allowlisted one"
 	AsksNotAllowlisted = asks + "not on your allowlist"
 	AsksOutside        = asks + "outside the project"
+	AsksHardLink       = asks + readHardLinkWhere
 	AsksProtected      = asks + "a protected path"
 	AsksSecret         = asks + "a secret-looking file"
 	AsksHomeRoot       = asks + "the session root is your home folder or holds it"
