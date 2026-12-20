@@ -408,7 +408,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: s28-ctrl-c-resume
-    name: Ctrl+C at the second of three approval prompts stops the run, and resuming sends one result per call, the first with its output and the others not run (cancelled)
+    name: Ctrl+C at the second of three approval prompts stops the run, saying once that it was cancelled, and resuming sends one result per call, the first with its output and the others not run (cancelled)
     steps:
       - id: answer
         do: anthropic.respond
@@ -457,7 +457,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: "zest-exit=130" }
+          contains: { $.stdout_text: ["zest: run ended: cancelled", "zest-exit=130"] }
+          excludes: { $.stdout_text: "cancelled: cancelled" }
       - id: only-first-ran
         do: files.read
         with: { root: project, path: "m28-${run.id}", format: lines }

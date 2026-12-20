@@ -15,6 +15,7 @@ import (
 const (
 	detailNoChannel   = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
 	detailNoTerminal  = "approval is unavailable: no terminal to ask on"
+	detailOffNoAsking = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
 	detailRepeat      = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
 	detailCancelled   = "the approval prompt was cancelled"
 	detailReadOnly    = "the skill tool only reads files inside a skill's folder"
@@ -499,6 +500,8 @@ func noChannel(req domain.ApprovalRequest) domain.Decision {
 		detail = detailRepeat
 	case req.Autopilot:
 		detail = detailNoTerminal
+	case req.Reason == domain.AsksAutopilotOff:
+		detail = detailOffNoAsking
 	}
 	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(joinNotices(req.Notice, req.Reason), detail), Reason: req.Reason}
 }

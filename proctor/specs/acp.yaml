@@ -2844,7 +2844,7 @@ scenarios:
           contains: { $.text: "unauthorized request" }
 
   - id: acp-34-wrong-arguments
-    name: zest acp with an argument other than setup exits 2 at once saying what it takes, in Zest's words rather than cobra's unknown command, and speaks no protocol
+    name: zest acp with an argument other than setup, or a flag that only makes sense in a terminal such as --autopilot or -p, exits 2 at once saying why, in Zest's words rather than cobra's unknown command or flag, and speaks no protocol
     steps:
       - id: state
         do: zest.run
@@ -2867,6 +2867,26 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.exit_code: 2
             $.stdout_json.stderr: "zest: zest acp takes no arguments other than setup\n"
+          length: { $.stdout_json.messages: 0, $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: autopilot-flag
+        do: zest.run
+        with: { command: acp-wire, args: ["zest-home/a34-${run.id}/script.json", acp, --autopilot], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 2
+            $.stdout_json.stderr: "zest: zest acp doesn't take --autopilot, which only makes sense in a terminal: the editor turns autopilot on for each session with its mode option\n"
+          length: { $.stdout_json.messages: 0, $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: print-flag
+        do: zest.run
+        with: { command: acp-wire, args: ["zest-home/a34-${run.id}/script.json", acp, -p], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 2
+            $.stdout_json.stderr: "zest: zest acp doesn't take -p, which only makes sense in a terminal: the editor sends each prompt\n"
           length: { $.stdout_json.messages: 0, $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
 

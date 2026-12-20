@@ -80,7 +80,7 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	}
 	if base := getenv(BaseURLEnv); base != "" {
 		if err := checkBaseURL(base); err != nil {
-			return Settings{}, fmt.Errorf("%s is not usable: %w", BaseURLEnv, err)
+			return Settings{}, &BaseURLEnvError{err: err}
 		}
 		s.BaseURL, s.BaseURLFrom = base, BaseURLEnv
 	}
@@ -137,3 +137,9 @@ func EffortProblem(effort string) string {
 	}
 	return "must be one of " + strings.Join(Efforts, ", ")
 }
+
+type BaseURLEnvError struct{ err error }
+
+func (e *BaseURLEnvError) Error() string { return BaseURLEnv + " is not usable: " + e.err.Error() }
+
+func (e *BaseURLEnvError) Unwrap() error { return e.err }

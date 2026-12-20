@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/configs"
@@ -63,8 +64,36 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	flags.StringVar(&opts.model, "model", "", "model for new sessions (default: the config's model.id)")
 	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
 	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
+	cmd.SetFlagErrorFunc(acpFlagError)
 	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
 	return cmd
+}
+
+var acpTerminalFlags = map[string]string{
+	"print":     "the editor sends each prompt",
+	"p":         "the editor sends each prompt",
+	"output":    "the editor reads Zest's answers over ACP",
+	"image":     "the editor attaches images to its prompts",
+	"autopilot": "the editor turns autopilot on for each session with its mode option",
+	"resume":    "the editor opens and resumes sessions",
+	"continue":  "the editor opens and resumes sessions",
+}
+
+func acpFlagError(_ *cobra.Command, err error) error {
+	unknown, ok := errors.AsType[*pflag.NotExistError](err)
+	if !ok {
+		return err
+	}
+	name := unknown.GetSpecifiedName()
+	reason, terminal := acpTerminalFlags[name]
+	if !terminal {
+		return err
+	}
+	shown := "--" + name
+	if len(name) == 1 {
+		shown = "-" + name
+	}
+	return usageError{fmt.Sprintf("zest acp doesn't take %s, which only makes sense in a terminal: %s", shown, reason)}
 }
 
 func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
@@ -155,7 +184,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err := applyRetention(ctx, lifecycle, cfg, "", logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
-	start := isolateNotices(opts.isolateOptions)
+	var start []string
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		start = append(start, text)
 	}
@@ -170,6 +199,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		iso:          opts.isolateOptions,
 		flagModel:    opts.model,
 		readOnly:     opts.readOnly,
+		readOnlySet:  opts.readOnlySet,
 		store:        store,
 		lifecycle:    lifecycle,
 		sanitizer:    sanitizer,
@@ -228,6 +258,7 @@ type acpHost struct {
 	iso          isolateOptions
 	flagModel    string
 	readOnly     bool
+	readOnlySet  bool
 	store        *jsonl.Store
 	lifecycle    *sessionservices.Sessions
 	sanitizer    contracts.Sanitizer
@@ -531,7 +562,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	info := w.Info
 	info.ReadOnly = runner.ReadOnly()
 	if info.ReadOnly {
-		w.notices = append(w.notices, readOnlyNotice)
+		w.notices = append(w.notices, readOnlyNotice(h.readOnly && h.readOnlySet, h.readOnly))
 	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
@@ -552,7 +583,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 		entries = loaded.Entries
 	}
-	notices := slices.Clone(h.startNotices)
+	notices := slices.Concat(w.shell.isolateNotices(), h.startNotices)
 	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
 	if err != nil {
 		return fail(err)

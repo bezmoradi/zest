@@ -41,13 +41,13 @@ The session this run belongs to.
 | `model` | string | the model the run uses |
 | `provider` | string | the model provider, such as `anthropic` |
 | `root` | string | the canonical session root, where commands start |
-| `zest_version` | string | the version of Zest that wrote the stream |
+| `zest_version` | string | the version of Zest that wrote the stream, as `zest version` prints it, with its `v`: `v0.4.0` for a release, or such as `v0.4.0-66-gf35bd16` for a build after it |
 | `shell_path` | string, optional | the absolute path of the shell commands run in |
 | `shell_version` | string, optional | that shell's version |
 | `read_only` | boolean | whether the run is in [read-only mode](commands.md#read-only-mode) |
 
 ```json
-{"schema_version":1,"type":"session","session_id":"s-123","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"0.2.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
+{"schema_version":1,"type":"session","session_id":"20261219-142530-3f9a0c1e","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"v0.4.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
 ```
 
 ### `recovery`
@@ -134,7 +134,7 @@ Whether the action may run, and who decided.
 | `detail` | string, optional | a short explanation, mostly for denials |
 
 ```json
-{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"}
+{"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"asks: autopilot is off; approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"}
 ```
 
 ### `action_result`

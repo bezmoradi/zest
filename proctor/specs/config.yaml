@@ -355,7 +355,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: cfg-08-show
-    name: zest config show prints the effective config, with ANTHROPIC_BASE_URL named as the base URL's source, the allowlist entries, and only which key source is in use, never the key
+    name: zest config show prints the effective config, with ANTHROPIC_BASE_URL named as the base URL's source, the allowlist entries, the ui keys together after tools and hooks, and only which key source is in use, never the key
     steps:
       - id: state
         do: zest.run
@@ -385,7 +385,7 @@ scenarios:
               - "shell.runner = \"local\"\n"
               - "context.compaction = \"auto\"\n"
               - "updates.check = true\n"
-              - "ui.theme = \"default\"\n"
+              - "\nweb.enabled = true\ntools = []\nhooks = []\nui.theme = \"default\"\nui.notify = \"auto\"\n"
               - "permissions.allow = [{ prefix = [\"ls\"] }, [\"git\", \"status\", \"--porcelain\"]]\n"
               - "API key: from $ANTHROPIC_API_KEY (key source env)\n"
           matches: { $.stdout_text: '(?s)(?:.*\n)?provider\.anthropic\.base_url = "(?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443)" \(from ANTHROPIC_BASE_URL[^\n]*\)\n.*' }

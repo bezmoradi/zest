@@ -300,7 +300,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		}
 		other, err := src.Providers[name](u.Providers[name], src.getenv())
 		if err != nil {
-			return userError(path, "%v", err)
+			return providerError(path, err)
 		}
 		if err := checkKeySource(path, name, other, src); err != nil {
 			return err
@@ -310,7 +310,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
-		return userError(path, "%v", err)
+		return providerError(path, err)
 	}
 	if err := checkKeySource(path, c.Provider, facts, src); err != nil {
 		return err
@@ -326,6 +326,13 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		c.Model = facts.Model
 	}
 	return nil
+}
+
+func providerError(path string, err error) error {
+	if envErr, ok := errors.AsType[*EnvironmentError](err); ok {
+		return envErr
+	}
+	return userError(path, "%v", err)
 }
 
 func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {

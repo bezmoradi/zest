@@ -280,7 +280,7 @@ Proctor can't make the cleanup after a command fail: that needs a leftover proce
 ### HC-36: `zest config check` against the real model list (CFG-04)
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
-- Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key: ...`. All three exit 0. Note how many pages the list took.
+- Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key found: ...`. All three exit 0. Note how many pages the list took.
 
 ### HC-274: Web search and page reading against the real APIs
 
@@ -597,7 +597,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 `acp-30-start-notices` checks the first-run and endpoint notices; the `--isolate` one needs a container runtime, and the Docker suite doesn't drive `zest acp`.
 
 - Steps: with Docker running, start `zest acp --isolate` from the Proctor client (or an editor) with a fresh `ZEST_HOME`, then `session/new` in a scratch project, a second `session/new`, and after a prompt, a new connection that resumes the first session. Repeat with `shell.runner = "container"` in the config and no flag.
-- Expected: after each `session/new` and the `session/resume`, a `notice` update says `--isolate is on: each command runs without asking, in a new Docker or Podman container from <image> …`, as the terminal UI shows it; only the first session also gets the first-run safety notice, before it.
+- Expected: after each `session/new` and the `session/resume`, a `notice` update says `--isolate is on: each command runs without asking, in a new Docker container from <image> …`, naming the runtime it found (`Podman` with Podman) as the terminal UI and `--print` do; only the first session also gets the first-run safety notice, before it.
 
 ### HC-152: The welcome screen's key check against the real API
 
@@ -814,6 +814,13 @@ Proctor's OTLP receiver doesn't show a resource's or a scope's `schema_url`.
 
 - Steps: run a small receiver that saves each request body, such as a Python `http.server` handler on `127.0.0.1:4318` that writes every POST body to a file and answers 200; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 ANTHROPIC_BASE_URL=http://127.0.0.1:1 zest -p hi` with a dummy key; then `strings` each saved body and list every `opentelemetry.io/schemas/` URL.
 - Expected: the traces and the metrics bodies each name only `https://opentelemetry.io/schemas/1.41.0`, the version [Telemetry](reference/telemetry.md) names, for the resource and the scope alike.
+
+### HC-282: The terminal UI's --isolate notice names the runtime
+
+The Docker suite drives `--print` and JSON Lines, not the terminal UI.
+
+- Steps: with Docker running, start `zest --isolate` in a scratch project at 80 columns; repeat on a machine with only Podman.
+- Expected: the start notice reads `--isolate is on: each command runs without asking, in a new Docker container from <image> …` (`Podman` on the second machine), word for word as `zest --print --isolate` prints it on stderr, never `Docker or Podman`.
 
 ### HC-270: Ctrl+C while the keychain is still answering
 

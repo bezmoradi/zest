@@ -19,6 +19,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
@@ -60,6 +61,9 @@ func openaiModels() []modelChoice {
 
 func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
 	s, err := openai.DecodeSettings(table, getenv)
+	if envErr, ok := errors.AsType[*openai.BaseURLEnvError](err); ok {
+		return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
+	}
 	if err != nil {
 		return configs.ProviderFacts{}, err
 	}
@@ -100,6 +104,9 @@ type wiredProvider interface {
 
 func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
 	s, err := anthropic.DecodeSettings(table, getenv)
+	if envErr, ok := errors.AsType[*anthropic.BaseURLEnvError](err); ok {
+		return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
+	}
 	if err != nil {
 		return configs.ProviderFacts{}, err
 	}
@@ -226,8 +233,11 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 		return fmt.Sprintf("model.id %s wasn't checked against the provider's model list: %s", model, why)
 	}
 	store, err := newKeySources(cfg).selectStore(ctx, cfg)
-	if err != nil {
-		return notChecked("no API key: " + err.Error())
+	switch {
+	case errors.Is(err, keydomain.ErrKeyMissing):
+		return notChecked(err.Error())
+	case err != nil:
+		return notChecked("the API key can't be read: " + err.Error())
 	}
 	provider, err := buildProvider(cfg, store, nil, nil, false)
 	if err != nil {

@@ -179,11 +179,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	userCfg := newUserConfig(cfg)
 	policy := newApprover(sanitizer, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
-	if opts.auto {
-		if err := printNotice(stderr, autopilotNotice(opts.autoSet)); err != nil {
-			return agentdomain.ExitError, err
-		}
-	}
 	if homeNotice != "" {
 		if err := printNotice(stderr, homeNotice); err != nil {
 			return agentdomain.ExitError, err
@@ -298,8 +293,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 
 	info := started.Info
 	info.ReadOnly = opts.readOnly || started.LeftReadOnly
+	if opts.auto {
+		if err := printNotice(stderr, autopilotNotice(opts.autoSet, info.ReadOnly)); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	if info.ReadOnly {
-		if err := printNotice(stderr, readOnlyNotice); err != nil {
+		if err := printNotice(stderr, readOnlyNotice(opts.readOnly && opts.readOnlySet, opts.readOnly)); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}

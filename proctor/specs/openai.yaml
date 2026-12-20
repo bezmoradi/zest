@@ -1449,7 +1449,7 @@ scenarios:
 
 tables:
   - id: oa-07-base-url-refused
-    name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, and the password never appears in the message
+    name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message
     steps:
       - id: state
         do: zest.run
@@ -1474,17 +1474,17 @@ tables:
         with: { command: openai-home, args: [zest, --print, "Never sent with ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/oa07-${run.id}-${row.key}", OPENAI_BASE_URL: "${row.env}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["${row.names}", "${row.problem}"] }
+          contains: { $.stderr_text: ["${row.start}${row.names}", "${row.problem}"] }
           excludes: { $.stderr_text: proctor-url-secret }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
-    columns: [case, key, env, names, problem, toml]
+    columns: [case, key, env, start, names, problem, toml]
     rows:
-      - [oa-07-file-http-remote, file-http, "", provider.openai.base_url, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://example.invalid/v1\"\n"]
-      - [oa-07-env-http-remote, env-http, "http://example.invalid/v1", OPENAI_BASE_URL, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
-      - [oa-07-file-password, file-password, "", provider.openai.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"https://user:proctor-url-secret@example.invalid/v1\"\n"]
-      - [oa-07-env-password, env-password, "https://user:proctor-url-secret@example.invalid/v1", OPENAI_BASE_URL, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
-      - [oa-07-anthropic-file-password, anthropic-password, "", provider.anthropic.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.anthropic]\nbase_url = \"https://user:proctor-url-secret@example.invalid\"\n"]
+      - [oa-07-file-http-remote, file-http, "", "config.toml: ", provider.openai.base_url, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://example.invalid/v1\"\n"]
+      - [oa-07-env-http-remote, env-http, "http://example.invalid/v1", "zest: ", OPENAI_BASE_URL, "http is allowed only for", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
+      - [oa-07-file-password, file-password, "", "config.toml: ", provider.openai.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"https://user:proctor-url-secret@example.invalid/v1\"\n"]
+      - [oa-07-env-password, env-password, "https://user:proctor-url-secret@example.invalid/v1", "zest: ", OPENAI_BASE_URL, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]
+      - [oa-07-anthropic-file-password, anthropic-password, "", "config.toml: ", provider.anthropic.base_url, "user name or password", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.anthropic]\nbase_url = \"https://user:proctor-url-secret@example.invalid\"\n"]

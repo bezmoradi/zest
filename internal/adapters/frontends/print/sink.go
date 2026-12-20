@@ -152,7 +152,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 		if end.Limit != domain.LimitNone {
 			line += " (" + string(end.Limit) + ")"
 		}
-		if end.Message != "" {
+		if end.Message != "" && end.Message != end.Reason.String() {
 			line += ": " + s.cfg.Sanitizer.Sanitize(end.Message)
 		}
 		if err := s.progress(line); err != nil {

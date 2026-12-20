@@ -29,6 +29,7 @@ drivers:
           program: zest
           args: [--version]
           kind: observe
+          extra_args: 1
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret

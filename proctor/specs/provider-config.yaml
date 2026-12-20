@@ -217,7 +217,8 @@ scenarios:
         with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/pc04-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["pc04-${run.id}/config.toml is valid", "warning: model.id \"claude-pc04-${run.id}\" wasn't checked against the provider's model list: no API key", "ZEST_PC04_UNSET_KEY"] }
+          contains: { $.stdout_text: ["pc04-${run.id}/config.toml is valid", "warning: model.id \"claude-pc04-${run.id}\" wasn't checked against the provider's model list: no API key found: ", "ZEST_PC04_UNSET_KEY"] }
+          excludes: { $.stdout_text: "no API key: no API key" }
       - id: not-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: models } }

@@ -187,7 +187,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
-	if _, _, err := sessions.shellFor(root); err != nil {
+	firstShell, _, err := sessions.shellFor(root)
+	if err != nil {
 		return isolateExit(err), err
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
@@ -203,7 +204,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, firstRun)
 	}
 	if opts.auto {
-		notices = append(notices, autopilotNotice(opts.autoSet))
+		notices = append(notices, autopilotNotice(opts.autoSet, opts.readOnly))
 	}
 	if homeNotice != "" {
 		notices = append(notices, homeNotice)
@@ -212,7 +213,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, cleanNotice)
 	}
 	notices = append(notices, extensions.notices...)
-	notices = append(notices, isolateNotices(opts.isolateOptions)...)
+	notices = append(notices, firstShell.isolateNotices()...)
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
 	}

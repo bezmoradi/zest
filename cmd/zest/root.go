@@ -16,6 +16,7 @@ import (
 )
 
 type options struct {
+	version     bool
 	config      string
 	print       bool
 	auto        bool
@@ -62,6 +63,14 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if opts.version {
+				if len(args) > 0 {
+					*exitCode = agentdomain.ExitUsage
+					return usageError{"zest --version takes no arguments"}
+				}
+				_, err := fmt.Fprintf(stdout, "zest %s\n", zestVersion)
+				return err
+			}
 			opts.isolateSet = cmd.Flags().Changed("isolate")
 			opts.autoSet = cmd.Flags().Changed("autopilot")
 			opts.readOnlySet = cmd.Flags().Changed("read-only")
@@ -106,9 +115,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.Version = zestVersion
-	root.SetVersionTemplate("zest {{.Version}}\n")
-	root.Flags().Bool("version", false, "print Zest's version, as zest version does")
+	root.Flags().BoolVar(&opts.version, "version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)

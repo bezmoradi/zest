@@ -105,7 +105,7 @@ zest acp [--isolate | --isolate=false] [--model <id>] [--effort <level>] [--read
 zest acp setup
 ```
 
-The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--isolate`, `--model` and `--effort` mean what they mean for `zest`. `zest acp setup` opens the [welcome screen](#the-welcome-screen), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
+The agent an editor starts: it speaks the Agent Client Protocol, version 2, on stdin and stdout, and takes its prompts, approvals and sessions from the editor. `--config`, `--isolate`, `--model`, `--effort` and `--read-only` mean what they mean for `zest`. `zest acp setup` opens the [welcome screen](#the-welcome-screen), as the sign-in an editor runs in a terminal. It exits 0 when the editor closes its stdin or sends SIGTERM. [Editors over ACP](acp.md) has the details.
 
 ## `zest acp setup`
 
@@ -373,7 +373,7 @@ Read-only mode is for investigating or planning without changing anything. It is
 
 `zest --read-only`, `zest --print --read-only` and `zest acp --read-only` start in it, and so does every start with `agent.read_only = true` in the [config file](config.md), which `zest config set agent.read_only true` writes; the session itself never saves it. `/read-only on|off`, its picker and `/settings` switch it between tasks, never during a run. Turning it on is immediate and says how many background commands still run: they keep running, the model can still read and watch their output but can't stop them or start new ones, and `/shells stop <id>` stops one. Turning it off always asks first. [`/undo`](#undo) still works: it is your own action, not the model's, and only puts back what earlier tasks changed. `/new` and [`/fork`](#fork) keep the current mode, and a resumed session starts in the mode it was left in, or in read-only mode when Zest was started with `--read-only` or `agent.read_only = true`.
 
-Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, and while read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
+Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, and the start notice says so (`--autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.`) instead of claiming commands and edits run without asking. With `--print` and `zest acp`, a session that starts read-only says why on stderr: `read-only mode is on, as --read-only says`, `as agent.read_only in the config file says` or `as the session was left`. While read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
 
 The system prompt says when the session is read-only, and the first prompt after a switch tells the model the mode changed and which tools it now has. The tool list changes with the mode, so the API's prompt cache starts over and that request costs more.
 

@@ -219,7 +219,8 @@ func configWriteExit(err error) int {
 	_, isValue := errors.AsType[*configs.ValueError](err)
 	_, isEdit := errors.AsType[*configs.EditError](err)
 	_, isConfig := errors.AsType[*configs.UserConfigError](err)
-	if isKey || isValue || isEdit || isConfig {
+	_, isEnvironment := errors.AsType[*configs.EnvironmentError](err)
+	if isKey || isValue || isEdit || isConfig || isEnvironment {
 		return agentdomain.ExitUsage
 	}
 	return agentdomain.ExitError

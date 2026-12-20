@@ -31,7 +31,7 @@ scenarios:
         with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
-          contains: { $.stderr_text: "read-only mode is on" }
+          contains: { $.stderr_text: "zest: read-only mode is on, as agent.read_only in the config file says: the model can only read" }
       - id: run-overridden
         do: zest.run
         with: { command: print-home, args: [--read-only=false, "Plain for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
@@ -236,7 +236,7 @@ scenarios:
           length: { "$.entries[0].body.tools": 7 }
 
   - id: sm-05-ui-config-modes
-    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so; the /settings rows show both on without this session only, since the session matches the saved values
+    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so but has nothing to let through while read-only mode wins; the /settings rows show both on without this session only, since the session matches the saved values
     steps:
       - id: state
         do: zest.run
@@ -266,7 +266,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says" }
+          contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
+          excludes: { $.stdout_text: "commands and edits run without asking" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n]+\n.*' }
       - id: settings
         do: zest.run

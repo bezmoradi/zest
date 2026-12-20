@@ -125,6 +125,14 @@ func (e *UserConfigError) Error() string {
 	return fmt.Sprintf("config %s: %s", e.Path, e.Problem)
 }
 
+type EnvironmentError struct {
+	Problem string
+}
+
+func (e *EnvironmentError) Error() string {
+	return e.Problem
+}
+
 func userError(path, format string, args ...any) error {
 	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
 }

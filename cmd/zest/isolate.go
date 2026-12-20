@@ -130,11 +130,11 @@ func isolateNotice(runtime, image string) string {
 	return fmt.Sprintf(isolateNoticeFormat, runtime, image)
 }
 
-func isolateNotices(iso isolateOptions) []string {
-	if !iso.isolate {
+func (sh shell) isolateNotices() []string {
+	if sh.container == nil {
 		return nil
 	}
-	return []string{isolateNotice("Docker or Podman", iso.image)}
+	return []string{isolateNotice(sh.container.Runtime().Flavor.String(), sh.container.Image())}
 }
 
 func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
