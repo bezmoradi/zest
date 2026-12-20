@@ -27,7 +27,7 @@ func (m *model) notesCommand(args []string) {
 	}
 	text, err := m.session.Notes()
 	if err != nil {
-		m.commitError("couldn't read the session notes: " + err.Error())
+		m.commitError("couldn't read the session notes: " + m.sanitize(err.Error()))
 		return
 	}
 	if strings.TrimSpace(text) == "" {
