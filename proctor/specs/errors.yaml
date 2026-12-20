@@ -435,3 +435,66 @@ scenarios:
         expect:
           equal: { $.count: 3, "$.entries[0].status": 400, "$.entries[1].status": 403, "$.entries[2].status": 422 }
           excludes: { "$.entries[0].body.tools": [web_search, web_fetch] }
+
+  - id: lg-01-log-rotates-and-names-sessions
+    name: a zest.log of 10 MiB or more moves to zest.log.1 as Zest starts and a new zest.log begins; a --print run logs session started, a retried model request names its session and the error, and zest sessions rm logs the session it deleted
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: full-log
+        do: zest.run
+        with: { command: fixture, args: [fill, "zest-home/lg01-${run.id}/logs/zest.log", "10485760"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: full-log-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/lg01-${run.id}/logs/zest.log", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: full-log-made
+        do: files.read
+        with: { root: state, path: "lg01-${run.id}/logs/zest.log" }
+        expect: { equal: { $.type: file, $.size: 10485760, $.mode: "0600" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 529
+              headers: { retry-after: "1" }
+              json: { type: error, error: { type: overloaded_error, message: Overloaded for lg01 } }
+            - { anthropic: { text: "Answered lg01 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Log lg01 for ${run.id}"], env: { ZEST_HOME: "${state}/lg01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answered lg01 for ${run.id}." }
+        save:
+          sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: rotated
+        do: files.read
+        with: { root: state, path: "lg01-${run.id}/logs/zest.log.1" }
+        expect: { equal: { $.type: file, $.size: 10485760, $.mode: "0600" } }
+      - id: remove
+        do: zest.run
+        with: { command: sessions-rm-home, args: ["${sid}"], env: { ZEST_HOME: "${state}/lg01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Deleted session ${sid}.\n" }
+      - id: new-log
+        do: files.read
+        with: { root: state, path: "lg01-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.type: file, $.mode: "0600" }
+          at_most: { $.size: 65536 }
+          contains: { $.text: ['msg="session started" session=${sid} ', 'msg="session deleted by zest sessions rm" session=${sid}'] }
+          matches: { $.text: '(?s).*msg="retrying the model request" session=${sid} [^\n]*error="[^"\n]*Overloaded for lg01[^"\n]*".*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 529 }

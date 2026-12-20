@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -14,6 +15,25 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
+
+const (
+	logName     = "zest.log"
+	logMaxBytes = 10 << 20
+)
+
+func rotateLog(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() < logMaxBytes {
+		return nil
+	}
+	return os.Rename(path, path+".1")
+}
 
 func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() error, error) {
 	off := func(reason string, err error) (contracts.Logger, func() error, error) {
@@ -25,7 +45,10 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 	if err := configs.EnsureDir(paths.Logs()); err != nil {
 		return off("can't create the log folder", err)
 	}
-	path := filepath.Join(paths.Logs(), "zest.log")
+	path := filepath.Join(paths.Logs(), logName)
+	if err := rotateLog(path); err != nil {
+		return off("can't rotate the log file", err)
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return off("can't open the log file", err)

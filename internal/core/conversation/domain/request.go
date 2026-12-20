@@ -37,6 +37,7 @@ type Request struct {
 }
 
 type TraceScope struct {
+	SessionID    string
 	RunID        string
 	ParentCallID string
 }

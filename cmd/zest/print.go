@@ -274,6 +274,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 		defer closeJournalInto(started.Journal, &code, &err)
+		logger.Info(ctx, "session started", "session", started.Header.SessionID, "provider", cfg.Provider, "model", cfg.Model)
 	}
 	if err := applyRetention(ctx, lifecycle, cfg, started.Header.SessionID, logger, stderr); err != nil {
 		return agentdomain.ExitError, err

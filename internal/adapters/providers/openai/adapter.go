@@ -213,7 +213,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		}
 		wait := backoff(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
-		a.logger.Warn(ctx, "retrying the model request", "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "wait", wait.String())
+		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "error", pe.Message, "wait", wait.String())
 		timer := time.NewTimer(wait)
 		select {
 		case <-reqCtx.Done():

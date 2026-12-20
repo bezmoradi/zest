@@ -575,7 +575,7 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		Tools:           []conversation.ToolSpec{rn.deps.MergeTool.Spec()},
 		Messages:        []conversation.Message{conversation.UserMessage(domain.MergeBrief(reports), nil)},
 		MaxOutputTokens: rn.maxOutputTokens,
-		Trace:           conversation.TraceScope{RunID: rn.id, ParentCallID: "review-merge"},
+		Trace:           conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: "review-merge"},
 	}
 	var resp conversation.Response
 	var err error

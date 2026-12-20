@@ -11,7 +11,7 @@ import (
 const modelCallKind = "model_call"
 
 func (rn *run) scope() conversation.TraceScope {
-	return conversation.TraceScope{RunID: rn.id, ParentCallID: rn.cfg.ParentCallID}
+	return conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: rn.cfg.ParentCallID}
 }
 
 func (rn *run) trace(kind string, fields ...any) {

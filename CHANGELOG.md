@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest.log` moves to `zest.log.1` when Zest starts and finds it at 10 MiB or more, so the log stays under about 20 MiB; a retried model request's warning names its session and the error, a `--print` run logs `session started`, and `zest sessions rm` logs the session it deleted ([files.md](docs/reference/files.md)).
 - `/export` includes what Zest itself sent the model in front of a prompt, such as an undo or fork note or a `/review` report, as a `## Zest` section, which the journal now keeps in the prompt's `note`; the export names the model as the session list does.
 - `/sessions`, `/resume` and `zest sessions list` show the last activity in UTC, as the session IDs are, and the model by the name the status line shows, such as `Opus 5.5`, in all three; before, `zest sessions list` showed `claude-opus-5-5` and the dates were local beside UTC IDs, so they could look a day apart ([commands.md](docs/reference/commands.md)).
 - After every task that changed files is undone, `/undo` says `every task in this session that changed files is undone, so there is nothing left to undo` instead of claiming no task changed files.
