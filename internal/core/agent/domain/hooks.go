@@ -137,7 +137,11 @@ func firstNonBlank(header string, body []string) string {
 }
 
 func (r HookRun) Warning() string {
-	return fmt.Sprintf("warning: %s %s, so the model wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
+	consequence := "the model wasn't sent back to work"
+	if r.Hook.Event == HookAfterTool {
+		consequence = "nothing checked this call's result"
+	}
+	return fmt.Sprintf("warning: %s %s, so %s; fix the hook or its config", r.Hook, r.Describe(), consequence)
 }
 
 func (r HookRun) Detail() string {

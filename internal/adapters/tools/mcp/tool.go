@@ -154,6 +154,9 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if members == nil {
 		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: it must be a JSON object", t.name)
 	}
+	if t.link.broken.Load() {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.notSent()}
+	}
 	return domain.PreparedCall{
 		CallID: callID,
 		Tool:   t.name,
@@ -171,7 +174,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("mcp tool %s: call %s is not a call of this tool", t.name, call.CallID)
 	}
 	if t.link.broken.Load() {
-		return domain.Outcome{Status: domain.StatusFailed, Content: fmt.Sprintf("not sent: the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.notSent(), IsError: true}, nil
 	}
 	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
 	defer cancel()
@@ -193,6 +196,10 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		hooks.SaveOutput([]byte(full))
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}, nil
+}
+
+func (t *Tool) notSent() string {
+	return fmt.Sprintf("not sent: the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
 }
 
 func render(res *sdk.CallToolResult) string {

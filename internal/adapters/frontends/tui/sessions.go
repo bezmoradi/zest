@@ -127,7 +127,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.searches = map[string]permission.Action{}
 	m.explores = map[string]exploreStart{}
 	m.shellCalls = map[string]permission.Action{}
-	m.afterHooks = map[string][]agentdomain.HookRun{}
+	m.afterHooks = map[string][]func(){}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	m.carryBuilder()
 	m.leaving = leaveNone

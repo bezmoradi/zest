@@ -130,13 +130,19 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.usage = m.usage.Add(ev.Usage)
 	case agentdomain.EventHookRun:
 		if ev.Hook.Hook.Event == agentdomain.HookAfterTool && ev.Hook.CallID != "" {
-			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], ev.Hook)
+			run := ev.Hook
+			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], func() { m.commitHook(run) })
 			return nil
 		}
 		m.commitHook(ev.Hook)
 	case agentdomain.EventWeb:
 		m.commitWeb(ev)
 	case agentdomain.EventNotice:
+		if _, held := m.afterHooks[ev.CallID]; held && ev.CallID != "" {
+			text := m.sanitize(m.shortFolders(ev.Text))
+			m.afterHooks[ev.CallID] = append(m.afterHooks[ev.CallID], func() { m.commitNotice(text) })
+			break
+		}
 		if len(ev.Notice) > 0 {
 			m.commitNoticeParts(ev.Notice)
 			break
@@ -308,8 +314,8 @@ func (m *model) commitCommand(command string) {
 }
 
 func (m *model) commitAfterHooks(callID string) {
-	for _, run := range m.afterHooks[callID] {
-		m.commitHook(run)
+	for _, commit := range m.afterHooks[callID] {
+		commit()
 	}
 	delete(m.afterHooks, callID)
 }

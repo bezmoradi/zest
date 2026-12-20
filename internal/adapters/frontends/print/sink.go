@@ -23,12 +23,13 @@ type Sink struct {
 	cfg        Config
 	final      string
 	afterHooks map[string][]string
+	deniedIDs  map[string]bool
 }
 
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg, afterHooks: map[string][]string{}}
+	return &Sink{cfg: cfg, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
@@ -60,9 +61,14 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed {
+			s.deniedIDs[ev.CallID] = true
 			return progress(s.denied(ev))
 		}
 	case domain.EventActionResult:
+		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && ev.Outcome.NotRun == domain.NotRunDenied {
+			delete(s.deniedIDs, ev.CallID)
+			return s.flushAfterHooks(ev.CallID, progress)
+		}
 		if err := progress("  " + s.result(ev.Outcome)); err != nil {
 			return err
 		}
@@ -75,7 +81,12 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		}
 		return progress(line)
 	case domain.EventNotice:
-		return progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+		line := "zest: " + s.cfg.Sanitizer.Sanitize(ev.Text)
+		if _, held := s.afterHooks[ev.CallID]; held && ev.CallID != "" {
+			s.afterHooks[ev.CallID] = append(s.afterHooks[ev.CallID], line)
+			return nil
+		}
+		return progress(line)
 	case domain.EventOutputLimitContinue:
 		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:
@@ -177,7 +188,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 
 func (s *Sink) denied(ev domain.Event) string {
 	line := "  denied (" + s.cfg.Sanitizer.Sanitize(string(ev.Decision.Source)) + ")"
-	if ev.Decision.Detail != "" {
+	if ev.Decision.Detail != "" && ev.Decision.Source != permission.SourceHook {
 		line += ": " + s.cfg.Sanitizer.Sanitize(ev.Decision.Detail)
 	}
 	return line

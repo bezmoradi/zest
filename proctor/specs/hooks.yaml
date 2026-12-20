@@ -2178,6 +2178,76 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: hk-34-print-hook-block-and-after-tool-warning
+    name: with --print, a before_tool hook that blocks a call shows its two lines and denied (hook), without the command again or a not run line, and an after_tool hook that couldn't run shows its two lines and a warning of its own after the call's result, never the turn_end wording
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk34-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "before_tool"
+              command = ["false"]
+              tools = ["bash"]
+
+              [[hooks]]
+              event = "after_tool"
+              command = ["sleep", "30"]
+              tools = ["read"]
+              timeout_seconds = 1
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk34-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'event = "after_tool"' } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/hk34-${run.id}/a.txt", "hk34 text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: hostile, path: "hk34-${run.id}/a.txt" }
+        expect: { equal: { $.text: "hk34 text\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo blocked hk34" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: a.txt } } } }
+            - { anthropic: { text: "Hooks shown for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk34-${run.id}", --autopilot, "Echo then read for ${run.id}"], env: { ZEST_HOME: "${state}/hk34-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hooks shown for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "\n▶ echo blocked hk34\n⚑ hook before_tool: false\n  failed: exit code 1\n  denied (hook)\n» read a.txt\n"
+              - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, so nothing checked this call's result; fix the hook or its config\n"
+          excludes: { $.stderr_text: ["not run: denied", "wasn't sent back to work"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
+          excludes: { "$.entries[2].body.messages[4].content[0].content": "after_tool" }
+
   - id: hk-32-ui-add-and-remove-a-hook
     name: /hooks opens a panel under its list whose first row, Add a hook…, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and remove it takes it out of the file
     steps:

@@ -1315,6 +1315,71 @@ scenarios:
           contains: { $.text: "crashing on echo" }
           excludes: { $.text: "call fail" }
 
+  - id: mcp-30-broken-server-call-refused
+    name: once a program server's connection broke, a later call to it is refused before any before_tool hook, approval or after_tool hook, so the journal output holds no decision for it and the hooks never see it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp30-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "before_tool"\ncommand = ["/bin/sh", "-c", "cat >> mcp30-${run.id}-before.log; echo >> mcp30-${run.id}-before.log"]\n\n[[hooks]]\nevent = "after_tool"\ncommand = ["/bin/sh", "-c", "cat >> mcp30-${run.id}-after.log; echo >> mcp30-${run.id}-after.log"]\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--crash-on", "echo", "--log", "${state}/mcp30-${run.id}/fake.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "crash mcp30-${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: {} } } } }
+            - { anthropic: { text: "Server gone for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Call the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp30-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+          count:
+            $.stdout_json.records:
+              - { where: { type: action_requested }, is: 1 }
+              - { where: { type: decision }, is: 1 }
+              - { where: { type: hook_run, event: before_tool }, is: 1 }
+              - { where: { type: hook_run, event: after_tool }, is: 1 }
+              - { where: { type: action_result, status: rejected }, is: 1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].content": "not sent: the connection to the MCP server fake broke earlier in this session, and Zest doesn't restart it, so the call never reached it"
+      - id: before-log
+        do: files.read
+        with: { root: project, path: "mcp30-${run.id}-before.log" }
+        expect:
+          contains: { $.text: "crash mcp30-${run.id}" }
+          excludes: { $.text: "fake__fail" }
+      - id: after-log
+        do: files.read
+        with: { root: project, path: "mcp30-${run.id}-after.log" }
+        expect:
+          contains: { $.text: "crash mcp30-${run.id}" }
+          excludes: { $.text: "fake__fail" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp30-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "crashing on echo" }
+          excludes: { $.text: "call fail" }
+
   - id: mcp-24-trace-stderr-capped
     name: with --trace, a program server's standard error goes into the trace only up to 1 MiB, then one line says Zest traces no more of it
     steps:

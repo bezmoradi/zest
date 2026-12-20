@@ -190,7 +190,7 @@ type model struct {
 	searches      map[string]permission.Action
 	explores      map[string]exploreStart
 	shellCalls    map[string]permission.Action
-	afterHooks    map[string][]agentdomain.HookRun
+	afterHooks    map[string][]func()
 	autopilotOn   bool
 	readOnly      bool
 	builderOn     bool
@@ -242,7 +242,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		searches:     map[string]permission.Action{},
 		explores:     map[string]exploreStart{},
 		shellCalls:   map[string]permission.Action{},
-		afterHooks:   map[string][]agentdomain.HookRun{},
+		afterHooks:   map[string][]func(){},
 		width:        80,
 		height:       24,
 		dark:         true,
