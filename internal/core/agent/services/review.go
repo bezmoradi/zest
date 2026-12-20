@@ -21,6 +21,7 @@ var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
 	rn           *run
+	focus        string
 	ctx          context.Context
 	stopAll      context.CancelFunc
 	instructions domain.Instructions
@@ -132,7 +133,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
 	rv := &reviewRun{
-		rn: rn, ctx: ctx, stopAll: cancel, instructions: instructions,
+		rn: rn, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
 		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
 		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
 	}
@@ -447,7 +448,6 @@ func (rv *reviewRun) rows() []domain.ReviewRow {
 }
 
 func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domain.ReviewEnd {
-	rn := rv.rn
 	done := rv.finishedTexts()
 	path := ""
 	if len(done) > 0 {
@@ -470,7 +470,7 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 	rv.progress.Outcome, rv.progress.Summary, rv.progress.Path = outcome, summary, path
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
-	if err := rn.recordReview("", outcome, path); err != nil {
+	if err := rv.record("", outcome, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
@@ -502,7 +502,7 @@ func (rv *reviewRun) failed(ids []int) domain.ReviewEnd {
 	rv.progress.Outcome, rv.progress.Summary = domain.ReviewFailed, "review failed: "+end.Message
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
-	if err := rv.rn.recordReview("", domain.ReviewFailed, ""); err != nil {
+	if err := rv.record("", domain.ReviewFailed, ""); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
@@ -543,7 +543,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	if err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
 	}
-	if err := rn.recordReview(text, domain.ReviewFinished, path); err != nil {
+	if err := rv.record(text, domain.ReviewFinished, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rn.attachReview(domain.ReviewAttachment(text, copyPath))
@@ -560,8 +560,8 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	return domain.ReviewEnd{Reason: domain.EndFinished}
 }
 
-func (rn *run) recordReview(text string, outcome domain.ReviewOutcome, path string) error {
-	return rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path}})
+func (rv *reviewRun) record(text string, outcome domain.ReviewOutcome, path string) error {
+	return rv.rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path, Focus: rv.focus}})
 }
 
 const mergeAttempts = 2

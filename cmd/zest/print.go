@@ -319,6 +319,14 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
 		return agentdomain.ExitError, err
 	}
+	defer func() {
+		if terr := forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID); terr != nil {
+			err = errors.Join(err, terr)
+			if code == agentdomain.ExitSuccess {
+				code = agentdomain.ExitError
+			}
+		}
+	}()
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {

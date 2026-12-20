@@ -6087,8 +6087,8 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "Shared rule rv54 ${run.id}: keep functions short.", "Personal note rv54 ${run.id}: never share this."] }
 
-  - id: rv-55-review-first-leaves-no-session
-    name: a /review that is a session's first action shows its report, and quitting before any prompt deletes the session it wrote, its saved report and its snapshots, so zest sessions list shows no session without a prompt
+  - id: rv-55-review-first-keeps-session
+    name: a /review that is a session's first action counts as its first action, so quitting before any prompt keeps the session, its saved report and its snapshots, prints how to continue it, lists it in zest sessions list, and an editor's session/list titles it from the review, /review and its focus
     steps:
       - id: state
         do: zest.run
@@ -6141,7 +6141,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: type
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/review the tests"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
@@ -6170,24 +6170,56 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
-      - id: no-session
+          contains: { $.stdout_text: ["Continue: zest --resume ${review}\n", "exited=1\nexit-code=0\n"] }
+      - id: session-listed
         do: zest.run
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/rv55-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "No saved sessions.\n" }
-      - id: no-session-files
-        do: files.tree
-        with: { root: state, path: "keys/rv55-${run.id}/sessions", depth: 1 }
-        expect: { equal: { $.exists: true, $.count: 0 } }
-      - id: no-report
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '\AID +LAST ACTIVITY +MODEL +ROOT\n${review} [^\n]*\n\z' }
+      - id: session-file
         do: files.read
-        with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}" }
-        expect: { equal: { $.exists: false } }
-      - id: no-snapshots
+        with: { root: state, path: "keys/rv55-${run.id}/sessions/${review}.jsonl" }
+        expect:
+          contains: { $.text: ['"type":"review"', '"outcome":"finished"', '"focus":"the tests"'] }
+          excludes: { $.text: '"type":"user_message"' }
+      - id: report-kept
+        do: files.tree
+        with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 1 } }
+      - id: snapshots-kept
         do: files.read
         with: { root: state, path: "keys/rv55-${run.id}/snapshots/${review}" }
-        expect: { equal: { $.exists: false } }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/rv55-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/list", "params": {}}},
+              {"wait": {"id": 2}, "as": "list"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "keys/rv55-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: listed-for-editor
+        do: zest.run
+        with: { command: acp, args: ["zest-home/keys/rv55-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/keys/rv55-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.got.list.result.sessions[0].sessionId": "${review}"
+            "$.stdout_json.got.list.result.sessions[0].title": "/review the tests"
+          length: { $.stdout_json.got.list.result.sessions: 1, $.stdout_json.unparsed: 0 }
       - id: reviewers
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }

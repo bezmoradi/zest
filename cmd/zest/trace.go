@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -44,6 +45,20 @@ func finishTrace(w *trace.Writer) error {
 	path := w.Path()
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("--trace: the trace file %s may be incomplete: %w", path, err)
+	}
+	return nil
+}
+
+func forgetUnsavedTrace(w *trace.Writer, store *jsonl.Store, paths configs.Paths, sessionID string) error {
+	if w == nil {
+		return nil
+	}
+	saved, err := store.Exists(sessionID)
+	if err != nil || saved {
+		return err
+	}
+	if err := removeTrace(paths, sessionID); err != nil {
+		return fmt.Errorf("--trace: deleting the trace of session %s, which was never saved: %w", sessionID, err)
 	}
 	return nil
 }

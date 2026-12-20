@@ -425,8 +425,11 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 				sum.Unreadable = err.Error()
 				return sum
 			}
-			if e.Type == domain.RecordUserMessage {
+			switch e.Type {
+			case domain.RecordUserMessage:
 				sum.FirstPrompt = longPromptLabel(l.size)
+			case domain.RecordReview:
+				sum.FirstPrompt = reviewCommand
 			}
 			break
 		}
@@ -435,9 +438,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 			sum.Unreadable = err.Error()
 			return sum
 		}
-		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
-			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
-		}
+		sum.FirstPrompt = firstAction(loaded.Entries[len(loaded.Entries)-1])
 	}
 	sum.LastActivity = h.Created
 	decode := entryDecoder(h)
@@ -557,11 +558,25 @@ func inspect(path, id string) (sum domain.Summary) {
 		if e.RunID != "" {
 			sum.LastActivity = e.Time
 		}
-		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
-			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
+		if sum.FirstPrompt == "" {
+			sum.FirstPrompt = firstAction(e)
 		}
 	}
 	return sum
+}
+
+const reviewCommand = "/review"
+
+func firstAction(e domain.Entry) string {
+	switch {
+	case e.Type == domain.RecordUserMessage:
+		return domain.FirstLine(shownPrompt(e), firstPromptRune)
+	case e.Type == domain.RecordReview && e.Review.Focus != "":
+		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, firstPromptRune)
+	case e.Type == domain.RecordReview:
+		return reviewCommand
+	}
+	return ""
 }
 
 func (s *Store) Remove(id string) error {

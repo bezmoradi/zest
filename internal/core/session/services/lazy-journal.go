@@ -17,7 +17,7 @@ type lazyJournal struct {
 	first    []domain.Entry
 	waiting  []domain.Entry
 	journal  ports.Journal
-	prompted bool
+	acted    bool
 	closed   bool
 }
 
@@ -64,13 +64,13 @@ func (j *lazyJournal) Append(e domain.Entry) error {
 	if err := journal.Append(e); err != nil {
 		return err
 	}
-	j.notePrompt(e)
+	j.noteFirstAction(e)
 	return nil
 }
 
-func (j *lazyJournal) notePrompt(e domain.Entry) {
-	if e.Type == domain.RecordUserMessage && e.ParentCallID == "" {
-		j.prompted = true
+func (j *lazyJournal) noteFirstAction(e domain.Entry) {
+	if (e.Type == domain.RecordUserMessage || e.Type == domain.RecordReview) && e.ParentCallID == "" {
+		j.acted = true
 	}
 }
 
@@ -84,7 +84,7 @@ func (j *lazyJournal) AppendSync(e domain.Entry) error {
 	if err := journal.AppendSync(e); err != nil {
 		return err
 	}
-	j.notePrompt(e)
+	j.noteFirstAction(e)
 	return nil
 }
 
@@ -104,11 +104,11 @@ func (j *lazyJournal) Close() error {
 	if err := j.journal.Close(); err != nil {
 		return err
 	}
-	if j.prompted {
+	if j.acted {
 		return nil
 	}
 	if err := j.store.Remove(j.header.SessionID); err != nil {
-		return fmt.Errorf("deleting session %s, which got no prompt: %w", j.header.SessionID, err)
+		return fmt.Errorf("deleting session %s, which got no prompt or review: %w", j.header.SessionID, err)
 	}
 	return nil
 }

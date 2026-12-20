@@ -456,3 +456,52 @@ scenarios:
         do: zest.run
         with: { command: trace-count, args: ["${state}/tr07-${run.id}/logs/trace-${sid}.jsonl", "You are running inside Zest, a coding agent"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+
+  - id: tr-15-no-prompt-no-trace
+    name: an interactive --trace session quit before any prompt leaves no trace file behind, as it leaves no session
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "24", "tr15-${run.id}", --trace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+          excludes: { $.stdout_text: "Continue: zest --resume" }
+      - id: no-session
+        do: files.tree
+        with: { root: state, path: "keys/tr15-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }
+      - id: no-trace
+        do: files.tree
+        with: { root: state, path: "keys/tr15-${run.id}/logs", depth: 1 }
+        expect:
+          equal: { $.exists: true, $.count: 2, "$.entries[0].path": zest.log, "$.entries[1].path": zest.log.lock }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }

@@ -330,6 +330,15 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	return code, nil
 }
 
+func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() error {
+	return func() error {
+		if err := runner.Close(); err != nil {
+			return err
+		}
+		return forgetUnsavedTrace(s.trace, s.store, s.cfg.Paths, id)
+	}
+}
+
 func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 	if id == "" {
 		return nil
@@ -657,7 +666,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,
 		Notices:       notices,
-		Close:         runner.Close,
+		Close:         s.closer(runner, started.Header.SessionID),
 	}, nil
 }
 

@@ -393,7 +393,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, fmt.Errorf("a review record with an unknown outcome %q", e.Review.Outcome)
 		}
 		text := e.Text
-		w.Text, w.Outcome, w.Path = &text, e.Review.Outcome, e.Review.Path
+		w.Text, w.Outcome, w.Path, w.Focus = &text, e.Review.Outcome, e.Review.Path, e.Review.Focus
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -890,7 +890,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.CallID != "" {
 			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
 		}
-		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path}
+		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path, Focus: w.Focus}
 	}
 	return e, nil
 }

@@ -82,6 +82,7 @@ type wireEntry struct {
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`
+	Focus       string         `json:"focus,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`

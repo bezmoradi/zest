@@ -155,6 +155,7 @@ type Action struct {
 type Review struct {
 	Outcome string
 	Path    string
+	Focus   string
 }
 
 type EditHashes struct {
