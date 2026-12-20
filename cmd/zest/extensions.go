@@ -192,10 +192,14 @@ func (c extensionCheck) where(fromRoot bool, problem string) string {
 	return problem + fmt.Sprintf(", in a session rooted at %s", c.root)
 }
 
-func (c extensionCheck) holds(grants []permission.Door) *permission.ExtensionHolds {
-	h := &permission.ExtensionHolds{Doors: grants}
+func (c extensionCheck) holds(grants []permission.Door, isolated bool) *permission.ExtensionHolds {
+	h := &permission.ExtensionHolds{}
 	realRoot, rootErr := filepath.EvalSymlinks(c.root)
 	for _, g := range grants {
+		if g.Files() && isolated && g.Target != permission.ProjectFolder {
+			continue
+		}
+		h.Doors = append(h.Doors, g)
 		if !g.Files() || g.Target == permission.ProjectFolder {
 			continue
 		}
@@ -305,7 +309,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		active := activeExtension(check, entry, loaded, v.notStarted, isolated)
 		started.active = append(started.active, active)
 		if entry.Use.Tool && v.notStarted == "" {
-			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants), tools: loaded.Description.Tools})
+			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants, isolated), tools: loaded.Description.Tools})
 		}
 	}
 	return started, nil

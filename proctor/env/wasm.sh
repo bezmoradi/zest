@@ -42,6 +42,7 @@ guest door-isolate -tags zestexec -ldflags "-X main.variant=door-runner -X main.
 guest door-esc -ldflags "-X main.variant=door-runner -X main.doors=files.read:/tmp/zest-wx-esc$(printf '\033')]0;pwned$(printf '\007')"
 guest door-files-home -ldflags "-X main.variant=door-runner -X main.doors=files.write:~/wx-repos"
 guest door-tool-files -ldflags "-X main.variant=door-tool -X main.doors=files.write:{project}"
+guest door-tool-notes -ldflags "-X main.variant=door-tool -X main.doors=files.read:~/notes"
 guest door-tool-exec -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec"
 guest door-http-env -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,env:GITHUB_TOKEN"
 guest door-http -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,http:anthropic-sim,http:api.example.test"

@@ -134,6 +134,22 @@ drivers:
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
             WX_WASM: "${instance.dir}/run/wasm"
+        wx-isolate-tool:
+          program: /bin/sh
+          args: [-c, 'set -eu; m="$WX_WASM/door-tool-notes.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate-tool.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\ngrants = [\"files.read:~/notes\"]\ntool = {}\n" "$m" "$${h%% *}" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate-tool]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
         isolate-no-runtime:
           program: /bin/sh
           args:
