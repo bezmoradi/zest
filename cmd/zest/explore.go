@@ -70,7 +70,10 @@ func withNotes(ws agentports.Workspace, store *jsonl.Store, saved *savedOutputFo
 	if err := ws.Tools.Register(tool); err != nil {
 		return ws, err
 	}
-	return withBuilder(ws, store.BuilderNotes(), saved, sanitizer)
+	if ws, err = withBuilder(ws, store.BuilderNotes(), saved, sanitizer); err != nil {
+		return ws, err
+	}
+	return ws, checkOwnToolNames(ws.Tools)
 }
 
 func withBuilder(ws agentports.Workspace, builderNotes agentports.SessionNotes, saved *savedOutputFolder, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {

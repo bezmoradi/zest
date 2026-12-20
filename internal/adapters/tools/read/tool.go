@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	name            = "read"
+	Name            = "read"
 	maxInputBytes   = 64 << 10
 	refusedPrefix   = "read refused: "
 	failedPrefix    = "read failed: "
@@ -72,14 +72,14 @@ func New(cfg Config) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
-		Name:        name,
+		Name:        Name,
 		Description: descriptionHead + fmt.Sprintf(descriptionLimits, plural(t.cfg.MaxLines, "line"), plural(t.cfg.MaxLineChars, "character"), cutMarker) + descriptionTail,
 		InputSchema: []byte(inputSchema),
 	}
@@ -137,8 +137,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionRead, Tool: name, Read: read},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionRead, Tool: Name, Read: read},
 	}, nil
 }
 
@@ -173,7 +173,7 @@ func decode(raw []byte) (permission.FileRead, error) {
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionRead || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionRead || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("read tool: call %s is not a read", call.CallID)
 	}
 	read := call.Action.Read

@@ -40,7 +40,7 @@ Under `--isolate` (or `shell.runner = "container"`), MCP is off: an MCP server w
 
 ## Tools
 
-MCP tools aren't sent to the model one by one: a request with at least one MCP tool carries one more built-in tool, `toolbox`, and none of the MCP tools' schemas, so fifty tools cost about the same few hundred tokens per request as one. A session without MCP tools gets no toolbox. Zest's own tools (`bash`, `edit`, `read`, `search`, `explore`, `skill`, `shell_output`, `shell_stop`) are always sent directly. Through the toolbox the model can:
+MCP tools aren't sent to the model one by one: a request with at least one MCP tool carries one more built-in tool, `toolbox`, and none of the MCP tools' schemas, so fifty tools cost about the same few hundred tokens per request as one. A session without MCP tools gets no toolbox. Zest's own tools, such as `bash`, `edit` and `read`, are always sent directly. Through the toolbox the model can:
 
 - `list` the tools, one line each: its name, `<server>__<tool>` such as `github__search_issues`, its server and the first line of its description, 25 a page;
 - `search` them by what they do: a tool matches when its name or description holds the words of the query, best matches first, paged like `list`; `server` narrows `list` and `search` to one server;

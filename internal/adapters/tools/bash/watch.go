@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	shellWatchName   = "shell_watch"
+	ShellWatchName   = "shell_watch"
 	shellWatchSchema = `{"type":"object","properties":{"id":{"type":"string"},"watch":{"type":"boolean"}},"required":["id","watch"],"additionalProperties":false}`
 	shellWatchAbout  = "Watches a background shell, started with bash and background true, so you can end your turn while it runs instead of waiting on it with shell_output: when it ends, Zest sends you how it ended, and starts a new turn for it if you were idle. " +
 		"While it prints nothing, Zest tells you once after %s and again after each further %s; then check it with shell_output, stop it with shell_stop, or stop watching it here with watch false, which leaves it running. " +
@@ -186,12 +186,12 @@ func NewShellWatch(watcher *Watcher) *WatchTool {
 }
 
 func (t *WatchTool) Name() string {
-	return shellWatchName
+	return ShellWatchName
 }
 
 func (t *WatchTool) Spec() conversation.ToolSpec {
 	about := fmt.Sprintf(shellWatchAbout, domain.FormatElapsed(t.watcher.quiet.First), domain.FormatElapsed(t.watcher.quiet.Every))
-	return conversation.ToolSpec{Name: shellWatchName, Description: about, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
+	return conversation.ToolSpec{Name: ShellWatchName, Description: about, InputSchema: []byte(shellWatchSchema), ReadOnly: true}
 }
 
 type watchInput struct {
@@ -215,7 +215,7 @@ func (t *WatchTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	}
 	id := *in.ID
 	if !shellID.MatchString(id) || !t.watcher.shells.Has(id) {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.watcher.sanitize(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", shellWatchName, id))}
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.watcher.sanitize(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", ShellWatchName, id))}
 	}
 	op := permission.ShellUnwatch
 	if *in.Watch {
@@ -223,15 +223,15 @@ func (t *WatchTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   shellWatchName,
-		Action: permission.Action{Kind: permission.ActionShell, Tool: shellWatchName, Shell: permission.ShellOp{Operation: op, ID: id}},
+		Tool:   ShellWatchName,
+		Action: permission.Action{Kind: permission.ActionShell, Tool: ShellWatchName, Shell: permission.ShellOp{Operation: op, ID: id}},
 	}, nil
 }
 
 func (t *WatchTool) Execute(_ context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
-	if a.Kind != permission.ActionShell || a.Tool != shellWatchName {
-		return domain.Outcome{}, fmt.Errorf("%s: call %s is not a %s call", shellWatchName, call.CallID, shellWatchName)
+	if a.Kind != permission.ActionShell || a.Tool != ShellWatchName {
+		return domain.Outcome{}, fmt.Errorf("%s: call %s is not a %s call", ShellWatchName, call.CallID, ShellWatchName)
 	}
 	id := a.Shell.ID
 	if a.Shell.Operation == permission.ShellUnwatch {
@@ -242,7 +242,7 @@ func (t *WatchTool) Execute(_ context.Context, call domain.PreparedCall, _ domai
 	}
 	started, err := t.watcher.watch(id)
 	if err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.watcher.sanitize(shellWatchName + " failed: " + err.Error()), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.watcher.sanitize(ShellWatchName + " failed: " + err.Error()), IsError: true}, nil
 	}
 	if !started {
 		return domain.Outcome{Status: domain.StatusCompleted, Content: id + " is already watched.", Summary: id + ", already watched"}, nil

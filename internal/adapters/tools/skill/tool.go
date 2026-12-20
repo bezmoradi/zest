@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	name          = "skill"
+	Name          = "skill"
 	maxInputBytes = 64 << 10
 	schemaFormat  = `{"type":"object","properties":{"name":{"type":"string","enum":%s},"file":{"type":"string"}},"required":["name"],"additionalProperties":false}`
 	description   = "Loads an installed skill, a folder of instructions, and sometimes scripts and other files, for a particular task; `name` is the skill's name. " +
@@ -57,14 +57,14 @@ func New(cfg Config) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
-		Name:        name,
+		Name:        Name,
 		Description: description,
 		InputSchema: t.schema,
 	}
@@ -90,13 +90,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionSkill, Tool: name, Skill: read},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionSkill, Tool: Name, Skill: read},
 	}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionSkill || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionSkill || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("skill tool: call %s is not a skill load", call.CallID)
 	}
 	text, err := t.cfg.Load(ctx, call.Action.Skill.Name, call.Action.Skill.File)

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	shellOutputName   = "shell_output"
-	shellStopName     = "shell_stop"
+	ShellOutputName   = "shell_output"
+	ShellStopName     = "shell_stop"
 	maxWaitSeconds    = 60
 	steeredWait       = "Stopped waiting because the user sent a message; it comes next."
 	shellStopSchema   = `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}`
@@ -90,11 +90,11 @@ type ShellTool struct {
 var _ ports.Tool = (*ShellTool)(nil)
 
 func NewShellOutput(shells executionports.BackgroundShells, sanitize func(string) string) *ShellTool {
-	return &ShellTool{name: shellOutputName, shells: shells, sanitizer: sanitize}
+	return &ShellTool{name: ShellOutputName, shells: shells, sanitizer: sanitize}
 }
 
 func NewShellStop(shells executionports.BackgroundShells, sanitize func(string) string, watcher *Watcher) *ShellTool {
-	return &ShellTool{name: shellStopName, shells: shells, sanitizer: sanitize, watcher: watcher}
+	return &ShellTool{name: ShellStopName, shells: shells, sanitizer: sanitize, watcher: watcher}
 }
 
 func (t *ShellTool) Name() string {
@@ -102,14 +102,14 @@ func (t *ShellTool) Name() string {
 }
 
 func (t *ShellTool) Spec() conversation.ToolSpec {
-	if t.name == shellStopName {
+	if t.name == ShellStopName {
 		return conversation.ToolSpec{Name: t.name, Description: shellStopAbout, InputSchema: []byte(shellStopSchema)}
 	}
 	return conversation.ToolSpec{Name: t.name, Description: shellOutputAbout, InputSchema: []byte(shellOutputSchema), ReadOnly: true}
 }
 
 func (t *ShellTool) operation() string {
-	if t.name == shellStopName {
+	if t.name == ShellStopName {
 		return permission.ShellStop
 	}
 	return permission.ShellOutput
@@ -121,7 +121,7 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	}
 	var in outputInput
 	var dest any = &in
-	if t.name == shellStopName {
+	if t.name == ShellStopName {
 		dest = &in.stopInput
 	}
 	if err := toolinput.Decode(raw, dest); err != nil {

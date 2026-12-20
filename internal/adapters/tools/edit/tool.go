@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	name          = "edit"
+	Name          = "edit"
 	maxInputBytes = 2 << 20
 	maxFileBytes  = 1 << 20
 	failedPrefix  = "edit failed, nothing written: "
@@ -65,12 +65,12 @@ func New(cfg Config) *Tool {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
-		Name:        name,
+		Name:        Name,
 		Description: description,
 		InputSchema: []byte(inputSchema),
 		Native:      conversation.NativeTextEditor,
@@ -93,11 +93,11 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s is: %v", path, err))}
 	}
 	change := permission.EditChange{Path: loc.Path, Create: oldText == "", OldText: oldText, NewText: newText}
-	call := domain.PreparedCall{CallID: callID, Tool: name, Edit: execution.EditPlan{Location: loc}}
+	call := domain.PreparedCall{CallID: callID, Tool: Name, Edit: execution.EditPlan{Location: loc}}
 	if !loc.Inside {
 		change.Location = permission.LocationOutside
 		change.Target = linkTarget(loc.Path)
-		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
+		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 		return call, nil
 	}
 	change.Location = permission.LocationInside
@@ -125,7 +125,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		change.Target = resolved
 	}
 	if unread {
-		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
+		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 		return call, nil
 	}
 	plan, failure := t.plan(loc, oldText, newText)
@@ -134,7 +134,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	change.Create = plan.Expect.Kind == execution.FileMissing
 	change.Diff = udiff.Unified(loc.Path, loc.Path, string(plan.Expect.Content), string(plan.Content))
-	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: name, Edit: change}
+	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 	call.Edit = plan
 	return call, nil
 }
@@ -221,7 +221,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if t.cfg.Files == nil || t.cfg.Sanitizer == nil {
 		return domain.Outcome{}, errors.New("edit tool: file editor or sanitizer not configured")
 	}
-	if call.Action.Kind != permission.ActionEdit || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionEdit || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("edit tool: call %s is not an edit", call.CallID)
 	}
 	change := call.Action.Edit

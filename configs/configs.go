@@ -141,6 +141,7 @@ type Sources struct {
 	File       string
 	Providers  map[string]ProviderDecoder
 	KeySources []string
+	OwnTools   []string
 }
 
 func Locate(src Sources) (Paths, error) {
@@ -187,6 +188,9 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 	cfg := Defaults(paths)
 	cfg.User = user
 	cfg.apply(user)
+	if err := checkToolNames(paths.UserConfig(), user, src.OwnTools); err != nil {
+		return Config{}, err
+	}
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
 	}

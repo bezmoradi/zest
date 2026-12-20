@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	searchName          = "search"
+	SearchName          = "search"
 	searchRefusedPrefix = "search refused: "
 	searchFailedPrefix  = "search failed: "
 	maxResults          = 200
@@ -65,14 +65,14 @@ func NewSearch(cfg Config) (*Search, error) {
 }
 
 func (s *Search) Name() string {
-	return searchName
+	return SearchName
 }
 
 func (s *Search) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
-		Name:        searchName,
+		Name:        SearchName,
 		Description: searchDescription,
 		InputSchema: []byte(searchSchema),
 	}
@@ -131,8 +131,8 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   searchName,
-		Action: permission.Action{Kind: permission.ActionSearch, Tool: searchName, Read: read, Search: query},
+		Tool:   SearchName,
+		Action: permission.Action{Kind: permission.ActionSearch, Tool: SearchName, Read: read, Search: query},
 	}, nil
 }
 
@@ -182,7 +182,7 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 
 func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
-	if a.Kind != permission.ActionSearch || a.Tool != searchName {
+	if a.Kind != permission.ActionSearch || a.Tool != SearchName {
 		return domain.Outcome{}, fmt.Errorf("search tool: call %s is not a search", call.CallID)
 	}
 	read := a.Read

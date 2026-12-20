@@ -31,6 +31,7 @@ func configSources(path string) configs.Sources {
 		File:       path,
 		Providers:  providerDecoders(),
 		KeySources: keySourceNames(),
+		OwnTools:   ownToolNames(),
 	}
 }
 

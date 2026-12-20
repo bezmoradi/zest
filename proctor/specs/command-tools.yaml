@@ -416,3 +416,118 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
+  - id: ct-11-own-tool-names
+    name: a command tool named like any of Zest's own tools, toolbox, shell_watch, notes, build and build_diff included, is refused by zest config check and at start with exit code 2 and the whole list of Zest's tool names, while the features that add those tools are off, before any request
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Should never be sent for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-toolbox
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ct11-toolbox-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"toolbox\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-toolbox
+        do: files.read
+        with: { root: state, path: "wx/ct11-toolbox-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "name = \"toolbox\"" } }
+      - id: check-toolbox
+        do: zest.run
+        with: { command: wx-check, args: ["ct11-toolbox-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-toolbox-${run.id}/config.toml: tools entry 1: name \"toolbox\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: config-shell-watch
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ct11-shell-watch-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"shell_watch\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-shell-watch
+        do: files.read
+        with: { root: state, path: "wx/ct11-shell-watch-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "name = \"shell_watch\"" } }
+      - id: check-shell-watch
+        do: zest.run
+        with: { command: wx-check, args: ["ct11-shell-watch-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-shell-watch-${run.id}/config.toml: tools entry 1: name \"shell_watch\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: config-notes
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ct11-notes-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"notes\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-notes
+        do: files.read
+        with: { root: state, path: "wx/ct11-notes-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "name = \"notes\"" } }
+      - id: check-notes
+        do: zest.run
+        with: { command: wx-check, args: ["ct11-notes-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-notes-${run.id}/config.toml: tools entry 1: name \"notes\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: config-build
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ct11-build-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"build\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-build
+        do: files.read
+        with: { root: state, path: "wx/ct11-build-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "name = \"build\"" } }
+      - id: check-build
+        do: zest.run
+        with: { command: wx-check, args: ["ct11-build-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-build-${run.id}/config.toml: tools entry 1: name \"build\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: config-build-diff
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ct11-build-diff-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"build_diff\"\ndescription = \"Mine.\"\ncommand = [\"/bin/true\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-build-diff
+        do: files.read
+        with: { root: state, path: "wx/ct11-build-diff-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "name = \"build_diff\"" } }
+      - id: check-build-diff
+        do: zest.run
+        with: { command: wx-check, args: ["ct11-build-diff-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-build-diff-${run.id}/config.toml: tools entry 1: name \"build_diff\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: start-notes
+        do: zest.run
+        with: { command: ext-print, args: ["ct11-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/wx/ct11-notes-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 2
+            $.stdout_text: ""
+            $.stderr_text: "zest: config ${state}/wx/ct11-notes-${run.id}/config.toml: tools entry 1: name \"notes\" is one of Zest's own tools (bash, edit, read, search, skill, toolbox, explore, shell_output, shell_stop, shell_watch, notes, build and build_diff); pick another name\n"
+      - id: start-toolbox
+        do: zest.run
+        with: { command: ext-print, args: ["ct11-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/wx/ct11-toolbox-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "tools entry 1: name \"toolbox\" is one of Zest's own tools" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }

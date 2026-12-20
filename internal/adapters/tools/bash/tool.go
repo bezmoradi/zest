@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	name                  = "bash"
+	Name                  = "bash"
 	maxInputBytes         = 1 << 20
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
@@ -71,7 +71,7 @@ func New(cfg Config) *Tool {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
@@ -80,7 +80,7 @@ func (t *Tool) Spec() conversation.ToolSpec {
 		schema = foregroundSchema
 	}
 	return conversation.ToolSpec{
-		Name:        name,
+		Name:        Name,
 		Description: t.description(),
 		InputSchema: []byte(schema),
 		Native:      conversation.NativeShell,
@@ -144,13 +144,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: name, Command: command, Background: background},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionCommand, Tool: Name, Command: command, Background: background},
 	}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
 	}
 	if call.Action.Background {

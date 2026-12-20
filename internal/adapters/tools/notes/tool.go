@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	name           = "notes"
+	Name           = "notes"
 	MaxChars       = 16000
 	MaxAgreedChars = 16000
 	maxInputBytes  = 4 * (MaxChars + MaxAgreedChars)
@@ -47,11 +47,11 @@ func New(store ports.SessionNotes, sessionID func() string) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(schema), Role: conversation.RolePlanning}
+	return conversation.ToolSpec{Name: Name, Description: description, InputSchema: []byte(schema), Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
@@ -77,13 +77,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionNotes, Tool: name, Notes: *in.Text},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionNotes, Tool: Name, Notes: *in.Text},
 	}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionNotes || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionNotes || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("notes tool: call %s is not a notes update", call.CallID)
 	}
 	if ctx.Err() != nil {
