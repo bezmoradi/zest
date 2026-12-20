@@ -57,11 +57,19 @@ func inside(folder, p string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
-func (g *grantFS) ask(write bool, change, requested, reached string) experimentalsys.Errno {
+func (g *grantFS) ask(w *walk, write bool, change, requested, reached string) experimentalsys.Errno {
 	if g.door == nil || g.door.keeper == nil {
 		return experimentalsys.EACCES
 	}
-	return g.door.fileAnswer(write, change, requested, reached)
+	f := domain.DoorFile{Entry: g.door.ext.Name, Write: write, Change: change, Path: requested, Reached: reached, RealRoot: g.door.realRoot}
+	if write {
+		dirs, err := w.gitDirs(g.door.realRoot)
+		if err != nil {
+			return g.door.fail(fmt.Errorf("looking for git folders around %s: %w", requested, err))
+		}
+		f.GitDirs = dirs
+	}
+	return g.door.fileAnswer(f)
 }
 
 func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileMode) (file experimentalsys.File, errno experimentalsys.Errno) {
@@ -93,7 +101,7 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 			return nil, errno
 		}
 	}
-	if errno := g.ask(write, change, requested, reached); errno != 0 {
+	if errno := g.ask(w, write, change, requested, reached); errno != 0 {
 		return nil, errno
 	}
 	fd, err := unix.Openat(w.dir(), name, openFlags(flag, change), uint32(perm.Perm()))
@@ -238,7 +246,7 @@ func (g *grantFS) change(rel, change string, mustExist bool, do func(dir int, na
 	if errno != 0 && (mustExist || errno != experimentalsys.ENOENT || g.hidden.hides(&st)) {
 		return "", errno
 	}
-	if errno := g.ask(true, change, requested, reached); errno != 0 {
+	if errno := g.ask(w, true, change, requested, reached); errno != 0 {
 		return "", errno
 	}
 	if err := do(w.dir(), name); err != nil {
@@ -307,7 +315,7 @@ func (g *grantFS) Rename(from, to string) (errno experimentalsys.Errno) {
 	if errno := g.writable(g.requested(from), reachedFrom); errno != 0 {
 		return errno
 	}
-	if errno := g.ask(true, "rename to "+g.requested(to), g.requested(from), reachedFrom); errno != 0 {
+	if errno := g.ask(src, true, "rename to "+g.requested(to), g.requested(from), reachedFrom); errno != 0 {
 		return errno
 	}
 	reachedTo, errno := g.change(to, "replace with "+g.requested(from), false, func(dir int, name string) error {
@@ -421,11 +429,17 @@ func filesDoor(e domain.ActiveExtension) permission.DoorKind {
 	return permission.DoorFilesRead
 }
 
-func (d *doorCall) fileAnswer(write bool, change, requested, reached string) experimentalsys.Errno {
-	if refused, ok := d.refusedPaths[requested]; ok {
+func (d *doorCall) fail(err error) experimentalsys.Errno {
+	if d.fatal == nil {
+		d.fatal = err
+	}
+	return experimentalsys.EACCES
+}
+
+func (d *doorCall) fileAnswer(f domain.DoorFile) experimentalsys.Errno {
+	if refused, ok := d.refusedPaths[f.Path]; ok {
 		return refused
 	}
-	f := domain.DoorFile{Entry: d.ext.Name, Write: write, Change: change, Path: requested, Reached: reached, RealRoot: d.realRoot}
 	if d.ops >= domain.MaxDoorOperations {
 		f.OverLimit = fmt.Sprintf("this request already made %d recorded operations", domain.MaxDoorOperations)
 	}
@@ -433,10 +447,7 @@ func (d *doorCall) fileAnswer(write bool, change, requested, reached string) exp
 	answer, err := d.keeper.File(d.ctx, d.scope, f)
 	d.timer.Resume(0)
 	if err != nil {
-		if d.fatal == nil {
-			d.fatal = err
-		}
-		return experimentalsys.EACCES
+		return d.fail(err)
 	}
 	if answer.Asked {
 		d.ops++
@@ -445,7 +456,7 @@ func (d *doorCall) fileAnswer(write bool, change, requested, reached string) exp
 		if d.refusedPaths == nil {
 			d.refusedPaths = map[string]experimentalsys.Errno{}
 		}
-		d.refusedPaths[requested] = experimentalsys.EACCES
+		d.refusedPaths[f.Path] = experimentalsys.EACCES
 		return experimentalsys.EACCES
 	}
 	return 0

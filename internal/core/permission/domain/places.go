@@ -65,9 +65,12 @@ func ExtensionInside(roots []string, paths ...string) bool {
 	return true
 }
 
-func ExtensionWriteLocation(roots []string, paths ...string) Location {
+func ExtensionWriteLocation(roots, gitDirs []string, paths ...string) Location {
 	if !ExtensionInside(roots, paths...) {
 		return LocationOutside
+	}
+	if InsideGitDir(gitDirs, paths...) {
+		return LocationProtected
 	}
 	for _, path := range paths {
 		for _, root := range roots {

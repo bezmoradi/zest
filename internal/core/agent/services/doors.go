@@ -140,7 +140,7 @@ func (k *doorKeeper) File(ctx context.Context, scope domain.DoorScope, f domain.
 		door = permission.DoorFilesWrite
 		req.Action = permission.Action{Kind: permission.ActionEdit, Tool: string(door), Edit: permission.EditChange{
 			Path: f.Path, Target: reached, Change: f.Change,
-			Location: permission.ExtensionWriteLocation([]string{rn.cfg.SessionRoot, f.RealRoot}, f.Path, f.Reached),
+			Location: permission.ExtensionWriteLocation([]string{rn.cfg.SessionRoot, f.RealRoot}, f.GitDirs, f.Path, f.Reached),
 		}}
 	} else {
 		inside := permission.ExtensionInside([]string{rn.cfg.SessionRoot, f.RealRoot}, f.Path, f.Reached)

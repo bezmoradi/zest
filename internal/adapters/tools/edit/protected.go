@@ -10,8 +10,6 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const gitFileLimit = 4 << 10
-
 func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 	rels := []string{loc.Rel}
 	if loc.Resolved != "" && loc.Resolved != loc.Rel {
@@ -29,12 +27,8 @@ func (t *Tool) protected(loc execution.FileLocation) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		for _, gitDir := range dirs {
-			for _, edited := range rels {
-				if within(edited, gitDir) {
-					return true, nil
-				}
-			}
+		if permission.InsideGitDir(dirs, rels...) {
+			return true, nil
 		}
 	}
 	return false, nil
@@ -79,14 +73,14 @@ func (t *Tool) gitDirs(rel string) ([]string, error) {
 		if !loc.Inside {
 			continue
 		}
-		state, err := t.cfg.Files.Read(loc, gitFileLimit)
+		state, err := t.cfg.Files.Read(loc, permission.GitFileLimit)
 		if err != nil {
 			return nil, fmt.Errorf("reading %s: %w", loc.Rel, err)
 		}
 		if state.Kind != execution.FileRegular || state.TooLarge {
 			continue
 		}
-		target, ok := gitDirLine(string(state.Content))
+		target, ok := permission.GitDirLine(string(state.Content))
 		if !ok {
 			continue
 		}
@@ -147,17 +141,6 @@ func (t *Tool) state(path string) (execution.FileState, error) {
 		return execution.FileState{}, fmt.Errorf("reading %s: %w", loc.Rel, err)
 	}
 	return state, nil
-}
-
-func gitDirLine(content string) (string, bool) {
-	line, _, _ := strings.Cut(content, "\n")
-	line = strings.TrimSuffix(line, "\r")
-	rest, ok := strings.CutPrefix(line, "gitdir:")
-	if !ok {
-		return "", false
-	}
-	target := strings.TrimSpace(rest)
-	return target, target != ""
 }
 
 func within(path, dir string) bool {

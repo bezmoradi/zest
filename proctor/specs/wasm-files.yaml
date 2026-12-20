@@ -495,6 +495,78 @@ tables:
     columns: [case]
     rows:
       - [ext-124-off]
+  - id: ext-148
+    name: "with autopilot off and nobody to ask, an extension's write into a gitdir that a .git file names, or into a folder holding HEAD, objects and refs, fails with permission denied, while an ordinary file is written"
+    steps:
+      - id: cmds
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/cmds.txt", "fs write {root}/e148-${run.id}/gd/hooks/pre-commit named\nfs write {root}/e148-${run.id}/bare/hooks/pre-commit bare\nfs write {root}/e148-${run.id}/plain.txt plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dotgit
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/.git", "gitdir: gd\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/gd/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/bare/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/bare/objects/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/bare/refs/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e148-${run.id}/bare/hooks/keep", "keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "e148-${run.id}/cmds.txt" } } } }
+            - { anthropic: { text: "Gitdir ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-148-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-148-${run.id}", project, "Gitdir for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Gitdir ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.write e148-${run.id}/gd/hooks/pre-commit (", "⚑ x was refused files.write e148-${run.id}/bare/hooks/pre-commit (", "⚑ x changed 1 file"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e148-${run.id}/gd/hooks/pre-commit: Permission denied\n", "/e148-${run.id}/bare/hooks/pre-commit: Permission denied\n", "/plain.txt"] }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "e148-${run.id}/plain.txt" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+      - id: gd
+        do: files.read
+        with: { root: project, path: "e148-${run.id}/gd/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: bare
+        do: files.read
+        with: { root: project, path: "e148-${run.id}/bare/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+    columns: [case]
+    rows:
+      - [ext-148]
   - id: ext-132
     name: "D10-4: a tool the model calls opens a secret-looking file only after a y; with nobody to ask the open fails with permission denied and a denied record, a second open of it in the same request fails without asking, and an ordinary file reads and writes"
     steps:

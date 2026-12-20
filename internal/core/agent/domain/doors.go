@@ -98,6 +98,7 @@ type DoorFile struct {
 	Path      string
 	Reached   string
 	RealRoot  string
+	GitDirs   []string
 	OverLimit string
 }
 
