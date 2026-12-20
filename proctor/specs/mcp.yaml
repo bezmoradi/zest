@@ -374,7 +374,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
-        with: { command: mcp-isolate, args: ["Isolated with MCP for ${run.id}"], env: { ZEST_HOME: "${state}/mcp06-${run.id}" } }
+        with: { command: mcp-isolate, args: ["mcp06-${run.id}", "Isolated with MCP for ${run.id}"], env: { ZEST_HOME: "${state}/mcp06-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none." }

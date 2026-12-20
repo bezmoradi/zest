@@ -2786,11 +2786,11 @@ drivers:
           extra_args: 2
           timeout: 10s
         mcp-isolate:
-          program: zest
-          args: [--print, --isolate]
+          program: /bin/sh
+          args: [-c, 'case $1 in "" | /* | .. | ../* | */.. | */../*) echo "mcp-isolate: $1 must be a folder below the project folder" >&2; exit 64;; esac; mkdir -p "$1"; cd "$1"; shift; exec zest --print --isolate "$@"', zest-mcp-isolate]
           kind: act
           targets: [model]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
