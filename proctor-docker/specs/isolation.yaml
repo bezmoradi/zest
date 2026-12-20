@@ -385,7 +385,7 @@ scenarios:
         on: tty
         eventually: { within: 90s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba10-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [n]o:"] }
+          contains: { $.stdout_text: ["ba10-${run.id}/a.txt", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [n]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -396,7 +396,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["ba10-${run.id}/b.txt", "Allow all 2? [y]es, these 2 once / [n]o to all 2 / [o]ne at a time:"] }
+          contains: { $.stdout_text: ["ba10-${run.id}/b.txt", "Allow all 2? [y]es, these 2 once / [n]o to all 2, or Enter / [o]ne at a time:"] }
           excludes: { $.stdout_text: "touch ba10-${run.id}-cmd" }
       - id: allow
         do: zest.stdin
