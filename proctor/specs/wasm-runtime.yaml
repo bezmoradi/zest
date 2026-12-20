@@ -1,0 +1,100 @@
+scenarios:
+  - id: ext-180-timer-pauses-for-prompt
+    name: "an extension whose request timeout is 1 s and whose exec asks, through a permissions.ask rule, still finishes when the user answers the command's prompt after 3 s, since the request's timer stops while a prompt is open"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e180-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Ran e180 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-180-${run.id}", x, "wasm:door-tool-exec-1s", pin, "grants = [\"exec\"]\ntool = {}\n\n[permissions]\nask = [[\"touch\", \"e180-${run.id}\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "e180-${run.id}", "--config=../zest-home/wx/ext-180-${run.id}/config.toml", "Run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n┃ Call this extension tool?\n" }
+      - id: tool-yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exec-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n┃ Run this command?\n", "\n┃ ▶ touch e180-${run.id}\n"] }
+      - id: exec-yes
+        do: zest.run
+        wait: 3s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["⚑ x ran: touch e180-${run.id} (exit 0", "Ran e180 ${run.id}."] }
+      - id: made
+        do: files.read
+        with: { root: project, path: "e180-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "timed_out" }
+  - id: ext-181-timer-counts-the-command
+    name: "an extension whose request timeout is 1 s and whose exec runs sleep 2 without a prompt, under --autopilot, has the command stopped at what is left of that second and the request timed out, since a command's own run time counts"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sleep\",\"2\"]}\nexec {\"argv\":[\"touch\",\"e181-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Slept e181 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-181-${run.id}", x, "wasm:door-tool-exec-1s", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-181-${run.id}", project, --autopilot, "Sleep for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Slept e181 ${run.id}.\n" }
+      - id: not-made
+        do: files.read
+        with: { root: project, path: "e181-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "timed out after 1 s" }
