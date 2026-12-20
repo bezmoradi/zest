@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,8 @@ import (
 const (
 	maxInputBytes = 64 << 10
 	maxTaskRunes  = 16000
+	maxTasks      = 32
+	maxIDRunes    = 32
 	maxDiffBytes  = 256 << 10
 	diffSchema    = `{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`
 	diffAbout     = "Shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
@@ -26,10 +29,22 @@ const (
 )
 
 var (
-	buildSchema = `{"type":"object","properties":{"task":{"type":"string","maxLength":` + strconv.Itoa(maxTaskRunes) + `}},"required":["task"],"additionalProperties":false}`
-	buildAbout  = "Hands a task to the builder, the only one in this session that edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
-		"The builder keeps one conversation for the whole session, so a later task can build on an earlier one; it gets the project's instruction files and skills, keeps its own notes, and asks for approval as the session's rules say. " +
-		"Write the task so it stands on its own, in at most " + strconv.Itoa(maxTaskRunes) + " characters: the goal, the files that matter, the rules to follow and the checks to run. Builds run one at a time, in order. " +
+	taskID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	buildSchema = `{"type":"object","properties":{` +
+		`"task":{"type":"string","maxLength":` + strconv.Itoa(maxTaskRunes) + `,"description":"What the whole handoff is for: the goal, the files that matter, the rules to follow and the checks to run."},` +
+		`"tasks":{"type":"array","minItems":1,"maxItems":` + strconv.Itoa(maxTasks) + `,"description":"The numbered tasks; the builder reports on each ID.","items":{"type":"object","properties":{` +
+		`"id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]*$","maxLength":` + strconv.Itoa(maxIDRunes) + `,"description":"A short ID unique in this build, such as 1 or H2."},` +
+		`"task":{"type":"string","description":"This task on its own."},` +
+		`"done_when":{"type":"string","description":"What shows this task is done, such as a check that passes."}},` +
+		`"required":["id","task","done_when"],"additionalProperties":false}},` +
+		`"fresh":{"type":"boolean","description":"true starts a new builder with a new conversation for this build; leave it out to keep the builder's conversation."}},` +
+		`"required":["task","tasks"],"additionalProperties":false}`
+	buildAbout = "Hands work to the builder, the only one in this session that edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
+		"Give task, what the whole handoff is for, and tasks, the numbered tasks, each with an id, the task and done_when, what shows it is done. " +
+		"The builder ends with a report that gives every task ID a status, done, not_done or blocked, with its evidence, and lists its decisions, the problems it found and any changes outside the tasks. " +
+		"The builder keeps one conversation for the whole session, so a later build can build on an earlier one; set fresh to true to start a new builder instead, which gets the earlier builder's notes but not its conversation. " +
+		"It gets the project's instruction files and skills, keeps its own notes, and asks for approval as the session's rules say. " +
+		"Write the handoff so it stands on its own, in at most " + strconv.Itoa(maxTaskRunes) + " characters in all. Builds run one at a time, in order. " +
 		"The user can steer the builder while it works; what they said comes back with the report."
 )
 
@@ -47,7 +62,15 @@ var (
 )
 
 type buildInput struct {
-	Task *string `json:"task"`
+	Task  *string      `json:"task"`
+	Tasks *[]taskInput `json:"tasks"`
+	Fresh *bool        `json:"fresh"`
+}
+
+type taskInput struct {
+	ID       *string `json:"id"`
+	Task     *string `json:"task"`
+	DoneWhen *string `json:"done_when"`
 }
 
 type diffInput struct {
@@ -77,17 +100,24 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if err := toolinput.Decode(raw, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
-	switch {
-	case in.Task == nil:
-		return domain.PreparedCall{}, errors.New(`"task" is missing or null`)
-	case strings.TrimSpace(*in.Task) == "":
-		return domain.PreparedCall{}, errors.New(`"task" is empty`)
-	case strings.ContainsRune(*in.Task, 0):
-		return domain.PreparedCall{}, errors.New(`"task" contains a NUL character`)
-	case len([]rune(*in.Task)) > maxTaskRunes:
+	if err := text("task", in.Task); err != nil {
+		return domain.PreparedCall{}, err
+	}
+	if len([]rune(*in.Task)) > maxTaskRunes {
 		return domain.PreparedCall{}, fmt.Errorf(`"task" is longer than %d characters`, maxTaskRunes)
 	}
-	action := permission.Action{Kind: permission.ActionBuild, Tool: domain.BuildTool, Task: *in.Task}
+	tasks, err := buildTasks(in.Tasks)
+	if err != nil {
+		return domain.PreparedCall{}, err
+	}
+	size := len([]rune(*in.Task))
+	for _, t := range tasks {
+		size += len([]rune(t.ID)) + len([]rune(t.Task)) + len([]rune(t.DoneWhen))
+	}
+	if size > maxTaskRunes {
+		return domain.PreparedCall{}, fmt.Errorf("the task and the tasks are longer than %d characters in all", maxTaskRunes)
+	}
+	action := permission.Action{Kind: permission.ActionBuild, Tool: domain.BuildTool, Task: *in.Task, Handoff: &permission.Handoff{Tasks: tasks}, Fresh: in.Fresh != nil && *in.Fresh}
 	return domain.PreparedCall{CallID: callID, Tool: domain.BuildTool, Action: action}, nil
 }
 
@@ -105,6 +135,54 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{Status: domain.StatusCancelled, Content: text, IsError: true, Summary: summary}, nil
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: text, IsError: result.Failed(), Summary: summary}, nil
+}
+
+func text(name string, v *string) error {
+	switch {
+	case v == nil:
+		return fmt.Errorf("%q is missing or null", name)
+	case strings.TrimSpace(*v) == "":
+		return fmt.Errorf("%q is empty", name)
+	case strings.ContainsRune(*v, 0):
+		return fmt.Errorf("%q contains a NUL character", name)
+	}
+	return nil
+}
+
+func buildTasks(in *[]taskInput) ([]permission.BuildTask, error) {
+	switch {
+	case in == nil:
+		return nil, errors.New(`"tasks" is missing or null`)
+	case len(*in) == 0:
+		return nil, errors.New(`"tasks" is empty; give at least one task`)
+	case len(*in) > maxTasks:
+		return nil, fmt.Errorf(`"tasks" holds %d tasks, over the limit of %d`, len(*in), maxTasks)
+	}
+	seen := make(map[string]bool, len(*in))
+	out := make([]permission.BuildTask, 0, len(*in))
+	for i, t := range *in {
+		at := fmt.Sprintf("tasks[%d].", i)
+		for _, f := range []struct {
+			name string
+			v    *string
+		}{{"id", t.ID}, {"task", t.Task}, {"done_when", t.DoneWhen}} {
+			if err := text(at+f.name, f.v); err != nil {
+				return nil, err
+			}
+		}
+		id := *t.ID
+		switch {
+		case len([]rune(id)) > maxIDRunes:
+			return nil, fmt.Errorf("%q is longer than %d characters", at+"id", maxIDRunes)
+		case !taskID.MatchString(id):
+			return nil, fmt.Errorf("%q is %q; an ID starts with a letter or digit and holds only letters, digits, '.', '_' and '-'", at+"id", id)
+		case seen[id]:
+			return nil, fmt.Errorf("%q repeats the ID %q; each task needs its own", at+"id", id)
+		}
+		seen[id] = true
+		out = append(out, permission.BuildTask{ID: id, Task: *t.Task, DoneWhen: *t.DoneWhen})
+	}
+	return out, nil
 }
 
 func (t *DiffTool) Name() string {

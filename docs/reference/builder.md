@@ -17,7 +17,15 @@ With builder mode on, a call the main conversation makes to any other tool is re
 
 ## build
 
-`build` takes one input, `task`, the work to do, up to 16000 characters, which the builder sees as its next user message. The builder keeps one conversation for the whole session: a later task builds on what it did before. It ends each task with a report, which comes back as the result of the `build` call, with a footer such as `[the builder finished after 3 tool calls; build_diff shows what it changed in this prompt]`. Builds run one at a time: two `build` calls in one reply run one after the other, never side by side.
+`build` takes a handoff:
+
+| Input | |
+|---|---|
+| `task` | what the whole handoff is for: the goal, the files that matter, the rules to follow and the checks to run |
+| `tasks` | the numbered tasks, 1 to 32, each with `id` (unique in this build: a letter or digit, then letters, digits, `.`, `_` and `-`, up to 32 characters), `task` and `done_when`, what shows it is done |
+| `fresh` | optional: `true` starts a new builder for this build; left out or `false`, the builder keeps its conversation |
+
+All the text together is at most 16000 characters. The builder sees `task`, then each task as `[<id>] <task>` with a `Done when:` line, as its next user message. The builder keeps one conversation for the whole session: a later build builds on what it did before. A build with `fresh` closes that conversation and starts a new builder, whose first message says so; the new builder gets the earlier builder's notes, and the files keep its changes. It ends each task with a report, which comes back as the result of the `build` call, with a footer such as `[the builder finished after 3 tool calls; build_diff shows what it changed in this prompt]`. Builds run one at a time: two `build` calls in one reply run one after the other, never side by side.
 
 The builder's system prompt is the main conversation's, followed by a note saying it is the builder and how to report. Its model is the session's model.
 

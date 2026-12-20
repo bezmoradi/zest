@@ -151,6 +151,8 @@ type Action struct {
 	Notes      string
 	Toolbox    ToolboxLookup
 	Task       string
+	Handoff    *Handoff
+	Fresh      bool
 	DiffPath   string
 }
 

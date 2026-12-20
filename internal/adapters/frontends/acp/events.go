@@ -200,7 +200,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.RawInput = mcpArguments(x.Input)
 	case permission.ActionBuild:
 		u.Kind, u.Title = "other", "Build: "+firstLine(reveal(action.Task))
-		u.RawInput = map[string]string{"task": reveal(action.Task)}
+		u.RawInput = buildInput(action, reveal)
 	case permission.ActionBuildDiff:
 		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
 		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}
@@ -397,4 +397,12 @@ func positive(n int) *int {
 		return nil
 	}
 	return &n
+}
+
+func buildInput(action permission.Action, reveal func(string) string) map[string]any {
+	tasks := make([]map[string]string, 0, len(action.Handoff.List()))
+	for _, t := range action.Handoff.List() {
+		tasks = append(tasks, map[string]string{"id": reveal(t.ID), "task": reveal(t.Task), "done_when": reveal(t.DoneWhen)})
+	}
+	return map[string]any{"task": reveal(action.Task), "tasks": tasks, "fresh": action.Fresh}
 }

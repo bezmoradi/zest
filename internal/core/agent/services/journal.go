@@ -170,7 +170,11 @@ func actionRecord(a permission.Action) session.Action {
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
 	case permission.ActionBuild:
-		return session.Action{Kind: session.ActionBuild, Tool: a.Tool, Question: a.Task}
+		tasks := make([]session.HandoffTask, 0, len(a.Handoff.List()))
+		for _, t := range a.Handoff.List() {
+			tasks = append(tasks, session.HandoffTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		return session.Action{Kind: session.ActionBuild, Tool: a.Tool, Question: a.Task, Tasks: tasks, Fresh: a.Fresh}
 	case permission.ActionBuildDiff:
 		return session.Action{Kind: session.ActionBuildDiff, Tool: a.Tool, Path: a.DiffPath}
 	case permission.ActionToolbox:

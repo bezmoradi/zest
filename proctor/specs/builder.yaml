@@ -121,7 +121,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Create made.txt holding made for bm04" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Create made.txt holding made for bm04", tasks: [{ id: "1", task: "Create made.txt holding made for bm04", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "made.txt", old_text: "", new_text: "made\n" } } } }
             - { anthropic: { text: "Built made.txt for ${run.id}." } }
             - { anthropic: { text: "Done for ${run.id}." } }
@@ -187,7 +187,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: notes, input: { text: "## Goal\nMain notes bm05 ${run.id}\n" } } } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Note what you learn for bm05" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Note what you learn for bm05", tasks: [{ id: "1", task: "Note what you learn for bm05", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm05 ${run.id}\n" } } } }
             - { anthropic: { text: "Noted for ${run.id}." } }
             - { anthropic: { text: "Both noted for ${run.id}." } }
@@ -242,7 +242,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Touch the marker for bm07" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Touch the marker for bm07", tasks: [{ id: "1", task: "Touch the marker for bm07", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "touch bm07-ran" } } } }
             - { anthropic: { text: "Couldn't for ${run.id}." } }
             - { anthropic: { text: "Not done for ${run.id}." } }
@@ -304,7 +304,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Write hooked.txt for bm08" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Write hooked.txt for bm08", tasks: [{ id: "1", task: "Write hooked.txt for bm08", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "hooked.txt", old_text: "", new_text: "hooked\n" } } } }
             - { anthropic: { text: "First report for ${run.id}." } }
             - { anthropic: { text: "Fixed report for ${run.id}." } }
@@ -352,7 +352,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Write three files for bm09" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Write three files for bm09", tasks: [{ id: "1", task: "Write three files for bm09", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "one.txt", old_text: "", new_text: "1\n" } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "two.txt", old_text: "", new_text: "2\n" } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "three.txt", old_text: "", new_text: "3\n" } } } }
@@ -400,7 +400,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { id: toolu_bm12_build, name: build, input: { task: "Write jsonl.txt for bm12" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm12_build, name: build, input: { task: "Write jsonl.txt for bm12", tasks: [{ id: "1", task: "Write jsonl.txt for bm12", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { id: toolu_bm12_edit, name: edit, input: { path: "jsonl.txt", old_text: "", new_text: "j\n" } } } }
             - { anthropic: { text: "Wrote it for ${run.id}." } }
             - { anthropic: { text: "Recorded for ${run.id}." } }
@@ -453,7 +453,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Change something for bm14" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change something for bm14", tasks: [{ id: "1", task: "Change something for bm14", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Read-only for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -507,7 +507,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: build_diff, input: {} } } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm16" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm16", tasks: [{ id: "1", task: "Change keep.txt for bm16", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old line\n", new_text: "new line\n" } } } }
             - { anthropic: { text: "Changed for ${run.id}." } }
             - { anthropic: { tool_use: { name: build_diff, input: { path: "keep.txt" } } } }
@@ -553,10 +553,10 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "First task bm10" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "First task bm10", tasks: [{ id: "1", task: "First task bm10", done_when: "it is done" }] } } } }
             - { anthropic: { text: "First report bm10." } }
             - { anthropic: { text: "First done for ${run.id}." } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm10" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm10", tasks: [{ id: "1", task: "Second task bm10", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Second report bm10." } }
             - { anthropic: { text: "Second done for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -610,6 +610,7 @@ scenarios:
                 tool_use:
                   name: build
                   input:
+                    tasks: [{ id: "1", task: "Too long", done_when: "it is refused" }]
                     task: |-
                       task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
                       task line for bm26 task line for bm26 task line for bm26 task line for bm26 task line for bm26 task.
@@ -789,7 +790,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[0].content": "invalid input for build, so nothing ran: \"task\" is longer than 16000 characters"
           contains:
-            "$.entries[0].body.tools[?@.name=='build'].description": "Write the task so it stands on its own, in at most 16000 characters: the goal,"
+            "$.entries[0].body.tools[?@.name=='build'].description": "Write the handoff so it stands on its own, in at most 16000 characters in all."
 
   - id: bm-03-settings-row-toggles-builder
     name: /settings has a Builder row, off by default; choosing on and saving it writes agent.builder = true, and the next prompt offers build; turning it off for this session gives the next prompt the full tools again and tells the model, and turning it on again reuses the same builder with its earlier conversation
@@ -805,11 +806,11 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "First builder task bm03" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "First builder task bm03", tasks: [{ id: "1", task: "First builder task bm03", done_when: "it is done" }] } } } }
             - { anthropic: { text: "First builder report bm03." } }
             - { anthropic: { text: "First prompt done ${run.id}." } }
             - { anthropic: { text: "Second prompt done ${run.id}." } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Second builder task bm03" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second builder task bm03", tasks: [{ id: "1", task: "Second builder task bm03", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Second builder report bm03." } }
             - { anthropic: { text: "Third prompt done ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1035,7 +1036,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm06" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm06", tasks: [{ id: "1", task: "Change keep.txt for bm06", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "new\n" } } } }
             - { anthropic: { text: "Changed keep.txt bm06." } }
             - { anthropic: { text: "Changed for ${run.id}." } }
@@ -1143,15 +1144,15 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm24" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt for bm24", tasks: [{ id: "1", task: "Change keep.txt for bm24", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "new\n" } } } }
             - { anthropic: { text: "Changed keep.txt bm24." } }
             - { anthropic: { text: "Changed for ${run.id}." } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt again bm24" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Change keep.txt again bm24", tasks: [{ id: "1", task: "Change keep.txt again bm24", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: edit, input: { path: "keep.txt", old_text: "old\n", new_text: "newer\n" } } } }
             - { anthropic: { text: "Changed again bm24." } }
             - { anthropic: { text: "Again for ${run.id}." } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Check keep.txt bm24" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Check keep.txt bm24", tasks: [{ id: "1", task: "Check keep.txt bm24", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Checked bm24." } }
             - { anthropic: { text: "Checked for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1339,7 +1340,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Builder task bm25 written by the model" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Builder task bm25 written by the model", tasks: [{ id: "1", task: "Builder task bm25 written by the model", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Builder report bm25." } }
             - { anthropic: { text: "Reported for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1444,7 +1445,7 @@ scenarios:
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: response.completed
-                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_bm21_1","call_id":"call_bm21_build","name":"build","arguments":"{\"task\":\"Create bm21 file\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_bm21_1","call_id":"call_bm21_build","name":"build","arguments":"{\"task\":\"Create bm21 file\",\"tasks\":[{\"id\":\"1\",\"task\":\"Create bm21 file\",\"done_when\":\"it is done\"}]}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
             - headers: { Content-Type: text/event-stream }
               text: |+
@@ -1517,7 +1518,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Run the slow step for bm11" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Run the slow step for bm11", tasks: [{ id: "1", task: "Run the slow step for bm11", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 4; echo slow-${run.id}" } } } }
             - { anthropic: { text: "Steered builder report bm11." } }
             - { anthropic: { text: "Steered for ${run.id}." } }
@@ -1618,7 +1619,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Write the report for bm22" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Write the report for bm22", tasks: [{ id: "1", task: "Write the report for bm22", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Builder first report bm22." } }
             - { anthropic: { text: "Builder steered report bm22." } }
             - { anthropic: { text: "Steered for ${run.id}." } }
@@ -1701,13 +1702,13 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm19" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm19", tasks: [{ id: "1", task: "First big task bm19", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm19 ${run.id}\n" } } } }
             - anthropic:
                 content:
                   - { text: "Too much for bm19." }
                 stop_reason: model_context_window_exceeded
-            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm19" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm19", tasks: [{ id: "1", task: "Second task bm19", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Fresh builder report bm19." } }
             - { anthropic: { text: "Finished bm19 for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1750,15 +1751,15 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm23" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "First big task bm23", tasks: [{ id: "1", task: "First big task bm23", done_when: "it is done" }] } } } }
             - anthropic:
                 content:
                   - { text: "Too much for bm23." }
                 stop_reason: model_context_window_exceeded
-            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm23" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Second task bm23", tasks: [{ id: "1", task: "Second task bm23", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Fresh builder report bm23." } }
             - { anthropic: { text: "Finished bm23 for ${run.id}." } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Third task bm23" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Third task bm23", tasks: [{ id: "1", task: "Third task bm23", done_when: "it is done" }] } } } }
             - { anthropic: { text: "Third report bm23." } }
             - { anthropic: { text: "Third done for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1813,7 +1814,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: notes, input: { text: "## Goal\nMain notes bm20 ${run.id}\n" } } } }
-            - { anthropic: { tool_use: { name: build, input: { task: "Exact task bm20" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Exact task bm20", tasks: [{ id: "1", task: "Exact task bm20", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder notes bm20 ${run.id}\n" } } } }
             - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 50, output_tokens: 7, iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }, { type: message, input_tokens: 50, output_tokens: 7 }] }, content: [{ compaction: { content: "Builder summary bm20.", encrypted_content: "enc-bm20", signature: "sig-bm20" } }, { tool_use: { name: read, input: { path: "." } } }] } }
             - { anthropic: { text: "Builder done bm20." } }
@@ -1861,7 +1862,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { id: toolu_bm13_build, name: build, input: { task: "Run the risky step bm13" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm13_build, name: build, input: { task: "Run the risky step bm13", tasks: [{ id: "1", task: "Run the risky step bm13", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { id: toolu_bm13_cmd, name: bash, input: { command: "kill -KILL $PPID; echo once >> bm13-ran" } } } }
             - { anthropic: { text: "Recovered bm13 for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -2020,7 +2021,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { id: toolu_bm17_build, name: build, input: { task: "Echo for bm17" } } } }
+            - { anthropic: { tool_use: { id: toolu_bm17_build, name: build, input: { task: "Echo for bm17", tasks: [{ id: "1", task: "Echo for bm17", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { id: toolu_bm17_cmd, name: bash, input: { command: "echo out-bm17-${run.id}" } } } }
             - { anthropic: { text: "Echoed bm17." } }
             - { anthropic: { text: "Built over ACP for ${run.id}." } }
@@ -2098,7 +2099,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Look around for bm18-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Look around for bm18-${run.id}", tasks: [{ id: "1", task: "Look around for bm18-${run.id}", done_when: "it is done" }] } } } }
             - { anthropic: { tool_use: { name: read, input: { path: "." } } } }
             - { anthropic: { text: "Looked for bm18-${run.id}." } }
             - { anthropic: { text: "Built for ${run.id}." } }
@@ -2165,7 +2166,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Slow work for bm27" } } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Slow work for bm27", tasks: [{ id: "1", task: "Slow work for bm27", done_when: "it is done" }] } } } }
             - { delay: 15s, anthropic: { text: "Never seen bm27." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2218,3 +2219,170 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n⚒ build Slow work for bm27\n(?:.*\n)?⚒ the builder stopped: cancelled · [0-9]+s · \$[0-9]+\.[0-9]{2}\n.*' }
           excludes: { $.stdout_text: ["ended without a report", "Never seen bm27.", "↳ the builder"] }
+
+  - id: bm-30-build-takes-numbered-tasks
+    name: build takes task, what the handoff is for, and numbered tasks, each with an id, the task and done_when, which the builder gets as its next user message with each task as [id] and a Done when line; the build tool's schema requires task and tasks and offers fresh
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm30-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Two files for bm30", tasks: [{ id: "1", task: "Create one.txt", done_when: "one.txt exists" }, { id: b-2, task: "Create two.txt", done_when: "two.txt exists" }] } } } }
+            - { anthropic: { text: "Nothing to do for ${run.id}." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm30-${run.id}", --autopilot, "Hand off two tasks for ${run.id}"], env: { ZEST_HOME: "${state}/bm30-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.tools[?@.name=='build'].input_schema.required": [task, tasks]
+            "$.entries[0].body.tools[?@.name=='build'].input_schema.properties.tasks.items.required": [id, task, done_when]
+            "$.entries[0].body.tools[?@.name=='build'].input_schema.properties.fresh.type": boolean
+          contains:
+            "$.entries[0].body.tools[?@.name=='build'].description": ["tasks, the numbered tasks, each with an id, the task and done_when", "set fresh to true to start a new builder"]
+            "$.entries[1].body.messages[0].content[0].text": "Two files for bm30\n\nTasks:\n\n[1] Create one.txt\nDone when: one.txt exists\n\n[b-2] Create two.txt\nDone when: two.txt exists"
+
+  - id: bm-31-build-refuses-bad-tasks
+    name: a build without tasks, with an empty list, with an ID used twice or with an ID that isn't a short name is refused before the builder starts, naming the problem
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm31-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm31-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: build, input: { task: "No tasks for bm31" } } }
+                  - { tool_use: { name: build, input: { task: "Empty tasks for bm31", tasks: [] } } }
+                  - { tool_use: { name: build, input: { task: "Twice for bm31", tasks: [{ id: a, task: "One", done_when: "one" }, { id: a, task: "Two", done_when: "two" }] } } }
+                  - { tool_use: { name: build, input: { task: "Spaced for bm31", tasks: [{ id: "a b", task: "One", done_when: "one" }] } } }
+            - { anthropic: { text: "Refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm31-${run.id}", --autopilot, "Hand off badly for ${run.id}"], env: { ZEST_HOME: "${state}/bm31-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Refused for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for build, so nothing ran: \"tasks\" is missing or null"
+            "$.entries[1].body.messages[2].content[1].content": "invalid input for build, so nothing ran: \"tasks\" is empty; give at least one task"
+            "$.entries[1].body.messages[2].content[2].content": "invalid input for build, so nothing ran: \"tasks[1].id\" repeats the ID \"a\"; each task needs its own"
+            "$.entries[1].body.messages[2].content[3].content": "invalid input for build, so nothing ran: \"tasks[0].id\" is \"a b\"; an ID starts with a letter or digit and holds only letters, digits, '.', '_' and '-'"
+
+  - id: bm-32-fresh-starts-a-new-builder
+    name: a build with fresh true closes the builder's conversation and starts a new builder, told why, with only its own task; --continue then brings back the new builder's conversation, not the earlier one
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm32-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm32-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Earlier work bm32", tasks: [{ id: "1", task: "Look", done_when: "looked" }] } } } }
+            - { anthropic: { text: "Earlier builder done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Fresh work bm32", tasks: [{ id: "1", task: "Look again", done_when: "looked again" }], fresh: true } } } }
+            - { anthropic: { text: "Fresh builder done for ${run.id}." } }
+            - { anthropic: { text: "First prompt done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm32-${run.id}", --autopilot, "Build twice for ${run.id}"], env: { ZEST_HOME: "${state}/bm32-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "First prompt done for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+          contains:
+            "$.entries[3].body.messages[0].content[0].text": ["The main conversation asked for a new builder for this task, so the earlier builder in this session was closed.", "Fresh work bm32"]
+          excludes:
+            "$.entries[3].body.messages[0].content[0].text": "Earlier work bm32"
+          none:
+            "$.entries[3].body.messages": [{ role: assistant }]
+      - id: answer-continue
+        do: anthropic.respond
+        as: continue_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Later work bm32", tasks: [{ id: "1", task: "Look once more", done_when: "looked once more" }] } } } }
+            - { anthropic: { text: "Same builder again for ${run.id}." } }
+            - { anthropic: { text: "Second prompt done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark2: $.last_seq }
+      - id: run-continue
+        do: zest.run
+        with: { command: ext-print, args: ["bm32-${run.id}", --autopilot, --continue, "Build later for ${run.id}"], env: { ZEST_HOME: "${state}/bm32-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Second prompt done for ${run.id}.\n" } }
+      - id: continue-requests
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+          contains:
+            "$.entries[1].body.messages[0].content[0].text": "Fresh work bm32"
+            "$.entries[1].body.messages[1].content[0].text": "Fresh builder done for ${run.id}."
+            "$.entries[1].body.messages[2].content[0].text": "Later work bm32"
+          excludes:
+            "$.entries[1].body.messages[0].content[0].text": "Earlier work bm32"

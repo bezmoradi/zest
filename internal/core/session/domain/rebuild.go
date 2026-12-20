@@ -130,6 +130,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
 	undo := newTaskLog()
 	var builder []Entry
+	restartedAt := 0
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -149,6 +150,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.BuilderUndo = ""
 			}
 			continue
+		}
+		if e.Type == RecordToolRequested && e.Action.Kind == ActionBuild && e.Action.Fresh {
+			restartedAt = len(builder)
 		}
 		if e.ParentCallID != "" {
 			if err := nested.apply(e); err != nil {
@@ -260,13 +264,13 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
 	r.Undone = undo.undone
-	if err := r.rebuildBuilder(builder); err != nil {
+	if err := r.rebuildBuilder(builder, restartedAt); err != nil {
 		return Resumed{}, err
 	}
 	return r, nil
 }
 
-func (r *Resumed) rebuildBuilder(entries []Entry) error {
+func (r *Resumed) rebuildBuilder(entries []Entry, restartedAt int) error {
 	from := 0
 	for i, e := range entries {
 		switch e.Type {
@@ -280,8 +284,11 @@ func (r *Resumed) rebuildBuilder(entries []Entry) error {
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 		}
 	}
+	if restartedAt > from {
+		from = restartedAt
+	}
 	if from == len(entries) {
-		r.BuilderFresh = from > 0
+		r.BuilderFresh = from > 0 && from != restartedAt
 		return nil
 	}
 	parents := map[string]string{}

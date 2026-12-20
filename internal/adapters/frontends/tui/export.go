@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -254,8 +255,12 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
 		return
 	case session.ActionBuild:
+		tasks := make([]permission.BuildTask, 0, len(a.Tasks))
+		for _, t := range a.Tasks {
+			tasks = append(tasks, permission.BuildTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
 		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
-		fence(b, "", "", s.Sanitize(a.Question))
+		fence(b, "", "", s.Sanitize(agentdomain.BuilderHandoff(a.Question, tasks)))
 		return
 	case session.ActionBuildDiff:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))

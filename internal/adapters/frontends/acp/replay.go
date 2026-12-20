@@ -51,8 +51,18 @@ func recordedAction(a session.Action) permission.Action {
 		HelperOp:   recordedHelperOps[a.Operation],
 		Toolbox:    permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Page: a.Offset},
 		Task:       a.Question,
+		Handoff:    recordedHandoff(a.Tasks),
+		Fresh:      a.Fresh,
 		DiffPath:   a.Path,
 	}
+}
+
+func recordedHandoff(tasks []session.HandoffTask) *permission.Handoff {
+	h := &permission.Handoff{}
+	for _, t := range tasks {
+		h.Tasks = append(h.Tasks, permission.BuildTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+	}
+	return h
 }
 
 var recordedHelperOps = map[string]permission.HelperOp{

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -15,8 +16,8 @@ const (
 
 	builderModePrompt = "\n\nThis session is in builder mode: you plan, talk with the user, read the code and review, and one builder makes every change. " +
 		"You have no tool that runs a command, edits a file, or calls a command tool or MCP tool. " +
-		"Hand each change, and each check such as a build or the tests, to the builder with build: write the task so it stands on its own, with the goal, the files that matter and how to check the result. " +
-		"The builder keeps its own conversation for the whole session, so a follow-up task can build on what it already did. " +
+		"Hand each change, and each check such as a build or the tests, to the builder with build: write the handoff so it stands on its own, with the goal, the files that matter and the rules to follow, and split the work into numbered tasks, each with what shows it is done. " +
+		"The builder keeps its own conversation for the whole session, so a follow-up build can build on what it already did; set fresh when a new builder should start without it. " +
 		"Review its work with build_diff before you tell the user it is done, and send it back with build when something is wrong."
 
 	builderSystemNote = "\n\nYou are the builder. Another model, which plans the work and talks with the user, sends you each task as a user message; it sees only your last message of each task, not your tool calls. " +
@@ -24,6 +25,8 @@ const (
 		"Keep your own notes with the notes tool, as the notes tool says: gotchas you found, how the project's checks run, the files you changed and what comes next. Zest sends them to you again after each compaction."
 
 	builderFreshNote = "<builder>\nAn earlier builder in this session ran out of context and was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, follow in this message, and the files keep every change it made.\n</builder>"
+
+	builderRestartNote = "<builder>\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, follow in this message, and the files keep every change it made.\n</builder>"
 )
 
 type ToolMode struct {
@@ -67,6 +70,20 @@ func BuilderSystemPrompt(system string) string {
 
 func BuilderFreshTask(task string) string {
 	return builderFreshNote + "\n\n" + task
+}
+
+func BuilderRestartTask(task string) string {
+	return builderRestartNote + "\n\n" + task
+}
+
+func BuilderHandoff(task string, tasks []permission.BuildTask) string {
+	var b strings.Builder
+	b.WriteString(task)
+	b.WriteString("\n\nTasks:")
+	for _, t := range tasks {
+		fmt.Fprintf(&b, "\n\n[%s] %s\nDone when: %s", t.ID, t.Task, t.DoneWhen)
+	}
+	return b.String()
 }
 
 func BuilderSwitched(on bool, tools []conversation.ToolSpec) string {

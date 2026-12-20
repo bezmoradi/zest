@@ -104,6 +104,8 @@ The model asked for an action.
 | `action.operation`, `action.query`, `action.server`, `action.name`, `action.page` | string, integer, optional | for `toolbox`, the lookup, `list`, `search` or `open`, and when given, the search's words, the server it is narrowed to, the tool opened and the page past the first |
 | `action.text` | string | for `notes`, the whole new text of the session's notes |
 | `action.task` | string | for `build`, the task the main conversation gave the builder; the builder's report is the `action_result` output |
+| `action.tasks` | array | for `build`, the numbered tasks, each with `id`, `task` and `done_when`, what shows it is done |
+| `action.fresh` | boolean | for `build`, true when the build starts a new builder with a new conversation |
 | `action.path` | string, optional | for `build_diff`, the file or folder to show, relative to the project; absent for every change |
 | `action.offset`, `action.limit` | integer, optional | for `read`, the first line and the number of lines the model asked for; absent when it didn't give them |
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |

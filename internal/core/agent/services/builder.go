@@ -67,14 +67,18 @@ func (rn *run) takeBuilderNotice() string {
 }
 
 func (rn *run) build(ctx context.Context, callID string, a permission.Action) domain.BuildResult {
-	b, fresh, err := rn.builderFor()
+	b, start, err := rn.builderFor(a.Fresh)
 	if err != nil {
 		return domain.BuildResult{End: domain.RunEnd{Reason: domain.EndError, Message: err.Error()}}
 	}
-	task := a.Task
-	if fresh {
+	task := domain.BuilderHandoff(a.Task, a.Handoff.List())
+	switch start {
+	case startAfterContextLimit:
 		task = domain.BuilderFreshTask(task)
+	case startRestarted:
+		task = domain.BuilderRestartTask(task)
 	}
+	fresh := start == startAfterContextLimit
 	b.start(callID, rn)
 	rn.setActiveBuilder(b)
 	end := b.runner.Run(ctx, domain.Prompt{Text: task})
@@ -108,20 +112,38 @@ func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
 	return rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
 }
 
-func (rn *run) builderFor() (*builder, bool, error) {
+type builderStart int
+
+const (
+	startKept builderStart = iota
+	startNew
+	startAfterContextLimit
+	startRestarted
+)
+
+func (rn *run) builderFor(restart bool) (*builder, builderStart, error) {
 	r := rn.Runner
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.builder != nil {
-		return r.builder, false, nil
-	}
 	if r.deps.BuilderTools == nil {
-		return nil, false, errors.New("this session has no builder tools")
+		return nil, startNew, errors.New("this session has no builder tools")
 	}
-	fresh := r.builderFresh
-	r.builder = rn.newBuilder(r.builderResume)
+	start := startNew
+	switch {
+	case restart && (r.builder != nil || r.builderResume != nil || r.builderFresh):
+		start = startRestarted
+	case r.builder != nil:
+		return r.builder, startKept, nil
+	case r.builderFresh:
+		start = startAfterContextLimit
+	}
+	resumed := r.builderResume
+	if restart {
+		resumed = nil
+	}
+	r.builder = rn.newBuilder(resumed)
 	r.builderResume, r.builderFresh = nil, false
-	return r.builder, fresh, nil
+	return r.builder, start, nil
 }
 
 func (rn *run) newBuilder(resumed *session.Resumed) *builder {

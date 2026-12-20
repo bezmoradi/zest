@@ -182,6 +182,35 @@
             },
             "task": {
               "type": "string"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "task": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "done_when": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "task",
+                  "done_when"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "fresh": {
+              "type": "boolean"
             }
           },
           "required": [

@@ -148,6 +148,8 @@ type Action struct {
 	Args        string
 	Pattern     string
 	Question    string
+	Tasks       []HandoffTask
+	Fresh       bool
 	Helper      string
 	Background  bool
 	Operation   string
@@ -155,6 +157,12 @@ type Action struct {
 	WaitSeconds int
 	Offset      int
 	Limit       int
+}
+
+type HandoffTask struct {
+	ID       string
+	Task     string
+	DoneWhen string
 }
 
 type Review struct {

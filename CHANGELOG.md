@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** in builder mode, `build` takes numbered tasks, `tasks`, each with an `id`, the `task` and `done_when`, beside `task`, which now says what the whole handoff is for; `fresh: true` starts a new builder with a new conversation. The JSONL `build` action, the hook `action` and the journal's `build` action carry `tasks` and `fresh` ([builder.md](docs/reference/builder.md)).
 - Telemetry's `chat` spans carry `gen_ai.conversation.id` and `gen_ai.request.stream`, and each `invoke_agent` span `gen_ai.agent.version`, which GenAI conventions 1.41.0 require when they are known ([telemetry.md](docs/reference/telemetry.md)).
 - A `ZEST_HOME`, `XDG_CONFIG_HOME` or `XDG_STATE_HOME` folder refused for being inside the project is named as you set it, with where a symbolic link leads added once, such as `/tmp/p/home (which is /private/tmp/p/home)`, instead of mixing both spellings ([files.md](docs/reference/files.md)).
 - The key table says Ctrl+C closes `/settings`, pickers and the session-only question as Esc does, and that quitting with Ctrl+C twice exits with code 0 ([commands.md](docs/reference/commands.md)).

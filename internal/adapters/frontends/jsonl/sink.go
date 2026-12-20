@@ -179,7 +179,11 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
 	case permission.ActionBuild:
-		rec.Action = buildAction{Kind: "build", Task: s.exact(ev.Action.Task)}
+		tasks := make([]buildTask, 0, len(ev.Action.Handoff.List()))
+		for _, t := range ev.Action.Handoff.List() {
+			tasks = append(tasks, buildTask{ID: s.exact(t.ID), Task: s.exact(t.Task), DoneWhen: s.exact(t.DoneWhen)})
+		}
+		rec.Action = buildAction{Kind: "build", Task: s.exact(ev.Action.Task), Tasks: tasks, Fresh: ev.Action.Fresh}
 	case permission.ActionBuildDiff:
 		rec.Action = buildDiffAction{Kind: "build_diff", Path: s.exact(ev.Action.DiffPath)}
 	case permission.ActionToolbox:

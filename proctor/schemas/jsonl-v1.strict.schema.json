@@ -473,11 +473,43 @@
                 "task": {
                   "type": "string",
                   "minLength": 1
+                },
+                "tasks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "task": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "done_when": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "task",
+                      "done_when"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "fresh": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "kind",
-                "task"
+                "task",
+                "tasks",
+                "fresh"
               ],
               "additionalProperties": false
             },

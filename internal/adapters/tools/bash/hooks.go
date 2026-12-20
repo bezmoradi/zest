@@ -31,31 +31,39 @@ type hookInput struct {
 }
 
 type hookAction struct {
-	Kind        string  `json:"kind"`
-	Command     string  `json:"command,omitzero"`
-	Path        string  `json:"path,omitzero"`
-	Location    string  `json:"location,omitzero"`
-	Pattern     string  `json:"pattern,omitzero"`
-	Query       string  `json:"query,omitzero"`
-	Question    string  `json:"question,omitzero"`
-	Helper      string  `json:"helper,omitzero"`
-	Background  bool    `json:"background,omitzero"`
-	Operation   string  `json:"operation,omitzero"`
-	ID          string  `json:"id,omitzero"`
-	WaitSeconds int     `json:"wait_seconds,omitzero"`
-	Create      bool    `json:"create,omitzero"`
-	OldText     *string `json:"old_text,omitzero"`
-	NewText     *string `json:"new_text,omitzero"`
-	Skill       string  `json:"skill,omitzero"`
-	File        string  `json:"file,omitzero"`
-	Offset      int     `json:"offset,omitzero"`
-	Limit       int     `json:"limit,omitzero"`
-	Page        int     `json:"page,omitzero"`
-	Server      string  `json:"server,omitzero"`
-	Name        string  `json:"name,omitzero"`
-	Args        string  `json:"arguments,omitzero"`
-	Text        *string `json:"text,omitzero"`
-	Task        string  `json:"task,omitzero"`
+	Kind        string     `json:"kind"`
+	Command     string     `json:"command,omitzero"`
+	Path        string     `json:"path,omitzero"`
+	Location    string     `json:"location,omitzero"`
+	Pattern     string     `json:"pattern,omitzero"`
+	Query       string     `json:"query,omitzero"`
+	Question    string     `json:"question,omitzero"`
+	Helper      string     `json:"helper,omitzero"`
+	Background  bool       `json:"background,omitzero"`
+	Operation   string     `json:"operation,omitzero"`
+	ID          string     `json:"id,omitzero"`
+	WaitSeconds int        `json:"wait_seconds,omitzero"`
+	Create      bool       `json:"create,omitzero"`
+	OldText     *string    `json:"old_text,omitzero"`
+	NewText     *string    `json:"new_text,omitzero"`
+	Skill       string     `json:"skill,omitzero"`
+	File        string     `json:"file,omitzero"`
+	Offset      int        `json:"offset,omitzero"`
+	Limit       int        `json:"limit,omitzero"`
+	Page        int        `json:"page,omitzero"`
+	Server      string     `json:"server,omitzero"`
+	Name        string     `json:"name,omitzero"`
+	Args        string     `json:"arguments,omitzero"`
+	Text        *string    `json:"text,omitzero"`
+	Task        string     `json:"task,omitzero"`
+	Tasks       []hookTask `json:"tasks,omitzero"`
+	Fresh       bool       `json:"fresh,omitzero"`
+}
+
+type hookTask struct {
+	ID       string `json:"id"`
+	Task     string `json:"task"`
+	DoneWhen string `json:"done_when"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -173,7 +181,11 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		text := a.Notes
 		return &hookAction{Kind: "notes", Text: &text}, nil
 	case permission.ActionBuild:
-		return &hookAction{Kind: "build", Task: a.Task}, nil
+		tasks := make([]hookTask, 0, len(a.Handoff.List()))
+		for _, t := range a.Handoff.List() {
+			tasks = append(tasks, hookTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		return &hookAction{Kind: "build", Task: a.Task, Tasks: tasks, Fresh: a.Fresh}, nil
 	case permission.ActionBuildDiff:
 		return &hookAction{Kind: "build_diff", Path: a.DiffPath}, nil
 	case permission.ActionSearch:

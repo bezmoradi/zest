@@ -9,8 +9,16 @@ type header struct {
 }
 
 type buildAction struct {
-	Kind string `json:"kind"`
-	Task string `json:"task"`
+	Kind  string      `json:"kind"`
+	Task  string      `json:"task"`
+	Tasks []buildTask `json:"tasks"`
+	Fresh bool        `json:"fresh"`
+}
+
+type buildTask struct {
+	ID       string `json:"id"`
+	Task     string `json:"task"`
+	DoneWhen string `json:"done_when"`
 }
 
 type buildDiffAction struct {

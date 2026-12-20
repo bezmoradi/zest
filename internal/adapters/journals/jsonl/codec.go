@@ -449,7 +449,11 @@ func encodeAction(a domain.Action) *wireAction {
 		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
 	}
 	if a.Kind == domain.ActionBuild {
-		w.Question = a.Question
+		tasks := make([]wireTask, 0, len(a.Tasks))
+		for _, t := range a.Tasks {
+			tasks = append(tasks, wireTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		w.Question, w.Tasks, w.Fresh = a.Question, &tasks, a.Fresh
 	}
 	if a.Kind == domain.ActionBuildDiff {
 		w.Path = a.Path
@@ -506,10 +510,7 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	case domain.ActionExplore:
 		return decodeExplore(w, a)
 	case domain.ActionBuild:
-		if w.Question == "" {
-			return domain.Action{}, errors.New("a build action without its task")
-		}
-		a.Question = w.Question
+		return decodeBuild(w, a)
 	case domain.ActionBuildDiff:
 		a.Path = w.Path
 	case domain.ActionSearch:
@@ -523,6 +524,22 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		}
 		a.Path, a.Location, a.Create, a.OldText, a.NewText = w.Path, w.Location, w.Create, *w.OldText, *w.NewText
 	}
+	return a, nil
+}
+
+func decodeBuild(w *wireAction, a domain.Action) (domain.Action, error) {
+	if w.Question == "" || w.Tasks == nil || len(*w.Tasks) == 0 {
+		return domain.Action{}, errors.New("a build action without its task or tasks")
+	}
+	seen := make(map[string]bool, len(*w.Tasks))
+	for i, t := range *w.Tasks {
+		if t.ID == "" || t.Task == "" || t.DoneWhen == "" || seen[t.ID] {
+			return domain.Action{}, fmt.Errorf("a build action whose task %d has no id, task or done_when, or repeats an id", i+1)
+		}
+		seen[t.ID] = true
+		a.Tasks = append(a.Tasks, domain.HandoffTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+	}
+	a.Question, a.Fresh = w.Question, w.Fresh
 	return a, nil
 }
 
@@ -549,7 +566,7 @@ func strayActionFields(w *wireAction) error {
 	case domain.ActionEdit:
 		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
 	case domain.ActionBuild:
-		rest.Question = ""
+		rest.Question, rest.Tasks, rest.Fresh = "", nil, false
 	case domain.ActionBuildDiff:
 		rest.Path = ""
 	case domain.ActionNotes:
