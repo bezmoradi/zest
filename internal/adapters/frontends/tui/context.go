@@ -16,7 +16,7 @@ const (
 )
 
 type contextEstimate struct {
-	system, tools, agentsMD, skillsList, loadedSkills, messages int64
+	system, tools, agentsMD, skillsList, loadedSkills, messages, other int64
 }
 
 func estimateTokens(text string) int64 {
@@ -48,7 +48,10 @@ func estimateContext(snap agentdomain.ContextSnapshot) contextEstimate {
 	}
 	e.messages = all - e.loadedSkills
 	if snap.Used > 0 {
-		e.messages = max(snap.Used-e.system-e.tools-e.agentsMD-e.skillsList-e.loadedSkills, 0)
+		e.other = snap.Used - e.total()
+		if e.other < 0 {
+			e.messages, e.other = max(e.messages+e.other, 0), 0
+		}
 	}
 	return e
 }
@@ -66,7 +69,7 @@ func blockText(b conversation.Block) string {
 }
 
 func (e contextEstimate) total() int64 {
-	return e.system + e.tools + e.agentsMD + e.skillsList + e.loadedSkills + e.messages
+	return e.system + e.tools + e.agentsMD + e.skillsList + e.loadedSkills + e.messages + e.other
 }
 
 func percent(used, window int64) string {
@@ -137,9 +140,12 @@ func (m *model) contextCommand(args []string) {
 		part("Loaded skills", e.loadedSkills),
 		part("Messages", e.messages),
 	}
+	if measured {
+		parts = append(parts, part("Other", e.other))
+	}
 	how += fmt.Sprintf("; parts are estimated at about %d characters a token", charsPerToken)
 	if measured {
-		how += ", and Messages is what the total leaves"
+		how += ", and Other is what the total leaves"
 	}
 	reports := []report{{heading: "Context", groups: [][]reportRow{total, parts}, closing: how}}
 	if files := m.instructionRows(snap.InstructionFiles); len(files) > 0 {
