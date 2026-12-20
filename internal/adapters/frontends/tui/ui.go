@@ -110,6 +110,7 @@ type Config struct {
 	Provider      string
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
+	Extensions    Extensions
 	ProjectFiles  func(context.Context) ([]string, error)
 	SymbolWidth   int
 	Verbosity     string

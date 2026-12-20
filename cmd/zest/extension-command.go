@@ -188,57 +188,82 @@ func (o addOptions) use() (configs.ExtensionUse, error) {
 	return use, nil
 }
 
+type addPlan struct {
+	entry    configs.Extension
+	loaded   agentdomain.LoadedExtension
+	source   string
+	copied   bool
+	copyPath string
+}
+
 func (m *extensionManager) add(path string, o addOptions) error {
+	plan, err := m.planAdd(path, o)
+	if err != nil {
+		return err
+	}
+	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, o.grants, len(plan.loaded.Description.Doors) > 0); err != nil {
+		return err
+	}
+	return m.finishAdd(plan)
+}
+
+func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 	use, err := o.use()
 	if err != nil {
 		*m.exitCode = agentdomain.ExitUsage
-		return err
+		return addPlan{}, err
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(path), err)
+		return addPlan{}, m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(path), err)
 	}
 	name := o.name
 	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(abs), wasmSuffix)
+		name = defaultExtensionName(abs)
 	}
 	if !configs.ValidExtensionName(name) {
-		return m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; give one with --name", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength)
+		return addPlan{}, m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; give one with --name", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength)
 	}
 	cfg, err := m.config()
 	if err != nil {
-		return err
+		return addPlan{}, err
 	}
 	if slices.ContainsFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name }) {
-		return m.refuse("there is already an extension named %s; pick another --name, or remove it first", name)
+		return addPlan{}, m.refuse("there is already an extension named %s; pick another --name, or remove it first", name)
 	}
 	copyPath := filepath.Join(cfg.Paths.Config, copiesFolder, name+wasmSuffix)
 	if o.copy {
 		if _, err := os.Lstat(copyPath); err == nil {
-			return m.refuse("%s already exists; remove it, or pick another --name", m.sanitizer.Reveal(copyPath))
+			return addPlan{}, m.refuse("%s already exists; remove it, or pick another --name", m.sanitizer.Reveal(copyPath))
 		}
 	}
 	loaded, err := m.loader.Load(m.ctx, name, abs, "")
 	if err != nil {
-		return m.failed(err)
+		return addPlan{}, m.failed(err)
 	}
 	entry := configs.Extension{Name: name, Module: abs, SHA256: loaded.SHA256, Grants: loaded.Description.Doors, Enabled: true, Use: use}
 	if err := m.installCheck(cfg, entry, loaded.Description); err != nil {
-		return err
+		return addPlan{}, err
 	}
-	if err := m.confirm(name+" asks for:", loaded.Description.Doors, nil, o.grants, len(loaded.Description.Doors) > 0); err != nil {
-		return err
-	}
+	return addPlan{entry: entry, loaded: loaded, source: abs, copied: o.copy, copyPath: copyPath}, nil
+}
+
+func defaultExtensionName(path string) string {
+	return strings.TrimSuffix(filepath.Base(path), wasmSuffix)
+}
+
+func (m *extensionManager) finishAdd(plan addPlan) error {
+	entry := plan.entry
 	var copyModule configs.ModuleCopy
-	if o.copy {
-		entry.Module = copyPath
-		copyModule = func() (func() error, error) { return writeNewCopy(copyPath, loaded.Module) }
+	if plan.copied {
+		entry.Module = plan.copyPath
+		copyModule = func() (func() error, error) { return writeNewCopy(plan.copyPath, plan.loaded.Module) }
 	}
 	written, err := configs.AddExtension(m.sources(), entry, copyModule)
 	if err != nil {
 		return m.failed(err)
 	}
-	return m.report("Added", entry, loaded, written, abs, o.copy)
+	return m.report("Added", entry, plan.loaded, written, plan.source, plan.copied)
 }
 
 func (m *extensionManager) installCheck(cfg configs.Config, entry configs.Extension, d agentdomain.ExtensionDescription) error {
@@ -263,6 +288,20 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 	if !ask {
 		return nil
 	}
+	if _, err := io.WriteString(m.stdout, m.doorList(heading, doors, old)+confirmQuestion); err != nil {
+		return err
+	}
+	answer, err := bufio.NewReader(io.LimitReader(m.stdin, maxAnswerBytes)).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+		return m.refuse(doorsNotConfirmed)
+	}
+	return nil
+}
+
+func (m *extensionManager) doorList(heading string, doors, old []permission.Door) string {
 	var b strings.Builder
 	b.WriteString(heading + "\n")
 	if len(doors) == 0 {
@@ -275,18 +314,7 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString(confirmQuestion)
-	if _, err := io.WriteString(m.stdout, b.String()); err != nil {
-		return err
-	}
-	answer, err := bufio.NewReader(io.LimitReader(m.stdin, maxAnswerBytes)).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return err
-	}
-	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-		return m.refuse(doorsNotConfirmed)
-	}
-	return nil
+	return b.String()
 }
 
 func (m *extensionManager) matchGrants(doors []permission.Door, grants []string) error {
@@ -499,51 +527,71 @@ func ignoreMissing(err error) error {
 	return err
 }
 
+type pinPlan struct {
+	entry    configs.Extension
+	updated  configs.Extension
+	loaded   agentdomain.LoadedExtension
+	source   string
+	copyFrom string
+	heading  string
+}
+
 func (m *extensionManager) pin(name, copyFrom string, grants []string) error {
+	plan, pinned, err := m.planPin(name, copyFrom)
+	if err != nil || pinned {
+		return err
+	}
+	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, grants, true); err != nil {
+		return err
+	}
+	return m.finishPin(plan)
+}
+
+func (m *extensionManager) planPin(name, copyFrom string) (pinPlan, bool, error) {
 	cfg, err := m.config()
 	if err != nil {
-		return err
+		return pinPlan{}, false, err
 	}
 	entry, err := m.entry(cfg, name)
 	if err != nil {
-		return err
+		return pinPlan{}, false, err
 	}
-	copied := zestCopy(cfg, entry.Module)
 	source := entry.Module
 	if copyFrom != "" {
-		if !copied {
-			return m.refuse("%s uses your own file %s, not Zest's copy, so --copy has nothing to replace: run zest extension pin %s without --copy after rebuilding it there, or edit module in %s, or remove it and add it again with --copy", name, m.sanitizer.Reveal(entry.Module), name, m.sanitizer.Reveal(cfg.Paths.UserConfig()))
+		if !zestCopy(cfg, entry.Module) {
+			return pinPlan{}, false, m.refuse("%s uses your own file %s, not Zest's copy, so --copy has nothing to replace: run zest extension pin %s without --copy after rebuilding it there, or edit module in %s, or remove it and add it again with --copy", name, m.sanitizer.Reveal(entry.Module), name, m.sanitizer.Reveal(cfg.Paths.UserConfig()))
 		}
 		if source, err = filepath.Abs(copyFrom); err != nil {
-			return m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(copyFrom), err)
+			return pinPlan{}, false, m.refuse("can't make %s absolute: %v", m.sanitizer.Reveal(copyFrom), err)
 		}
 	}
 	loaded, err := m.loader.Load(m.ctx, name, source, "")
 	if err != nil {
-		return m.failed(err)
+		return pinPlan{}, false, m.failed(err)
 	}
 	if loaded.SHA256 == entry.SHA256 {
 		_, err := fmt.Fprintf(m.stdout, "%s is already pinned to %s; nothing was written.\n", name, entry.SHA256)
-		return err
+		return pinPlan{}, true, err
 	}
 	updated := entry
 	updated.SHA256, updated.Grants = loaded.SHA256, loaded.Description.Doors
 	if err := m.installCheck(cfg, updated, loaded.Description); err != nil {
-		return err
+		return pinPlan{}, false, err
 	}
 	heading := fmt.Sprintf("%s has a new build:\n  pinned     %s\n  now        %s\n  module     %s, modified %s\n%s asks for:", name, entry.SHA256, loaded.SHA256, m.sanitizer.Reveal(source), loaded.ModTime.Local().Format(modTimeShown), name)
-	if err := m.confirm(heading, loaded.Description.Doors, entry.Grants, grants, true); err != nil {
-		return err
-	}
+	return pinPlan{entry: entry, updated: updated, loaded: loaded, source: source, copyFrom: copyFrom, heading: heading}, false, nil
+}
+
+func (m *extensionManager) finishPin(plan pinPlan) error {
 	var copyModule configs.ModuleCopy
-	if copyFrom != "" {
-		copyModule = func() (func() error, error) { return replaceCopy(entry.Module, loaded.Module) }
+	if plan.copyFrom != "" {
+		copyModule = func() (func() error, error) { return replaceCopy(plan.entry.Module, plan.loaded.Module) }
 	}
-	written, err := configs.UpdateExtension(m.sources(), updated, copyModule)
+	written, err := configs.UpdateExtension(m.sources(), plan.updated, copyModule)
 	if err != nil {
 		return m.failed(err)
 	}
-	return m.report("Pinned", updated, loaded, written, source, copyFrom != "")
+	return m.report("Pinned", plan.updated, plan.loaded, written, plan.source, plan.copyFrom != "")
 }
 
 const modTimeShown = "2006-01-02 15:04"
@@ -659,49 +707,85 @@ func (m *extensionManager) remove(name string) error {
 	return err
 }
 
-func (m *extensionManager) list() error {
+type listedExtension struct {
+	name   string
+	on     bool
+	kinds  string
+	doors  string
+	module string
+	copied bool
+	hash   string
+	file   string
+	data   string
+	stored bool
+}
+
+func (m *extensionManager) listed() ([]listedExtension, string, error) {
 	cfg, err := m.config()
+	if err != nil {
+		return nil, "", err
+	}
+	listed := make([]listedExtension, 0, len(cfg.User.Extensions))
+	for _, e := range cfg.User.Extensions {
+		data, size, err := m.dataSize(cfg, e.Name)
+		if err != nil {
+			*m.exitCode = agentdomain.ExitError
+			return nil, "", err
+		}
+		listed = append(listed, listedExtension{
+			name:   e.Name,
+			on:     e.Enabled,
+			kinds:  useText(e.Use),
+			doors:  m.sanitizer.Reveal(doorsText(e.Grants)),
+			module: m.sanitizer.Reveal(e.Module),
+			copied: zestCopy(cfg, e.Module),
+			hash:   e.SHA256[:shortHashDigits],
+			file:   fileState(e),
+			data:   data,
+			stored: size > 0,
+		})
+	}
+	return listed, cfg.Paths.UserConfig(), nil
+}
+
+func (m *extensionManager) list() error {
+	listed, file, err := m.listed()
 	if err != nil {
 		return err
 	}
-	if len(cfg.User.Extensions) == 0 {
-		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; zest extension add adds one\n", m.sanitizer.Reveal(cfg.Paths.UserConfig()))
+	if len(listed) == 0 {
+		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; zest extension add adds one\n", m.sanitizer.Reveal(file))
 		return err
 	}
 	var b strings.Builder
-	for i, e := range cfg.User.Extensions {
+	for i, e := range listed {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		fmt.Fprintf(&b, "%s  %s\n", e.Name, onOff(e.Enabled))
-		fmt.Fprintf(&b, "  kinds   %s\n", useText(e.Use))
-		fmt.Fprintf(&b, "  doors   %s\n", m.sanitizer.Reveal(doorsText(e.Grants)))
-		module := m.sanitizer.Reveal(e.Module)
-		if zestCopy(cfg, e.Module) {
+		fmt.Fprintf(&b, "%s  %s\n", e.name, onOff(e.on))
+		fmt.Fprintf(&b, "  kinds   %s\n", e.kinds)
+		fmt.Fprintf(&b, "  doors   %s\n", e.doors)
+		module := e.module
+		if e.copied {
 			module += " (Zest's copy)"
 		}
 		fmt.Fprintf(&b, "  module  %s\n", module)
-		fmt.Fprintf(&b, "  sha256  %s%s\n", e.SHA256[:shortHashDigits], fileState(e))
-		data, err := m.dataSize(cfg, e.Name)
-		if err != nil {
-			*m.exitCode = agentdomain.ExitError
-			return err
-		}
-		fmt.Fprintf(&b, "  data    %s\n", data)
+		fmt.Fprintf(&b, "  sha256  %s%s\n", e.hash, e.file)
+		fmt.Fprintf(&b, "  data    %s\n", e.data)
 	}
 	_, err = io.WriteString(m.stdout, b.String())
 	return err
 }
 
-func (m *extensionManager) dataSize(cfg configs.Config, name string) (string, error) {
+func (m *extensionManager) dataSize(cfg configs.Config, name string) (string, int64, error) {
 	size, found, err := wazero.StateUsage(m.ctx, cfg.Paths.ExtensionState(name))
 	if err != nil {
-		return "", fmt.Errorf("counting the data of %s: %w", name, err)
+		return "", 0, fmt.Errorf("counting the data of %s: %w", name, err)
 	}
 	if !found {
-		return "-", nil
+		return "-", 0, nil
 	}
-	return agentdomain.StateSize(size), nil
+	return agentdomain.StateSize(size), size, nil
 }
 
 func fileState(e configs.Extension) string {

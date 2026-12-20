@@ -86,6 +86,15 @@ const (
 	settingRuleText
 	settingRuleList
 	settingRuleRemove
+	settingExtensions
+	settingExtensionActions
+	settingExtensionPath
+	settingExtensionCopy
+	settingExtensionName
+	settingExtensionKinds
+	settingExtensionTools
+	settingExtensionPinPath
+	settingExtensionConfirm
 )
 
 var settingLabels = map[settingKind]string{
@@ -133,6 +142,7 @@ type settingsPanel struct {
 	key     string
 	hooks   bool
 	rules   []ruleEntry
+	ext     *extensionFlow
 }
 
 type scopeQuestion struct {
@@ -443,6 +453,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.scope != nil {
 		m.scopeKey(stroke)
 		return nil
+	}
+	if p.ext != nil {
+		return m.extensionsKey(k)
 	}
 	if m.allSettingsKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
 		return nil
@@ -962,6 +975,9 @@ func (m *model) applyTheme(name string, save bool) error {
 func (m *model) panelLines() []string {
 	th := m.th
 	p := m.panel
+	if p.ext != nil {
+		return m.extensionLines()
+	}
 	var lines []string
 	if !p.editing {
 		rows := m.settingRows()

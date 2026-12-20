@@ -1,0 +1,144 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+)
+
+type extensionMenu struct {
+	load    configLoader
+	sources func() configs.Sources
+}
+
+func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *extensionManager {
+	return &extensionManager{ctx: ctx, stdin: strings.NewReader(""), stdout: out, exitCode: new(int), load: e.load, sources: e.sources, loader: processExtensionLoader(), sanitizer: newSanitizer()}
+}
+
+func (e extensionMenu) run(ctx context.Context, act func(*extensionManager) error) (string, error) {
+	var out strings.Builder
+	err := act(e.manager(ctx, &out))
+	return out.String(), err
+}
+
+func (e extensionMenu) List(ctx context.Context) (tui.ExtensionList, error) {
+	var out strings.Builder
+	listed, file, err := e.manager(ctx, &out).listed()
+	if err != nil {
+		return tui.ExtensionList{}, err
+	}
+	list := tui.ExtensionList{File: file, Entries: make([]tui.ExtensionEntry, len(listed))}
+	for i, l := range listed {
+		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", "), Data: l.data, Stored: l.stored}
+	}
+	return list, nil
+}
+
+func (e extensionMenu) Inspect(ctx context.Context, path string) (tui.ExtensionModule, error) {
+	typed, err := typedPath(path)
+	if err != nil {
+		return tui.ExtensionModule{}, err
+	}
+	abs, err := filepath.Abs(typed)
+	if err != nil {
+		return tui.ExtensionModule{}, err
+	}
+	name := defaultExtensionName(abs)
+	var out strings.Builder
+	m := e.manager(ctx, &out)
+	loaded, err := m.loader.Load(ctx, name, abs, "")
+	if err != nil {
+		return tui.ExtensionModule{}, m.failed(err)
+	}
+	kinds := slices.DeleteFunc(slices.Clone(loaded.Description.Kinds), func(k string) bool {
+		return !slices.Contains([]string{configs.KindOutputFilter, configs.KindCommandCheck, configs.KindEditCheck, configs.KindTool}, k)
+	})
+	return tui.ExtensionModule{Path: abs, Name: name, Kinds: kinds}, nil
+}
+
+func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.ExtensionPlan, error) {
+	o := addOptions{name: add.Name, copy: add.Copy}
+	for _, k := range add.Kinds {
+		switch k {
+		case configs.KindOutputFilter:
+			o.filter = add.FilterTools
+		case configs.KindCommandCheck:
+			o.commandCheck = add.CheckTools
+		case configs.KindEditCheck:
+			o.editCheck = true
+		case configs.KindTool:
+			o.tool = true
+		}
+	}
+	var out strings.Builder
+	m := e.manager(ctx, &out)
+	plan, err := m.planAdd(add.Path, o)
+	if err != nil {
+		return tui.ExtensionPlan{}, err
+	}
+	return tui.ExtensionPlan{
+		Prompt:   m.doorList(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil),
+		Declined: doorsNotConfirmed,
+		Apply: func() (string, error) {
+			err := m.finishAdd(plan)
+			return out.String(), err
+		},
+	}, nil
+}
+
+func (e extensionMenu) PlanPin(ctx context.Context, name, path string) (tui.ExtensionPlan, error) {
+	var out strings.Builder
+	m := e.manager(ctx, &out)
+	if path != "" {
+		typed, err := typedPath(path)
+		if err != nil {
+			return tui.ExtensionPlan{}, err
+		}
+		path = typed
+	}
+	plan, pinned, err := m.planPin(name, path)
+	if err != nil {
+		return tui.ExtensionPlan{}, err
+	}
+	if pinned {
+		return tui.ExtensionPlan{Done: out.String()}, nil
+	}
+	return tui.ExtensionPlan{
+		Prompt:   m.doorList(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants),
+		Declined: doorsNotConfirmed,
+		Apply: func() (string, error) {
+			err := m.finishPin(plan)
+			return out.String(), err
+		},
+	}, nil
+}
+
+func (e extensionMenu) Turn(ctx context.Context, name string, on bool) (string, error) {
+	return e.run(ctx, func(m *extensionManager) error { return m.turn(name, on) })
+}
+
+func (e extensionMenu) Clear(ctx context.Context, name string) (string, error) {
+	return e.run(ctx, func(m *extensionManager) error { return m.clear(name) })
+}
+
+func (e extensionMenu) Remove(ctx context.Context, name string) (string, error) {
+	return e.run(ctx, func(m *extensionManager) error { return m.remove(name) })
+}
+
+func typedPath(path string) (string, error) {
+	rest, ok := strings.CutPrefix(path, "~/")
+	if !ok {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("can't find your home folder for %s: %w", path, err)
+	}
+	return filepath.Join(home, rest), nil
+}
