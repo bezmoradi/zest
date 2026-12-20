@@ -309,6 +309,9 @@ func (m *model) commitStatus() {
 		row("Cost", plain(m.costAndLimit())),
 		row("Tokens", plain(tokens)),
 	}
+	if hits, ok := cacheHits(u); ok {
+		usage = append(usage, row("Cache", plain(hits)))
+	}
 	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
 	if m.autopilotOn {
 		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking, except the few autopilot still asks for", m.th.warning}
@@ -318,6 +321,15 @@ func (m *model) commitStatus() {
 	}
 	asking := []reportRow{row("Commands", commands), row("Edits", edits)}
 	m.commitReport(report{heading: "Status", groups: [][]reportRow{session, usage, asking}, closing: closing})
+}
+
+func cacheHits(u conversation.Usage) (string, bool) {
+	read := u.CacheReadTokens
+	total := u.InputTokens + read + u.CacheWrite5mTokens + u.CacheWrite1hTokens
+	if total == 0 {
+		return "", false
+	}
+	return percent(read, total) + " hit rate", true
 }
 
 func (m *model) exploreModel() string {
