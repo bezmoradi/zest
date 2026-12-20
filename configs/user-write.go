@@ -253,6 +253,7 @@ func entryLines(entries []permission.Entry) string {
 type allowSite struct {
 	inTable  bool
 	hasTable bool
+	tableEnd int
 	open     int
 	close    int
 	found    bool
@@ -270,11 +271,15 @@ func locateArray(data []byte, key string) (allowSite, error) {
 			table = keyParts(expr.Key())
 			if slices.Equal(table, []string{"permissions"}) {
 				site.hasTable = true
+				site.tableEnd = lineEnd(data, keyEnd(expr.Key()))
 			}
 		case unstable.ArrayTable:
 			table = append(keyParts(expr.Key()), "[]")
 		case unstable.KeyValue:
 			full := append(slices.Clone(table), keyParts(expr.Key())...)
+			if slices.Equal(table, []string{"permissions"}) {
+				site.tableEnd = lineEnd(data, int(expr.Raw.Offset+expr.Raw.Length))
+			}
 			if slices.Equal(full, []string{"permissions"}) {
 				return site, errors.New("the [permissions] table is written inline; add the entry by hand")
 			}
@@ -482,9 +487,16 @@ func insertLines(data []byte, key, lines string) ([]byte, error) {
 	if !site.found {
 		block := key + " = [\n" + lines + "]\n"
 		if !site.hasTable {
-			block = "\n[permissions]\n" + block
+			return appendBlock(data, []byte("\n[permissions]\n"+block)), nil
 		}
-		return appendBlock(data, []byte(block)), nil
+		var b bytes.Buffer
+		b.Write(data[:site.tableEnd])
+		if site.tableEnd > 0 && data[site.tableEnd-1] != '\n' {
+			b.WriteByte('\n')
+		}
+		b.WriteString(block)
+		b.Write(data[site.tableEnd:])
+		return b.Bytes(), nil
 	}
 	shape, err := scanArray(data, site.open, site.close)
 	if err != nil {
