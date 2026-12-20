@@ -648,7 +648,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "read-only: on; 1 background command is still running" }
+          contains: { $.stdout_text: "read-only: on; 1 background command is still running: the model can read its output but not stop it, and /shells stop <id> stops it\n" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}.*' }
       - id: second-prompt
         do: zest.run

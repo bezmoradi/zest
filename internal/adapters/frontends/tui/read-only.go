@@ -64,9 +64,9 @@ func (m *model) runningShellsNote() string {
 	case 0:
 		return ""
 	case 1:
-		return "; 1 background command is still running: the model can read its output but not stop it, and /shells stops it"
+		return "; 1 background command is still running: the model can read its output but not stop it, and /shells stop <id> stops it"
 	default:
-		return fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and /shells stops them", n)
+		return fmt.Sprintf("; %d background commands are still running: the model can read their output but not stop them, and /shells stop <id> stops one", n)
 	}
 }
 
