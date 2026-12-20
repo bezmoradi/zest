@@ -54,8 +54,11 @@ func forgetUnsavedTrace(w *trace.Writer, store *jsonl.Store, paths configs.Paths
 		return nil
 	}
 	saved, err := store.Exists(sessionID)
-	if err != nil || saved {
-		return err
+	if err != nil {
+		return fmt.Errorf("--trace: couldn't check whether the journal of session %s was saved, so its trace stays: %w", sessionID, err)
+	}
+	if saved {
+		return nil
 	}
 	if err := removeTrace(paths, sessionID); err != nil {
 		return fmt.Errorf("--trace: deleting the trace of session %s, which was never saved: %w", sessionID, err)

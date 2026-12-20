@@ -104,7 +104,7 @@ func (s *Store) Exists(id string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("checking the journal of session %s: %w", id, err)
+		return false, err
 	}
 	return info.Mode().IsRegular(), nil
 }
