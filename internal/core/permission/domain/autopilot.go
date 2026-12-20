@@ -681,14 +681,15 @@ func AutopilotAlwaysAsks() []string {
 }
 
 func autopilotHolds() []string {
-	out := make([]string, 0, len(builtinAsk)+25)
-	for _, e := range builtinAsk {
-		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
-	}
-	return append(out,
+	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
-	)
+	}
+	out := make([]string, 0, len(builtinAsk)+len(fixed))
+	for _, e := range builtinAsk {
+		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
+	}
+	return append(out, fixed...)
 }
