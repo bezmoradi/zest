@@ -6068,6 +6068,111 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "Shared rule rv54 ${run.id}: keep functions short.", "Personal note rv54 ${run.id}: never share this."] }
 
+  - id: rv-55-review-first-leaves-no-session
+    name: a /review that is a session's first action shows its report, and quitting before any prompt deletes the session it wrote, its saved report and its snapshots, so zest sessions list shows no session without a prompt
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "rv55r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv55-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv55-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "rv55-${run.id}", "rv55r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv55-${run.id}/base.txt", "edited base rv55 ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: files.read
+        with: { root: project, path: "rv55-${run.id}/base.txt" }
+        expect: { equal: { $.text: "edited base rv55 ${run.id}\n" } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "rv55-${run.id}", "rv55-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saved to", "✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/' } }
+      - id: saved-while-open
+        do: files.tree
+        with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 1 } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: no-session
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/rv55-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No saved sessions.\n" }
+      - id: no-session-files
+        do: files.tree
+        with: { root: state, path: "keys/rv55-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }
+      - id: no-report
+        do: files.read
+        with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}" }
+        expect: { equal: { $.exists: false } }
+      - id: no-snapshots
+        do: files.read
+        with: { root: state, path: "keys/rv55-${run.id}/snapshots/${review}" }
+        expect: { equal: { $.exists: false } }
+      - id: reviewers
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,7 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -110,17 +113,44 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	if err := store.Remove(id); err != nil {
+	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	if err != nil {
 		*exitCode = agentdomain.ExitError
+		return err
+	}
+	err = deleteSession(store, logger, cfg, id, stdout)
+	if cerr := closeLog(); cerr != nil {
+		err = errors.Join(err, cerr)
+	}
+	if err != nil {
+		*exitCode = agentdomain.ExitError
+	}
+	return err
+}
+
+func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg configs.Config, id string, stdout io.Writer) error {
+	ctx := context.Background()
+	what := "Deleted session %s.\n"
+	err := store.Remove(id)
+	if errors.Is(err, session.ErrNotFound) {
+		removed, oerr := store.RemoveOrphan(id)
+		switch {
+		case oerr != nil:
+			err = errors.Join(err, oerr)
+		case removed:
+			err, what = nil, "Deleted the files of session %s, which had no journal.\n"
+		}
+	}
+	if err != nil {
 		if errors.Is(err, session.ErrLocked) {
 			return fmt.Errorf("%w; it wasn't deleted", err)
 		}
 		return err
 	}
+	logger.Info(ctx, "session deleted by zest sessions rm", "session", id)
 	if err := removeTrace(cfg.Paths, id); err != nil {
-		*exitCode = agentdomain.ExitError
 		return fmt.Errorf("deleted session %s, but %w", id, err)
 	}
-	_, err = fmt.Fprintf(stdout, "Deleted session %s.\n", id)
+	_, err = fmt.Fprintf(stdout, what, id)
 	return err
 }

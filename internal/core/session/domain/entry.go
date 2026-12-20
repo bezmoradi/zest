@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -254,6 +255,13 @@ type Policy struct {
 	MCPTools     []string
 	AddedMCPTool string
 	Autopilot    bool
+}
+
+func (p Policy) SameRules(other Policy) bool {
+	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) &&
+		slices.EqualFunc(p.Allowlist, other.Allowlist, func(a, b AllowEntry) bool {
+			return a.Prefix == b.Prefix && slices.Equal(a.Words, b.Words)
+		})
 }
 
 type AllowEntry struct {

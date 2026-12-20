@@ -12,6 +12,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -185,8 +186,12 @@ func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Se
 }
 
 func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {
-	deleted, err := sessions.Retain(keep)
-	for _, id := range deleted {
+	retained, err := sessions.Retain(keep)
+	for _, id := range retained.Orphans {
+		logger.Info(ctx, "files of a session with no journal deleted", "session", id)
+		err = errors.Join(err, removeTrace(cfg.Paths, id))
+	}
+	for _, id := range retained.Deleted {
 		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
 		err = errors.Join(err, removeTrace(cfg.Paths, id))
 	}
@@ -205,6 +210,15 @@ func withJournalClosed(journal sessionports.Journal, err error) error {
 
 func closeJournalInto(journal sessionports.Journal, code *int, err *error) {
 	*err = withJournalClosed(journal, *err)
+	if *err != nil && *code == agentdomain.ExitSuccess {
+		*code = agentdomain.ExitError
+	}
+}
+
+func closeRunnerInto(runner *agentservices.Runner, code *int, err *error) {
+	if cerr := runner.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing the session: %w", cerr))
+	}
 	if *err != nil && *code == agentdomain.ExitSuccess {
 		*code = agentdomain.ExitError
 	}

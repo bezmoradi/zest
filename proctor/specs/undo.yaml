@@ -3540,3 +3540,256 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: un-32-no-prompt-no-snapshots
+    name: a terminal session left without a prompt, by /new or by quitting, takes its first snapshot as it opens but deletes it as it ends; a session still open without a prompt keeps it while another Zest process starts; and every start deletes the snapshot folders and lock files of sessions that have no journal, logging each one
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: keep
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un32-${run.id}/keep.txt", "secret\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: orphan-snapshot
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/un32-${run.id}/snapshots/20261201-000000-0dead000/HEAD", "ref: refs/heads/snapshots\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: orphan-lock
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/un32-${run.id}/sessions/20261201-000000-0dead000.lock", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lone-lock
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/un32-${run.id}/sessions/20261201-000001-0dead001.lock", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered un32 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "u32-${run.id}", "80", "30", "un32-${run.id}", "un32-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: first-snapshot
+        do: files.tree
+        with: { root: state, path: "keys/un32-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1 }
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' }
+        save: { first: "$.entries[0].path" }
+      - id: first-indexed
+        do: files.read
+        with: { root: state, path: "keys/un32-${run.id}/snapshots/${first}/index" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: orphans-swept
+        do: files.tree
+        with: { root: state, path: "keys/un32-${run.id}/sessions", depth: 1 }
+        expect:
+          any: { $.entries: [{ path: "${first}.lock", type: file }] }
+          none:
+            $.entries:
+              - { path: 20261201-000000-0dead000.lock }
+              - { path: 20261201-000001-0dead001.lock }
+      - id: orphans-logged
+        do: files.read
+        with: { root: state, path: "keys/un32-${run.id}/logs/zest.log" }
+        expect:
+          contains: { $.text: ["files of a session with no journal deleted", "session=20261201-000000-0dead000", "session=20261201-000001-0dead001"] }
+      - id: other-process
+        do: zest.run
+        with: { command: ext-print, args: ["un32-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answered un32 ${run.id}." }
+      - id: open-session-kept
+        do: files.read
+        with: { root: state, path: "keys/un32-${run.id}/snapshots/${first}/index" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: type-new
+        do: zest.run
+        with: { command: tmux, args: [type, "u32-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-new
+        do: zest.run
+        with: { command: tmux, args: [keys, "u32-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-gone
+        do: files.read
+        with: { root: state, path: "keys/un32-${run.id}/snapshots/${first}" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
+      - id: second-snapshot
+        do: files.tree
+        with: { root: state, path: "keys/un32-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.count: 2 } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "u32-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["u32-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: only-the-answered-session
+        do: files.tree
+        with: { root: state, path: "keys/un32-${run.id}/snapshots", depth: 1 }
+        expect:
+          equal: { $.count: 1 }
+          none: { $.entries: [{ path: "${first}" }] }
+      - id: no-lock-left
+        do: files.tree
+        with: { root: state, path: "keys/un32-${run.id}/sessions", depth: 1 }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl', "$.entries[1].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.lock' }
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*\n$' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: un-33-refused-prompt-no-snapshots
+    name: with OpenAI, a --print prompt that fits the 272,000-token window on its own, here 1,040,000 characters from stdin and seven images, but not with the system prompt and tool definitions, is refused by the runner before anything is sent, and the session it opened leaves no snapshot folder, journal or lock file behind
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/un33-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "un33-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: snapshots-folder
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/un33-${run.id}/snapshots", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: images
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/un33-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/un33-${run.id}.txt", "1040000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input-made
+        do: files.read
+        with: { root: project, path: "un33-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.size: 1040000 } }
+      - id: image-made
+        do: files.read
+        with: { root: project, path: "un33-${run.id}/dot.png" }
+        expect: { equal: { $.type: file } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-stdin-file, args: ["un33-${run.id}.txt", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", --image, "un33-${run.id}/dot.png", "Read this for un33 ${run.id}"], env: { ZEST_HOME: "${state}/un33-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "(?s).*the prompt is too large to send: by Zest's estimate it is about 271,[0-9]{3} tokens, and with the system prompt and tool definitions, about [1-9][0-9,]* more, it can't fit in the 272,000-token context window of gpt-6.2-sol, even after compaction;.*" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+      - id: no-snapshots
+        do: files.tree
+        with: { root: state, path: "un33-${run.id}/snapshots", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }
+      - id: no-session-files
+        do: files.tree
+        with: { root: state, path: "un33-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }
+
+  - id: un-34-acp-session-without-prompt
+    name: an editor session opened over ACP and closed without a prompt leaves no snapshot folder, journal or lock file behind
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un34-${run.id}/keep.txt", "secret\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-path
+        do: zest.run
+        with: { command: fixture, args: [path, "project/un34-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: snapshots-folder
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/un34-${run.id}/snapshots", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/un34-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "un34-${run.id}/script.json" }
+        expect: { contains: { $.text: "session/new" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/un34-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/un34-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          matches: { $.stdout_json.got.new.result.sessionId: '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' }
+      - id: no-snapshots
+        do: files.tree
+        with: { root: state, path: "un34-${run.id}/snapshots", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }
+      - id: no-session-files
+        do: files.tree
+        with: { root: state, path: "un34-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true, $.count: 0 } }

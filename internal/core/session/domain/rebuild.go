@@ -39,6 +39,7 @@ type Resumed struct {
 	Builder                      *Resumed
 	BuilderFresh                 bool
 	BuilderUndo                  string
+	Policy                       *Policy
 }
 
 const contextLimitReason = "context_limit"
@@ -213,6 +214,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
+		case RecordPolicyChanged:
+			policy := e.Policy
+			r.Policy = &policy
 		case RecordForked:
 			undo = newTaskLog()
 			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text

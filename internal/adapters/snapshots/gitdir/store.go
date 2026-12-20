@@ -50,6 +50,23 @@ func (s *Store) Remove(sessionID string) error {
 	return nil
 }
 
+func (s *Store) IDs() ([]string, error) {
+	entries, err := os.ReadDir(s.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list the snapshots folder: %w", err)
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() && checkSessionID(e.Name()) == nil {
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids, nil
+}
+
 func checkSessionID(id string) error {
 	if id == "" || filepath.Base(id) != id || strings.HasPrefix(id, ".") {
 		return fmt.Errorf("session ID %q can't name a snapshot folder", id)

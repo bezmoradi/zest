@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -107,35 +108,53 @@ func (s *Store) Exists(id string) (bool, error) {
 	return info.Mode().IsRegular(), nil
 }
 
-func (s *Store) Create(h domain.Header) (ports.Journal, error) {
-	path, lockPath, err := s.paths(h.SessionID)
+func (s *Store) Reserve(id string) (ports.Reservation, error) {
+	path, lockPath, err := s.paths(id)
 	if err != nil {
 		return nil, err
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return nil, err
+	}
+	return &Reservation{store: s, id: id, path: path, lockPath: lockPath, lock: lock}, nil
+}
+
+type Reservation struct {
+	store    *Store
+	id       string
+	path     string
+	lockPath string
+	lock     *os.File
+	created  bool
+	released bool
+}
+
+var _ ports.Reservation = (*Reservation)(nil)
+
+func (r *Reservation) Create(h domain.Header) (ports.Journal, error) {
+	if r.created || r.released {
+		return nil, fmt.Errorf("session %s is already created or released", r.id)
+	}
+	if h.SessionID != r.id {
+		return nil, fmt.Errorf("the header names session %s, but session %s is reserved", h.SessionID, r.id)
 	}
 	line, err := encodeHeader(h)
 	if err != nil {
 		return nil, fmt.Errorf("encode the session header: %w", err)
 	}
-	lock, err := lockSession(lockPath, h.SessionID)
+	f, err := os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-	if err != nil {
-		err = fmt.Errorf("create the journal of session %s: %w", h.SessionID, err)
-		if !errors.Is(err, fs.ErrExist) {
-			err = errors.Join(err, removeLock(lockPath, h.SessionID))
-		}
-		return nil, errors.Join(err, unlock(lock, h.SessionID))
+		return nil, fmt.Errorf("create the journal of session %s: %w", r.id, err)
 	}
 	fail := func(err error) (ports.Journal, error) {
 		if cerr := f.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", h.SessionID, cerr))
+			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", r.id, cerr))
 		}
-		if rerr := os.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", h.SessionID, rerr))
+		if rerr := os.Remove(r.path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", r.id, rerr))
 		}
-		return nil, errors.Join(err, removeLock(lockPath, h.SessionID), unlock(lock, h.SessionID))
+		return nil, err
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("make the journal private: %w", err))
@@ -146,10 +165,20 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	if err := f.Sync(); err != nil {
 		return fail(fmt.Errorf("sync the session header: %w", err))
 	}
-	if err := syncDir(s.dir); err != nil {
+	if err := syncDir(r.store.dir); err != nil {
 		return fail(fmt.Errorf("sync the sessions folder: %w", err))
 	}
-	return &Journal{file: f, lock: lock, id: h.SessionID}, nil
+	r.created = true
+	return &Journal{file: f, lock: r.lock, id: r.id}, nil
+}
+
+func (r *Reservation) Release() error {
+	if r.created || r.released {
+		return nil
+	}
+	r.released = true
+	err := r.store.removeFiles(r.id)
+	return errors.Join(err, removeLock(r.lockPath, r.id), unlock(r.lock, r.id))
 }
 
 func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
@@ -410,22 +439,29 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
 	}
-	last, err := lastCompleteLine(f, info.Size(), headerEnd)
-	if err != nil {
-		sum.Unreadable = err.Error()
-		return sum
+	sum.LastActivity = h.Created
+	decode := entryDecoder(h)
+	end := info.Size()
+	for {
+		line, start, err := lastCompleteLine(f, end, headerEnd)
+		if err != nil {
+			sum.Unreadable = err.Error()
+			return sum
+		}
+		if line == nil {
+			return sum
+		}
+		e, err := decode(line)
+		if err != nil {
+			sum.Unreadable = fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err).Error()
+			return sum
+		}
+		if e.RunID != "" {
+			sum.LastActivity = e.Time
+			return sum
+		}
+		end = start
 	}
-	if last == nil {
-		sum.LastActivity = h.Created
-		return sum
-	}
-	e, err := entryDecoder(h)(last)
-	if err != nil {
-		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
-		return sum
-	}
-	sum.LastActivity = e.Time
-	return sum
 }
 
 func openForReading(path string) (*os.File, os.FileInfo, error) {
@@ -467,7 +503,7 @@ func incompleteHeader(rest []byte) error {
 	return fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
 }
 
-func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
+func lastCompleteLine(f *os.File, size, from int64) ([]byte, int64, error) {
 	const chunk = 64 << 10
 	var tail []byte
 	off := size
@@ -478,7 +514,7 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		}
 		if end >= 0 {
 			if start := bytes.LastIndexByte(tail[:end], '\n'); start >= 0 {
-				return tail[start+1 : end], nil
+				return tail[start+1 : end], off + int64(start) + 1, nil
 			}
 		}
 		if off <= from {
@@ -488,7 +524,7 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		off -= n
 		buf := make([]byte, n, n+int64(len(tail)))
 		if _, err := f.ReadAt(buf, off); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		tail = append(buf, tail...)
 		if end >= 0 {
@@ -496,9 +532,9 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		}
 	}
 	if end < 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
-	return tail[:end], nil
+	return tail[:end], off, nil
 }
 
 func inspect(path, id string) (sum domain.Summary) {
@@ -518,7 +554,9 @@ func inspect(path, id string) (sum domain.Summary) {
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created, loaded.Header.ForkedFrom
 	sum.LastActivity = loaded.Header.Created
 	for _, e := range loaded.Entries {
-		sum.LastActivity = e.Time
+		if e.RunID != "" {
+			sum.LastActivity = e.Time
+		}
 		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
 			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
 		}
@@ -553,22 +591,7 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if due != nil && !due(inspect(path, id)) {
 		return false, nil
 	}
-	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
-		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
-	}
-	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
-		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
-	}
-	if err := s.snapshots.Remove(id); err != nil {
-		return false, err
-	}
-	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
-	}
-	if err := os.Remove(filepath.Join(s.dir, id+builderNotesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("delete the builder's notes of session %s: %w", id, err)
-	}
-	if err := s.removeNotesLeftovers(id); err != nil {
+	if err := s.removeFiles(id); err != nil {
 		return false, err
 	}
 	if err := os.Remove(path); err != nil {
@@ -576,6 +599,99 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		}
 		return false, fmt.Errorf("delete session %s: %w", id, err)
+	}
+	if err := removeLock(lockPath, id); err != nil {
+		return true, errors.Join(err, syncDir(s.dir))
+	}
+	return true, syncDir(s.dir)
+}
+
+func (s *Store) removeFiles(id string) error {
+	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
+		return fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
+		return fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
+	}
+	if err := s.snapshots.Remove(id); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete the notes of session %s: %w", id, err)
+	}
+	if err := os.Remove(filepath.Join(s.dir, id+builderNotesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete the builder's notes of session %s: %w", id, err)
+	}
+	return s.removeNotesLeftovers(id)
+}
+
+func (s *Store) Orphans() ([]string, error) {
+	snapshots, err := s.snapshots.IDs()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("list the sessions folder: %w", err)
+	}
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) error {
+		if seen[id] || !domain.ValidSessionID(id) {
+			return nil
+		}
+		seen[id] = true
+		_, err := os.Lstat(filepath.Join(s.dir, id+journalSuffix))
+		if errors.Is(err, fs.ErrNotExist) {
+			ids = append(ids, id)
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("checking the journal of session %s: %w", id, err)
+		}
+		return nil
+	}
+	for _, id := range snapshots {
+		if err := add(id); err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range entries {
+		if id, ok := strings.CutSuffix(e.Name(), lockSuffix); ok {
+			if err := add(id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+func (s *Store) RemoveOrphan(id string) (_ bool, err error) {
+	path, lockPath, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	snapshots, err := s.snapshots.IDs()
+	if err != nil {
+		return false, err
+	}
+	_, lockErr := os.Lstat(lockPath)
+	if !slices.Contains(snapshots, id) && errors.Is(lockErr, fs.ErrNotExist) {
+		return false, nil
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		err = errors.Join(err, unlock(lock, id))
+	}()
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if err := s.removeFiles(id); err != nil {
+		return false, err
 	}
 	if err := removeLock(lockPath, id); err != nil {
 		return true, errors.Join(err, syncDir(s.dir))

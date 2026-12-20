@@ -41,7 +41,7 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 func ForkEntries(entries []Entry, at int64) []Entry {
 	var out []Entry
 	for _, e := range entries {
-		if e.Seq < at {
+		if e.Seq < at && e.Type != RecordForked && e.Type != RecordPolicyChanged {
 			out = append(out, e)
 		}
 	}

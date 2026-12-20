@@ -58,8 +58,27 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 }
 
 func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (ports.Journal, error) {
-	first := domain.Entry{Type: domain.RecordConfigSnapshot, Config: snapshot}
-	return &lazyJournal{store: s.cfg.Store, header: header, first: first}, nil
+	reserved, err := s.cfg.Store.Reserve(header.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	first := []domain.Entry{{Type: domain.RecordConfigSnapshot, Config: snapshot}}
+	return &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, first: first}, nil
+}
+
+func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Opened, error) {
+	reserved, err := s.cfg.Store.Reserve(header.SessionID)
+	if err != nil {
+		return ports.Opened{}, err
+	}
+	now := time.Now().UTC()
+	loaded := make([]domain.Entry, len(entries))
+	for i, e := range entries {
+		e.Seq, e.ID, e.ParentID, e.Time = int64(i+1), "", "", now
+		loaded[i] = e
+	}
+	journal := &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, first: entries}
+	return ports.Opened{Loaded: domain.Loaded{Header: header, Entries: loaded}, Journal: journal}, nil
 }
 
 func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser ports.RecoveryChooser) (domain.RecoveryReport, error) {
@@ -81,6 +100,6 @@ func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser por
 	}, opened.Loaded.Entries)
 }
 
-func (s *Sessions) Retain(keep string) ([]string, error) {
+func (s *Sessions) Retain(keep string) (domain.Retained, error) {
 	return Retain(s.cfg.Store, s.cfg.RetentionDays, time.Now(), keep)
 }

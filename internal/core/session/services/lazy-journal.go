@@ -10,13 +10,15 @@ import (
 )
 
 type lazyJournal struct {
-	mu      sync.Mutex
-	store   ports.JournalStore
-	header  domain.Header
-	first   domain.Entry
-	waiting []domain.Entry
-	journal ports.Journal
-	closed  bool
+	mu       sync.Mutex
+	store    ports.JournalStore
+	reserved ports.Reservation
+	header   domain.Header
+	first    []domain.Entry
+	waiting  []domain.Entry
+	journal  ports.Journal
+	prompted bool
+	closed   bool
 }
 
 var _ ports.Journal = (*lazyJournal)(nil)
@@ -28,11 +30,11 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	if j.journal != nil {
 		return j.journal, nil
 	}
-	journal, err := j.store.Create(j.header)
+	journal, err := j.reserved.Create(j.header)
 	if err != nil {
 		return nil, fmt.Errorf("creating the session journal: %w", err)
 	}
-	for _, e := range append([]domain.Entry{j.first}, j.waiting...) {
+	for _, e := range append(j.first, j.waiting...) {
 		if err := journal.Append(e); err != nil {
 			if cerr := journal.Close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
@@ -59,7 +61,17 @@ func (j *lazyJournal) Append(e domain.Entry) error {
 	if err != nil {
 		return err
 	}
-	return journal.Append(e)
+	if err := journal.Append(e); err != nil {
+		return err
+	}
+	j.notePrompt(e)
+	return nil
+}
+
+func (j *lazyJournal) notePrompt(e domain.Entry) {
+	if e.Type == domain.RecordUserMessage && e.ParentCallID == "" {
+		j.prompted = true
+	}
 }
 
 func (j *lazyJournal) AppendSync(e domain.Entry) error {
@@ -69,7 +81,11 @@ func (j *lazyJournal) AppendSync(e domain.Entry) error {
 	if err != nil {
 		return err
 	}
-	return journal.AppendSync(e)
+	if err := journal.AppendSync(e); err != nil {
+		return err
+	}
+	j.notePrompt(e)
+	return nil
 }
 
 func (j *lazyJournal) Close() error {
@@ -80,7 +96,19 @@ func (j *lazyJournal) Close() error {
 	}
 	j.closed = true
 	if j.journal == nil {
+		if err := j.reserved.Release(); err != nil {
+			return fmt.Errorf("deleting what session %s left without a prompt: %w", j.header.SessionID, err)
+		}
 		return nil
 	}
-	return j.journal.Close()
+	if err := j.journal.Close(); err != nil {
+		return err
+	}
+	if j.prompted {
+		return nil
+	}
+	if err := j.store.Remove(j.header.SessionID); err != nil {
+		return fmt.Errorf("deleting session %s, which got no prompt: %w", j.header.SessionID, err)
+	}
+	return nil
 }

@@ -139,6 +139,11 @@ func FirstLine(text string, maxRunes int) string {
 	return line
 }
 
+type Retained struct {
+	Deleted []string
+	Orphans []string
+}
+
 func Expired(lastActivity time.Time, retentionDays int, now time.Time) bool {
 	if retentionDays <= 0 || lastActivity.IsZero() {
 		return false

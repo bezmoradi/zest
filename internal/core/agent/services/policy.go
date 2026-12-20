@@ -26,9 +26,13 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		AddedMCPTool: change.AddedMCPTool,
 		Autopilot:    change.Autopilot,
 	}
+	if change.Trigger == permission.TriggerResume && r.lastPolicy != nil && r.lastPolicy.SameRules(policy) {
+		return nil
+	}
 	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
 		return fmt.Errorf("recording the session journal: %w", err)
 	}
+	r.lastPolicy = &policy
 	return nil
 }
 

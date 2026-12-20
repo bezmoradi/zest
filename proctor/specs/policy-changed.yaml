@@ -1,6 +1,6 @@
 scenarios:
   - id: pc-01-resume
-    name: each resume of a session appends one policy_changed record with trigger resume, the whole allowlist from the config file, and whether autopilot is on for that invocation, and a journal holding it resumes again
+    name: a resume whose allowlist or autopilot differs from the session's last policy_changed record appends one with trigger resume, the whole allowlist from the config file, and whether autopilot is on for that invocation, a resume that changes neither appends none, and a journal holding them resumes again
     steps:
       - id: state
         do: zest.run
@@ -20,6 +20,7 @@ scenarios:
             - { anthropic: { text: "Started pc01 for ${run.id}." } }
             - { anthropic: { text: "Resumed with autopilot for ${run.id}." } }
             - { anthropic: { text: "Resumed without autopilot for ${run.id}." } }
+            - { anthropic: { text: "Resumed unchanged for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: first
@@ -47,23 +48,30 @@ scenarios:
         with: { command: print-home, args: ["--resume=${sid}", "Resume without autopilot ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Resumed without autopilot for ${run.id}.\n" }
+      - id: resume-unchanged
+        do: zest.run
+        with: { command: print-home, args: ["--resume=${sid}", "Resume unchanged ${run.id}"], env: { ZEST_HOME: "${state}/pc01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Resumed unchanged for ${run.id}.\n" }
       - id: journal
         do: files.read
         with: { root: state, path: "pc01-${run.id}/sessions/${sid}.jsonl", format: lines }
         expect:
-          length: { $.lines: 13 }
+          length: { $.lines: 16 }
           matches:
             "$.lines[5]": '\{"seq":5,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":true\}'
             "$.lines[6]": '\{"seq":6,.*"type":"user_message",.*"text":"Resume with autopilot ${run.id}".*'
             "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"[0-9a-f]{16}","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[\{"words":\["true","pc01-${run.id}"\]\},\{"words":\["ls"\],"prefix":true\}\],"autopilot":false\}'
             "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume without autopilot ${run.id}".*'
             "$.lines[12]": '\{"seq":12,.*"type":"run_completed".*'
+            "$.lines[13]": '\{"seq":13,.*"type":"user_message",.*"text":"Resume unchanged ${run.id}".*'
+            "$.lines[15]": '\{"seq":15,.*"type":"run_completed".*'
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 3
+            $.count: 4
             $.unmatched: 0
             "$.entries[2].body.messages[2].content[0].text": "Resume with autopilot ${run.id}"
             "$.entries[2].body.messages[4].content[0].text": "Resume without autopilot ${run.id}"
@@ -755,3 +763,95 @@ scenarios:
         with: { root: state, path: "pc09-${run.id}/sessions/${sid}.jsonl", format: lines }
         expect:
           matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"max_run_cost_usd","value":"off"\},.*\{"name":"retention_days","value":"unset"\},.*\]\}' }
+
+  - id: pc-10-opening-keeps-the-last-run
+    name: opening a session without sending a prompt, even when its allowlist changed and Zest records that, doesn't make it the most recent session in zest sessions list, which orders sessions by their last run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pc10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc10-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/pc10-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Older pc10 for ${run.id}." } }
+            - { anthropic: { text: "Newer pc10 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: older
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Older pc10 ${run.id}"], env: { ZEST_HOME: "${state}/keys/pc10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Older pc10 for ${run.id}." }
+        save:
+          older: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: newer
+        do: zest.run
+        with: { command: print-home, args: [--output, jsonl, "Newer pc10 ${run.id}"], env: { ZEST_HOME: "${state}/keys/pc10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Newer pc10 for ${run.id}." }
+        save:
+          newer: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pc10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"pc10-${run.id}\"], { prefix = [\"ls\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open-older
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "p10-${run.id}", "80", "30", "pc10-${run.id}", "pc10-${run.id}", "--resume=${older}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["p10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "Older pc10 for ${run.id}."] }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "p10-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["p10-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: recorded
+        do: files.read
+        with: { root: state, path: "keys/pc10-${run.id}/sessions/${older}.jsonl", format: jsonl }
+        expect:
+          equal:
+            "$.jsonl[?@.type=='policy_changed'].trigger": resume
+            "$.jsonl[?@.type=='policy_changed'].allow[1].words": [ls]
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/pc10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n${newer} [^\n]*\n${older} [^\n]*\n$' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

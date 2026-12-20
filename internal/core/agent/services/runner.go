@@ -92,6 +92,7 @@ type Config struct {
 	BuilderState          *session.Resumed
 	BuilderFresh          bool
 	BuilderUndo           string
+	LastPolicy            *session.Policy
 }
 
 type Runner struct {
@@ -137,6 +138,7 @@ type Runner struct {
 	waiting          map[string]int
 	backgroundErr    error
 	warm             chan struct{}
+	stopWarm         context.CancelFunc
 	builderOn        bool
 	recordedBuilder  bool
 	builderSaid      bool
@@ -145,6 +147,7 @@ type Runner struct {
 	builderResume    *session.Resumed
 	builderFresh     bool
 	builderUndo      string
+	lastPolicy       *session.Policy
 	parent           *Runner
 	lent             *domain.Budget
 }
@@ -202,6 +205,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
 		builderUndo:      cfg.BuilderUndo,
+		lastPolicy:       cfg.LastPolicy,
 	}
 }
 

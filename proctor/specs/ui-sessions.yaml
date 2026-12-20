@@ -193,7 +193,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: uis-03-resume-id
-    name: zest --resume <id> opens the UI on that session with a sanitized summary and its own system prompt, and a different --model switches the resumed session to that model from the next request
+    name: zest --resume <id> opens the UI on that session with a sanitized summary and its own system prompt, recording its approval policy only when it differs from the last one recorded, and a different --model switches the resumed session to that model from the next request
     steps:
       - id: before
         do: files.read
@@ -310,11 +310,10 @@ scenarios:
         do: files.read
         with: { root: state, path: sessions/fui-resume.jsonl, format: lines }
         expect:
-          length: { $.lines: 13 }
+          length: { $.lines: 12 }
           matches:
-            "$.lines[8]": '\{"seq":8,.*"type":"policy_changed","trigger":"resume",.*'
-            "$.lines[9]": '\{"seq":9,.*"type":"model_changed",.*"model":"claude-fixture-other-model".*'
-            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Sent with another model ${run.id}".*'
+            "$.lines[8]": '\{"seq":8,.*"type":"model_changed",.*"model":"claude-fixture-other-model".*'
+            "$.lines[9]": '\{"seq":9,.*"type":"user_message",.*"text":"Sent with another model ${run.id}".*'
       - id: sent-with-other-model
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

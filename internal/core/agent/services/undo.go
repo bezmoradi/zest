@@ -230,8 +230,10 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 		return
 	}
 	done := make(chan struct{})
-	r.warm = done
+	ctx, stop := context.WithCancel(ctx)
+	r.warm, r.stopWarm = done, stop
 	go func() {
+		defer stop()
 		defer close(done)
 		started := time.Now()
 		_, err := r.deps.Snapshots.Take(ctx)
@@ -239,6 +241,14 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 			r.deps.Tracer.Trace("snapshot", "of", "the project as the session opened", "ok", err == nil, "duration_ms", since(started))
 		}
 	}()
+}
+
+func (r *Runner) Close() error {
+	if r.warm != nil {
+		r.stopWarm()
+		<-r.warm
+	}
+	return r.deps.Journal.Close()
 }
 
 type task struct {

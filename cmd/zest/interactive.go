@@ -444,7 +444,7 @@ func (s *uiSessions) Open(ctx context.Context) (tui.Session, error) {
 	s.first = nil
 	s.mu.Unlock()
 	if first != nil {
-		sess, err := s.resume(ctx, *first)
+		sess, err := s.resume(ctx, *first, false)
 		if err != nil {
 			return sess, err
 		}
@@ -482,7 +482,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 		return tui.Session{}, err
 	}
 	s.logger.Info(s.ctx, "session started", "session", started.Header.SessionID, "provider", cfg.Provider, "model", cfg.Model)
-	sess, err := s.session(started, settings, false, nil)
+	sess, err := s.session(started, settings, false, false, nil)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(started.Journal, err)
 	}
@@ -519,7 +519,7 @@ func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error)
 	if err != nil {
 		return tui.Session{}, withRunnerHint(err, s.cfg)
 	}
-	return s.resume(ctx, opened)
+	return s.resume(ctx, opened, false)
 }
 
 func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice string) (tui.Session, error) {
@@ -530,26 +530,16 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 	id := agentservices.NewSessionID(time.Now())
 	h := loaded.Header
 	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
-	journal, err := s.store.Create(h)
+	entries := append(session.ForkEntries(loaded.Entries, at), session.Entry{Type: session.RecordForked, Text: notice})
+	opened, err := s.lifecycle.Fork(h, entries)
 	if err != nil {
-		return tui.Session{}, fmt.Errorf("creating the forked session's journal: %w", err)
-	}
-	for _, e := range session.ForkEntries(loaded.Entries, at) {
-		if err := journal.Append(e); err != nil {
-			return tui.Session{}, withJournalClosed(journal, fmt.Errorf("copying the conversation into the forked session: %w", err))
-		}
-	}
-	if err := journal.AppendSync(session.Entry{Type: session.RecordForked, Text: notice}); err != nil {
-		return tui.Session{}, withJournalClosed(journal, fmt.Errorf("recording the fork: %w", err))
-	}
-	if err := journal.Close(); err != nil {
-		return tui.Session{}, fmt.Errorf("closing the forked session's journal: %w", err)
+		return tui.Session{}, fmt.Errorf("starting the forked session: %w", err)
 	}
 	if err := s.store.BuilderNotes().Copy(from, id); err != nil {
-		return tui.Session{}, fmt.Errorf("copying the builder's notes into the forked session: %w", err)
+		return tui.Session{}, withJournalClosed(opened.Journal, fmt.Errorf("copying the builder's notes into the forked session: %w", err))
 	}
 	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
-	return s.Resume(ctx, id)
+	return s.resume(ctx, opened, true)
 }
 
 func (s *uiSessions) List() ([]session.Summary, error) {
@@ -568,15 +558,15 @@ func (s *uiSessions) Transcript(id string) (session.Loaded, error) {
 	return s.store.Transcript(id)
 }
 
-func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
-	resumed, err := s.recover(ctx, opened)
+func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened, fork bool) (tui.Session, error) {
+	resumed, err := s.recover(ctx, opened, fork)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(opened.Journal, err)
 	}
 	return resumed, nil
 }
 
-func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (tui.Session, error) {
+func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fork bool) (tui.Session, error) {
 	h := opened.Loaded.Header
 	id := s.sanitizer.Reveal(h.SessionID)
 	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
@@ -609,10 +599,10 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened) (t
 	}
 	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, notices)
+	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, !fork, notices)
 }
 
-func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed bool, notices []string) (tui.Session, error) {
+func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed, recordResume bool, notices []string) (tui.Session, error) {
 	folder, err := s.store.OutputFolder(started.Header.SessionID)
 	if err != nil {
 		return tui.Session{}, err
@@ -632,9 +622,9 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
-	if resumed {
+	if recordResume {
 		if err := policy.Record(s.ctx, permission.TriggerResume); err != nil {
-			return tui.Session{}, err
+			return tui.Session{}, errors.Join(err, runner.Close())
 		}
 	}
 	s.mu.Lock()
@@ -664,7 +654,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,
 		Notices:       notices,
-		Close:         started.Journal.Close,
+		Close:         runner.Close,
 	}, nil
 }
 

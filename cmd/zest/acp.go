@@ -517,12 +517,15 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
+	fail := func(err error) (acp.Session, error) {
+		closeMCP(ctx, w.client, h.logger)
+		return acp.Session{}, errors.Join(err, runner.Close())
+	}
 	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resumed {
 		if err := policy.Record(ctx, permission.TriggerResume); err != nil {
-			closeMCP(ctx, w.client, h.logger)
-			return acp.Session{}, err
+			return fail(err)
 		}
 	}
 	info := w.Info
@@ -532,36 +535,32 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	if note, switching := modelFlagSwitch(info, h.flagModel); resumed && switching {
 		if err := runner.SetModel(ctx, h.flagModel); err != nil {
-			closeMCP(ctx, w.client, h.logger)
-			return acp.Session{}, err
+			return fail(err)
 		}
 		info.Model = h.flagModel
 		w.notices = append(w.notices, note)
 	}
 	effort, ok := w.provider.(agentports.EffortSwitch)
 	if !ok {
-		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider)
+		return fail(fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider))
 	}
 	var entries []session.Entry
 	if resumed {
 		loaded, err := h.store.Transcript(w.Header.SessionID)
 		if err != nil {
-			closeMCP(ctx, w.client, h.logger)
-			return acp.Session{}, err
+			return fail(err)
 		}
 		entries = loaded.Entries
 	}
 	notices := slices.Clone(h.startNotices)
 	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
 	if err != nil {
-		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, err
+		return fail(err)
 	}
 	if ok {
 		notices = slices.Insert(notices, 0, firstRun)
 	}
-	journal, client, sh := w.Journal, w.client, w.shell
+	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
 	return acp.Session{
 		Info:          info,
@@ -582,7 +581,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 			if client != nil {
 				mcpErr = client.Close()
 			}
-			return errors.Join(shellsErr, mcpErr, journal.Close())
+			return errors.Join(shellsErr, mcpErr, runner.Close())
 		},
 	}, nil
 }
