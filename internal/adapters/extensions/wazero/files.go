@@ -336,7 +336,11 @@ func (g *grantFS) Utimens(rel string, atim, mtim int64) (errno experimentalsys.E
 		return errno
 	}
 	ts := []unix.Timespec{timespec(atim), timespec(mtim)}
-	return experimentalsys.UnwrapOSError(unix.UtimesNanoAt(w.dir(), name, ts, unix.AT_SYMLINK_NOFOLLOW))
+	if errno := experimentalsys.UnwrapOSError(unix.UtimesNanoAt(w.dir(), name, ts, unix.AT_SYMLINK_NOFOLLOW)); errno != 0 {
+		return errno
+	}
+	g.door.files.note(true, changeWrite, w.reached(name))
+	return 0
 }
 
 func timespec(ns int64) unix.Timespec {

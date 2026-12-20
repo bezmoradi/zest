@@ -735,3 +735,43 @@ tables:
     columns: [case]
     rows:
       - [ext-141]
+  - id: ext-146
+    name: "a files door request that only sets a file's times is recorded as a change of that file"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e146-${run.id}/t.txt", "t-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: "e146-${run.id}/t.txt" }
+        expect: { equal: { $.text: "t-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nfs touch {root}/e146-${run.id}/t.txt\nWX"} } } }
+            - { anthropic: { text: "Touched ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-146-${run.id}", x, "wasm:door-files-write", pin, "grants = [\"files.write:{project}\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-146-${run.id}", project, --autopilot, "Touch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          matches: { "$.stdout_json.records[?@.type=='extension_io' && @.door=='files.write'].files.changed[0]": '^/.*/e146-${run.id}/t\.txt$' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)^exit code: 0\nstdout:\ntouched:/.*/e146-${run.id}/t\.txt\n.*$' }
+    columns: [case]
+    rows:
+      - [ext-146]

@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"strings"
+	"time"
 )
 
 var requestRoot string
@@ -33,6 +34,9 @@ func fileDoor(request string) string {
 		return fileAnswer("deleted:"+rest, os.Remove(rest))
 	case "mkdir":
 		return fileAnswer("made:"+rest, os.Mkdir(rest, 0o700))
+	case "touch":
+		then := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
+		return fileAnswer("touched:"+rest, os.Chtimes(rest, then, then))
 	}
 	return "fs: unknown operation " + op
 }
