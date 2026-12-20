@@ -83,6 +83,8 @@ func (m *model) actionTitle() string {
 		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
 		return "Always allow this command?"
+	case a.isEdit() && a.req.Action.Edit.Change != "":
+		return "Change this file?"
 	case a.isEdit():
 		return "Apply this edit?"
 	case a.isMCP():
@@ -243,6 +245,10 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		add(span{"  ", th.plain}, "leads to "+m.reveal(change.Target), th.warning)
 	}
 	none := span{"", th.plain}
+	if change.Change != "" {
+		add(none, "change: "+m.reveal(change.Change), th.plain)
+		return
+	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
 		add(none, "old text:", th.muted)
 		for line := range strings.SplitSeq(m.reveal(change.OldText), "\n") {

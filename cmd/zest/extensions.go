@@ -252,7 +252,7 @@ func (s startedExtensions) register(registry agentports.ToolRegistry, keys []str
 	return nil
 }
 
-func activeExtension(entry configs.Extension, loaded agentdomain.LoadedExtension, unavailable string) agentdomain.ActiveExtension {
+func activeExtension(check extensionCheck, entry configs.Extension, loaded agentdomain.LoadedExtension, unavailable string, isolated bool) agentdomain.ActiveExtension {
 	active := agentdomain.ActiveExtension{Name: entry.Name, SHA256: entry.SHA256, CheckTools: entry.Use.CheckTools, EditCheck: entry.Use.EditCheck, MaxInputBytes: loaded.Description.Resources.MaxInputBytes, Unavailable: unavailable}
 	if entry.Use.Filter {
 		active.FilterTools = entry.Use.FilterTools
@@ -265,6 +265,9 @@ func activeExtension(entry configs.Extension, loaded agentdomain.LoadedExtension
 	}
 	active.Doors = entry.Grants
 	for _, d := range entry.Grants {
+		if d.Files() && (!isolated || d.Target == permission.ProjectFolder) {
+			active.Folders = append(active.Folders, agentdomain.GrantFolder{Door: d, Path: check.grantPath(d)})
+		}
 		if value, set := os.LookupEnv(d.Target); d.Kind == permission.DoorEnv && set {
 			active.Env = append(active.Env, agentdomain.EnvValue{Name: d.Target, Value: value})
 		}
@@ -272,7 +275,7 @@ func activeExtension(entry configs.Extension, loaded agentdomain.LoadedExtension
 	return active
 }
 
-func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg configs.Config, root string) (startedExtensions, error) {
+func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg configs.Config, root string, isolated bool) (startedExtensions, error) {
 	var started startedExtensions
 	check, err := newExtensionCheck(cfg, root, false)
 	if err != nil {
@@ -285,7 +288,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		loaded, err := loader.Load(ctx, entry.Name, entry.Module, entry.SHA256)
 		if failed, ok := errors.AsType[*agentdomain.ExtensionError](err); ok && failed.Failure == agentdomain.ExtensionNotStarted {
 			started.notStarted(entry.Name, failed.Problem)
-			started.active = append(started.active, activeExtension(entry, loaded, failed.Problem))
+			started.active = append(started.active, activeExtension(check, entry, loaded, failed.Problem, isolated))
 			continue
 		}
 		if err != nil {
@@ -299,13 +302,33 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		if v.notStarted != "" {
 			started.notStarted(entry.Name, v.notStarted)
 		}
-		active := activeExtension(entry, loaded, v.notStarted)
+		active := activeExtension(check, entry, loaded, v.notStarted, isolated)
 		started.active = append(started.active, active)
 		if entry.Use.Tool && v.notStarted == "" && len(entry.Grants) == 0 && len(loaded.Description.Doors) == 0 {
 			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants), tools: loaded.Description.Tools})
 		}
 	}
 	return started, nil
+}
+
+func (s *startedExtensions) openFolders(cfg configs.Config, isolated bool) error {
+	session := processExtensions()
+	hidden := slices.Concat(zestFolders(cfg.Paths), []string{filepath.Dir(cfg.Paths.UserConfig())}, hiddenSystemFolders)
+	if err := session.HideFolders(hidden); err != nil {
+		return fmt.Errorf("finding the folders no extension may reach: %w", err)
+	}
+	for i, e := range s.active {
+		if e.Unavailable != "" {
+			continue
+		}
+		if err := session.OpenFolders(e, isolated); err != nil {
+			problem := "couldn't open a granted folder: " + err.Error()
+			s.notStarted(e.Name, problem)
+			s.active[i].Unavailable = problem
+			s.offered = slices.DeleteFunc(s.offered, func(o offeredTools) bool { return o.extension.Name == e.Name })
+		}
+	}
+	return nil
 }
 
 func (s *startedExtensions) notStarted(name, problem string) {

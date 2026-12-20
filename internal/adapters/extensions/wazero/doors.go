@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tetratelabs/wazero/api"
+	experimentalsys "github.com/tetratelabs/wazero/experimental/sys"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -95,6 +96,11 @@ type doorCall struct {
 	timer   *requestTimer
 	ops     int
 	fatal   error
+
+	ctx          context.Context
+	realRoot     string
+	files        fileLog
+	refusedPaths map[string]experimentalsys.Errno
 }
 
 type doorAnswer struct {

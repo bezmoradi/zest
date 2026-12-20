@@ -58,6 +58,7 @@ type Runner struct {
 	rt        Runtime
 	fixed     []string
 	sources   []string
+	readOnly  []string
 	gits      map[string]fs.FileMode
 	info      domain.ShellInfo
 	liveMu    sync.Mutex
@@ -130,7 +131,7 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
 		return nil, refuse("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
-	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}}
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}, readOnly: protected}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
 	info, err := r.probe(ctx, submounts)
@@ -483,6 +484,8 @@ func checkOwner(file string) error {
 	}
 	return nil
 }
+
+func (r *Runner) ReadOnlyPaths() []string { return slices.Clone(r.readOnly) }
 
 func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 	args := []string{

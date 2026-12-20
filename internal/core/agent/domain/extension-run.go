@@ -54,7 +54,13 @@ type ActiveExtension struct {
 	MaxInputBytes int
 	Unavailable   string
 	Doors         []permission.Door
+	Folders       []GrantFolder
 	Env           []EnvValue
+}
+
+type GrantFolder struct {
+	Door permission.Door
+	Path string
 }
 
 type EnvValue struct {

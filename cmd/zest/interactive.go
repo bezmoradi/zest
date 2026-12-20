@@ -171,8 +171,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root)
+	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root, opts.isolate)
 	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	if err := extensions.openFolders(cfg, opts.isolate); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	sessions.cfg = cfg

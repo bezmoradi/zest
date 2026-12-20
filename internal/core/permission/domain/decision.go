@@ -58,6 +58,8 @@ type ApprovalRequest struct {
 	Asker                string
 	Agent                string
 	Extension            string
+	ModelDriven          bool
+	OverLimit            string
 	Waiting              func() int
 }
 

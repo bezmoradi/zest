@@ -41,6 +41,10 @@ func runDoors(lines []string) []string {
 		}
 		var answer string
 		for range times {
+			if door == "fs" {
+				answer = fileDoor(request)
+				continue
+			}
 			answer = callDoor(door, request)
 		}
 		out = append(out, answer)

@@ -35,6 +35,7 @@ const (
 	MaxDoorHTTPHeaders     = 64 << 10
 	MaxDoorHTTPRedirects   = 5
 	MaxDoorRequestBytes    = 22 << 20
+	MaxDoorFilePaths       = 1000
 	minHiddenEnvValue      = 8
 )
 
@@ -85,6 +86,37 @@ type DoorExec struct {
 }
 
 func (x DoorExec) Line() string { return execution.CommandLine(x.Argv) }
+
+type DoorFile struct {
+	Entry     string
+	Write     bool
+	Change    string
+	Path      string
+	Reached   string
+	RealRoot  string
+	OverLimit string
+}
+
+type DoorFileAnswer struct {
+	Refused *DoorError
+	Asked   bool
+}
+
+type DoorFiles struct {
+	Read    []string
+	Created []string
+	Changed []string
+	Renamed []string
+	Deleted []string
+	More    int
+}
+
+func (f *DoorFiles) Changes() int {
+	if f == nil {
+		return 0
+	}
+	return len(f.Created) + len(f.Changed) + len(f.Renamed) + len(f.Deleted)
+}
 
 type DoorError struct {
 	Code    string
@@ -141,6 +173,8 @@ type DoorUse struct {
 	SentBytes     int64
 	ReceivedBytes int64
 	Remote        string
+	Path          string
+	Files         *DoorFiles
 	Duration      time.Duration
 }
 
@@ -154,6 +188,10 @@ func (u DoorUse) Target() string {
 		return execution.CommandLine(u.Argv)
 	case permission.DoorHTTP:
 		return u.Method + " " + URLHost(u.URL)
+	case permission.DoorFilesRead, permission.DoorFilesWrite:
+		if u.Path != "" {
+			return u.Path
+		}
 	}
 	return string(u.Door)
 }
@@ -170,8 +208,20 @@ func (u DoorUse) Line() string {
 		return fmt.Sprintf("%s → %s (%s: %s)", u.Entry, u.Target(), u.Error, u.Message)
 	case u.Door == permission.DoorHTTP:
 		return fmt.Sprintf("%s → %s (%d)", u.Entry, u.Target(), u.Status)
+	case u.Files != nil:
+		return filesLine(u.Entry, u.Files.Changes())
 	}
 	return fmt.Sprintf("%s used %s", u.Entry, u.Door)
+}
+
+func filesLine(entry string, changed int) string {
+	if changed == 0 {
+		return ""
+	}
+	if changed == 1 {
+		return entry + " changed 1 file"
+	}
+	return fmt.Sprintf("%s changed %d files", entry, changed)
 }
 
 func Seconds(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) }
@@ -203,7 +253,23 @@ func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
 			out.Argv[i] = clean(a)
 		}
 	}
-	out.Dir, out.URL, out.Message = clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message)
+	out.Dir, out.URL, out.Message, out.Path = clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message), clean(u.Path)
+	if u.Files != nil {
+		cleanAll := func(paths []string) []string {
+			if paths == nil {
+				return nil
+			}
+			out := make([]string, len(paths))
+			for i, p := range paths {
+				out[i] = clean(p)
+			}
+			return out
+		}
+		out.Files = &DoorFiles{
+			Read: cleanAll(u.Files.Read), Created: cleanAll(u.Files.Created), Changed: cleanAll(u.Files.Changed),
+			Renamed: cleanAll(u.Files.Renamed), Deleted: cleanAll(u.Files.Deleted), More: u.Files.More,
+		}
+	}
 	return out
 }
 

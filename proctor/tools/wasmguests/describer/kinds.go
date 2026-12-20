@@ -22,6 +22,7 @@ type stream struct {
 type request struct {
 	Request      string `json:"request"`
 	OutputFilter *struct {
+		Root           string `json:"root"`
 		Tool           string `json:"tool"`
 		Source         string `json:"source"`
 		MaxOutputBytes int    `json:"max_output_bytes"`
@@ -38,6 +39,7 @@ type request struct {
 		} `json:"read"`
 	} `json:"output_filter"`
 	CommandCheck *struct {
+		Root      string   `json:"root"`
 		Tool      string   `json:"tool"`
 		Line      string   `json:"line"`
 		Args      []string `json:"args"`
@@ -118,6 +120,12 @@ func serve(line []byte) bool {
 	case "exit3":
 		fmt.Fprintln(os.Stderr, "the extension exits 3 on purpose")
 		os.Exit(3)
+	}
+	switch {
+	case req.OutputFilter != nil:
+		requestRoot = req.OutputFilter.Root
+	case req.CommandCheck != nil:
+		requestRoot = req.CommandCheck.Root
 	}
 	switch {
 	case variant == "door-runner" && req.OutputFilter != nil && req.OutputFilter.Command != nil:

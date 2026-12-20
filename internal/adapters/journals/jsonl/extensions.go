@@ -53,22 +53,33 @@ func decodeExtension(w wireEntry, e *domain.Entry) error {
 }
 
 type wireDoor struct {
-	Entry         string   `json:"entry"`
-	Kind          string   `json:"kind"`
-	Door          string   `json:"door"`
-	Error         string   `json:"error,omitzero"`
-	Message       string   `json:"message,omitzero"`
-	Argv          []string `json:"argv,omitzero"`
-	Cwd           string   `json:"cwd,omitzero"`
-	ExitCode      *int     `json:"exit_code,omitzero"`
-	Decision      string   `json:"decision,omitzero"`
-	Method        string   `json:"method,omitzero"`
-	URL           string   `json:"url,omitzero"`
-	Status        int      `json:"status,omitzero"`
-	SentBytes     int64    `json:"sent_bytes,omitzero"`
-	ReceivedBytes int64    `json:"received_bytes,omitzero"`
-	Remote        string   `json:"remote,omitzero"`
-	DurationMS    int64    `json:"duration_ms"`
+	Entry         string     `json:"entry"`
+	Kind          string     `json:"kind"`
+	Door          string     `json:"door"`
+	Error         string     `json:"error,omitzero"`
+	Message       string     `json:"message,omitzero"`
+	Argv          []string   `json:"argv,omitzero"`
+	Cwd           string     `json:"cwd,omitzero"`
+	ExitCode      *int       `json:"exit_code,omitzero"`
+	Decision      string     `json:"decision,omitzero"`
+	Method        string     `json:"method,omitzero"`
+	URL           string     `json:"url,omitzero"`
+	Status        int        `json:"status,omitzero"`
+	SentBytes     int64      `json:"sent_bytes,omitzero"`
+	ReceivedBytes int64      `json:"received_bytes,omitzero"`
+	Remote        string     `json:"remote,omitzero"`
+	Path          string     `json:"path,omitzero"`
+	Files         *wireFiles `json:"files,omitzero"`
+	DurationMS    int64      `json:"duration_ms"`
+}
+
+type wireFiles struct {
+	Read    []string `json:"read,omitzero"`
+	Created []string `json:"created,omitzero"`
+	Changed []string `json:"changed,omitzero"`
+	Renamed []string `json:"renamed,omitzero"`
+	Deleted []string `json:"deleted,omitzero"`
+	More    int      `json:"more,omitzero"`
 }
 
 func encodeDoor(w *wireEntry, e domain.Entry) {
@@ -77,6 +88,10 @@ func encodeDoor(w *wireEntry, e domain.Entry) {
 	door := &wireDoor{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Decision: d.Decision,
 		Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes, Remote: d.Remote, DurationMS: d.DurationMS,
+		Path: d.Path,
+	}
+	if f := d.Files; f != nil {
+		door.Files = &wireFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}
 	}
 	if d.Ran {
 		code := d.ExitCode
@@ -102,7 +117,10 @@ func decodeDoor(w wireEntry, e *domain.Entry) error {
 	e.Door = domain.DoorRecord{
 		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Ran: d.ExitCode != nil,
 		Decision: d.Decision, Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes,
-		Remote: d.Remote, DurationMS: d.DurationMS,
+		Remote: d.Remote, DurationMS: d.DurationMS, Path: d.Path,
+	}
+	if f := d.Files; f != nil {
+		e.Door.Files = &domain.DoorFiles{Read: f.Read, Created: f.Created, Changed: f.Changed, Renamed: f.Renamed, Deleted: f.Deleted, More: f.More}
 	}
 	if d.ExitCode != nil {
 		e.Door.ExitCode = *d.ExitCode

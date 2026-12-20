@@ -301,7 +301,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, "")
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, "", false)
 	if err == nil {
 		err = extensions.unavailable
 	}

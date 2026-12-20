@@ -39,6 +39,7 @@ type EditChange struct {
 	Diff     string
 	OldText  string
 	NewText  string
+	Change   string
 }
 
 type SkillRead struct {

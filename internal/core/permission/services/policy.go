@@ -136,6 +136,12 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionExtension && !p.extensionAsks(req.Action.Extension) {
 		return domain.Decision{Allowed: true, Source: domain.SourceExtensionTool, Detail: detailExtensionTool}, nil
 	}
+	if req.Action.Kind == domain.ActionEdit && req.Extension != "" {
+		return p.extensionWrite(ctx, req)
+	}
+	if req.Action.Kind == domain.ActionRead && req.Extension != "" {
+		return p.extensionOpen(ctx, req)
+	}
 	if req.Action.Kind == domain.ActionBuildDiff {
 		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailBuildDiff}, nil
 	}

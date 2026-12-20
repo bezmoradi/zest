@@ -162,7 +162,7 @@ deps:
     mayDependOn: [agent-ports, conversation-domain]
   extensions:
     mayDependOn: [agent-domain, agent-ports, permission-domain]
-    canUse: [wazero]
+    canUse: [wazero, x-sys]
 
   cmd:
     mayDependOn: [contracts, contain, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, conversation-domain]

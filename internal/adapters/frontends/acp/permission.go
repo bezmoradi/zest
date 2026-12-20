@@ -122,6 +122,9 @@ func askTitle(a permission.Action) string {
 		}
 		return "Run this command?"
 	case permission.ActionEdit:
+		if a.Edit.Change != "" {
+			return "Change this file?"
+		}
 		if a.Edit.Create {
 			return "Write this file?"
 		}
@@ -198,6 +201,9 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 
 func (s *sess) editChange(e permission.EditChange) string {
 	reveal := s.a.cfg.Sanitizer.Reveal
+	if e.Change != "" {
+		return "\nThe change: " + inlineCode(reveal(e.Change))
+	}
 	parts := []string{e.Diff}
 	var b strings.Builder
 	if e.Diff != "" && e.Location != permission.LocationOutside {

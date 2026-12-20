@@ -868,7 +868,9 @@
         "door": {
           "enum": [
             "exec",
-            "http"
+            "http",
+            "files.read",
+            "files.write"
           ]
         },
         "error": {
@@ -921,6 +923,21 @@
         },
         "remote": {
           "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read": {"type": "array", "items": {"type": "string"}},
+            "created": {"type": "array", "items": {"type": "string"}},
+            "changed": {"type": "array", "items": {"type": "string"}},
+            "renamed": {"type": "array", "items": {"type": "string"}},
+            "deleted": {"type": "array", "items": {"type": "string"}},
+            "more": {"type": "integer", "minimum": 1}
+          }
         },
         "duration_ms": {
           "type": "integer",

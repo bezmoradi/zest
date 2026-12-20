@@ -348,6 +348,9 @@ func (p *Prompter) others(req domain.ApprovalRequest) string {
 func (p *Prompter) describe(req domain.ApprovalRequest) string {
 	switch req.Action.Kind {
 	case domain.ActionEdit:
+		if req.Action.Edit.Change != "" {
+			return "\nZest needs your approval to change a file.\n" + p.body(req)
+		}
 		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
 	case domain.ActionMCP:
 		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
@@ -398,6 +401,10 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(change.Target))
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
+	if change.Change != "" {
+		fmt.Fprintf(&b, "  change:  %s\n", p.exact(change.Change))
+		return b.String()
+	}
 	if change.Location == domain.LocationOutside || change.Diff == "" {
 		p.block(&b, "old text", change.OldText)
 		p.block(&b, "new text", change.NewText)

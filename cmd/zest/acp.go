@@ -341,8 +341,11 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root)
+	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root, h.iso.isolate)
 	if err != nil {
+		return acpWorkspace{}, &acp.InvalidError{Err: err}
+	}
+	if err := extensions.openFolders(cfg, h.iso.isolate); err != nil {
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
 	notices = append(notices, extensions.notices...)

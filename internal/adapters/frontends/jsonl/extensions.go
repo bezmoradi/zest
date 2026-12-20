@@ -37,23 +37,34 @@ func (s *Sink) extensionRun(ev domain.Event) error {
 
 type extensionIORecord struct {
 	header
-	ActionID      string   `json:"action_id"`
-	Extension     string   `json:"extension"`
-	Kind          string   `json:"kind"`
-	Door          string   `json:"door"`
-	Error         string   `json:"error,omitempty"`
-	Message       string   `json:"message,omitempty"`
-	Argv          []string `json:"argv,omitempty"`
-	Cwd           string   `json:"cwd,omitempty"`
-	ExitCode      *int     `json:"exit_code,omitempty"`
-	Decision      string   `json:"decision,omitempty"`
-	Method        string   `json:"method,omitempty"`
-	URL           string   `json:"url,omitempty"`
-	Status        int      `json:"status,omitempty"`
-	SentBytes     int64    `json:"sent_bytes,omitempty"`
-	ReceivedBytes int64    `json:"received_bytes,omitempty"`
-	Remote        string   `json:"remote,omitempty"`
-	DurationMS    int64    `json:"duration_ms"`
+	ActionID      string       `json:"action_id"`
+	Extension     string       `json:"extension"`
+	Kind          string       `json:"kind"`
+	Door          string       `json:"door"`
+	Error         string       `json:"error,omitempty"`
+	Message       string       `json:"message,omitempty"`
+	Argv          []string     `json:"argv,omitempty"`
+	Cwd           string       `json:"cwd,omitempty"`
+	ExitCode      *int         `json:"exit_code,omitempty"`
+	Decision      string       `json:"decision,omitempty"`
+	Method        string       `json:"method,omitempty"`
+	URL           string       `json:"url,omitempty"`
+	Status        int          `json:"status,omitempty"`
+	SentBytes     int64        `json:"sent_bytes,omitempty"`
+	ReceivedBytes int64        `json:"received_bytes,omitempty"`
+	Remote        string       `json:"remote,omitempty"`
+	Path          string       `json:"path,omitempty"`
+	Files         *filesRecord `json:"files,omitempty"`
+	DurationMS    int64        `json:"duration_ms"`
+}
+
+type filesRecord struct {
+	Read    []string `json:"read,omitempty"`
+	Created []string `json:"created,omitempty"`
+	Changed []string `json:"changed,omitempty"`
+	Renamed []string `json:"renamed,omitempty"`
+	Deleted []string `json:"deleted,omitempty"`
+	More    int      `json:"more,omitzero"`
 }
 
 func (s *Sink) extensionIO(ev domain.Event) error {
@@ -79,6 +90,17 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 	}
 	for _, a := range u.Argv {
 		rec.Argv = append(rec.Argv, s.exact(a))
+	}
+	rec.Path = s.exact(u.Path)
+	if f := u.Files; f != nil {
+		exact := func(paths []string) []string {
+			var out []string
+			for _, p := range paths {
+				out = append(out, s.exact(p))
+			}
+			return out
+		}
+		rec.Files = &filesRecord{Read: exact(f.Read), Created: exact(f.Created), Changed: exact(f.Changed), Renamed: exact(f.Renamed), Deleted: exact(f.Deleted), More: f.More}
 	}
 	if u.Ran {
 		code := u.ExitCode

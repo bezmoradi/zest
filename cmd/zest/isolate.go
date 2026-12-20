@@ -57,6 +57,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	}
 	sh.runner = runner
 	sh.container, sh.containerHost = runner, host
+	processExtensions().Isolate(root, runner.ReadOnlyPaths())
 	if notice != nil {
 		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
 			sh.release()

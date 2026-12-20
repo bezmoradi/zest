@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,10 @@ type Session struct {
 	mu        sync.Mutex
 	kept      map[string]kept
 	transport *http.Transport
+	hidden    hiddenFolders
+	folders   map[string]*grantTop
+	isolated  map[string]bool
+	isolation map[string]isolation
 }
 
 var (
@@ -44,7 +49,10 @@ var (
 )
 
 func (l *Loader) NewSession() *Session {
-	return &Session{loader: l, kept: map[string]kept{}, transport: newHTTPTransport()}
+	return &Session{
+		loader: l, kept: map[string]kept{}, transport: newHTTPTransport(),
+		folders: map[string]*grantTop{}, isolated: map[string]bool{}, isolation: map[string]isolation{},
+	}
 }
 
 func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.LoadedExtension, error) {
@@ -63,6 +71,14 @@ func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.Lo
 	}
 	s.kept[key] = kept{compiled: compiled, description: loaded.Description}
 	return loaded, nil
+}
+
+func realOr(dir string) string {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return dir
+	}
+	return real
 }
 
 func keptKey(name, sha string) string { return name + "@" + sha }
@@ -102,7 +118,7 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 	timeout := time.Duration(k.description.Resources.TimeoutSeconds) * time.Second
 	runCtx, timer, stop := newRequestTimer(ctx, timeout)
 	defer stop()
-	door := &doorCall{session: s, scope: scope, keeper: doors, ext: e, timer: timer}
+	door := &doorCall{session: s, scope: scope, keeper: doors, ext: e, timer: timer, ctx: ctx, realRoot: realOr(scope.Root)}
 	stdout := &capturedOutput{limit: max(minAnswerBytes, answerPerOutput*maxOutput)}
 	limit := uint64(k.description.Resources.MemoryMiB) << 20
 	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, door, limit, append(stdin, '\n'), stdout); err != nil {

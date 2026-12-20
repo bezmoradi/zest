@@ -317,7 +317,7 @@ type ExtensionRecord struct {
 }
 
 var (
-	DoorRecordDoors  = []string{"exec", "http"}
+	DoorRecordDoors  = []string{"exec", "http", "files.read", "files.write"}
 	DoorRecordErrors = []string{"bad_request", "too_large", "timed_out", "cancelled", "denied", "read_only", "limit", "failed"}
 )
 
@@ -338,7 +338,18 @@ type DoorRecord struct {
 	SentBytes     int64
 	ReceivedBytes int64
 	Remote        string
+	Path          string
+	Files         *DoorFiles
 	DurationMS    int64
+}
+
+type DoorFiles struct {
+	Read    []string
+	Created []string
+	Changed []string
+	Renamed []string
+	Deleted []string
+	More    int
 }
 
 type Setting struct {

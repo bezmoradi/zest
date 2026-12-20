@@ -13,6 +13,7 @@ import (
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
+	"github.com/tetratelabs/wazero/experimental/sysfs"
 	"github.com/tetratelabs/wazero/sys"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -92,8 +93,12 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		WithStdin(newRequestReader(stdin)).
 		WithStdout(stdout).
 		WithStderr(stderr)
-	config = applyGrants(ctx, config, e)
+	config, err := applyGrants(ctx, config, e, door)
+	if err != nil {
+		return &runFailure{reason: domain.ReasonNotStarted, detail: err.Error()}
+	}
 	module, err := r.InstantiateModule(ctx, compiled, config)
+	door.recordFiles(context.WithoutCancel(ctx))
 	if module != nil {
 		if cerr := module.Close(context.WithoutCancel(ctx)); cerr != nil {
 			err = errors.Join(err, cerr)
@@ -118,7 +123,7 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 	return &runFailure{reason: domain.ReasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
 }
 
-func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.ActiveExtension) wazero.ModuleConfig {
+func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.ActiveExtension, door *doorCall) (wazero.ModuleConfig, error) {
 	for _, v := range e.Env {
 		config = config.WithEnv(v.Name, v.Value)
 	}
@@ -135,7 +140,22 @@ func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.Activ
 	if e.Holds(permission.DoorRandom) {
 		config = config.WithRandSource(rand.Reader)
 	}
-	return config
+	if door == nil || len(e.Folders) == 0 {
+		return config, nil
+	}
+	mounts := wazero.NewFSConfig()
+	for _, f := range e.Folders {
+		g, err := door.session.grantFS(f, door)
+		if err != nil {
+			return config, err
+		}
+		sysMounts, ok := mounts.(sysfs.FSConfig)
+		if !ok {
+			return config, errors.New("this wazero can't mount Zest's own file system")
+		}
+		mounts = sysMounts.WithSysFSMount(g, f.Path)
+	}
+	return config.WithFSConfig(mounts), nil
 }
 
 func withDetail(what, stderr string) string {
