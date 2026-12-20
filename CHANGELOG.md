@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Telemetry's `chat` spans carry `gen_ai.conversation.id` and `gen_ai.request.stream`, and each `invoke_agent` span `gen_ai.agent.version`, which GenAI conventions 1.41.0 require when they are known ([telemetry.md](docs/reference/telemetry.md)).
 - A `ZEST_HOME`, `XDG_CONFIG_HOME` or `XDG_STATE_HOME` folder refused for being inside the project is named as you set it, with where a symbolic link leads added once, such as `/tmp/p/home (which is /private/tmp/p/home)`, instead of mixing both spellings ([files.md](docs/reference/files.md)).
 - The key table says Ctrl+C closes `/settings`, pickers and the session-only question as Esc does, and that quitting with Ctrl+C twice exits with code 0 ([commands.md](docs/reference/commands.md)).
 - While a hook runs, the working line above the input names it, such as `running the turn_end hook make check`, instead of showing only the time ([hooks.md](docs/reference/hooks.md)).

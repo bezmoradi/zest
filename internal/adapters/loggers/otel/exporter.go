@@ -46,9 +46,14 @@ type Exporter struct {
 
 	mu        sync.Mutex
 	sessions  map[string]trace.Span
-	runs      map[string]trace.Span
+	runs      map[string]runSpan
 	tools     map[string]toolSpan
 	approvals map[string]approval
+}
+
+type runSpan struct {
+	span         trace.Span
+	conversation string
 }
 
 type toolSpan struct {
@@ -68,7 +73,7 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	if err != nil || !p.on() {
 		return nil, err
 	}
-	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]trace.Span{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
+	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
 	res, err := resource.New(ctx,
@@ -184,8 +189,8 @@ func (e *Exporter) Shutdown(ctx context.Context) {
 		unfinished(t.span)
 		delete(e.tools, id)
 	}
-	for id, span := range e.runs {
-		unfinished(span)
+	for id, r := range e.runs {
+		unfinished(r.span)
 		delete(e.runs, id)
 	}
 	for id, span := range e.sessions {

@@ -684,3 +684,60 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "Cancel otel09-${run.id}" }
         expect: { equal: { $.count: 1 } }
+
+  - id: otel-10-conditionally-required
+    name: every chat span carries the session's gen_ai.conversation.id and gen_ai.request.stream true, since every request streams, and the invoke_agent span carries gen_ai.agent.version, Zest's version, as GenAI conventions 1.41.0 require when they are known
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel10-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel10-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" }, equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo otel10-${run.id}" } } } }
+            - { anthropic: { text: "Conventions for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Check otel10-${run.id}"], env: { ZEST_HOME: "${state}/otel10-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Conventions for ${run.id}." } }
+      - id: agent-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: invoke_agent zest }
+        expect:
+          equal: { $.count: 1 }
+          present: ["$.spans[0].attributes['gen_ai.conversation.id']", "$.spans[0].resource['service.version']"]
+        save: { trace: "$.spans[0].trace_id", conversation: "$.spans[0].attributes['gen_ai.conversation.id']", version: "$.spans[0].resource['service.version']" }
+        eventually: { within: 10s, every: 250ms }
+      - id: agent-version
+        do: otel.spans
+        with: { trace_id: "${trace}", name: invoke_agent zest }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['gen_ai.agent.version']": "${version}" } }
+      - id: chat-spans
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5 }
+        expect:
+          equal:
+            $.count: 2
+            "$.spans[0].attributes['gen_ai.conversation.id']": "${conversation}"
+            "$.spans[1].attributes['gen_ai.conversation.id']": "${conversation}"
+            "$.spans[0].attributes['gen_ai.request.stream']": true
+            "$.spans[1].attributes['gen_ai.request.stream']": true
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Check otel10-${run.id}" }
+        expect: { equal: { $.count: 2 } }

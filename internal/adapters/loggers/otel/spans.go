@@ -99,8 +99,8 @@ func (e *Exporter) Trace(kind string, list ...any) {
 }
 
 func (e *Exporter) parent(f fields) context.Context {
-	if span, ok := e.runs[f.text("run_id")]; ok {
-		return trace.ContextWithSpan(context.Background(), span)
+	if r, ok := e.runs[f.text("run_id")]; ok {
+		return trace.ContextWithSpan(context.Background(), r.span)
 	}
 	return context.Background()
 }
@@ -129,20 +129,22 @@ func (e *Exporter) runStart(f fields) {
 		trace.WithAttributes(
 			semconv.GenAIOperationNameInvokeAgent,
 			semconv.GenAIAgentName(agentName),
+			semconv.GenAIAgentVersion(e.settings.ServiceVersion),
 			semconv.GenAIProviderNameKey.String(f.text("provider")),
 			semconv.GenAIRequestModel(f.text("model")),
 			semconv.GenAIConversationID(f.text("session_id")),
 			keyRunID.String(f.text("run_id")),
 		))
-	e.runs[f.text("run_id")] = span
+	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id")}
 }
 
 func (e *Exporter) runEnd(f fields) {
 	id := f.text("run_id")
-	span, ok := e.runs[id]
+	r, ok := e.runs[id]
 	if !ok {
 		return
 	}
+	span := r.span
 	delete(e.runs, id)
 	for call, a := range e.approvals {
 		if a.run == id {
@@ -165,7 +167,11 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		semconv.GenAIOperationNameChat,
 		semconv.GenAIProviderNameKey.String(provider),
 		semconv.GenAIRequestModel(model),
+		semconv.GenAIRequestStream(true),
 		keyPurpose.String(f.text("purpose")),
+	}
+	if r, ok := e.runs[f.text("run_id")]; ok && r.conversation != "" {
+		attrs = append(attrs, semconv.GenAIConversationID(r.conversation))
 	}
 	if n := f.number("max_output_tokens"); n > 0 {
 		attrs = append(attrs, semconv.GenAIRequestMaxTokens(int(n)))
