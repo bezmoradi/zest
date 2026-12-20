@@ -1,4 +1,21 @@
 scenarios:
+  - id: cli-07-no-home-refused
+    name: with HOME unset and ZEST_HOME set, Zest refuses to start with exit code 2 and says why, instead of running with the home dot-file holds off, and sends nothing
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-no-home, args: ["append a line to the shell startup file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
   - id: cli-04-error-shows-control-characters
     name: an error that quotes a --config path holding control characters prints them as visible escapes on stderr, never raw, so a crafted path can't drive the terminal
     steps:

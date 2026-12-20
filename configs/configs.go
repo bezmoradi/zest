@@ -109,6 +109,7 @@ type Paths struct {
 	State          string
 	File           string
 	Home           string
+	UserHome       string
 	ConfigVariable string
 	StateVariable  string
 }
@@ -378,17 +379,17 @@ func setCount(dst *int, v *int) {
 }
 
 func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
+	userHome := getenv("HOME")
+	if userHome == "" {
+		return Paths{}, errors.New("HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files")
+	}
 	if home := getenv("ZEST_HOME"); home != "" {
 		if !filepath.IsAbs(home) {
 			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
 		}
-		return Paths{Config: home, State: home, Home: home}, nil
+		return Paths{Config: home, State: home, Home: home, UserHome: userHome}, nil
 	}
-	userHome := getenv("HOME")
-	if userHome == "" {
-		return Paths{}, errors.New("HOME is not set, and neither is ZEST_HOME")
-	}
-	paths := Paths{}
+	paths := Paths{UserHome: userHome}
 	paths.Config, paths.ConfigVariable = xdgDir(getenv, xdgConfigVariable)
 	paths.State, paths.StateVariable = xdgDir(getenv, xdgStateVariable)
 	defaultConfig, defaultState := filepath.Join(userHome, ".config", "zest"), filepath.Join(userHome, ".local", "state", "zest")

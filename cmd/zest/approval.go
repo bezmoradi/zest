@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
@@ -48,10 +47,5 @@ func gitConfigGit(root string) (string, error) {
 }
 
 func places(paths configs.Paths) permission.Places {
-	own := zestFolders(paths)
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return permission.Places{Own: own}
-	}
-	return permission.Places{Home: home, Own: own}
+	return permission.Places{Home: paths.UserHome, Own: zestFolders(paths)}
 }
