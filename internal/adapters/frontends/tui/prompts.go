@@ -142,6 +142,9 @@ func (m *model) approvalBody() []bodyLine {
 			prose(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
+	if a.kind == promptApproval && a.req.Extension != "" {
+		add(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
+	}
 	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
 		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
 	}

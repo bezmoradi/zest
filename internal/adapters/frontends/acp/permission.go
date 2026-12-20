@@ -37,6 +37,10 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 			snapshot = s.describe(req.CallID, req.Action)
 		}
 	}
+	if req.Extension != "" {
+		title = "The extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension) + " asks: " + title
+		snapshot = s.describe(req.CallID, req.Action)
+	}
 	params := permissionParams{
 		SessionID:   s.id,
 		Title:       title,
@@ -182,6 +186,9 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 	}
 	if req.Notice != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+	}
+	if req.Extension != "" {
+		b.WriteString("\nasked by the extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension))
 	}
 	if req.Reason != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Reason))

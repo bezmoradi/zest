@@ -12,10 +12,6 @@ import (
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-func (rn *run) doorScope(callID string) domain.DoorScope {
-	return domain.DoorScope{SessionID: rn.cfg.SessionID, CallID: callID, Root: rn.cfg.SessionRoot}
-}
-
 func (rn *run) filtersFor(tool string) []domain.ActiveExtension {
 	if rn.cfg.NoFilters || rn.deps.Filters == nil {
 		return nil
@@ -145,7 +141,11 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 		if e.Unavailable != "" {
 			err = unavailable(e)
 		} else {
-			reply, err = rn.deps.Checks.Check(rn.ctx, rn.doorScope(call.ID), e, in)
+			scope := rn.doorScope(call.ID, in.Kind, prepared.Tool)
+			reply, err = rn.deps.Checks.Check(rn.ctx, scope, rn.doorKeeper(), e, in)
+			if derr := rn.doorsEnded(scope, e.Name); derr != nil {
+				return notRun(domain.NotRunInterrupted), haltFor(derr), true
+			}
 		}
 		run := domain.ExtensionRun{Entry: e.Name, SHA256: e.SHA256, Kind: in.Kind, CallID: call.ID, Duration: time.Since(started)}
 		if err != nil {
@@ -232,7 +232,11 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 			err = unavailable(f)
 		} else {
 			in := domain.FilterInput{Tool: a.prepared.Tool, CallID: a.id, Root: rn.cfg.SessionRoot, Raw: current.ForExtension(rn.cfg.HiddenKeys, f.MaxInputBytes)}
-			reply, err = rn.deps.Filters.Filter(rn.ctx, rn.doorScope(a.id), f, in)
+			scope := rn.doorScope(a.id, domain.KindOutputFilter, a.prepared.Tool)
+			reply, err = rn.deps.Filters.Filter(rn.ctx, scope, rn.doorKeeper(), f, in)
+			if derr := rn.doorsEnded(scope, f.Name); derr != nil {
+				return haltFor(derr)
+			}
 		}
 		run := domain.ExtensionRun{Entry: f.Name, SHA256: f.SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Duration: time.Since(started), InBytes: current.TotalBytes(), Original: path}
 		if err != nil {

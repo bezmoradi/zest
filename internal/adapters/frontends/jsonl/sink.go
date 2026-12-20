@@ -54,7 +54,7 @@ func New(cfg Config) *Sink {
 func (s *Sink) Emit(ev domain.Event) error {
 	if ev.ParentCallID != "" {
 		switch ev.Kind {
-		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventNotice:
+		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventExtensionIO, domain.EventNotice:
 		default:
 			return nil
 		}
@@ -87,6 +87,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.hookRun(ev)
 	case domain.EventExtensionRun:
 		return s.extensionRun(ev)
+	case domain.EventExtensionIO:
+		return s.extensionIO(ev)
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventRecovery:

@@ -13,7 +13,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
-func withHooks(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
+func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
+	ws.DoorCommands = bash.NewDoorCommands(bashConfig(cfg, root, sh, sanitizer))
 	if len(cfg.User.Hooks) == 0 {
 		return ws
 	}

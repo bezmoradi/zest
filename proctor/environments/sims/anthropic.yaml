@@ -74,3 +74,12 @@ routes:
         has_more: false
         first_id: claude-opus-5-5
         last_id: claude-opus-5-5
+  - id: wx_http_get
+    match: { method: GET, path: /wx/http-get }
+    respond: { status: 200, json: { got: wx-http-get } }
+  - id: wx_http_post
+    match: { method: POST, path: /wx/http-post }
+    respond: { status: 201, json: { posted: true } }
+  - id: wx_http_redirect
+    match: { method: GET, path: /wx/http-redirect }
+    respond: { status: 302, headers: { Location: "http://not-granted.test/x" } }

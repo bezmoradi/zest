@@ -370,7 +370,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	ws := withHooks(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
+	ws := withCommands(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
 	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}

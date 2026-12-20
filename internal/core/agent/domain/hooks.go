@@ -50,6 +50,7 @@ type HookInput struct {
 	Tool        string
 	ToolInput   []byte
 	Action      permission.Action
+	Extension   string
 }
 
 type HookStatus int

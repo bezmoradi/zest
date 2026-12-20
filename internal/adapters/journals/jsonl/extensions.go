@@ -51,3 +51,61 @@ func decodeExtension(w wireEntry, e *domain.Entry) error {
 	}
 	return nil
 }
+
+type wireDoor struct {
+	Entry         string   `json:"entry"`
+	Kind          string   `json:"kind"`
+	Door          string   `json:"door"`
+	Error         string   `json:"error,omitzero"`
+	Message       string   `json:"message,omitzero"`
+	Argv          []string `json:"argv,omitzero"`
+	Cwd           string   `json:"cwd,omitzero"`
+	ExitCode      *int     `json:"exit_code,omitzero"`
+	Decision      string   `json:"decision,omitzero"`
+	Method        string   `json:"method,omitzero"`
+	URL           string   `json:"url,omitzero"`
+	Status        int      `json:"status,omitzero"`
+	SentBytes     int64    `json:"sent_bytes,omitzero"`
+	ReceivedBytes int64    `json:"received_bytes,omitzero"`
+	Remote        string   `json:"remote,omitzero"`
+	DurationMS    int64    `json:"duration_ms"`
+}
+
+func encodeDoor(w *wireEntry, e domain.Entry) {
+	d := e.Door
+	w.CallID = e.CallID
+	door := &wireDoor{
+		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Cwd: d.Dir, Decision: d.Decision,
+		Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes, Remote: d.Remote, DurationMS: d.DurationMS,
+	}
+	if d.Ran {
+		code := d.ExitCode
+		door.ExitCode = &code
+	}
+	w.Door = door
+}
+
+func decodeDoor(w wireEntry, e *domain.Entry) error {
+	d := w.Door
+	if d == nil || d.Entry == "" || w.CallID == "" {
+		return errors.New("an extension_io record without its extension or call")
+	}
+	if !slices.Contains(domain.ExtensionRunKinds, d.Kind) {
+		return fmt.Errorf("an extension_io record with an unknown kind %q", d.Kind)
+	}
+	if !slices.Contains(domain.DoorRecordDoors, d.Door) {
+		return fmt.Errorf("an extension_io record with an unknown door %q", d.Door)
+	}
+	if d.Error != "" && !slices.Contains(domain.DoorRecordErrors, d.Error) {
+		return fmt.Errorf("an extension_io record with an unknown error %q", d.Error)
+	}
+	e.Door = domain.DoorRecord{
+		Entry: d.Entry, Kind: d.Kind, Door: d.Door, Error: d.Error, Message: d.Message, Argv: d.Argv, Dir: d.Cwd, Ran: d.ExitCode != nil,
+		Decision: d.Decision, Method: d.Method, URL: d.URL, Status: d.Status, SentBytes: d.SentBytes, ReceivedBytes: d.ReceivedBytes,
+		Remote: d.Remote, DurationMS: d.DurationMS,
+	}
+	if d.ExitCode != nil {
+		e.Door.ExitCode = *d.ExitCode
+	}
+	return nil
+}

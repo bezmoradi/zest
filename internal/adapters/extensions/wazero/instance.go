@@ -83,8 +83,8 @@ type runFailure struct {
 
 func (f *runFailure) Error() string { return f.detail }
 
-func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.CompiledModule, e domain.ActiveExtension, limitBytes uint64, stdin []byte, stdout *capturedOutput) error {
-	ctx, refused := instanceContext(context.WithValue(ctx, callKey{}, &hostCall{}), limitBytes)
+func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.CompiledModule, e domain.ActiveExtension, door *doorCall, limitBytes uint64, stdin []byte, stdout *capturedOutput) error {
+	ctx, refused := instanceContext(context.WithValue(ctx, callKey{}, &hostCall{door: door}), limitBytes)
 	stderr := &capturedOutput{limit: stderrKeptBytes}
 	config := wazero.NewModuleConfig().
 		WithName("").
@@ -98,6 +98,9 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		if cerr := module.Close(context.WithoutCancel(ctx)); cerr != nil {
 			err = errors.Join(err, cerr)
 		}
+	}
+	if door != nil && door.fatal != nil {
+		return door.fatal
 	}
 	if err == nil {
 		return nil
@@ -161,6 +164,7 @@ type callKey struct{}
 
 type hostCall struct {
 	pending []byte
+	door    *doorCall
 }
 
 func instantiateHost(ctx context.Context, r wazero.Runtime) error {
@@ -169,7 +173,7 @@ func instantiateHost(ctx context.Context, r wazero.Runtime) error {
 	out := []api.ValueType{api.ValueTypeI32}
 	b.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(hostResultCall), i32, out).Export(hostResult)
 	for name := range hostDoors {
-		b.NewFunctionBuilder().WithGoModuleFunction(api.GoModuleFunc(hostDoorCall), i32, out).Export(name)
+		b.NewFunctionBuilder().WithGoModuleFunction(doorFunction(name), i32, out).Export(name)
 	}
 	_, err := b.Instantiate(ctx)
 	return err
@@ -181,16 +185,6 @@ func callOf(ctx context.Context) *hostCall {
 		panic("a zest host function ran outside an extension request")
 	}
 	return call
-}
-
-func hostDoorCall(ctx context.Context, mod api.Module, stack []uint64) {
-	call := callOf(ctx)
-	ptr, size := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
-	if _, ok := mod.Memory().Read(ptr, size); !ok {
-		panic("a zest host function was given a request outside the extension's memory")
-	}
-	call.pending = notInDescribe()
-	stack[0] = api.EncodeU32(uint32(len(call.pending)))
 }
 
 func hostResultCall(ctx context.Context, mod api.Module, stack []uint64) {
@@ -210,7 +204,7 @@ func hostResultCall(ctx context.Context, mod api.Module, stack []uint64) {
 }
 
 func notInDescribe() []byte {
-	return fmt.Appendf(nil, `{"error":{"code":"not_in_describe","message":"no door is open while Zest asks the extension to describe itself",%s},%s}`, noise(), noise())
+	return refused(domain.DoorNotInDescribe, "no door is open while Zest asks the extension to describe itself").encode()
 }
 
 func noise() string {

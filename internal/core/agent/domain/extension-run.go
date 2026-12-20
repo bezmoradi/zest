@@ -45,12 +45,6 @@ const (
 	LocationProtected = "protected"
 )
 
-type DoorScope struct {
-	SessionID string
-	CallID    string
-	Root      string
-}
-
 type ActiveExtension struct {
 	Name          string
 	SHA256        string

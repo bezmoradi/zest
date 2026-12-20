@@ -184,6 +184,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		BuilderNotes:       sess.workspace.BuilderNotes,
 		Filters:            s.deps.Filters,
 		Checks:             s.deps.Checks,
+		DoorCommands:       sess.workspace.DoorCommands,
 		Sanitizer:          s.deps.Sanitizer,
 	}, Config{
 		Model:                 sess.Info.Model,

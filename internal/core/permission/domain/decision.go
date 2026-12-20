@@ -30,6 +30,7 @@ const (
 	SourceBuilder       Source = "builder"
 	SourceExtension     Source = "extension"
 	SourceExtensionTool Source = "extension-tool"
+	SourceExtensionExec Source = "extension-exec"
 )
 
 type Decision struct {
@@ -56,6 +57,7 @@ type ApprovalRequest struct {
 	Batch                []ApprovalRequest
 	Asker                string
 	Agent                string
+	Extension            string
 	Waiting              func() int
 }
 

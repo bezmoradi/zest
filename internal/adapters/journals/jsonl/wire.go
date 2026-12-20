@@ -80,6 +80,7 @@ type wireEntry struct {
 	Builder     *bool          `json:"builder,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	Extension   *wireExtension `json:"extension,omitzero"`
+	Door        *wireDoor      `json:"door,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`

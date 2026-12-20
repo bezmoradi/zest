@@ -27,6 +27,8 @@ const (
 	EventWeb
 	EventExtensionRun
 	EventHookStarted
+	EventDoorLine
+	EventExtensionIO
 )
 
 type RecoveryStatus int
@@ -92,4 +94,6 @@ type Event struct {
 	Recovery        RecoveredCall
 	Web             conversation.WebCall
 	Extension       ExtensionRun
+	Door            DoorLine
+	DoorUse         DoorUse
 }

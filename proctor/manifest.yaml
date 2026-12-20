@@ -5,6 +5,8 @@ specifications:
     path: specs/wasm-kinds.yaml
   - id: wasm-doors
     path: specs/wasm-doors.yaml
+  - id: wasm-exec-http
+    path: specs/wasm-exec-http.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print

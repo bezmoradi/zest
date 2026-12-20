@@ -38,6 +38,8 @@ func (rn *run) helper(h helperRun) *Runner {
 		Filters:   rn.deps.Filters,
 		Checks:    rn.deps.Checks,
 		Sanitizer: rn.deps.Sanitizer,
+
+		DoorCommands: rn.deps.DoorCommands,
 	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),
@@ -54,6 +56,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
+		ChangesClosed:         true,
 	}
 	cfg.LeftReadOnly = rn.readOnlyRun
 	if h.toolRecords && rn.deps.Journal != nil {

@@ -45,6 +45,7 @@ const (
 	RecordSnapshotBefore      RecordType = "snapshot_before"
 	RecordSnapshotAfter       RecordType = "snapshot_after"
 	RecordExtensionRun        RecordType = "extension_run"
+	RecordExtensionIO         RecordType = "extension_io"
 )
 
 const (
@@ -101,6 +102,7 @@ type Entry struct {
 	Snapshot     string
 	Undo         UndoRecord
 	Extension    ExtensionRecord
+	Door         DoorRecord
 
 	Model    string
 	ReadOnly bool
@@ -312,6 +314,31 @@ type ExtensionRecord struct {
 	InBytes    int64
 	OutBytes   int64
 	Original   string
+}
+
+var (
+	DoorRecordDoors  = []string{"exec", "http"}
+	DoorRecordErrors = []string{"bad_request", "too_large", "timed_out", "cancelled", "denied", "read_only", "limit", "failed"}
+)
+
+type DoorRecord struct {
+	Entry         string
+	Kind          string
+	Door          string
+	Error         string
+	Message       string
+	Argv          []string
+	Dir           string
+	ExitCode      int
+	Ran           bool
+	Decision      string
+	Method        string
+	URL           string
+	Status        int
+	SentBytes     int64
+	ReceivedBytes int64
+	Remote        string
+	DurationMS    int64
 }
 
 type Setting struct {

@@ -58,7 +58,7 @@ type request struct {
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -69,6 +69,8 @@ func describeKinds(d *description) {
 	switch variant {
 	case "guard":
 		d.Kinds = map[string]any{"command_check": empty, "edit_check": empty}
+	case "door-runner":
+		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command", "read"}}, "command_check": empty}
 	case "every-source":
 		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command", "background", "read", "search", "skill", "mcp", "explore"}}}
 	case "json-tools":
@@ -118,6 +120,12 @@ func serve(line []byte) bool {
 		os.Exit(3)
 	}
 	switch {
+	case variant == "door-runner" && req.OutputFilter != nil && req.OutputFilter.Command != nil:
+		respond("output_filter", map[string]any{"action": "replace", "command": replacement("command", doorFilter(req.OutputFilter.Command.Stdout.Head))})
+	case variant == "door-runner" && req.OutputFilter != nil && req.OutputFilter.Read != nil:
+		respond("output_filter", map[string]any{"action": "replace", "read": replacement("read", doorFilter(req.OutputFilter.Read.Text.Head))})
+	case variant == "door-runner" && req.CommandCheck != nil:
+		doorCheck(req.CommandCheck.Line)
 	case req.OutputFilter != nil:
 		filter(req)
 	case req.CommandCheck != nil:

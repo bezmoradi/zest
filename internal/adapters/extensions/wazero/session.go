@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -30,9 +31,10 @@ type kept struct {
 }
 
 type Session struct {
-	loader *Loader
-	mu     sync.Mutex
-	kept   map[string]kept
+	loader    *Loader
+	mu        sync.Mutex
+	kept      map[string]kept
+	transport *http.Transport
 }
 
 var (
@@ -42,7 +44,7 @@ var (
 )
 
 func (l *Loader) NewSession() *Session {
-	return &Session{loader: l, kept: map[string]kept{}}
+	return &Session{loader: l, kept: map[string]kept{}, transport: newHTTPTransport()}
 }
 
 func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.LoadedExtension, error) {
@@ -75,7 +77,7 @@ func (s *Session) module(e domain.ActiveExtension) (kept, error) {
 	return k, nil
 }
 
-func (s *Session) run(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, kind string, payload map[string]any, maxOutput int) (jsontext.Value, error) {
+func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, kind string, payload map[string]any, maxOutput int) (jsontext.Value, error) {
 	k, err := s.module(e)
 	if err != nil {
 		return nil, err
@@ -98,11 +100,12 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, e domain.Acti
 	}
 	defer func() { <-s.loader.slots }()
 	timeout := time.Duration(k.description.Resources.TimeoutSeconds) * time.Second
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	runCtx, timer, stop := newRequestTimer(ctx, timeout)
+	defer stop()
+	door := &doorCall{session: s, scope: scope, keeper: doors, ext: e, timer: timer}
 	stdout := &capturedOutput{limit: max(minAnswerBytes, answerPerOutput*maxOutput)}
 	limit := uint64(k.description.Resources.MemoryMiB) << 20
-	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, limit, append(stdin, '\n'), stdout); err != nil {
+	if err := runInstance(runCtx, s.loader.runtime, k.compiled, e, door, limit, append(stdin, '\n'), stdout); err != nil {
 		failure, ok := errors.AsType[*runFailure](err)
 		switch {
 		case ctx.Err() != nil:

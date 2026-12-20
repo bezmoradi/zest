@@ -27,6 +27,8 @@ const (
 	detailToolbox       = "a toolbox lookup only reads the list of tools Zest already has"
 	detailOwnNotes      = "it only writes this session's own notes, which Zest keeps in its state folder"
 	detailSavedOutput   = "a read of this session's saved full output"
+	detailExtensionExec = "autopilot would run this command without asking, so an extension's command runs too"
+	detailNobodyAnswers = "needs your answer, and nobody can answer"
 	detailExtensionTool = "the extension holds no asking door open in this conversation and no folder outside the project"
 )
 
@@ -146,6 +148,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
 		req.Shell = p.cfg.Classifier.Classify(domain.Script{Text: req.Action.Command}, req.SessionRoot)
 	}
+	if req.Action.Kind == domain.ActionCommand && req.Extension != "" {
+		return p.extensionExec(ctx, req)
+	}
 	if d, ok := p.granted(&req); ok {
 		return d, nil
 	}
@@ -164,6 +169,30 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		}
 	}
 	return p.ask(ctx, req)
+}
+
+func (p *Policy) extensionExec(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
+	if d, ok := p.automatic(ctx, &req); ok {
+		return d, nil
+	}
+	hold := domain.HoldUnreadable
+	if p.cfg.Classifier != nil {
+		hold = p.commandHold(req.Shell, req.SessionRoot, 0)
+	}
+	if hold == "" {
+		return domain.Decision{Allowed: true, Source: domain.SourceExtensionExec, Detail: detailExtensionExec}, nil
+	}
+	if req.Reason == "" {
+		req.Reason = hold
+	}
+	if p.cfg.NeverAsks != "" {
+		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: detailNobodyAnswers, Reason: req.Reason}, nil
+	}
+	d, err := p.ask(ctx, req)
+	if d.Source == domain.SourceNoChannel {
+		d.Detail = detailNobodyAnswers
+	}
+	return d, err
 }
 
 func (p *Policy) extensionAsks(c domain.ExtensionCall) bool {

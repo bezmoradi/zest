@@ -7,5 +7,5 @@ import (
 )
 
 type FilterRunner interface {
-	Filter(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, in domain.FilterInput) (domain.FilterReply, error)
+	Filter(ctx context.Context, scope domain.DoorScope, doors DoorKeeper, e domain.ActiveExtension, in domain.FilterInput) (domain.FilterReply, error)
 }

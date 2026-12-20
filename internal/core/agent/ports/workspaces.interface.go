@@ -21,6 +21,7 @@ type Workspace struct {
 	BuilderTools  ToolRegistry
 	BuilderNotes  SessionNotes
 	Watch         ShellWatch
+	DoorCommands  DoorCommands
 }
 
 type Workspaces interface {

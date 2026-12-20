@@ -140,6 +140,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Instructions: rn.deps.Instructions,
 		Filters:      rn.deps.Filters,
 		Checks:       rn.deps.Checks,
+		DoorCommands: rn.deps.DoorCommands,
 		Sanitizer:    rn.deps.Sanitizer,
 	}
 	if rn.deps.Journal != nil {

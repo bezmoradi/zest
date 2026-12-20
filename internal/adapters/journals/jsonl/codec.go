@@ -67,6 +67,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordSnapshotBefore:  true,
 	domain.RecordSnapshotAfter:   true,
 	domain.RecordExtensionRun:    true,
+	domain.RecordExtensionIO:     true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -384,6 +385,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodeHook(&w, e)
 	case domain.RecordExtensionRun:
 		encodeExtension(&w, e)
+	case domain.RecordExtensionIO:
+		encodeDoor(&w, e)
 	case domain.RecordHookStarted:
 		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
@@ -877,6 +880,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		}
 	case domain.RecordExtensionRun:
 		if err := decodeExtension(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
+	case domain.RecordExtensionIO:
+		if err := decodeDoor(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
 	case domain.RecordHookStarted:

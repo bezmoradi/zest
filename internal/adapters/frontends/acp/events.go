@@ -57,6 +57,12 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.hookRun(ev.Hook)
 	case agentdomain.EventExtensionRun:
 		s.extensionRun(ev.Extension)
+	case agentdomain.EventDoorLine:
+		level := "info"
+		if ev.Door.Refused {
+			level = "warning"
+		}
+		s.notice(level, "⚑ "+ev.Door.Text)
 	case agentdomain.EventReview:
 		s.reviewProgress(ev.Review)
 	case agentdomain.EventWeb:

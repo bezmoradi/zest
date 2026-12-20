@@ -7,5 +7,5 @@ import (
 )
 
 type CheckRunner interface {
-	Check(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, in domain.CheckInput) (domain.CheckReply, error)
+	Check(ctx context.Context, scope domain.DoorScope, doors DoorKeeper, e domain.ActiveExtension, in domain.CheckInput) (domain.CheckReply, error)
 }

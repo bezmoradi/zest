@@ -27,6 +27,7 @@ type hookInput struct {
 	CallID    string         `json:"tool_use_id,omitzero"`
 	ToolInput jsontext.Value `json:"tool_input,omitzero"`
 	Action    *hookAction    `json:"action,omitzero"`
+	Extension string         `json:"extension,omitzero"`
 }
 
 type hookAction struct {
@@ -127,9 +128,18 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 }
 
 func encodeHookInput(in domain.HookInput) ([]byte, error) {
-	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool}
+	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool, Extension: in.Extension}
 	if in.Event != domain.HookTurnEnd {
 		w.ToolInput = jsontext.Value(in.ToolInput)
+		if in.Extension != "" {
+			command, err := json.Marshal(struct {
+				Command string `json:"command"`
+			}{in.Action.Command})
+			if err != nil {
+				return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
+			}
+			w.ToolInput = command
+		}
 		action, err := encodeHookAction(in.Action)
 		if err != nil {
 			return nil, err

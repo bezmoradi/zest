@@ -1,0 +1,67 @@
+//go:build wasip1
+
+package main
+
+import (
+	"strings"
+	"unsafe"
+)
+
+const maxCheckMessage = 500
+
+var (
+	doorFuncs  = map[string]func(unsafe.Pointer, uint32) uint32{}
+	doorResult func(uint32) []byte
+)
+
+func callDoor(door, request string) string {
+	call, ok := doorFuncs[door]
+	if !ok || doorResult == nil {
+		return "no-import:" + door
+	}
+	data := []byte(request)
+	var ptr unsafe.Pointer
+	if len(data) > 0 {
+		ptr = unsafe.Pointer(&data[0])
+	}
+	n := call(ptr, uint32(len(data)))
+	return string(doorResult(n))
+}
+
+func runDoors(lines []string) []string {
+	var out []string
+	for _, l := range lines {
+		door, request, ok := strings.Cut(strings.TrimSpace(l), " ")
+		if !ok {
+			continue
+		}
+		times := 1
+		if rest, found := strings.CutPrefix(door, "x1001:"); found {
+			door, times = rest, 1001
+		}
+		var answer string
+		for range times {
+			answer = callDoor(door, request)
+		}
+		out = append(out, answer)
+	}
+	return out
+}
+
+func doorFilter(text string) string {
+	return strings.Join(runDoors(strings.Split(text, "\n")), "\n") + "\n"
+}
+
+func doorCheck(line string) {
+	_, spec, found := strings.Cut(line, "##")
+	if !found {
+		respond("command_check", map[string]any{"action": "pass"})
+		return
+	}
+	message := strings.Join(runDoors(strings.Split(spec, "##")), " | ")
+	message = strings.ReplaceAll(message, "\n", " ")
+	if len(message) > maxCheckMessage {
+		message = message[:maxCheckMessage]
+	}
+	respond("command_check", map[string]any{"action": "warn", "message": message})
+}

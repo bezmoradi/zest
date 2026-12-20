@@ -148,6 +148,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitWeb(ev)
 	case agentdomain.EventExtensionRun:
 		m.commitExtensionRun(ev.Extension)
+	case agentdomain.EventDoorLine:
+		m.commitDoorUse(ev.Door)
 	case agentdomain.EventNotice:
 		if _, held := m.afterHooks[ev.CallID]; held && ev.CallID != "" {
 			text := m.sanitize(m.shortFolders(ev.Text))

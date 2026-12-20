@@ -52,9 +52,10 @@ type Deps struct {
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes
 
-	Filters   ports.FilterRunner
-	Checks    ports.CheckRunner
-	Sanitizer contracts.Sanitizer
+	Filters      ports.FilterRunner
+	Checks       ports.CheckRunner
+	DoorCommands ports.DoorCommands
+	Sanitizer    contracts.Sanitizer
 }
 
 type Config struct {
@@ -101,6 +102,7 @@ type Config struct {
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
+	ChangesClosed         bool
 }
 
 type Runner struct {
@@ -253,6 +255,7 @@ type run struct {
 	offered         []conversation.ToolSpec
 	prompt          string
 	task            *task
+	doors           *doorKeeper
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {

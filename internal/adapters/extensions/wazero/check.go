@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 )
 
 type checkAnswer struct {
@@ -12,7 +13,7 @@ type checkAnswer struct {
 	Reason  *string `json:"reason,omitzero"`
 }
 
-func (s *Session) Check(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, in domain.CheckInput) (domain.CheckReply, error) {
+func (s *Session) Check(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, in domain.CheckInput) (domain.CheckReply, error) {
 	payload := map[string]any{"call_id": in.CallID, "root": in.Root}
 	switch {
 	case in.Command != nil:
@@ -38,7 +39,7 @@ func (s *Session) Check(ctx context.Context, scope domain.DoorScope, e domain.Ac
 			payload["after"] = stream(*e.After)
 		}
 	}
-	raw, err := s.run(ctx, scope, e, in.Kind, payload, maxCheckText)
+	raw, err := s.run(ctx, scope, doors, e, in.Kind, payload, maxCheckText)
 	if err != nil {
 		return domain.CheckReply{}, err
 	}

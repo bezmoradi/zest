@@ -86,6 +86,8 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 			return nil
 		}
 		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Extension.Line()))
+	case domain.EventDoorLine:
+		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Door.Text))
 	case domain.EventNotice:
 		line := "zest: " + s.cfg.Sanitizer.Sanitize(ev.Text)
 		if _, held := s.afterHooks[ev.CallID]; held && ev.CallID != "" {

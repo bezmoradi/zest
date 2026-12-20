@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 )
 
 type commandReplacement struct {
@@ -21,7 +22,7 @@ type filterAnswer struct {
 	Read    *textReplacement    `json:"read,omitzero"`
 }
 
-func (s *Session) Filter(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, in domain.FilterInput) (domain.FilterReply, error) {
+func (s *Session) Filter(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, in domain.FilterInput) (domain.FilterReply, error) {
 	payload := map[string]any{
 		"tool":             in.Tool,
 		"call_id":          in.CallID,
@@ -51,7 +52,7 @@ func (s *Session) Filter(ctx context.Context, scope domain.DoorScope, e domain.A
 		}
 		payload[domain.SourceRead] = object(read)
 	}
-	raw, err := s.run(ctx, scope, e, domain.KindOutputFilter, payload, in.Raw.MaxOutputBytes)
+	raw, err := s.run(ctx, scope, doors, e, domain.KindOutputFilter, payload, in.Raw.MaxOutputBytes)
 	if err != nil {
 		return domain.FilterReply{}, err
 	}

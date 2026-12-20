@@ -843,6 +843,108 @@
           "const": 1
         },
         "type": {
+          "const": "extension_io"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output_filter",
+            "command_check",
+            "edit_check",
+            "tool"
+          ]
+        },
+        "door": {
+          "enum": [
+            "exec",
+            "http"
+          ]
+        },
+        "error": {
+          "enum": [
+            "bad_request",
+            "too_large",
+            "timed_out",
+            "cancelled",
+            "denied",
+            "read_only",
+            "limit",
+            "failed"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sent_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "received_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remote": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "door",
+        "duration_ms"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "output_limit_continue"
         },
         "try": {

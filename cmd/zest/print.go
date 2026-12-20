@@ -191,7 +191,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := emitNotices(sink, extensions.notices); err != nil {
 		return agentdomain.ExitError, err
 	}
-	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
+	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err

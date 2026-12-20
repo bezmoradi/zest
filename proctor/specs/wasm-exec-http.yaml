@@ -1,0 +1,372 @@
+tables:
+  - id: ext-102
+    name: "an extension's exec runs argv without a shell and returns its exit code and output, the deny list refuses a command, a command outliving its timeout is stopped at it, and a cwd leaving the session root or an unknown field is bad_request; each use shows a transcript line"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"sh\",\"-c\",\"echo hi-${run.id}; exit 3\"]}\nexec {\"argv\":[\"touch\",\"ext102-${run.id}-denied\"]}\nexec {\"argv\":[\"sleep\",\"5\"],\"timeout_seconds\":1}\nexec {\"argv\":[\"true\"],\"cwd\":\"../\"}\nexec {\"argv\":[\"true\"],\"nope\":1}\nWX"} } } }
+            - { anthropic: { text: "Exec ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-102-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }\n\n[permissions]\ndeny = [[\"touch\", \"ext102-${run.id}-denied\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-102-${run.id}", "project", "--autopilot", "Exec for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Exec ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ran: sh -c 'echo hi-${run.id}; exit 3' (exit 3, ", "⚑ x ran: sleep 5 (timed_out: timed out after 1.0 s)", "⚑ x was refused exec touch ext102-${run.id}-denied (the user's rule"] }
+          at_most: { $.duration_ms: 4500 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"exit_code\":3,\"stderr\":\"\",\"stderr_omitted_bytes\":0,\"stdout\":\"hi-${run.id}\\n\",\"stdout_omitted_bytes\":0}", "\"code\":\"denied\",\"message\":\"the user's rule [\\\"touch\\\", \\\"ext102-${run.id}-denied\\\"] in permissions.deny", "\"code\":\"timed_out\"", "\"code\":\"bad_request\",\"message\":\"cwd \\\"../\\\" must stay inside the session root\"}", "\"code\":\"bad_request\",\"message\":\"unknown member /nope\"}"] }
+    columns: [case]
+    rows:
+      - [ext-102]
+  - id: ext-102-jsonl
+    name: "every exec use is an extension_io record in JSONL with the extension, kind, door, argv, cwd, exit code and the decision's source, valid against the strict schema"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"echo\",\"jl-${run.id}\"]}\nWX"} } } }
+            - { anthropic: { text: "Jsonl ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-102-jsonl-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-102-jsonl-${run.id}", project, --autopilot, "Jsonl for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, argv: [echo, "jl-${run.id}"], cwd: ".", exit_code: 0, decision: extension-exec }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"stdout\":\"jl-${run.id}\\n\""] }
+    columns: [case]
+    rows:
+      - [ext-102-jsonl]
+  - id: ext-103
+    name: "in read-only mode a filter's exec answers read_only and runs nothing, while the filter itself still runs"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext103-${run.id}.txt", "exec {\"argv\":[\"touch\",\"ext103-${run.id}-ran\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext103-${run.id}.txt" }
+        expect: { contains: { $.text: "touch" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "ext103-${run.id}.txt"} } } }
+            - { anthropic: { text: "Read only ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-103-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-103-${run.id}", "project", "--read-only", "Read only for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read only ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused exec touch ext103-${run.id}-ran (the door is closed in this conversation)"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"read_only\""] }
+    columns: [case]
+    rows:
+      - [ext-103]
+  - id: ext-121
+    name: "an extension's command that autopilot would ask for (git push, a write to a home settings file, sudo, zest extension) asks under autopilot too, so with nobody to answer each is denied, while true runs without asking"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext-121-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"sh\",\"-c\",\"echo x >> ~/.bashrc\"]}\nexec {\"argv\":[\"sudo\",\"true\"]}\nexec {\"argv\":[\"zest\",\"extension\",\"list\"]}\nexec {\"argv\":[\"true\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext-121-${run.id}.txt" }
+        expect: { contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "ext-121-${run.id}.txt"} } } }
+            - { anthropic: { text: "Asked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-121-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-121-${run.id}", "project", "--autopilot", "Ask for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Asked ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\",\"message\":\"needs your answer, and nobody can answer\"}", "\"exit_code\":0,\"stderr\":\"\""] }
+    columns: [case]
+    rows:
+      - [ext-121]
+  - id: ext-121-off
+    name: "with autopilot off an extension's plain command still runs without asking, and the commands autopilot would ask for are denied with nobody to answer"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext-121-off-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\nexec {\"argv\":[\"sh\",\"-c\",\"echo x >> ~/.bashrc\"]}\nexec {\"argv\":[\"sudo\",\"true\"]}\nexec {\"argv\":[\"zest\",\"extension\",\"list\"]}\nexec {\"argv\":[\"true\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext-121-off-${run.id}.txt" }
+        expect: { contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "ext-121-off-${run.id}.txt"} } } }
+            - { anthropic: { text: "Asked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-121-off-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-121-off-${run.id}", "project", "Ask for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Asked ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\",\"message\":\"needs your answer, and nobody can answer\"}", "\"exit_code\":0,\"stderr\":\"\""] }
+    columns: [case]
+    rows:
+      - [ext-121-off]
+  - id: ext-121-allow
+    name: "an allowlist entry lets an extension's git push run without asking"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext121a-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext121a-${run.id}.txt" }
+        expect: { contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "ext121a-${run.id}.txt"} } } }
+            - { anthropic: { text: "Allowed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-121-allow-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }\n\n[permissions]\nallow = [[\"git\", \"push\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-121-allow-${run.id}", "project", "--autopilot", "Allow for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Allowed ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ran: git push (exit "] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"ok\":{"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\""] }
+    columns: [case]
+    rows:
+      - [ext-121-allow]
+  - id: ext-133
+    name: "an extension's command goes to the user's before_tool hooks first, as a bash call with the extension's name; a hook that blocks makes the door answer denied with the hook's reason and the command never runs"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"sh\",\"-c\",\"echo ok-${run.id}\"]}\nexec {\"argv\":[\"terraform\",\"apply\",\"-auto-approve\"]}\nWX"} } } }
+            - { anthropic: { text: "Hooked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-133-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"sh\", \"-c\", \"cat >> ext133-${run.id}.jsonl; echo >> ext133-${run.id}.jsonl; if grep -q command.:.terraform ext133-${run.id}.jsonl; then echo terraform needs a human >&2; exit 1; fi\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-133-${run.id}", "project", "--autopilot", "Hook for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hooked ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ran: sh -c 'echo ok-${run.id}' (exit 0, ", "⚑ x was refused exec terraform apply -auto-approve ("] }
+      - id: hook-input
+        do: files.read
+        with: { root: project, path: "ext133-${run.id}.jsonl" }
+        expect:
+          contains: { $.text: ["\"tool_name\":\"bash\"", "\"tool_input\":{\"command\":\"terraform apply -auto-approve\"}", "\"extension\":\"x\"", "\"tool_input\":{\"command\":\"sh -c 'echo ok-${run.id}'\"}"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"stdout\":\"ok-${run.id}\\n\"", "\"code\":\"denied\",\"message\":\""] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\"exit_code\":127"] }
+    columns: [case]
+    rows:
+      - [ext-133]
+  - id: ext-118
+    name: "a request makes at most 1,000 recorded operations: the 1,001st exec answers limit and runs nothing, and the transcript shows 20 lines and one closing line"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nx1001:exec {\"argv\":[\"true\"]}\nWX"} } } }
+            - { anthropic: { text: "Capped ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-118-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-118-${run.id}", "project", "--autopilot", "Cap for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Capped ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x: 980 more operations in this request (see the journal)"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"limit\",\"message\":\"this request already made 1000 recorded operations\"}"] }
+    columns: [case]
+    rows:
+      - [ext-118]
+  - id: ext-131
+    name: "a granted env value of 8 bytes or more is hidden in door records and transcript lines as [env:NAME]"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<WX\nexec {\"argv\":[\"echo\",\"$GITHUB_TOKEN\"]}\nWX"} } } }
+            - { anthropic: { text: "Hidden ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-131-${run.id}", x, "wasm:door-exec-env", pin, "grants = [\"exec\", \"env:GITHUB_TOKEN\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-131-${run.id}", "project", "--autopilot", "Hide for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hidden ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ran: echo '[env:GITHUB_TOKEN]' (exit 0, "] }
+          excludes: { $.stderr_text: ["wx-github-token-dummy"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"stdout\":\"wx-github-token-dummy\\n\""] }
+    columns: [case]
+    rows:
+      - [ext-131]
+  - id: ext-101
+    name: "an extension's http reaches a granted host with any method and a binary body, refuses a host not granted and a redirect to one, matches a host after lowercasing and dropping a trailing dot, and refuses a non-ASCII name and another scheme; each use shows a line and the query string never reaches the transcript"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<WX\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-get?token=q-${run.id}\"}\nhttp {\"method\":\"POST\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-post\",\"headers\":[[\"Content-Type\",\"application/octet-stream\"]],\"body_base64\":\"AAEC/w==\"}\nhttp {\"method\":\"GET\",\"url\":\"http://localhost:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"$ANTHROPIC_BASE_URL/wx/http-redirect\"}\nhttp {\"method\":\"GET\",\"url\":\"http://API.EXAMPLE.TEST.:1/x\"}\nhttp {\"method\":\"GET\",\"url\":\"http://b\\u00fccher.test/x\"}\nhttp {\"method\":\"GET\",\"url\":\"ftp://127.0.0.1/x\"}\nWX"} } } }
+            - { anthropic: { text: "Fetched ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-101-${run.id}", x, "wasm:door-http", pin, "grants = [\"http:127.0.0.1\", \"http:anthropic-sim\", \"http:api.example.test\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-101-${run.id}", "project", "--autopilot", "Fetch for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Fetched ${run.id}.\n" }
+          contains: { $.stderr_text: ["(200)", "(201)", "⚑ x was refused http GET localhost:1 (the host localhost isn't granted)"] }
+          matches: { $.stderr_text: "(?s).*\n⚑ x → GET (127\\.0\\.0\\.1|anthropic-sim):[0-9]+ \\(200\\)\\n.*" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"status\":200", "\"status\":201", "\"code\":\"denied\",\"message\":\"the host localhost isn't granted\"}", "\"code\":\"denied\",\"message\":\"redirected to not-granted.test, which isn't granted\"}", "\"code\":\"bad_request\",\"message\":\"a host name with a non-ASCII character; use its xn-- form\"}", "\"code\":\"bad_request\",\"message\":\"the scheme \\\"ftp\\\" isn't http or https\"}"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["the host api.example.test isn't granted"] }
+      - id: got
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: wx_http_get } }
+        expect: { equal: { $.count: 1 } }
+      - id: posted
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: wx_http_post } }
+        expect: { equal: { $.count: 1 } }
+    columns: [case]
+    rows:
+      - [ext-101]

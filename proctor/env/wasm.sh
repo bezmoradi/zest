@@ -33,6 +33,9 @@ guest grants-nested -ldflags "-X main.doors=files.write:/tmp/zest-wx,files.read:
 guest grants-home -ldflags "-X main.doors=files.write:~,files.read:{project}"
 guest grants-project -ldflags "-X main.doors=files.read:{project}"
 guest grants-state -ldflags "-X main.doors=state,files.read:{project}"
+guest door-exec -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec"
+guest door-exec-env -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec,env:GITHUB_TOKEN"
+guest door-http -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,http:anthropic-sim,http:api.example.test"
 CGO_ENABLED=0 go build -C "$here/../tools/wasmgen" -trimpath -o "$out/zest-wasmgen.part" .
 "$out/zest-wasmgen.part" "$out"
 rm -f "$out/zest-wasmgen.part"

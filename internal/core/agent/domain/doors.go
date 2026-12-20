@@ -1,0 +1,234 @@
+package domain
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	DoorBadRequest    = "bad_request"
+	DoorTooLarge      = "too_large"
+	DoorTimedOut      = "timed_out"
+	DoorCancelled     = "cancelled"
+	DoorDenied        = "denied"
+	DoorReadOnly      = "read_only"
+	DoorLimit         = "limit"
+	DoorNotInDescribe = "not_in_describe"
+	DoorFailed        = "failed"
+)
+
+const (
+	MaxDoorOperations      = 1000
+	MaxDoorRecordText      = 1 << 10
+	MaxDoorTranscriptLines = 20
+	MinDoorTimeout         = 1
+	MaxDoorTimeout         = 600
+	MaxDoorExecOutput      = 16 << 20
+	MaxDoorHTTPBody        = 16 << 20
+	MaxDoorHTTPHeaders     = 64 << 10
+	MaxDoorHTTPRedirects   = 5
+	MaxDoorRequestBytes    = 22 << 20
+	minHiddenEnvValue      = 8
+)
+
+var (
+	changingDoors = []permission.DoorKind{permission.DoorFilesWrite, permission.DoorExec}
+	networkDoors  = []permission.DoorKind{permission.DoorHTTP, permission.DoorNetConnect, permission.DoorNetListen}
+)
+
+type DoorScope struct {
+	SessionID string
+	CallID    string
+	Root      string
+	Kind      string
+	Tool      string
+	Closed    []permission.DoorKind
+}
+
+func ClosedDoors(kind string, readOnly, changesClosed bool) []permission.DoorKind {
+	var closed []permission.DoorKind
+	if readOnly || changesClosed {
+		closed = append(closed, changingDoors...)
+	}
+	if readOnly && kind == KindTool {
+		closed = append(closed, networkDoors...)
+	}
+	return closed
+}
+
+func (s DoorScope) Closes(kind permission.DoorKind) bool { return slices.Contains(s.Closed, kind) }
+
+func (s DoorScope) Asker(entry string) string {
+	switch s.Kind {
+	case KindOutputFilter:
+		return fmt.Sprintf("%s (a filter on %s)", entry, s.Tool)
+	case KindCommandCheck, KindEditCheck:
+		return fmt.Sprintf("%s (a check on %s)", entry, s.Tool)
+	}
+	return fmt.Sprintf("%s (its tool %s)", entry, s.Tool)
+}
+
+type DoorExec struct {
+	Entry          string
+	Argv           []string
+	Dir            string
+	Stdin          string
+	Timeout        time.Duration
+	MaxOutputBytes int
+}
+
+func (x DoorExec) Line() string { return execution.CommandLine(x.Argv) }
+
+type DoorError struct {
+	Code    string
+	Message string
+}
+
+func (e *DoorError) Error() string { return e.Code + ": " + e.Message }
+
+type DoorExecResult struct {
+	ExitCode      int
+	Stdout        string
+	Stderr        string
+	StdoutOmitted int64
+	StderrOmitted int64
+	Duration      time.Duration
+	Refused       *DoorError
+}
+
+type DoorCommand struct {
+	CallID         string
+	Argv           []string
+	Dir            string
+	Stdin          string
+	Timeout        time.Duration
+	MaxOutputBytes int
+	HardenGit      bool
+}
+
+type DoorCommandResult struct {
+	ExitCode  int
+	Signal    string
+	Stdout    RawStream
+	Stderr    RawStream
+	TimedOut  bool
+	Cancelled bool
+	Duration  time.Duration
+}
+
+type DoorUse struct {
+	Entry         string
+	Kind          string
+	CallID        string
+	Door          permission.DoorKind
+	Error         string
+	Message       string
+	Argv          []string
+	Dir           string
+	ExitCode      int
+	Ran           bool
+	Decision      string
+	Method        string
+	URL           string
+	Status        int
+	SentBytes     int64
+	ReceivedBytes int64
+	Remote        string
+	Duration      time.Duration
+}
+
+func (u DoorUse) Refused() bool {
+	return u.Error != "" && u.Error != DoorFailed && u.Error != DoorTimedOut
+}
+
+func (u DoorUse) Target() string {
+	switch u.Door {
+	case permission.DoorExec:
+		return execution.CommandLine(u.Argv)
+	case permission.DoorHTTP:
+		return u.Method + " " + URLHost(u.URL)
+	}
+	return string(u.Door)
+}
+
+func (u DoorUse) Line() string {
+	switch {
+	case u.Refused():
+		return fmt.Sprintf("%s was refused %s %s (%s)", u.Entry, u.Door, u.Target(), u.Message)
+	case u.Door == permission.DoorExec && u.Ran:
+		return fmt.Sprintf("%s ran: %s (exit %d, %s)", u.Entry, u.Target(), u.ExitCode, Seconds(u.Duration))
+	case u.Door == permission.DoorExec:
+		return fmt.Sprintf("%s ran: %s (%s: %s)", u.Entry, u.Target(), u.Error, u.Message)
+	case u.Door == permission.DoorHTTP && u.Error != "":
+		return fmt.Sprintf("%s → %s (%s: %s)", u.Entry, u.Target(), u.Error, u.Message)
+	case u.Door == permission.DoorHTTP:
+		return fmt.Sprintf("%s → %s (%d)", u.Entry, u.Target(), u.Status)
+	}
+	return fmt.Sprintf("%s used %s", u.Entry, u.Door)
+}
+
+func Seconds(d time.Duration) string { return fmt.Sprintf("%.1f s", d.Seconds()) }
+
+func URLHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	return u.Host
+}
+
+func RecordedURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		cut, _, _ := strings.Cut(raw, "?")
+		return cut
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
+}
+
+func (u DoorUse) ForRecord(env []EnvValue, keys []string) DoorUse {
+	clean := func(text string) string { return RecordText(HideEnv(ExtensionText(text, keys), env)) }
+	out := u
+	if u.Argv != nil {
+		out.Argv = make([]string, len(u.Argv))
+		for i, a := range u.Argv {
+			out.Argv[i] = clean(a)
+		}
+	}
+	out.Dir, out.URL, out.Message = clean(u.Dir), clean(RecordedURL(u.URL)), clean(u.Message)
+	return out
+}
+
+func HideEnv(text string, env []EnvValue) string {
+	for _, v := range env {
+		if len(v.Value) >= minHiddenEnvValue {
+			text = strings.ReplaceAll(text, v.Value, "[env:"+v.Name+"]")
+		}
+	}
+	return text
+}
+
+func RecordText(text string) string {
+	if len(text) <= MaxDoorRecordText {
+		return text
+	}
+	cut := MaxDoorRecordText
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s… (%d bytes)", text[:cut], len(text))
+}
+
+type DoorLine struct {
+	Entry   string
+	Text    string
+	Refused bool
+}

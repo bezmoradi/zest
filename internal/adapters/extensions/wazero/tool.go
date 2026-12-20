@@ -20,7 +20,7 @@ func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, e domain
 		"max_output_bytes": domain.FilterOutputCap,
 		"root":             scope.Root,
 	}
-	raw, err := s.run(ctx, scope, e, domain.KindTool, payload, domain.FilterOutputCap)
+	raw, err := s.run(ctx, scope, nil, e, domain.KindTool, payload, domain.FilterOutputCap)
 	if err != nil {
 		return "", false, err
 	}

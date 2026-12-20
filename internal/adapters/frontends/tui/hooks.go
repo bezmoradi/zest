@@ -107,3 +107,14 @@ func (m *model) hookEnded(h agentdomain.Hook) {
 		m.run.hooks = slices.Delete(m.run.hooks, at, at+1)
 	}
 }
+
+func (m *model) commitDoorUse(line agentdomain.DoorLine) {
+	text := m.sanitize(line.Text)
+	m.commit(func() string {
+		style := m.th.muted
+		if line.Refused {
+			style = m.th.danger
+		}
+		return strings.Join(gutter(span{glyphHook + " ", style}, "  ", wrapLines(text, m.width-2), style), "\n")
+	})
+}
