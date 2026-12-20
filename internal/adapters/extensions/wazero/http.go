@@ -79,7 +79,12 @@ func normalizeHost(host string) (string, error) {
 }
 
 func hostGranted(host string, doors []permission.Door, kind permission.DoorKind) bool {
-	return slices.ContainsFunc(doors, func(d permission.Door) bool {
+	_, ok := hostGrant(host, doors, kind)
+	return ok
+}
+
+func hostGrant(host string, doors []permission.Door, kind permission.DoorKind) (string, bool) {
+	i := slices.IndexFunc(doors, func(d permission.Door) bool {
 		if d.Kind != kind {
 			return false
 		}
@@ -91,6 +96,10 @@ func hostGranted(host string, doors []permission.Door, kind permission.DoorKind)
 		}
 		return d.Target == host
 	})
+	if i < 0 {
+		return "", false
+	}
+	return doors[i].String(), true
 }
 
 func (d *doorCall) urlHost(raw *url.URL) (string, error) {
@@ -156,10 +165,12 @@ func (d *doorCall) http(ctx context.Context, data []byte) doorAnswer {
 	if a, closed := d.closed(ctx, permission.DoorHTTP, use); closed {
 		return a
 	}
-	if !hostGranted(host, d.ext.Doors, permission.DoorHTTP) {
+	grant, granted := hostGrant(host, d.ext.Doors, permission.DoorHTTP)
+	if !granted {
 		use.Error, use.Message = domain.DoorDenied, "the host "+host+" isn't granted"
 		return d.refuse(ctx, use)
 	}
+	use.Grant = grant
 	if a, over := d.operation(); over {
 		return a
 	}

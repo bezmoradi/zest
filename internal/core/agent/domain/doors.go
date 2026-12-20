@@ -73,6 +73,7 @@ const (
 	NetEndedError      = "error"
 	NetEndedRequestEnd = "request_end"
 
+	NetTCP = "tcp"
 	NetUDP = "udp"
 )
 
@@ -217,6 +218,13 @@ type DoorFiles struct {
 	More    int
 }
 
+func (f *DoorFiles) Paths() []string {
+	if f == nil {
+		return nil
+	}
+	return slices.Concat(f.Read, f.Created, f.Changed, f.Renamed, f.Deleted)
+}
+
 func (f *DoorFiles) Changes() int {
 	if f == nil {
 		return 0
@@ -284,6 +292,7 @@ type DoorUse struct {
 	Net           DoorNet
 	Model         DoorModelUse
 	User          DoorUserUse
+	Grant         string
 	Duration      time.Duration
 }
 

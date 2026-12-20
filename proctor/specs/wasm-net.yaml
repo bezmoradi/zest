@@ -203,3 +203,223 @@ tables:
     rows:
       - [ext-160-accept, accept, "net {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"accept\",\"handle\":1,\"timeout_ms\":600000}\n"]
       - [ext-160-read, read, "net {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"connect\",\"protocol\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":{local_port}}\nnet {\"op\":\"accept\",\"handle\":1,\"timeout_ms\":5000}\nnet {\"op\":\"read\",\"handle\":3,\"max_bytes\":10,\"timeout_ms\":600000}\n"]
+  - id: ext-161
+    name: "telemetry without include_content: an extension tool's run is a zest.extension span under its execute_tool span, and each door it uses (exec, files.write, net, model, user) a zest.extension.<door> span under that with the door, op, grant, status and byte counts, the model door's linking the extension's chat span; no argv, path, host or address is sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"echo\",\"argv-${run.id}-false\"]}\nfs write {root}/e161-${run.id}-false.txt written\nnet {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nmodel {\"messages\":[{\"role\":\"user\",\"text\":\"side ${run.id}\"}],\"max_tokens\":16}\nuser {\"op\":\"show\",\"text\":\"shown ${run.id}\"}\n" } } } }
+            - { anthropic: { text: "side answer ${run.id}" } }
+            - { anthropic: { text: "Doors ${run.id}-false." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-161-false-${run.id}", x, "wasm:door-tool-all", pin, "grants = [\"exec\", \"files.write:{project}\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\", \"model\", \"user\"]\ntool = {}\n\n[telemetry]\ninclude_content = false"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-161-false-${run.id}/config.toml" }
+        expect: { contains: { $.text: "include_content = false" } }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Doors for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-161-false-${run.id}", OTEL_SERVICE_NAME: "zest-e161-false-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Doors ${run.id}-false.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, "$.entries[1].body.messages[0].content[0].text": "side ${run.id}" } }
+      - id: tool-span
+        do: otel.spans
+        with: { service: "zest-e161-false-${run.id}", name: execute_tool x_x__run }
+        expect: { equal: { $.count: 1 } }
+        save: { tool: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: extension-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension x }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${tool}"
+            "$.spans[0].attributes['zest.extension.kind']": tool
+            "$.spans[0].attributes['zest.extension.status']": passed
+        save: { extension: "$.spans[0].span_id" }
+      - id: chat-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        expect: { equal: { $.count: 1 } }
+        save: { chat: "$.spans[0].span_id" }
+      - id: exec-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.exec }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.door']": exec
+            "$.spans[0].attributes['zest.extension.grant']": exec
+            "$.spans[0].attributes['process.exit.code']": 0
+          absent: ["$.spans[0].attributes['process.command_args']"]
+      - id: files-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.files.write }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.grant']": "files.write:{project}"
+          absent: ["$.spans[0].attributes['zest.extension.paths']"]
+      - id: net-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.net }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.door']": net.listen
+            "$.spans[0].attributes['zest.extension.op']": listen
+            "$.spans[0].attributes['zest.extension.grant']": net.listen:127.0.0.1
+            "$.spans[0].attributes['network.transport']": tcp
+            "$.spans[0].attributes['zest.extension.net.bytes_sent']": 0
+            "$.spans[0].attributes['zest.extension.net.bytes_received']": 0
+          absent: ["$.spans[0].attributes['server.address']", "$.spans[0].attributes['network.local.address']", "$.spans[0].attributes['network.local.port']"]
+      - id: model-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.model }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].links[0].span_id": "${chat}"
+            "$.spans[0].attributes['zest.extension.grant']": model
+      - id: user-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.user }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.op']": show
+    columns: [case]
+    rows:
+      - [ext-161]
+  - id: ext-162
+    name: "telemetry with include_content: the same door spans also carry the argv, the paths, the requested host and the local address"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"echo\",\"argv-${run.id}-true\"]}\nfs write {root}/e161-${run.id}-true.txt written\nnet {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nmodel {\"messages\":[{\"role\":\"user\",\"text\":\"side ${run.id}\"}],\"max_tokens\":16}\nuser {\"op\":\"show\",\"text\":\"shown ${run.id}\"}\n" } } } }
+            - { anthropic: { text: "side answer ${run.id}" } }
+            - { anthropic: { text: "Doors ${run.id}-true." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-162-true-${run.id}", x, "wasm:door-tool-all", pin, "grants = [\"exec\", \"files.write:{project}\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\", \"model\", \"user\"]\ntool = {}\n\n[telemetry]\ninclude_content = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-162-true-${run.id}/config.toml" }
+        expect: { contains: { $.text: "include_content = true" } }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Doors for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-162-true-${run.id}", OTEL_SERVICE_NAME: "zest-e161-true-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Doors ${run.id}-true.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, "$.entries[1].body.messages[0].content[0].text": "side ${run.id}" } }
+      - id: tool-span
+        do: otel.spans
+        with: { service: "zest-e161-true-${run.id}", name: execute_tool x_x__run }
+        expect: { equal: { $.count: 1 } }
+        save: { tool: "$.spans[0].span_id", trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: extension-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension x }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${tool}"
+            "$.spans[0].attributes['zest.extension.kind']": tool
+            "$.spans[0].attributes['zest.extension.status']": passed
+        save: { extension: "$.spans[0].span_id" }
+      - id: chat-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        expect: { equal: { $.count: 1 } }
+        save: { chat: "$.spans[0].span_id" }
+      - id: exec-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.exec }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.door']": exec
+            "$.spans[0].attributes['zest.extension.grant']": exec
+            "$.spans[0].attributes['process.exit.code']": 0
+          present: ["$.spans[0].attributes['process.command_args']"]
+      - id: files-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.files.write }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.grant']": "files.write:{project}"
+          present: ["$.spans[0].attributes['zest.extension.paths']"]
+      - id: net-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.net }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.door']": net.listen
+            "$.spans[0].attributes['zest.extension.op']": listen
+            "$.spans[0].attributes['zest.extension.grant']": net.listen:127.0.0.1
+            "$.spans[0].attributes['network.transport']": tcp
+            "$.spans[0].attributes['zest.extension.net.bytes_sent']": 0
+            "$.spans[0].attributes['zest.extension.net.bytes_received']": 0
+          present: ["$.spans[0].attributes['server.address']", "$.spans[0].attributes['network.local.address']", "$.spans[0].attributes['network.local.port']"]
+      - id: model-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.model }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].links[0].span_id": "${chat}"
+            "$.spans[0].attributes['zest.extension.grant']": model
+      - id: user-span
+        do: otel.spans
+        with: { trace_id: "${trace}", name: zest.extension.user }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].parent_span_id": "${extension}"
+            "$.spans[0].attributes['zest.extension.op']": show
+    columns: [case]
+    rows:
+      - [ext-162]

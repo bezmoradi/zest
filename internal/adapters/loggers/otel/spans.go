@@ -102,6 +102,10 @@ func (e *Exporter) Trace(kind string, list ...any) {
 		e.toolEnd(f)
 	case "build_report":
 		e.buildReport(f)
+	case "extension_io":
+		e.doorUse(f, now)
+	case "extension_run":
+		e.extensionRun(f, now)
 	}
 }
 
@@ -153,6 +157,9 @@ func (e *Exporter) runEnd(f fields) {
 	}
 	span := r.span
 	delete(e.runs, id)
+	delete(e.doors, id)
+	delete(e.extensionChats, id)
+	delete(e.endedTools, id)
 	for call, a := range e.approvals {
 		if a.run == id {
 			delete(e.approvals, call)
@@ -249,6 +256,7 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		span.SetStatus(codes.Error, errorKind)
 	}
 	span.End(trace.WithTimestamp(now))
+	e.extensionChat(f, span)
 }
 
 func (e *Exporter) approval(f fields, now time.Time) {
@@ -300,6 +308,7 @@ func (e *Exporter) toolEnd(f fields) {
 		span.SetAttributes(toolContent(f.content("arguments"), f.content("result"))...)
 	}
 	span.End()
+	e.endTool(f, span)
 	e.countToolCall(f.text("tool"), t.source, status)
 }
 

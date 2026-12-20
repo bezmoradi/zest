@@ -40,6 +40,7 @@ func (rn *run) noteExtensionRun(run domain.ExtensionRun) error {
 	if err := rn.emit(domain.Event{Kind: domain.EventExtensionRun, CallID: run.CallID, Extension: run}); err != nil {
 		return &outputFailure{err}
 	}
+	rn.trace("extension_run", "call_id", run.CallID, "extension", run.Entry, "kind", run.Kind, "status", run.Status, "reason", run.Reason, "duration_ms", run.Duration.Milliseconds())
 	return nil
 }
 

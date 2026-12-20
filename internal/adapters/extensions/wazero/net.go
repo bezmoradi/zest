@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	netTCP          = "tcp"
 	immediateWait   = time.Millisecond
 	tlsCloseWait    = time.Second
 	maxUDPDatagram  = 1 << 16
@@ -174,7 +173,7 @@ func (d *doorCall) handleOf(id *int) (*netHandle, doorAnswer) {
 }
 
 func protocolOf(p *string) (string, *domain.DoorError) {
-	if p == nil || (*p != netTCP && *p != domain.NetUDP) {
+	if p == nil || (*p != domain.NetTCP && *p != domain.NetUDP) {
 		return "", &domain.DoorError{Code: domain.DoorBadRequest, Message: "protocol must be tcp or udp"}
 	}
 	return *p, nil
@@ -213,7 +212,7 @@ func (d *doorCall) netConnect(ctx context.Context, req netRequest, timeout time.
 	if *req.Port < 1 || *req.Port > 65535 {
 		return refused(domain.DoorBadRequest, "port is %d; it must be 1 to 65535", *req.Port)
 	}
-	if req.TLS != nil && protocol != netTCP {
+	if req.TLS != nil && protocol != domain.NetTCP {
 		return refused(domain.DoorBadRequest, "tls works only over tcp")
 	}
 	host, err := normalizeHost(*req.Host)
@@ -231,11 +230,13 @@ func (d *doorCall) netConnect(ctx context.Context, req netRequest, timeout time.
 	if !ok {
 		return a
 	}
-	if !hostGranted(host, d.ext.Doors, permission.DoorNetConnect) {
+	grant, granted := hostGrant(host, d.ext.Doors, permission.DoorNetConnect)
+	if !granted {
 		use.Error, use.Message = domain.DoorDenied, "the host "+host+" isn't granted"
 		d.record(ctx, use)
 		return refused(use.Error, "%s", use.Message)
 	}
+	use.Grant = grant
 	h := &netHandle{door: permission.DoorNetConnect, use: use, started: time.Now()}
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -405,7 +406,7 @@ func (d *doorCall) netListen(ctx context.Context, req netRequest) doorAnswer {
 	address := addr.Unmap().String()
 	var config *tls.Config
 	if req.TLS != nil {
-		if protocol != netTCP {
+		if protocol != domain.NetTCP {
 			return refused(domain.DoorBadRequest, "tls works only over tcp")
 		}
 		if config, problem = serverTLS(req.TLS); problem != nil {
@@ -417,18 +418,20 @@ func (d *doorCall) netListen(ctx context.Context, req netRequest) doorAnswer {
 	if !ok {
 		return a
 	}
-	if !slices.ContainsFunc(d.ext.Doors, func(g permission.Door) bool {
+	grant := slices.IndexFunc(d.ext.Doors, func(g permission.Door) bool {
 		return g.Kind == permission.DoorNetListen && (g.Target == permission.AnyTarget || g.Target == address)
-	}) {
+	})
+	if grant < 0 {
 		use.Error, use.Message = domain.DoorDenied, "the address "+address+" isn't granted"
 		d.record(ctx, use)
 		return refused(use.Error, "%s", use.Message)
 	}
+	use.Grant = d.ext.Doors[grant].String()
 	h := &netHandle{door: permission.DoorNetListen, use: use, started: time.Now(), serveTLS: config}
 	bind := domain.HostPort(address, *req.Port)
 	var lc net.ListenConfig
-	if protocol == netTCP {
-		l, err := lc.Listen(ctx, netTCP, bind)
+	if protocol == domain.NetTCP {
+		l, err := lc.Listen(ctx, domain.NetTCP, bind)
 		if err != nil {
 			return d.openFailed(ctx, h, d.netFailure(ctx, nil, err))
 		}
@@ -456,7 +459,7 @@ func (d *doorCall) netAccept(ctx context.Context, l *netHandle, timeout time.Dur
 	if l.listener == nil {
 		return refused(domain.DoorBadRequest, "handle %d isn't a tcp listener", l.id)
 	}
-	use := domain.DoorUse{Door: permission.DoorNetListen, Net: domain.DoorNet{Op: domain.NetOpAccept, Protocol: netTCP, Host: l.use.Net.Host, Port: l.use.Net.Port}}
+	use := domain.DoorUse{Door: permission.DoorNetListen, Grant: l.use.Grant, Net: domain.DoorNet{Op: domain.NetOpAccept, Protocol: domain.NetTCP, Host: l.use.Net.Host, Port: l.use.Net.Port}}
 	a, ok := d.startHandle(ctx, use)
 	if !ok {
 		return a

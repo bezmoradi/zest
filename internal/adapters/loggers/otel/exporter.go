@@ -44,11 +44,14 @@ type Exporter struct {
 	failures atomic.Int64
 	exiting  atomic.Bool
 
-	mu        sync.Mutex
-	sessions  map[string]trace.Span
-	runs      map[string]runSpan
-	tools     map[string]toolSpan
-	approvals map[string]approval
+	mu             sync.Mutex
+	sessions       map[string]trace.Span
+	runs           map[string]runSpan
+	tools          map[string]toolSpan
+	approvals      map[string]approval
+	doors          map[string]map[extensionRunKey][]doorEvent
+	extensionChats map[string][]trace.SpanContext
+	endedTools     map[string]map[string]trace.SpanContext
 }
 
 type runSpan struct {
@@ -79,7 +82,7 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	if err != nil || !p.on() {
 		return nil, err
 	}
-	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}}
+	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}, doors: map[string]map[extensionRunKey][]doorEvent{}, extensionChats: map[string][]trace.SpanContext{}, endedTools: map[string]map[string]trace.SpanContext{}}
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
 	res, err := resource.New(ctx,

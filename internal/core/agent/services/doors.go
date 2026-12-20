@@ -259,6 +259,9 @@ func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domai
 	var env []domain.EnvValue
 	if i := slices.IndexFunc(rn.cfg.Extensions, func(e domain.ActiveExtension) bool { return e.Name == use.Entry }); i >= 0 {
 		env = rn.cfg.Extensions[i].Env
+		if use.Grant == "" && !refusedUnstarted(use.Error) {
+			use.Grant = onlyGrant(rn.cfg.Extensions[i].Doors, use.Door)
+		}
 	}
 	use.Kind, use.CallID = scope.Kind, scope.CallID
 	rec := use.ForRecord(env, rn.cfg.HiddenKeys)
@@ -268,7 +271,61 @@ func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domai
 	if err := rn.emit(domain.Event{Kind: domain.EventExtensionIO, CallID: scope.CallID, DoorUse: rec}); err != nil {
 		return &outputFailure{err}
 	}
+	rn.trace("extension_io", doorTrace(rec)...)
 	return k.show(scope, rec)
+}
+
+func refusedUnstarted(code string) bool {
+	switch code {
+	case domain.DoorDenied, domain.DoorReadOnly, domain.DoorBadRequest, domain.DoorLimit, domain.DoorTooLarge, domain.DoorNotInDescribe:
+		return true
+	}
+	return false
+}
+
+func onlyGrant(doors []permission.Door, kind permission.DoorKind) string {
+	grant := ""
+	for _, d := range doors {
+		if d.Kind != kind {
+			continue
+		}
+		if grant != "" {
+			return ""
+		}
+		grant = d.String()
+	}
+	return grant
+}
+
+func doorTrace(u domain.DoorUse) []any {
+	fields := []any{
+		"call_id", u.CallID, "extension", u.Entry, "kind", u.Kind, "door", string(u.Door), "grant", u.Grant,
+		"error", u.Error, "duration_ms", u.Duration.Milliseconds(),
+		"sent_bytes", u.SentBytes, "received_bytes", u.ReceivedBytes,
+	}
+	switch u.Door {
+	case permission.DoorHTTP:
+		fields = append(fields, "status", u.Status, "transport", domain.NetTCP, "url", u.URL, "remote", u.Remote)
+	case permission.DoorNetConnect, permission.DoorNetListen:
+		fields = append(fields, "op", u.Net.Op, "transport", u.Net.Protocol, "host", u.Net.Host, "port", u.Net.Port,
+			"local", u.Net.Local, "remote", u.Remote, "tls_version", u.Net.TLSVersion)
+	case permission.DoorExec:
+		fields = append(fields, "argv", u.Argv)
+		if u.Ran {
+			fields = append(fields, "exit_code", u.ExitCode)
+		}
+	case permission.DoorUser:
+		fields = append(fields, "op", u.User.Op)
+	case permission.DoorModel:
+		fields = append(fields, "input_tokens", u.Model.InputTokens, "output_tokens", u.Model.OutputTokens)
+	}
+	if paths := u.Files.Paths(); len(paths) > 0 {
+		fields = append(fields, "paths", paths)
+	}
+	if u.Path != "" {
+		fields = append(fields, "paths", []string{u.Path})
+	}
+	return fields
 }
 
 func doorRecord(u domain.DoorUse) session.DoorRecord {
