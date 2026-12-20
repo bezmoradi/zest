@@ -148,15 +148,7 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 
 func (m *model) bottomLines() []string {
 	lines := m.activityLines()
-	if m.hint != "" {
-		style := m.th.muted
-		lead := span{"  ", m.th.plain}
-		if m.hintWarn {
-			style = m.th.warning
-			lead = span{glyphNotice + " ", m.th.warning.Bold(true)}
-		}
-		lines = append(lines, spans(lead, span{fit(m.hint, m.width-2), style}))
-	}
+	lines = append(lines, m.hintLines()...)
 	lines = append(lines, m.steeringLines()...)
 	lines = append(lines, m.queuedLines()...)
 	lines = append(lines, m.leavingLines()...)
@@ -172,12 +164,21 @@ func (m *model) bottomLines() []string {
 	return lines
 }
 
-func (m *model) inputOffset() int {
-	n := 1 + len(m.steering) + len(m.queued) + len(m.activityLines()) + len(m.leavingLines())
-	if m.hint != "" {
-		n++
+func (m *model) hintLines() []string {
+	if m.hint == "" {
+		return nil
 	}
-	return n
+	style := m.th.muted
+	lead := span{"  ", m.th.plain}
+	if m.hintWarn {
+		style = m.th.warning
+		lead = span{glyphNotice + " ", m.th.warning.Bold(true)}
+	}
+	return gutter(lead, "  ", wrapLines(m.hint, m.width-2), style)
+}
+
+func (m *model) inputOffset() int {
+	return 1 + len(m.steering) + len(m.queued) + len(m.activityLines()) + len(m.hintLines()) + len(m.leavingLines())
 }
 
 func (m *model) activityLines() []string {
@@ -185,31 +186,45 @@ func (m *model) activityLines() []string {
 	case m.run != nil && m.run.label == reviewLabel:
 		return m.reviewLines(frames[m.frame%len(frames)])
 	case m.run != nil || m.opening != nil:
-		return []string{m.activityLine()}
+		return m.runLines()
 	}
 	return nil
 }
 
-func (m *model) activityLine() string {
+func (m *model) runLines() []string {
 	th := m.th
 	frame := frames[m.frame%len(frames)]
 	if m.run == nil {
-		return m.openingLine(frame)
+		return m.openingLines(frame)
 	}
 	if m.run.stopping {
-		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
+		return []string{spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})}
 	}
 	label := runLabelText(m.run.label)
 	if len(m.run.hooks) > 0 {
 		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
 	}
-	return fit(spans(
-		span{frame + " ", th.accent},
-		span{label, th.plain},
-		span{elapsedSince(m.run.started), th.muted},
-		span{separator, th.rule},
-		span{"Ctrl+C to stop", th.muted},
-	), m.width)
+	return m.workingRows(frame, label, m.run.started)
+}
+
+func (m *model) workingRows(frame, label string, started time.Time) []string {
+	th := m.th
+	lead := frame + " "
+	indent := strings.Repeat(" ", cellWidth(lead))
+	rows := wrapSpans([]span{
+		{label, th.plain},
+		{elapsedSince(started), th.muted},
+		{separator, th.rule},
+		{"Ctrl+C to stop", th.muted},
+	}, m.width-cellWidth(lead))
+	for i := range rows {
+		if i == 0 {
+			rows[i] = th.accent.Render(lead) + rows[i]
+			continue
+		}
+		rows[i] = indent + rows[i]
+	}
+	return rows
 }
 
 const unlabeledRun = ""
@@ -365,21 +380,15 @@ func (m *model) costItem() string {
 
 const execSame = "same"
 
-func (m *model) openingLine(frame string) string {
+func (m *model) openingLines(frame string) []string {
 	th := m.th
 	o := m.opening
 	if o.stopping {
-		return spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})
+		return []string{spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})}
 	}
 	label := "opening the session"
 	if o.waiting != "" {
 		label = o.waiting
 	}
-	return fit(spans(
-		span{frame + " ", th.accent},
-		span{label + " ", th.plain},
-		span{elapsedSince(o.started), th.muted},
-		span{separator, th.rule},
-		span{"Ctrl+C to stop", th.muted},
-	), m.width)
+	return m.workingRows(frame, label+" ", o.started)
 }

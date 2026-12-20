@@ -2493,3 +2493,184 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+
+  - id: hk-37-running-hook-wraps
+    name: on an 80-column window, a running hook whose command doesn't fit on the working line wraps onto a second row under the line's text, so its whole command, the time and Ctrl+C to stop all show
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk37-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["sh", "-c", "sleep 8", "hk37-${run.id}"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk37-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "turn_end" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk37-${run.id}/notes.txt", "hk37\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "hk37-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "hk37\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered hk37 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "hk37-${run.id}", "80", "30", "hk37-${run.id}", "hk37-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk37-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "hk37-${run.id}", "Answer it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk37-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk37-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answered hk37 for ${run.id}." }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sh -c ''sleep 8''\n    hk37-${run.id} [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk37-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: ["running the turn_end hook", "Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: hk-38-hint-wraps
+    name: on a 50-column window, a hint above the input that doesn't fit wraps under its mark instead of being cut, as the working line above it does
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk38-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["sh", "-c", "sleep 8", "hk38-${run.id}"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk38-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "turn_end" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk38-${run.id}/notes.txt", "hk38\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "hk38-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "hk38\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered hk38 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "hk38-${run.id}", "50", "30", "hk38-${run.id}", "hk38-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk38-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "hk38-${run.id}", "Answer it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk38-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk38-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answered hk38 for ${run.id}." }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sh -c ''sleep 8''\n    hk38-${run.id} [0-9]+s ·\s+Ctrl\+C\s+to\s+stop\n.*' }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "hk38-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-sent
+        do: zest.run
+        with: { command: tmux, args: [keys, "hk38-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk38-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n! a run is in progress: wait for it, or press\n  Ctrl+C to stop it\n" }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk38-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /status\n" }
+          excludes: { $.stdout_text: ["running the turn_end hook", "Ctrl+C to stop", "a run is in progress"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
