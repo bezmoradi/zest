@@ -923,7 +923,7 @@ func (m *model) panelLines() []string {
 		for i, r := range rows {
 			lead, style := span{"  ", th.plain}, th.plain
 			if i == p.row {
-				lead, style = span{glyphUser + " ", th.accent}, th.accent
+				lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 			}
 			label := settingLabels[r.kind]
 			lines = append(lines, fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-len(label)), style}, span{r.value, th.plain}), m.width))
@@ -932,7 +932,7 @@ func (m *model) panelLines() []string {
 	}
 	if p.text {
 		lines = append(lines, th.muted.Render(fit(panelLimitKeys, m.width)))
-		lines = append(lines, spans(span{glyphUser + " ", th.accent})+p.field.view(m.width-2, th.plain.Reverse(true)))
+		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys
 		switch {
@@ -996,7 +996,7 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) []string {
 	for i, c := range choices {
 		lead, style := span{"  ", th.plain}, th.plain
 		if i == pick {
-			lead, style = span{glyphUser + " ", th.accent}, th.accent
+			lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 		}
 		parts := []span{lead}
 		for j, col := range c.cols {

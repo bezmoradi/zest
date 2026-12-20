@@ -2554,7 +2554,7 @@ scenarios:
             $.count: 1
             "$.entries[0].body.messages[0].content[0].text": "| A | B |\n| 1 | 2 |\nend for ${run.id}"
   - id: ins-31-lists-and-help-regular-weight
-    name: the highlighted row of the / list and of the @ file list, and the command and key names in /help, keep the accent color in regular weight, not bold; the / list shows /theme with the theme files that load
+    name: the highlighted row of the / list and of the @ file list, and the command and key names in /help, keep the accent color in regular weight, not bold; the arguments shown after /theme and a space list the theme files that load
     steps:
       - id: config
         do: zest.run
@@ -2602,13 +2602,24 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /theme [calm|default|exact|high-contrast]\n"] }
+          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /theme  "] }
       - id: slash-regular
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /theme \[calm\|default\|exact\|high-contrast\].*' }
+          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /theme(?:\x1b\[[0-9;]*m)* .*' }
+      - id: hint-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "eme "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /theme [calm|default|exact|high-contrast]\n" }
       - id: slash-clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -2961,3 +2972,204 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 6, $.unmatched: 0 }
+
+  - id: ins-35-slash-list-names-only
+    name: the / list shows each command's name without its arguments and its description on one line, the descriptions in one column; the selected row has its name in the accent color, not bold, and its description in the normal text color, while the other rows stay muted
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "200", "60", "ins35-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n› /\n▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n  /autopilot           Run most commands and edits without asking, or ask again\n"
+              - "\n  /model               Switch the model from the next request and make it the default\n"
+              - "\n  /verbosity           How much of each tool call the conversation shows\n"
+          excludes: { $.stdout_text: ["[on|off]", "[<id>]", "[minimal|normal|verbose]", "<message>"] }
+      - id: colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m▸ (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*/allowlist-defaults {2}(?:\x1b\[(?:0|39)?m)+Offer ls, pwd and git status --porcelain for the allowlist(?:\x1b\[[0-9;]*m)*\n.*' }
+      - id: colors-other
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n {2}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;142;145;135m/autopilot {11}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Run most commands.*' }
+
+  - id: ins-36-argument-hint
+    name: when the input is exactly a command that takes arguments and one space, its arguments show dimmed after the cursor, as /help writes them, and go away once anything follows the space; a command without arguments shows none
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "120", "40", "ins36-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: verbosity
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/verbosity "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: verbosity-hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /verbosity [minimal|normal|verbose]\n" }
+          matches: { $.stdout_text: '(?s)cursor=13,.*' }
+      - id: verbosity-dim
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*/verbosity(?:\x1b\[[0-9;]*m)* (?:\x1b\[[0-9;]*m)*\x1b\[38;2;142;145;135m\[minimal\|normal\|verbose\].*' }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-no-hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /verbosity n\n" }
+          excludes: { $.stdout_text: "[minimal" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: shells
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/shells "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shells-hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /shells [stop <id>]\n" }
+      - id: shells-clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shells-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/status "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-no-hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /status\n" }
+          matches: { $.stdout_text: '(?s)cursor=10,.*' }
+
+  - id: ins-37-selected-rows-not-bold
+    name: the selected row of /settings and of a picker it opens is in the accent color but not bold
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "120", "40", "ins37-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Autopilot        off" }
+      - id: panel-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot {8}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
+      - id: list
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Model · ↑↓ to move · Enter to choose · Esc to go back\n" }
+      - id: list-colors
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Claude Opus 5\.5 .*' }

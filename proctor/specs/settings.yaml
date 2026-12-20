@@ -390,7 +390,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /mod\n", "\n▸ /model [claude-fable-5-2|claude-haiku-5-5|claude-opus-5-5|claude-sonnet-5-5]\n"] }
+          contains: { $.stdout_text: ["cursor-row=› /mod\n", "\n▸ /model  "] }
           excludes: { $.stdout_text: /model save }
       - id: model-enter
         do: zest.run

@@ -210,7 +210,7 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols reviewColumns) string {
 	lead := span{"  ", m.th.plain}
 	if m.picking && r.ID == m.picked {
-		lead = span{glyphUser + " ", m.th.accent}
+		lead = span{glyphUser + " ", m.th.accentRegular}
 	}
 	return fit(spans(append([]span{lead}, m.reviewRowSpans(r, now, cols)...)...), m.width)
 }

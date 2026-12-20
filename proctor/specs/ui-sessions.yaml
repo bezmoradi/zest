@@ -1328,7 +1328,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume [<id>] "] }
+          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume  "] }
       - id: slash-enter
         do: zest.run
         with: { command: tmux, args: [keys, "rp-${run.id}", Enter] }

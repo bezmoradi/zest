@@ -228,7 +228,7 @@ scenarios:
           excludes: { $.stdout_text: ["· root ", "model claude-opus-5-5"] }
 
   - id: scr-005-slash-list
-    name: typing / opens every slash command in alphabetical order with its /help description, each command whose value comes from a set listing the choices and one wider than the column on a line of its own with its description under it, as /help does; typing filters by prefix, Up and Down select, Tab completes and the list closes on the whole command, Esc keeps the text, and Enter runs the selected command, which for /resume opens its picker
+    name: typing / opens every slash command in alphabetical order, each as its name without arguments and its /help description on one line, the descriptions in one column; typing filters by prefix, Up and Down select, Tab completes and the list closes on the whole command, Esc keeps the text, and Enter runs the selected command, which for /resume opens its picker
     steps:
       - id: server
         do: zest.start
@@ -256,8 +256,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {6}[A-Z][^\n]+\n  /autopilot \[on\|off\] {6}[A-Z][^\n]+\n  /clear {19}[A-Z][^\n]+\n  /compact \[<focus>\] {7}[A-Z][^\n]+\n  /context {17}[A-Z][^\n]+\n  /effort \[[^\]]+\]\n +[A-Z][^\n]+\n  /exit {20}[A-Z][^\n]+\n  /export \[<file>\] {9}[A-Z][^\n]+\n  /fork \[<n> \[undo\|keep\]\] {2}[A-Z][^\n]+\n  /help {20}[A-Z][^\n]+\n  /hooks {19}[A-Z][^\n]+\n  /model \[[^\]]+\]\n +[A-Z][^\n]+\n  /new {21}[A-Z][^\n]+\n  /notes {19}[A-Z][^\n]+\n  /permissions {13}[A-Z][^\n]+\n  /queue <message> {9}[A-Z][^\n]+\n  /read-only \[on\|off\] {6}[A-Z][^\n]+\n  /reload {18}[A-Z][^\n]+\n  /resume \[<id>\] {11}[A-Z][^\n]+\n  /retry {19}[A-Z][^\n]+\n  /review \[<focus>\] {8}[A-Z][^\n]+\n  /sessions {16}[A-Z][^\n]+\n  /settings {16}[A-Z][^\n]+\n  /shells \[stop <id>\] {6}[A-Z][^\n]+\n  /skills {18}[A-Z][^\n]+\n  /status {18}[A-Z][^\n]+\n  /theme \[[^\]]+\]\n +[A-Z][^\n]+\n  /undo \[yes\|overwrite\] {4}[A-Z][^\n]+\n  /update {18}[A-Z][^\n]+\n  /verbosity \[[^\]]+\]\n +[A-Z][^\n]+\n─+\n.*' }
-          contains: { $.stdout_text: ["  /clear                   Clear the screen; the session goes on, and /new starts a new one\n", "▸ /allowlist-defaults      Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot [on|off]      Run most commands and edits without asking, or ask again\n", "  /compact [<focus>]       Summarize the conversation so far to free context\n", "  /exit                    Quit\n", "  /help                    Show this list\n", "  /model [claude-fable-5-2|claude-haiku-5-5|claude-opus-5-5|claude-sonnet-5-5]\n                           Switch the model from the next request and make it the default\n", "  /new                     Start a new session\n", "  /permissions             Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools\n", "  /read-only [on|off]      Offer only the tools that can't change anything, or all again\n", "  /review [<focus>]        Review this branch's change against main with several reviewers at once\n", "  /status                  Session, model, tokens and cost\n", "  /update                  Install the newest Zest release, if there is a newer one\n", "  /fork [<n> [undo|keep]]  Start a new session from an earlier prompt of this one\n", "  /hooks                   The hooks your config file sets\n", "  /reload                  Read config.toml and the theme again\n", "  /export [<file>]         Save the conversation as Markdown, by default in Zest's exports/ folder\n", "  /resume [<id>]           Switch to a saved session, or pick one from this folder's\n", "  /verbosity [minimal|normal|verbose]\n                           How much of each tool call the conversation shows\n", "  /undo [yes|overwrite]    Show what undoing the last task does; /undo yes undoes it\n"] }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot {11}[A-Z][^\n]+\n  /clear {15}[A-Z][^\n]+\n  /compact {13}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort {14}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export {14}[A-Z][^\n]+\n  /fork {16}[A-Z][^\n]+\n  /help {16}[A-Z][^\n]+\n  /hooks {15}[A-Z][^\n]+\n  /model {15}[A-Z][^\n]+\n  /new {17}[A-Z][^\n]+\n  /notes {15}[A-Z][^\n]+\n  /permissions {9}[A-Z][^\n]+\n  /queue {15}[A-Z][^\n]+\n  /read\-only {11}[A-Z][^\n]+\n  /reload {14}[A-Z][^\n]+\n  /resume {14}[A-Z][^\n]+\n  /retry {15}[A-Z][^\n]+\n  /review {14}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme {15}[A-Z][^\n]+\n  /undo {16}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n  /verbosity {11}[A-Z][^\n]+\n─+\n.*' }
+          contains: { $.stdout_text: ["  /clear               Clear the screen; the session goes on, and /new starts a new one\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot           Run most commands and edits without asking, or ask again\n", "  /compact             Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model               Switch the model from the next request and make it the default\n", "  /new                 Start a new session\n", "  /permissions         Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools\n", "  /read-only           Offer only the tools that can't change anything, or all again\n", "  /review              Review this branch's change against main with several reviewers at once\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n", "  /fork                Start a new session from an earlier prompt of this one\n", "  /hooks               The hooks your config file sets\n", "  /reload              Read config.toml and the theme again\n", "  /export              Save the conversation as Markdown, by default in Zest's exports/ folder\n", "  /resume              Switch to a saved session, or pick one from this folder's\n", "  /verbosity           How much of each tool call the conversation shows\n", "  /undo                Show what undoing the last task does; /undo yes undoes it\n"] }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /read-only \[on\|off\] {6}Offer only the tools that can''t change anything, or all again\n  /reload +Read config\.toml and the theme again\n  /resume \[<id>\] {11}Switch to a saved session, or pick one from this folder''s\n  /retry {19}Send the request whose answer was discarded again\n  /review \[<focus>\] {8}Review this branch''s change against main with several reviewers at once\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /read-only {11}Offer only the tools that can''t change anything, or all again\n  /reload {14}Read config\.toml and the theme again\n  /resume {14}Switch to a saved session, or pick one from this folder''s\n  /retry {15}Send the request whose answer was discarded again\n  /review {14}Review this branch''s change against main with several reviewers at once\n─+\n.*' }
           excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run
@@ -319,7 +319,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume [<id>] "] }
+          contains: { $.stdout_text: ["cursor-row=› /res\n", "\n▸ /resume  "] }
       - id: resume-enter
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -432,7 +432,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /theme [calm|default|high-contrast]\n", "\n  /status "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n▸ /theme ", "\n  /status "] }
           excludes: { $.stdout_text: [/allowlist-defaults, /autopilot] }
 
   - id: scr-007-history
@@ -2739,7 +2739,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=2\n" }
 
   - id: scr-048-command-choices-follow-the-provider
-    name: with the OpenAI provider the / list and usage errors list /model with OpenAI's model IDs, /effort with its levels and /theme with the themes, each wider command on a line of its own with its description under it
+    name: with the OpenAI provider the arguments shown after /model and a space list OpenAI's model IDs, and usage errors list /model with OpenAI's model IDs, /effort with its levels and /theme with the themes
     steps:
       - id: state
         do: zest.run
@@ -2770,23 +2770,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
-      - id: slash
+      - id: model-hint-typed
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", /] }
+        with: { command: tmux, args: [type, "s-${run.id}", "/model "] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: listed
+      - id: model-hint
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains:
-            $.stdout_text:
-              - "\n  /effort [low|medium|high|xhigh|max]\n                           Change the effort level from the next request and make it the default\n"
-              - "\n  /model [gpt-6.2-sol|gpt-6.3-astra]\n                           Switch the model from the next request and make it the default\n"
-              - "\n  /theme [calm|default|high-contrast]\n                           Switch the theme now and make it the default\n"
-              - "\n  /resume [<id>]           Switch to a saved session"
-          excludes: { $.stdout_text: [claude-, "/model [<id>]", "/effort [<level>]", "/theme [<name>]"] }
+          contains: { $.stdout_text: "cursor-row=› /model [gpt-6.2-sol|gpt-6.3-astra]\n" }
+          excludes: { $.stdout_text: [claude-, "[<id>]"] }
       - id: slash-clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }

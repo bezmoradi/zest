@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -91,57 +90,25 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	room = max(room, 1)
 	keyWidth := 0
 	for _, c := range m.slashItems() {
-		if w := cellWidth(m.commandKey(c)); w <= commandColumnCap {
+		if w := cellWidth(c.name()); w <= commandColumnCap {
 			keyWidth = max(keyWidth, w)
 		}
 	}
-	blocks := make([][]string, len(items))
-	for i, c := range items {
-		lead, keyStyle := span{"  ", th.plain}, th.muted
-		if i == m.menuSel {
-			lead, keyStyle = span{glyphSelected + " ", th.accentRegular}, th.accentRegular
-		}
-		blocks[i] = m.menuItemLines(lead, m.commandKey(c), keyStyle, c.about, keyWidth)
-	}
 	m.menuTop = min(m.menuTop, m.menuSel)
-	for m.menuTop < m.menuSel && blockHeight(blocks[m.menuTop:m.menuSel+1]) > room {
-		m.menuTop++
-	}
-	used := 0
-	for i := m.menuTop; i < len(items); i++ {
-		if i > m.menuSel && used+len(blocks[i]) > room {
-			break
+	m.menuTop = max(m.menuTop, m.menuSel-room+1)
+	for i, c := range items[m.menuTop:min(len(items), m.menuTop+room)] {
+		lead, keyStyle, aboutStyle := span{"  ", th.plain}, th.muted, th.muted
+		if m.menuTop+i == m.menuSel {
+			lead, keyStyle, aboutStyle = span{glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
 		}
-		lines = append(lines, blocks[i]...)
-		used += len(blocks[i])
+		lines = append(lines, m.menuItemLine(lead, span{c.name(), keyStyle}, span{c.about, aboutStyle}, keyWidth))
 	}
 	return lines
 }
 
-func blockHeight(blocks [][]string) int {
-	height := 0
-	for _, b := range blocks {
-		height += len(b)
-	}
-	return height
-}
-
-func (m *model) menuItemLines(lead span, key string, keyStyle lipgloss.Style, about string, keyWidth int) []string {
-	start := cellWidth(lead.text) + keyWidth + reportGap
-	if cellWidth(key) <= keyWidth {
-		padded := key + strings.Repeat(" ", keyWidth-cellWidth(key)+reportGap)
-		return []string{fit(spans(lead, span{padded, keyStyle}, span{fit(about, m.width-start), m.th.muted}), m.width)}
-	}
-	var out []string
-	indent := span{strings.Repeat(" ", cellWidth(lead.text)), m.th.plain}
-	for i, line := range wrapChoices(key, m.width-cellWidth(lead.text)) {
-		first := indent
-		if i == 0 {
-			first = lead
-		}
-		out = append(out, spans(first, span{line, keyStyle}))
-	}
-	return append(out, fit(spans(span{strings.Repeat(" ", start), m.th.plain}, span{fit(about, m.width-start), m.th.muted}), m.width))
+func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
+	key.text += strings.Repeat(" ", max(keyWidth-cellWidth(key.text), 0)+reportGap)
+	return fit(spans(lead, key, about), m.width)
 }
 
 func (m *model) setInput(text string) {
@@ -376,7 +343,39 @@ func (m *model) inputView() string {
 	if word == "" {
 		return view
 	}
+	view = m.withArgumentHint(view, word)
 	return strings.Replace(view, word, m.th.accentRegular.Render(word), 1)
+}
+
+func (m *model) argumentHint() string {
+	value := m.input.Value()
+	for _, c := range m.slashItems() {
+		if value != c.name()+" " {
+			continue
+		}
+		hint, ok := strings.CutPrefix(m.commandKey(c), value)
+		if !ok {
+			return ""
+		}
+		return hint
+	}
+	return ""
+}
+
+func (m *model) withArgumentHint(view, word string) string {
+	hint := m.argumentHint()
+	at := strings.Index(view, word+" ")
+	if hint == "" || at < 0 {
+		return view
+	}
+	at += len(word) + 1
+	rest := view[at:]
+	room := len(rest) - len(strings.TrimLeft(rest, " "))
+	if room < 2 {
+		return view
+	}
+	hint = fit(hint, room-1)
+	return view[:at] + m.th.muted.Render(hint) + rest[cellWidth(hint):]
 }
 
 func (m *model) knownCommand() string {
