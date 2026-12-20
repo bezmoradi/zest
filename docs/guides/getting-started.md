@@ -31,7 +31,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | Key | What it does |
 |---|---|
 | `y` or Enter | run it once |
-| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `su`, `doas`, `git push` or your `permissions.ask` entries |
+| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `su`, `doas`, `git push`, `zest extension` or your `permissions.ask` entries |
 | `s` | run it, and run the exact same command without asking until the session ends; kept in memory only, offered where `a` is |
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
@@ -62,7 +62,7 @@ It finds files and text in them with the `search` tool, which also runs without 
 
 ## The allowlist
 
-The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover `sudo`, `su`, `doas`, `git push` or one of your `permissions.ask` entries, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
+The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover `sudo`, `su`, `doas`, `git push`, `zest extension` or one of your `permissions.ask` entries, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
 
 You can also edit the file by hand (`zest config path` shows where it is):
 

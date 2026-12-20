@@ -608,7 +608,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }
 
   - id: pm-08-ui-permissions-rows
-    name: in the UI at 80 columns, /permissions names su among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and gives each autopilot row its reason once, without repeating autopilot asks, the crash-repeat row included
+    name: in the UI at 80 columns, /permissions names su and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and gives each autopilot row its reason once, without repeating autopilot asks, the crash-repeat row included
     steps:
       - id: server
         do: zest.start
@@ -643,7 +643,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["{ prefix = [\"su\"] } · from built-in", "Add or remove a rule in the panel below"] }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *\n *mcp +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n.*'
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n.*'
           excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
 
   - id: pm-09-ui-home-root-status-and-offer

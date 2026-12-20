@@ -36,8 +36,11 @@ func withFoldedProgram(words []string) []string {
 	}
 	program := ProgramKey(words[0])
 	rest := words[1:]
-	if program == "git" {
+	switch program {
+	case "git":
 		rest = gitSubcommand(rest)
+	case zestProgram:
+		rest = zestSubcommand(rest)
 	}
 	return append([]string{program}, rest...)
 }
@@ -48,6 +51,17 @@ func ProgramKey(word string) string {
 		return trimmed
 	}
 	return program
+}
+
+func zestSubcommand(words []string) []string {
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
+		option := words[0]
+		words = words[1:]
+		if option == zestConfigOption && len(words) > 0 {
+			words = words[1:]
+		}
+	}
+	return words
 }
 
 var gitOptionsWithValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}

@@ -49,6 +49,8 @@ Every change applies from the next session.
 
 Exit codes: 0 done, 2 refused or not confirmed with nothing written, 1 when the config file couldn't be written. `zest config set`, `add` and `remove` refuse the `extensions` key and point here.
 
+When the model runs `zest extension`, every subcommand asks, also under autopilot and through a wrapper such as `env` or a shell such as `bash -c`, with `zest extension always asks`, and the prompt offers only `y` and `n` ([commands that always ask](commands.md#commands-that-always-ask)); with `--print` and nobody to ask, it doesn't run and Zest exits 3. An allowlist entry you write in the config file yourself, such as `{ prefix = ["zest", "extension"] }`, lets it run without asking; Zest never offers one at a prompt. A command that hides the name gets past this: a renamed copy of `zest`, a script or `make` target that runs it, or an interpreter writing the config file directly. Under [`--isolate`](isolation.md) the container can't reach your config.
+
 ## The config entry
 
 `zest extension add` writes the entry; you may also write or edit it by hand, and a `grants` list you wrote counts as confirmed.

@@ -3224,6 +3224,30 @@ drivers:
             WX_HOMES: "${instance.dir}/run/zest-home/wx"
             WX_WASM: "${instance.dir}/run/wasm"
             WX_RUN: "${instance.dir}/run"
+        wx-print-xdg:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              mkdir -p "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/state"; ln -sfn "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/zest";
+              XDG_CONFIG_HOME="$WX_HOMES/$1.xdg"; XDG_STATE_HOME="$WX_HOMES/$1.xdg/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;
+              shift; cd "$WX_RUN/project"; exec zest --print "$@"
+            - zest-wx-print-xdg
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_RUN: "${instance.dir}/run"
         wx-copy:
           program: /bin/sh
           args:

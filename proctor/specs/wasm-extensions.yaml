@@ -1060,3 +1060,183 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+  - id: ext-79
+    name: with autopilot on and no allowlist entry for zest, zest extension asks by every spelling the model can reach it with, with zest extension always asks, only y run and n deny, and --print with no terminal refuses each with exit code 3
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "zest extension add /tmp/ext79-${run.id}.wasm --tool" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "env zest extension off ext79-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c 'zest extension remove ext79-${run.id}'" } } }
+                  - { tool_use: { name: bash, input: { command: "zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}" } } }
+            - { anthropic: { text: "Extensions held for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "zest extension add /tmp/ext79-${run.id}.wasm --tool" } } }
+                  - { tool_use: { name: bash, input: { command: "/usr/local/bin/zest extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "env zest extension off ext79-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c 'zest extension remove ext79-${run.id}'" } } }
+                  - { tool_use: { name: bash, input: { command: "zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}" } } }
+            - { anthropic: { text: "Extensions refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "ext79-${run.id}", --autopilot, "Manage extensions for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "zest extension add /tmp/ext79-${run.id}.wasm --tool", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: add-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/usr/local/bin/zest extension list\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: list-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: env-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["env zest extension off ext79-${run.id}\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: env-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["bash -c 'zest extension remove ext79-${run.id}'\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: shell-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-option-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n", "\n┃ autopilot asks: zest extension always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: config-option-deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: held
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Extensions held for ${run.id}." }
+      - id: ui-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied)"
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied)"
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied)"
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied)"
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied)"
+        save: { mark2: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print-auto, args: ["Manage extensions for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Extensions refused for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on){5}.*' }
+      - id: print-requests
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: zest extension always asks"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: zest extension always asks"
+  - id: ext-80
+    name: a hand-written allowlist entry for zest extension lets the model's zest extension off and on run without asking, with and without autopilot, decided by the allowlist
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest extension off ext80-${run.id}" } } } }
+            - { anthropic: { text: "Turned off for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest extension on ext80-${run.id}" } } } }
+            - { anthropic: { text: "Turned on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-80-${run.id}", "ext80-${run.id}", "wasm:filter", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }\n\n[permissions]\nallow = [{ prefix = [\"zest\", \"extension\"] }]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off
+        do: zest.run
+        with: { command: wx-print-xdg, args: ["ext-80-${run.id}", --output, jsonl, "Turn it off for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\"allowed\":true,\"source\":\"allowlist\"", "Turned off for ${run.id}."] }
+          excludes: { $.stdout_text: "\"source\":\"user\"" }
+      - id: written-off
+        do: files.read
+        with: { root: state, path: "wx/ext-80-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["name = \"ext80-${run.id}\"", "enabled = false"] } }
+      - id: on
+        do: zest.run
+        with: { command: wx-print-xdg, args: ["ext-80-${run.id}", --autopilot, --output, jsonl, "Turn it on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\"allowed\":true,\"source\":\"allowlist\"", "Turned on for ${run.id}."] }
+          excludes: { $.stdout_text: "\"source\":\"autopilot\"" }
+      - id: written-on
+        do: files.read
+        with: { root: state, path: "wx/ext-80-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"ext80-${run.id}\"" }
+          excludes: { $.text: "enabled = false" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0"
+            "$.entries[3].body.messages[2].content[0].content": "exit code: 0"

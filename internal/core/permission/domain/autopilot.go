@@ -42,7 +42,7 @@ const (
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
 
-var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push")}
+var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry(zestProgram, "extension")}
 
 var (
 	tempFolders   = []string{"/tmp", "/private/tmp"}

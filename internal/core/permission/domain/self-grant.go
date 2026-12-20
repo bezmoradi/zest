@@ -3,9 +3,10 @@ package domain
 import "slices"
 
 const (
-	selfGrantWhy  = "it changes Zest's own config or permissions"
-	HoldSelfGrant = autopilotAsks + selfGrantWhy
-	zestProgram   = "zest"
+	selfGrantWhy     = "it changes Zest's own config or permissions"
+	HoldSelfGrant    = autopilotAsks + selfGrantWhy
+	zestProgram      = "zest"
+	zestConfigOption = "--config"
 )
 
 var (
