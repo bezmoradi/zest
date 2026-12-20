@@ -220,7 +220,7 @@ While a run is going, the line above the input shows a spinner, how long the run
 | `/` | Typed first on an empty, one-line input: list the slash commands, as below. |
 | Left | Go back from a list of choices in `/settings`, as Esc does; on the panel's own list of rows, and in a picker a command opened, it does nothing, so it never closes them, and in the spending limit field, where it never throws away what you typed. In the input it moves the cursor. |
 | Esc | Close the command list, the `@` file list, a picker, a panel or the Ctrl+O view, go back in `/settings`, or answer an approval prompt with "don't run". It never stops a run, since a stray Esc is easy to press: Ctrl+C stops it. It never quits. |
-| Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit. |
+| Ctrl+C | Stop the run; with no run, clear the input; on an empty input, press it twice to quit, which exits with code 0. In `/settings`, a picker such as `/model`'s or `/resume`'s, and the [session-only question](#session-only-or-saved), it does what Esc does there: it goes back or closes, and changes nothing. |
 | Ctrl+D | Quit when the input is empty; while a session opens, except for `/fork`, Zest says `a session is opening: Zest quits once it opens` and quits once it has. |
 | Ctrl+Z | Suspend Zest and give the terminal back to your shell, as any program does; `fg` brings it back. A run in progress pauses with it, while a command it started keeps running. Started without a shell that does job control, such as straight from a tmux pane, Zest says it can't be suspended and carries on. `kill -TSTP` does the same as Ctrl+Z. |
 | Tab | On an empty input that suggests a prompt, put it in the input: `continue` after a run you stopped or that stopped at a limit. The suggestion shows in place of `Ask Zest to do something` with `· Tab to use it`; Enter on the empty input never sends it. `ui.suggestions = false` turns suggestions off. During `/review`, move from the input into its panel: Up and Down pick a row, `s` stops that reviewer or adjudicator, and Tab or Esc goes back to the input ([`/review`](review.md#while-it-runs)). With the command list open, complete the selected command. |
@@ -387,7 +387,7 @@ The system prompt says when the session is read-only, and the first prompt after
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal, and the action not one autopilot runs). |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run). At a turn, tool-call or cost limit, Zest first asks the model, with no tool allowed, for a short summary of what is done, what isn't and what to do next, and shows it as the final answer; the exit code stays 4 whether or not a summary came. |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
-| 130 | Interrupted, with Ctrl+C. |
+| 130 | Interrupted, with Ctrl+C or a signal, such as a `--print` run stopped that way, or the welcome screen or a session still opening stopped with Ctrl+C; quitting the terminal UI with Ctrl+C twice is a quit, with code 0. |
 
 When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
