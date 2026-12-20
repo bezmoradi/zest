@@ -337,6 +337,72 @@ scenarios:
           contains:
             $.text: ['"tools":"sha256:']
 
+  - id: tr-14-openai-instructions-and-input-once
+    name: with OpenAI, the trace writes the instructions, the tool list and each input item once per file, and each request names them by hash, as it does for Anthropic's system prompt and messages
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/tr14-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_tr14_1","call_id":"call_tr14_1","name":"bash","arguments":"{\"command\":\"echo tr14\"}","status":"completed"}],"usage":{"input_tokens":1000,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Traced twice for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Traced twice for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: [., --autopilot, --trace, "Trace twice tr14 for ${run.id}"], env: { ZEST_HOME: "${state}/tr14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2 } }
+      - id: two-requests
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/tr14-${run.id}/logs/trace-${sid}.jsonl", '"kind":"request"'] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "2\n" } }
+      - id: instructions-once
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/tr14-${run.id}/logs/trace-${sid}.jsonl", "You are running inside Zest, a coding agent"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: tools-once
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/tr14-${run.id}/logs/trace-${sid}.jsonl", "as `bash -c <command>`"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: prompt-once
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/tr14-${run.id}/logs/trace-${sid}.jsonl", "Trace twice tr14 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "1\n" } }
+      - id: named-by-hash
+        do: files.read
+        with: { root: state, path: "tr14-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          matches:
+            $.text: '(?s).*"kind":"request"[^\n]*"instructions":"sha256:[0-9a-f]{64}"[^\n]*"input":\["sha256:[0-9a-f]{64}"[^\n]*.*'
+          contains:
+            $.text: ['"tools":"sha256:']
+
   - id: tr-07-resume-writes-messages-once
     name: resuming a traced session appends to its file without writing again the messages the file already holds
     steps:

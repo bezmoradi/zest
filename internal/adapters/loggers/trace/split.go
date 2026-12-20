@@ -12,7 +12,10 @@ import (
 
 const hashPrefix = "sha256:"
 
-var hashedParts = map[string]bool{"system": true, "tools": true}
+var (
+	hashedParts = map[string]bool{"system": true, "instructions": true, "tools": true}
+	hashedLists = map[string]bool{"messages": true, "input": true}
+)
 
 type splitMessage struct {
 	hash string
@@ -44,7 +47,7 @@ func splitMessages(body []byte) (jsontext.Value, []splitMessage, error) {
 		if err := enc.WriteToken(key); err != nil {
 			return nil, nil, err
 		}
-		if name != "messages" {
+		if !hashedLists[name] {
 			value, err := dec.ReadValue()
 			if err != nil {
 				return nil, nil, err
@@ -63,7 +66,7 @@ func splitMessages(body []byte) (jsontext.Value, []splitMessage, error) {
 			continue
 		}
 		if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '[' {
-			return nil, nil, errors.Join(errors.New("messages isn't a list"), err)
+			return nil, nil, errors.Join(fmt.Errorf("%s isn't a list", name), err)
 		}
 		if err := enc.WriteToken(jsontext.BeginArray); err != nil {
 			return nil, nil, err
