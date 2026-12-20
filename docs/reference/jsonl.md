@@ -197,14 +197,14 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 
 ### `extension_io`
 
-One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`. Strings the extension chose are cut to 1 KiB, and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
+One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`; for the `files` doors, one record per run listing the files it read and changed, and one for each change that was refused. Strings the extension chose are cut to 1 KiB, and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call the run was for |
 | `extension` | string | the extension's name |
 | `kind` | string | the run's kind, as in `extension_run` |
-| `door` | string | `exec` or `http` |
+| `door` | string | `exec`, `http`, `files.read` or `files.write` |
 | `error` | string, optional | when the use was refused or failed: `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit` or `failed` |
 | `message` | string, optional | with `error`, why |
 | `argv`, `cwd` | array of strings, string, optional | for `exec`, the command and its folder, relative to the session root |
@@ -214,10 +214,13 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `status` | integer, optional | for `http`, the answer's status |
 | `sent_bytes`, `received_bytes` | integer, optional | for `http`, the bodies' sizes |
 | `remote` | string, optional | for `http`, the address the request reached |
+| `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
+| `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
 | `duration_ms` | integer | how long the use took |
 
 ```json
 {"schema_version":1,"type":"extension_io","action_id":"toolu_01","extension":"go-tools","kind":"output_filter","door":"exec","argv":["go","test","./..."],"cwd":".","exit_code":1,"decision":"extension-exec","duration_ms":4120}
+{"schema_version":1,"type":"extension_io","action_id":"toolu_02","extension":"go-tools","kind":"output_filter","door":"files.write","files":{"created":["/home/me/src/app/notes.md"]},"duration_ms":0}
 ```
 
 ### `output_limit_continue`
