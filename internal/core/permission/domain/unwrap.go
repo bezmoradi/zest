@@ -13,6 +13,7 @@ type Unwrapped struct {
 type Script struct {
 	Text    string
 	AfterCd bool
+	Folders []string
 }
 
 type option int

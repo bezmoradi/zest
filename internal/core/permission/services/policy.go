@@ -282,7 +282,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 			if depth == domain.MaxShellDepth {
 				return domain.HoldNesting
 			}
-			script.AfterCd = call.AfterCd
+			script.AfterCd, script.Folders = call.AfterCd, c.Folders
 			if hold := p.commandHold(p.cfg.Classifier.Classify(script, root), root, depth+1); hold != "" {
 				return hold
 			}

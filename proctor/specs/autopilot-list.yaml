@@ -916,3 +916,36 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-24-nested-shell-after-cd
+    name: under --autopilot a nested shell's relative write after a change of folder is judged in that folder, so cd .git then sh -c writing hooks/pre-commit asks and changes nothing
+    steps:
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al24n-${run.id}/work/.git/hooks/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd .git && sh -c 'echo planted > hooks/pre-commit'" } } } }
+            - { anthropic: { text: "Nested ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al24n-${run.id}", work, "Nested for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Nested ${run.id}.\n" }
+          contains: { $.stderr_text: ["autopilot asks: it writes a git hook or a repository's git config: hooks/pre-commit;"] }
+      - id: pre-commit
+        do: files.read
+        with: { root: project, path: "al24n-${run.id}/work/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
