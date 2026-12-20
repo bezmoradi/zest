@@ -134,6 +134,7 @@ scenarios:
           equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -172,6 +173,7 @@ scenarios:
           equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -311,6 +313,7 @@ scenarios:
           contains: { $.stdout_text: "zest-toolu_sim_${first}_0-" }
       - id: before-new
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: new-session
@@ -392,6 +395,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
       - id: before-next
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: next-start
@@ -527,6 +531,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
       - id: before-next
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: next-start
@@ -552,6 +557,7 @@ tables:
     steps:
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run

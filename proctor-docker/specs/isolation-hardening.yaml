@@ -163,6 +163,7 @@ scenarios:
           equal: { $.exists: true, $.type: symlink }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -303,6 +304,7 @@ scenarios:
           equal: { $.exists: false }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -389,6 +391,7 @@ scenarios:
           equal: { $.exists: true, $.type: folder, $.mode: "0311" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -479,6 +482,7 @@ scenarios:
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: continue
@@ -523,6 +527,7 @@ scenarios:
           equal: { $.exists: true, $.text: "x\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -543,6 +548,7 @@ tables:
     steps:
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
