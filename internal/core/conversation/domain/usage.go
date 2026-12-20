@@ -11,6 +11,7 @@ const microUSDPerUSD = 1_000_000
 type Usage struct {
 	InputTokens        int64
 	OutputTokens       int64
+	ReasoningTokens    int64
 	CacheReadTokens    int64
 	CacheWrite5mTokens int64
 	CacheWrite1hTokens int64
@@ -31,6 +32,7 @@ func (u Usage) Add(o Usage) Usage {
 	return Usage{
 		InputTokens:        u.InputTokens + o.InputTokens,
 		OutputTokens:       u.OutputTokens + o.OutputTokens,
+		ReasoningTokens:    u.ReasoningTokens + o.ReasoningTokens,
 		CacheReadTokens:    u.CacheReadTokens + o.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens + o.CacheWrite5mTokens,
 		CacheWrite1hTokens: u.CacheWrite1hTokens + o.CacheWrite1hTokens,

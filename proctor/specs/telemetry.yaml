@@ -741,3 +741,153 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "Check otel10-${run.id}" }
         expect: { equal: { $.count: 2 } }
+
+  - id: otel-11-chat-recommended
+    name: each chat span with Anthropic carries the GenAI conventions' recommended server.address and server.port of the API endpoint, gen_ai.response.id, the message ID the API gave, and gen_ai.response.time_to_first_chunk, and no openai.api.type or gen_ai.usage.reasoning.output_tokens, which Anthropic doesn't report
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel11-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel11-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" }, equal: { $.type: file } }
+      - id: endpoint
+        do: zest.run
+        with: { command: model-endpoint }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: 'https?://[^:/\n]+:[0-9]+/?\n' } }
+        save:
+          host: { from: $.stdout_text, capture: '^https?://([^:/\n]+):' }
+          port: { from: $.stdout_text, capture: '^https?://[^:/\n]+:([0-9]+)' }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "echo otel11-${run.id}" } }
+                usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 5 }
+            - anthropic:
+                text: "Recommended for ${run.id}."
+                usage: { input_tokens: 200, output_tokens: 10 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-print, args: ["Check otel11-${run.id}"], env: { ZEST_HOME: "${state}/otel11-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Recommended for ${run.id}." } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Check otel11-${run.id}" }
+        expect: { equal: { $.count: 2 } }
+        save: { first: "$.entries[0].seq", second: "$.entries[1].seq" }
+      - id: agent-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: invoke_agent zest }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['gen_ai.provider.name']": anthropic } }
+        save: { trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: first-chat
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { gen_ai.response.id: "msg_sim_${first}" } }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['server.address']": "${host}"
+            "$.spans[0].attributes['gen_ai.usage.input_tokens']": 135
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 20
+          matches: { "$.spans[0].attributes['server.port']": "${port}" }
+          at_least: { "$.spans[0].attributes['gen_ai.response.time_to_first_chunk']": 0 }
+          absent: ["$.spans[0].attributes['openai.api.type']", "$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']"]
+      - id: second-chat
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { gen_ai.response.id: "msg_sim_${second}" } }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['server.address']": "${host}"
+            "$.spans[0].attributes['gen_ai.usage.input_tokens']": 200
+          matches: { "$.spans[0].attributes['server.port']": "${port}" }
+          at_least: { "$.spans[0].attributes['gen_ai.response.time_to_first_chunk']": 0 }
+
+  - id: otel-12-openai-chat
+    name: each chat span with OpenAI carries openai.api.type responses, since Zest speaks OpenAI's Responses API, the response's ID as gen_ai.response.id, the reasoning tokens OpenAI reports as gen_ai.usage.reasoning.output_tokens, and the endpoint's server.address and server.port
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel12-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "otel12-${run.id}/config.toml" }
+        expect: { contains: { $.text: 'name = "openai"' }, equal: { $.type: file } }
+      - id: endpoint
+        do: zest.run
+        with: { command: model-endpoint }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: 'https?://[^:/\n]+:[0-9]+/?\n' } }
+        save:
+          host: { from: $.stdout_text, capture: '^https?://([^:/\n]+):' }
+          port: { from: $.stdout_text, capture: '^https?://[^:/\n]+:([0-9]+)' }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - openai_responses:
+                function_calls: [{ name: bash, arguments: '{"command":"echo otel12-${run.id}"}' }]
+                usage: { input_tokens: 300, output_tokens: 40, input_tokens_details: { cached_tokens: 100 }, output_tokens_details: { reasoning_tokens: 25 } }
+            - openai_responses:
+                text: "OpenAI spans for ${run.id}."
+                usage: { input_tokens: 400, output_tokens: 15 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: otel-openai, args: ["Check otel12-${run.id}"], env: { ZEST_HOME: "${state}/otel12-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "OpenAI spans for ${run.id}." } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses }, text_contains: "Check otel12-${run.id}" }
+        expect: { equal: { $.count: 2 } }
+        save: { first: "$.entries[0].seq", second: "$.entries[1].seq" }
+      - id: agent-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: invoke_agent zest }
+        expect: { equal: { $.count: 1, "$.spans[0].attributes['gen_ai.provider.name']": openai } }
+        save: { trace: "$.spans[0].trace_id" }
+        eventually: { within: 10s, every: 250ms }
+      - id: first-chat
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat gpt-6.2-sol, attributes: { gen_ai.response.id: "resp_sim_${first}" } }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['gen_ai.provider.name']": openai
+            "$.spans[0].attributes['openai.api.type']": responses
+            "$.spans[0].attributes['server.address']": "${host}"
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 40
+            "$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']": 25
+          matches: { "$.spans[0].attributes['server.port']": "${port}" }
+          at_least: { "$.spans[0].attributes['gen_ai.response.time_to_first_chunk']": 0 }
+      - id: second-chat
+        do: otel.spans
+        with: { trace_id: "${trace}", name: chat gpt-6.2-sol, attributes: { gen_ai.response.id: "resp_sim_${second}" } }
+        expect:
+          equal:
+            $.count: 1
+            "$.spans[0].attributes['openai.api.type']": responses
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 15
+          absent: ["$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']"]

@@ -41,6 +41,7 @@ type Config struct {
 }
 
 type Adapter struct {
+	server        domain.Server
 	endpoint      string
 	cache         cacheControl
 	keys          keyports.KeyStore
@@ -65,11 +66,11 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("anthropic provider: no sanitizer")
 	}
-	endpoint, err := messagesEndpoint(cfg.BaseURL)
+	endpoint, server, err := messagesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the base URL is not usable: %w", err)
 	}
-	defaultEndpoint, err := messagesEndpoint(DefaultBaseURL)
+	defaultEndpoint, _, err := messagesEndpoint(DefaultBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the default base URL is not usable: %w", err)
 	}
@@ -83,6 +84,7 @@ func New(cfg Config) (*Adapter, error) {
 		return nil, fmt.Errorf("anthropic provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
 	}
 	a := &Adapter{
+		server:   server,
 		endpoint: endpoint,
 		cache:    cacheFiveMinutes,
 		keys:     cfg.Keys,
@@ -119,12 +121,16 @@ func (a *Adapter) SetEffort(level string) error {
 	return nil
 }
 
-func messagesEndpoint(base string) (string, error) {
+func messagesEndpoint(base string) (string, domain.Server, error) {
 	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", err
+		return "", domain.Server{}, err
 	}
-	return strings.TrimRight(u.String(), "/") + "/v1/messages", nil
+	return strings.TrimRight(u.String(), "/") + "/v1/messages", domain.ServerOf(u), nil
+}
+
+func (a *Adapter) Server() domain.Server {
+	return a.server
 }
 
 func (a *Adapter) Name() string {

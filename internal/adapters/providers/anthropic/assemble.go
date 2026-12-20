@@ -64,6 +64,7 @@ type apiUsage struct {
 
 type messageStartEvent struct {
 	Message struct {
+		ID      string           `json:"id"`
 		Model   string           `json:"model"`
 		Content []jsontext.Value `json:"content"`
 		Usage   *apiUsage        `json:"usage"`
@@ -223,6 +224,7 @@ type assembler struct {
 	onText        domain.OnText
 	started       bool
 	stopped       bool
+	id            string
 	model         string
 	usage         usageState
 	stopReason    *string
@@ -298,7 +300,7 @@ func (a *assembler) messageStart(data []byte) error {
 		return malformed("message_start carries content")
 	}
 	a.started = true
-	a.model = e.Message.Model
+	a.id, a.model = e.Message.ID, e.Message.Model
 	a.usage.merge(e.Message.Usage)
 	return nil
 }

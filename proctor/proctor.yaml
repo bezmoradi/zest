@@ -3206,6 +3206,27 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-openai:
+          program: /bin/sh
+          args: [-c, 'OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec zest --print --autopilot "$1"', otel-openai]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        model-endpoint:
+          program: /bin/sh
+          args: [-c, 'printf "%s\n" "$ANTHROPIC_BASE_URL"', model-endpoint]
+          kind: observe
+          extra_args: 0
+          timeout: 10s
+          env: [ANTHROPIC_BASE_URL]
         otel-secrets:
           program: /bin/sh
           args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]

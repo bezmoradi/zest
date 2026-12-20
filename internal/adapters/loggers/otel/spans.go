@@ -23,6 +23,8 @@ const (
 	endReasonFinished = "finished"
 	unfinishedNote    = "Zest exited before this finished"
 
+	millisecondsPerSecond = 1000
+
 	keyRunID          = attribute.Key("zest.run.id")
 	keyRunEndReason   = attribute.Key("zest.run.end_reason")
 	keyRunExitCode    = attribute.Key("zest.run.exit_code")
@@ -174,6 +176,12 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		semconv.GenAIRequestStream(true),
 		keyPurpose.String(f.text("purpose")),
 	}
+	if address := f.text("server_address"); address != "" {
+		attrs = append(attrs, semconv.ServerAddress(address), semconv.ServerPort(int(f.number("server_port"))))
+	}
+	if provider == semconv.GenAIProviderNameOpenAI.Value.AsString() {
+		attrs = append(attrs, semconv.OpenAIAPITypeResponses)
+	}
 	if r, ok := e.runs[f.text("run_id")]; ok && r.conversation != "" {
 		attrs = append(attrs, semconv.GenAIConversationID(r.conversation))
 	}
@@ -193,8 +201,15 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 			semconv.GenAIUsageCacheReadInputTokens(int(cacheRead)),
 			semconv.GenAIUsageCacheCreationInputTokens(int(cacheWrite)),
 			semconv.GenAIResponseFinishReasons(f.text("stop")),
+			semconv.GenAIResponseTimeToFirstChunk(float64(f.number("first_chunk_ms"))/millisecondsPerSecond),
 			keyCostUSD.Float64(cost),
 		)
+		if id := f.text("response_id"); id != "" {
+			attrs = append(attrs, semconv.GenAIResponseID(id))
+		}
+		if reasoning := f.number("reasoning_tokens"); reasoning > 0 {
+			attrs = append(attrs, semconv.GenAIUsageReasoningOutputTokens(int(reasoning)))
+		}
 		if responseModel != "" {
 			attrs = append(attrs, semconv.GenAIResponseModel(responseModel))
 			metricAttrs = append(metricAttrs, semconv.GenAIResponseModel(responseModel))

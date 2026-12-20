@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type NativeHint int
 
 const (
@@ -54,6 +56,8 @@ type Response struct {
 	Message          Message
 	Stop             StopReason
 	Usage            Usage
+	ID               string
+	FirstChunk       time.Duration
 	RequestID        string
 	Model            string
 	CompactAt        int64

@@ -4,7 +4,29 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strconv"
 )
+
+const (
+	httpsPort = 443
+	httpPort  = 80
+)
+
+type Server struct {
+	Address string
+	Port    int
+}
+
+func ServerOf(u *url.URL) Server {
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		port = httpsPort
+		if u.Scheme == "http" {
+			port = httpPort
+		}
+	}
+	return Server{Address: u.Hostname(), Port: port}
+}
 
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 

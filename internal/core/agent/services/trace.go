@@ -27,7 +27,8 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 	if rn.deps.Tracer == nil {
 		return resp, err
 	}
-	fields := []any{"purpose", purpose, "provider", rn.deps.Provider.Name(), "model", req.Model, "max_output_tokens", req.MaxOutputTokens, "duration_ms", since(started), "input", contracts.Content(func() any { return req })}
+	server := rn.deps.Provider.Server()
+	fields := []any{"purpose", purpose, "provider", rn.deps.Provider.Name(), "server_address", server.Address, "server_port", server.Port, "model", req.Model, "max_output_tokens", req.MaxOutputTokens, "duration_ms", since(started), "input", contracts.Content(func() any { return req })}
 	if err != nil {
 		kind := "error"
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
@@ -39,10 +40,13 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 	u := resp.Usage
 	rn.deps.Tracer.Trace(modelCallKind, append(append(req.Trace.Fields(), fields...),
 		"response_model", resp.Model,
+		"response_id", resp.ID,
 		"request_id", resp.RequestID,
+		"first_chunk_ms", resp.FirstChunk.Milliseconds(),
 		"stop", resp.Stop.Raw,
 		"input_tokens", u.InputTokens+u.CompactionInputTokens,
 		"output_tokens", u.OutputTokens+u.CompactionOutputTokens,
+		"reasoning_tokens", u.ReasoningTokens,
 		"cache_read_tokens", u.CacheReadTokens+u.CompactionCacheReadTokens,
 		"cache_write_tokens", u.CacheWrite5mTokens+u.CacheWrite1hTokens+u.CompactionCacheWriteTokens,
 		"cost_micro_usd", u.CostMicroUSD,

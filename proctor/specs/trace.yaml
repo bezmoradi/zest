@@ -505,3 +505,46 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect: { equal: { $.count: 0, $.unmatched: 0 } }
+
+  - id: tr-16-model-call-server-and-response
+    name: a model_call record names the host and port of the provider's base URL as server_address and server_port, the ID the provider gave the answer as response_id, the time to its first streamed event as first_chunk_ms and the reasoning tokens, 0 when Anthropic reports none apart
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: endpoint
+        do: zest.run
+        with: { command: model-endpoint }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: 'https?://[^:/\n]+:[0-9]+/?\n' } }
+        save:
+          host: { from: $.stdout_text, capture: '^https?://([^:/\n]+):' }
+          port: { from: $.stdout_text, capture: '^https?://[^:/\n]+:([0-9]+)' }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Model call for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--autopilot, --trace, "Trace the model call for ${run.id}"], env: { ZEST_HOME: "${state}/tr16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Trace the model call for ${run.id}" }
+        expect: { equal: { $.count: 1 } }
+        save: { seq: "$.entries[0].seq" }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "tr16-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches:
+            $.text: '(?s).*\n\{[^\n]*"kind":"model_call"[^\n]*"provider":"anthropic","server_address":"${host}","server_port":${port},[^\n]*"response_id":"msg_sim_${seq}",[^\n]*"first_chunk_ms":[0-9]+,[^\n]*"reasoning_tokens":0,[^\n]*\}\n.*'

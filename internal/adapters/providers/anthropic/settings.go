@@ -127,7 +127,7 @@ func anyText(string) string {
 }
 
 func checkBaseURL(base string) error {
-	_, err := messagesEndpoint(base)
+	_, _, err := messagesEndpoint(base)
 	return err
 }
 

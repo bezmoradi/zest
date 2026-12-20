@@ -44,6 +44,7 @@ type Config struct {
 }
 
 type Adapter struct {
+	server    domain.Server
 	endpoint  string
 	models    string
 	keys      keyports.KeyStore
@@ -67,11 +68,11 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("openai provider: no sanitizer")
 	}
-	endpoint, err := responsesEndpoint(cfg.BaseURL)
+	endpoint, server, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
 	}
-	defaultEndpoint, err := responsesEndpoint(DefaultBaseURL)
+	defaultEndpoint, _, err := responsesEndpoint(DefaultBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
 	}
@@ -87,6 +88,7 @@ func New(cfg Config) (*Adapter, error) {
 		return nil, fmt.Errorf("openai provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
 	}
 	a := &Adapter{
+		server:    server,
 		endpoint:  endpoint,
 		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
 		keys:      cfg.Keys,
@@ -106,12 +108,16 @@ func New(cfg Config) (*Adapter, error) {
 	return a, nil
 }
 
-func responsesEndpoint(base string) (string, error) {
+func responsesEndpoint(base string) (string, domain.Server, error) {
 	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", err
+		return "", domain.Server{}, err
 	}
-	return strings.TrimSuffix(u.String(), "/") + "/responses", nil
+	return strings.TrimSuffix(u.String(), "/") + "/responses", domain.ServerOf(u), nil
+}
+
+func (a *Adapter) Server() domain.Server {
+	return a.server
 }
 
 func (a *Adapter) Name() string {
@@ -200,6 +206,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {
+			r.resp.FirstChunk = t.firstEvent
 			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r, nil
 		}

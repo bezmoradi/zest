@@ -39,6 +39,7 @@ type streamEvent struct {
 }
 
 type apiResponse struct {
+	ID                string           `json:"id"`
 	Model             string           `json:"model"`
 	Output            []jsontext.Value `json:"output"`
 	Error             *apiError        `json:"error"`
@@ -73,6 +74,9 @@ type apiUsage struct {
 		CachedTokens     int64 `json:"cached_tokens"`
 		CacheWriteTokens int64 `json:"cache_write_tokens"`
 	} `json:"input_tokens_details"`
+	OutputTokensDetails struct {
+		ReasoningTokens int64 `json:"reasoning_tokens"`
+	} `json:"output_tokens_details"`
 }
 
 type apiError struct {
@@ -332,7 +336,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	for _, call := range web {
 		usage.CostMicroUSD += call.CostMicroUSD
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: usage, RequestID: requestID, Model: s.model, Web: web}, nil
+	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.result.ID, RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
 func webCall(item outputItem) (domain.WebCall, bool) {
@@ -359,7 +363,7 @@ func (u *apiUsage) priced(model string) domain.Usage {
 	input := max(u.InputTokens, 0)
 	cached := min(max(u.InputTokensDetails.CachedTokens, 0), input)
 	written := min(max(u.InputTokensDetails.CacheWriteTokens, 0), input-cached)
-	usage := domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens}
+	usage := domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
 	return priced(model, usage)
 }
 

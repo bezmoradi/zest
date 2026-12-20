@@ -117,6 +117,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 	t := &timing{start: time.Now()}
 	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
+	r.resp.FirstChunk = t.firstEvent
 	return r
 }
 
@@ -185,6 +186,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		Message:   asm.message(),
 		Stop:      asm.stop(),
 		Usage:     usage,
+		ID:        asm.id,
 		RequestID: requestID,
 		Model:     asm.model,
 		Web:       asm.web.done,
