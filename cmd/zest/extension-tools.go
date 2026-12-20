@@ -34,7 +34,36 @@ func (t *extensionTool) Name() string {
 }
 
 func (t *extensionTool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: t.Name(), Description: t.tool.Description, InputSchema: t.tool.InputSchema, ReadOnly: true, Role: conversation.RolePlanning}
+	role := conversation.RolePlanning
+	if t.holds.BuilderOnly() {
+		role = conversation.RoleHands
+	}
+	return conversation.ToolSpec{Name: t.Name(), Description: t.tool.Description, InputSchema: t.tool.InputSchema, ReadOnly: true, Role: role}
+}
+
+type hookKeeper struct {
+	hooks agentdomain.DoorHooks
+}
+
+var _ agentports.DoorKeeper = hookKeeper{}
+
+func (k hookKeeper) Exec(ctx context.Context, scope agentdomain.DoorScope, x agentdomain.DoorExec) (agentdomain.DoorExecResult, error) {
+	return k.hooks.Exec(ctx, scope, x)
+}
+
+func (k hookKeeper) File(ctx context.Context, scope agentdomain.DoorScope, f agentdomain.DoorFile) (agentdomain.DoorFileAnswer, error) {
+	return k.hooks.File(ctx, scope, f)
+}
+
+func (k hookKeeper) Record(ctx context.Context, scope agentdomain.DoorScope, use agentdomain.DoorUse) error {
+	return k.hooks.Record(ctx, scope, use)
+}
+
+func doorKeeperOf(hooks agentdomain.DoorHooks) agentports.DoorKeeper {
+	if hooks.Exec == nil || hooks.File == nil || hooks.Record == nil {
+		return nil
+	}
+	return hookKeeper{hooks: hooks}
 }
 
 func (t *extensionTool) Prepare(_ context.Context, callID string, input []byte) (agentdomain.PreparedCall, error) {
@@ -65,7 +94,7 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 	if t.ext.Unavailable != "" {
 		err = &agentdomain.RunError{Reason: agentdomain.ReasonNotStarted, Detail: "it didn't start: " + t.ext.Unavailable}
 	} else {
-		text, isError, err = t.session.CallTool(ctx, hooks.Scope, t.ext, t.tool.Name, agentdomain.HideKeys(x.Input, t.keys))
+		text, isError, err = t.session.CallTool(ctx, hooks.Scope, doorKeeperOf(hooks.Doors), t.ext, t.tool.Name, agentdomain.HideKeys(x.Input, t.keys))
 	}
 	run.Duration = time.Since(started)
 	if err != nil {

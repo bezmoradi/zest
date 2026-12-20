@@ -300,3 +300,103 @@ tables:
     columns: [case]
     rows:
       - [ext-124-off]
+  - id: ext-132
+    name: "D10-4: a tool the model calls opens a secret-looking file only after a y; with nobody to ask the open fails with permission denied and a denied record, a second open of it in the same request fails without asking, and an ordinary file reads and writes"
+    steps:
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e132-${run.id}/.env", "TOKEN=e132-secret-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e132-${run.id}/plain.txt", "plain-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.tree
+        with: { root: project, path: "e132-${run.id}" }
+        expect:
+          any: { $.entries: [{ path: .env, type: file }, { path: plain.txt, type: file }] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read {root}/e132-${run.id}/.env\nfs read {root}/e132-${run.id}/.env\nfs read {root}/e132-${run.id}/plain.txt\nfs write {root}/e132-${run.id}/out.txt out-${run.id}\n" } } } }
+            - { anthropic: { text: "Secret ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-132-${run.id}", x, "wasm:door-tool-files", pin, "grants = [\"files.write:{project}\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-132-${run.id}", project, --autopilot, "Secret for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Secret ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused files.read /", "⚑ x changed 1 file"] }
+          excludes: { $.stderr_text: ["×2"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["/e132-${run.id}/.env: Permission denied\nerr:open ", "/e132-${run.id}/.env: Permission denied\nread:plain-${run.id}\nwrote:"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["e132-secret-${run.id}"] }
+      - id: written
+        do: files.read
+        with: { root: project, path: "e132-${run.id}/out.txt" }
+        expect: { equal: { $.text: "out-${run.id}" } }
+    columns: [case]
+    rows:
+      - [ext-132]
+  - id: ext-68-print
+    name: "a tool of an extension holding an asking door is offered, asks like a command, and with autopilot off and nobody to ask is refused and runs nothing; under autopilot it runs, and its exec door works"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e68-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Refused ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e68-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Ran ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-68p-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off
+        do: zest.run
+        with: { command: wx-print, args: ["ext-68p-${run.id}", project, "Off for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3 }
+      - id: absent
+        do: files.read
+        with: { root: project, path: "e68-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: on
+        do: zest.run
+        with: { command: wx-print, args: ["ext-68p-${run.id}", project, --autopilot, "On for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x ran: touch e68-${run.id} (exit 0, "] }
+      - id: made
+        do: files.read
+        with: { root: project, path: "e68-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)"] }
+          any:
+            "$.entries[0].body.tools": { name: x_x__run }
+    columns: [case]
+    rows:
+      - [ext-68-print]

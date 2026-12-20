@@ -32,6 +32,13 @@ type ExecHooks struct {
 	Steered    <-chan struct{}
 	Capture    int
 	Scope      DoorScope
+	Doors      DoorHooks
+}
+
+type DoorHooks struct {
+	Exec   func(ctx context.Context, scope DoorScope, x DoorExec) (DoorExecResult, error)
+	File   func(ctx context.Context, scope DoorScope, f DoorFile) (DoorFileAnswer, error)
+	Record func(ctx context.Context, scope DoorScope, use DoorUse) error
 }
 
 type RejectedError struct {

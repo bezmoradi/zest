@@ -28,6 +28,10 @@ func (c ExtensionCall) open(kinds []DoorKind) []Door {
 	return out
 }
 
+func (h *ExtensionHolds) BuilderOnly() bool {
+	return h != nil && slices.ContainsFunc(h.Doors, func(d Door) bool { return d.Kind != DoorEnv && slices.Contains(askingDoors, d.Kind) })
+}
+
 func (c ExtensionCall) AskingDoors() []Door { return c.open(askingDoors) }
 
 func (c ExtensionCall) Changes() bool { return len(c.open(readOnlyClosed)) > 0 }

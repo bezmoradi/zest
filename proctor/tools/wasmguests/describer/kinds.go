@@ -54,13 +54,14 @@ type request struct {
 		After    *stream `json:"after"`
 	} `json:"edit_check"`
 	Tool *struct {
+		Root           string          `json:"root"`
 		Name           string          `json:"name"`
 		Input          json.RawMessage `json:"input"`
 		MaxOutputBytes int             `json:"max_output_bytes"`
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -73,6 +74,12 @@ func describeKinds(d *description) {
 		d.Kinds = map[string]any{"command_check": empty, "edit_check": empty}
 	case "door-runner":
 		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command", "read"}}, "command_check": empty}
+	case "door-tool":
+		d.Kinds = map[string]any{"tool": toolKind{Tools: []tool{{
+			Name:        "run",
+			Description: "Run each line of lines through the extension's doors.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{"lines": map[string]any{"type": "string"}}, "required": []string{"lines"}},
+		}}}}
 	case "every-source":
 		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command", "background", "read", "search", "skill", "mcp", "explore"}}}
 	case "json-tools":
@@ -126,6 +133,8 @@ func serve(line []byte) bool {
 		requestRoot = req.OutputFilter.Root
 	case req.CommandCheck != nil:
 		requestRoot = req.CommandCheck.Root
+	case req.Tool != nil:
+		requestRoot = req.Tool.Root
 	}
 	switch {
 	case variant == "door-runner" && req.OutputFilter != nil && req.OutputFilter.Command != nil:
@@ -134,6 +143,15 @@ func serve(line []byte) bool {
 		respond("output_filter", map[string]any{"action": "replace", "read": replacement("read", doorFilter(req.OutputFilter.Read.Text.Head))})
 	case variant == "door-runner" && req.CommandCheck != nil:
 		doorCheck(req.CommandCheck.Line)
+	case variant == "door-tool" && req.Tool != nil:
+		var in struct {
+			Lines string `json:"lines"`
+		}
+		if err := json.Unmarshal(req.Tool.Input, &in); err != nil {
+			respond("tool", map[string]any{"text": "bad input: " + err.Error(), "is_error": true})
+			return true
+		}
+		respond("tool", map[string]any{"text": doorFilter(in.Lines), "is_error": false})
 	case req.OutputFilter != nil:
 		filter(req)
 	case req.CommandCheck != nil:

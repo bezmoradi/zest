@@ -21,7 +21,7 @@ var unaskedReasons = []struct {
 	{permission.SourceSession, "session grant"},
 	{permission.SourceAutopilot, "autopilot"},
 	{permission.SourceIsolated, "--isolate"},
-	{permission.SourceExtensionTool, "an extension without doors"},
+	{permission.SourceExtensionTool, "an extension with no asking door"},
 }
 
 var unaskedKinds = []struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 )
 
 type toolAnswer struct {
@@ -12,7 +13,7 @@ type toolAnswer struct {
 	IsError *bool   `json:"is_error"`
 }
 
-func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, e domain.ActiveExtension, tool, input string) (string, bool, error) {
+func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, tool, input string) (string, bool, error) {
 	payload := map[string]any{
 		"name":             tool,
 		"call_id":          scope.CallID,
@@ -20,7 +21,7 @@ func (s *Session) CallTool(ctx context.Context, scope domain.DoorScope, e domain
 		"max_output_bytes": domain.FilterOutputCap,
 		"root":             scope.Root,
 	}
-	raw, err := s.run(ctx, scope, nil, e, domain.KindTool, payload, domain.FilterOutputCap)
+	raw, err := s.run(ctx, scope, doors, e, domain.KindTool, payload, domain.FilterOutputCap)
 	if err != nil {
 		return "", false, err
 	}

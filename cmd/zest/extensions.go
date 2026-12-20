@@ -304,7 +304,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		}
 		active := activeExtension(check, entry, loaded, v.notStarted, isolated)
 		started.active = append(started.active, active)
-		if entry.Use.Tool && v.notStarted == "" && len(entry.Grants) == 0 && len(loaded.Description.Doors) == 0 {
+		if entry.Use.Tool && v.notStarted == "" {
 			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants), tools: loaded.Description.Tools})
 		}
 	}

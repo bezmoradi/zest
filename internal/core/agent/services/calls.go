@@ -400,11 +400,16 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if a.background {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}
+	keeper := rn.doorKeeper()
+	hooks.Doors = domain.DoorHooks{Exec: keeper.Exec, File: keeper.File, Record: keeper.Record}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit
 	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)
 	started := time.Now()
 	out, err := a.tool.Execute(ctx, prepared, hooks)
+	if out.Extension != nil {
+		err = errors.Join(err, rn.doorsEnded(hooks.Scope, out.Extension.Entry))
+	}
 	return toolRun{out: out, err: err, saved: saved, started: started, filters: filters}
 }
 
