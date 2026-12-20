@@ -20,18 +20,26 @@ const (
 
 func ownFoldersRefused(paths configs.Paths, root string, sanitizer contracts.Sanitizer) error {
 	inside := func(folder string) bool { return folder != "" && (ownFolders{root}).holds(folder) }
+	shown := func(folder string) string { return sanitizer.Reveal(asSetAndReal(folder)) }
 	shownRoot := sanitizer.Reveal(root)
 	switch {
 	case paths.Home != "":
 		if inside(paths.Home) {
-			return usageError{fmt.Sprintf(zestHomeInsideFormat, sanitizer.Reveal(paths.Home), shownRoot)}
+			return usageError{fmt.Sprintf(zestHomeInsideFormat, shown(paths.Home), shownRoot)}
 		}
 	case paths.ConfigVariable != "" && inside(paths.Config):
-		return usageError{fmt.Sprintf(configFolderInsideFormat, paths.ConfigVariable, sanitizer.Reveal(paths.Config), shownRoot, paths.ConfigVariable)}
+		return usageError{fmt.Sprintf(configFolderInsideFormat, paths.ConfigVariable, shown(paths.Config), shownRoot, paths.ConfigVariable)}
 	case paths.StateVariable != "" && inside(paths.State):
-		return usageError{fmt.Sprintf(stateFolderInsideFormat, paths.StateVariable, sanitizer.Reveal(paths.State), shownRoot, paths.StateVariable)}
+		return usageError{fmt.Sprintf(stateFolderInsideFormat, paths.StateVariable, shown(paths.State), shownRoot, paths.StateVariable)}
 	}
 	return nil
+}
+
+func asSetAndReal(folder string) string {
+	if real, ok := contain.RealPath(folder); ok && real != filepath.Clean(folder) {
+		return folder + " (which is " + real + ")"
+	}
+	return folder
 }
 
 type ownFolders []string

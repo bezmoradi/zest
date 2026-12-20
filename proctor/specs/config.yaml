@@ -684,7 +684,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "${state}/cfg/c17-${run.id}/config.toml is valid.\n" }
 
   - id: cfg-19-zest-home-in-project
-    name: with ZEST_HOME at or inside the session root, directly or through a symbolic link, zest --print and the interactive session refuse to start with exit 2, naming ZEST_HOME and the session root and saying the config would come from the project, and send nothing; zest config path still works there, and the same run with ZEST_HOME outside the project runs
+    name: with ZEST_HOME at or inside the session root, directly or through a symbolic link, zest --print and the interactive session refuse to start with exit 2, naming ZEST_HOME as it was set, with where a link leads once in brackets, and the session root in that resolved form, and saying the config would come from the project, and send nothing; zest config path still works there, and the same run with ZEST_HOME outside the project runs
     steps:
       - id: project
         do: zest.run
@@ -713,7 +713,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains:
-            $.stderr_text: ["zest: ZEST_HOME is ", "/c19-${run.id}-l-link, inside the session root ", "set ZEST_HOME to a folder outside the project"]
+            $.stderr_text: ["zest: ZEST_HOME is ", "/c19-${run.id}-l-link (which is ", "/c19-${run.id}-l), inside the session root ", "set ZEST_HOME to a folder outside the project"]
+          matches:
+            $.stderr_text: '(?s)zest: ZEST_HOME is /[^ ]*/c19-${run.id}-l-link \(which is /[^ ]*/c19-${run.id}-l\), inside the session root /[^ ]*, so .*'
+          excludes:
+            $.stderr_text: "-link, inside the session root"
       - id: ui
         do: zest.start
         as: ui
@@ -818,7 +822,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: cfg-23-own-folders-linked-from-outside
-    name: with ZEST_HOME, XDG_CONFIG_HOME or XDG_STATE_HOME set to a symbolic link outside the project that leads into it, or the session root reached through a link while ZEST_HOME names the real folder inside it, zest --print refuses to start with exit 2, naming the variable as written and the session root, creates nothing in the project and sends nothing
+    name: with ZEST_HOME, XDG_CONFIG_HOME or XDG_STATE_HOME set to a symbolic link outside the project that leads into it, named as set with where it leads in brackets, or the session root reached through a link while ZEST_HOME names the real folder inside it, zest --print refuses to start with exit 2, naming the variable as written and the session root, creates nothing in the project and sends nothing
     steps:
       - id: answer
         do: anthropic.respond
@@ -835,7 +839,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains:
-            $.stderr_text: ["zest: ZEST_HOME is ", "/zest-home/c23-${run.id}-h-link, inside the session root ", "the allowlist, autopilot and hooks", "set ZEST_HOME to a folder outside the project"]
+            $.stderr_text: ["zest: ZEST_HOME is ", "/zest-home/c23-${run.id}-h-link (which is ", "/c23-${run.id}-h), inside the session root ", "the allowlist, autopilot and hooks", "set ZEST_HOME to a folder outside the project"]
       - id: home-left-empty
         do: files.read
         with: { root: project, path: "c23-${run.id}-h/sessions" }
@@ -846,14 +850,14 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains:
-            $.stderr_text: ["zest: XDG_CONFIG_HOME puts Zest's config folder at ", "/zest-home/c23-${run.id}-c-link/zest, inside the session root ", "set XDG_CONFIG_HOME to a folder outside the project"]
+            $.stderr_text: ["zest: XDG_CONFIG_HOME puts Zest's config folder at ", "/zest-home/c23-${run.id}-c-link/zest (which is ", "/c23-${run.id}-c/zest), inside the session root ", "set XDG_CONFIG_HOME to a folder outside the project"]
       - id: state-linked
         do: zest.run
         with: { command: print-own-home, args: [xdg-state-link, "c23-${run.id}-s", "Start with the state folder linked in ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains:
-            $.stderr_text: ["zest: XDG_STATE_HOME puts Zest's state folder at ", "/zest-home/c23-${run.id}-s-link/zest, inside the session root ", "set XDG_STATE_HOME to a folder outside the project"]
+            $.stderr_text: ["zest: XDG_STATE_HOME puts Zest's state folder at ", "/zest-home/c23-${run.id}-s-link/zest (which is ", "/c23-${run.id}-s/zest), inside the session root ", "set XDG_STATE_HOME to a folder outside the project"]
       - id: state-left-empty
         do: files.read
         with: { root: project, path: "c23-${run.id}-s/zest" }
