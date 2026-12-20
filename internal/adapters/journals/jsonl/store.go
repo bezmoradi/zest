@@ -227,7 +227,7 @@ func (s *Store) Peek(id string) (_ domain.Loaded, err error) {
 	if err != nil {
 		return domain.Loaded{}, fmt.Errorf("session %s: %w", id, err)
 	}
-	loaded, _, err := parse(f)
+	loaded, err := parseIndexed(f)
 	if err != nil {
 		err = fmt.Errorf("session %s: %w", id, err)
 	}
@@ -377,14 +377,31 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = h.Root, h.Model, h.Created, h.ForkedFrom
 	headerEnd := int64(len(headerLine)) + 1
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
-		line, complete, err := readLine(r)
+		l, err := readCappedLine(r, maxIndexedLine)
 		if err != nil {
 			sum.Unreadable = err.Error()
 			return sum
 		}
-		if !complete {
+		if !l.complete {
 			break
 		}
+		if l.truncated {
+			var prevSeq int64
+			prevID := ""
+			if n := len(loaded.Entries); n > 0 {
+				prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
+			}
+			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
+			if err != nil {
+				sum.Unreadable = err.Error()
+				return sum
+			}
+			if e.Type == domain.RecordUserMessage {
+				sum.FirstPrompt = longPromptLabel(l.size)
+			}
+			break
+		}
+		line := l.head
 		if err := parseLine(&loaded, lineNo, line); err != nil {
 			sum.Unreadable = err.Error()
 			return sum
@@ -676,13 +693,22 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		envelope, full = decodeOlderEntry, decodeOlderEntry
 	}
 	for lineNo := 2; ; lineNo++ {
-		line, complete, err := readLine(r)
+		l, err := readCappedLine(r, maxIndexedLine)
 		if err != nil {
 			return j, err
 		}
-		if !complete {
+		if !l.complete {
 			return j, nil
 		}
+		if l.truncated {
+			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
+			if err != nil {
+				return j, err
+			}
+			prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
+			continue
+		}
+		line := l.head
 		e, err := checkedEntry(lineNo, line, prevSeq, prevID, envelope)
 		if err != nil {
 			return j, err

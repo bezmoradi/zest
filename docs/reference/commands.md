@@ -235,7 +235,7 @@ A pasted line ending is one line break, whether the terminal sends CRLF (as Wind
 
 Dropping an image file into the terminal, or pasting its path, attaches the image as a chip such as `[image 1: shot.png, 84.2 KB]`, as Ctrl+V does; `@path` or a path written in the prompt attaches its image when you send it ([Images](images.md)).
 
-The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000, or the number `ui.prompt_history` sets; `0` turns the history off. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one.
+The history reads the prompts in this folder's saved sessions when Zest starts, up to the newest 1000, or the number `ui.prompt_history` sets; `0` turns the history off. A session's prompts are left out while its journal can't be read whole; `/sessions` marks a damaged one. A saved prompt whose journal line is over 1 MiB is left out too, so neither starting Zest nor Up loads it, and an editor's `session/list` titles its session `[a prompt of <size>]`; `--resume` still loads it with its session.
 
 ### Session-only or saved
 
