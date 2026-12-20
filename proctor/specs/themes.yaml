@@ -219,7 +219,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: th-04-theme-command
-    name: /theme opens the theme picker, which lists the built-in themes and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming the choices
+    name: /theme opens the theme picker, which lists the built-in themes and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming only the themes that can be used
     steps:
       - id: state
         do: zest.run
@@ -366,7 +366,8 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme nosuch isn't on the list; choose broken, calm, default, high-contrast, paper or probe"
+              - "theme nosuch isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
       - id: bad-name
         do: zest.stdin
         on: zest
@@ -380,7 +381,8 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme ../probe isn't on the list; choose broken, calm, default, high-contrast, paper or probe"
+              - "theme ../probe isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
       - id: list-again
         do: zest.stdin
         on: zest
@@ -451,6 +453,78 @@ scenarios:
         with: { root: state, path: "th04-${run.id}/config.toml" }
         expect:
           equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n" }
+
+  - id: th-08-badly-named-and-cut-files
+    name: on an 80-column window the theme picker lists a theme file whose name isn't a theme name with that problem instead of leaving it out, reports a file cut off mid-object as invalid JSON rather than an unknown key, wraps each long problem under its column, and /theme <unknown> names only the themes that can be used
+    steps:
+      - id: upper
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/Upper.json", "{}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cut
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/cut.json", "{\"bad\":"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "th08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\nTheme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: unexpected EOF\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\ntheme files go in "
+          excludes: { $.stdout_text: ["unknown key", "to…", "a…"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme nosuch"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ theme nosuch isn't on the list; choose calm, default or high-contrast\n" }
+      - id: files-kept
+        do: files.read
+        with: { root: state, path: "keys/th08-${run.id}/themes/cut.json" }
+        expect: { equal: { $.text: "{\"bad\":" } }
 
   - id: th-05-print-ignores-theme
     name: zest --print never reads a theme, so a ui.theme with no file doesn't stop a scripted run

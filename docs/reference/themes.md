@@ -38,12 +38,12 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 ## In a session
 
 ```text
-/theme           pick a theme from the built-in one and each theme file, with its appearance or its problem
+/theme           pick a theme from the built-in ones and each theme file, with its appearance or its problem
 /theme <name>    switch to that theme at once
 /reload          read config.toml and the theme it names again
 ```
 
-The picker selects the current theme and names the folder theme files go in; Up and Down move, Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you answer `t` to the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the choices. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
+The picker selects the current theme and names the folder theme files go in; Up and Down move, Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you pick `this session only` in the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the themes that can be used. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
 ## The format
 
@@ -92,7 +92,8 @@ Zest refuses a theme, naming the problem, when:
 - a key is unknown (`"font"`, `"colors.link"`), repeated, has the wrong type, or is missing;
 - `schema_version` isn't `1`, `appearance` isn't `dark` or `light`, or `name` isn't the file's name;
 - a color isn't `#RGB` or `#RRGGBB`, such as `"red"` or `"#12345"`;
-- the file isn't valid JSON, is larger than 64 KiB, is a symbolic link, or isn't a regular file (a folder or a FIFO, for example).
+- the file isn't valid JSON, a cut-off file such as `{"name":` included, is larger than 64 KiB, is a symbolic link, or isn't a regular file (a folder or a FIFO, for example);
+- the file's name isn't a theme name followed by `.json`, such as `Ocean.json` or `my theme.json`: the picker lists it with that problem, so it never just goes missing.
 
 A theme name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. `default` always means the built-in theme; a `themes/default.json` file is ignored.
 

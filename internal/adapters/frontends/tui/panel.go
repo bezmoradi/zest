@@ -107,8 +107,9 @@ type settingRow struct {
 }
 
 type settingChoice struct {
-	value string
-	cols  []string
+	value    string
+	cols     []string
+	unusable bool
 }
 
 type settingsPanel struct {
@@ -170,7 +171,7 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 	}
 	names := make([]string, 0, len(choices))
 	for _, c := range choices {
-		if c.value != "" {
+		if c.value != "" && !c.unusable {
 			names = append(names, m.reveal(c.value))
 		}
 	}
@@ -413,7 +414,7 @@ func (m *model) themeChoices() ([]settingChoice, error) {
 	}
 	choices := make([]settingChoice, 0, len(themes))
 	for _, t := range themes {
-		choices = append(choices, settingChoice{value: t.Name, cols: []string{m.reveal(t.Name), m.themeAbout(t)}})
+		choices = append(choices, settingChoice{value: t.Name, cols: []string{m.reveal(t.Name), m.themeAbout(t)}, unusable: t.Problem != ""})
 	}
 	slices.SortStableFunc(choices, func(a, b settingChoice) int { return byName(a.value, b.value) })
 	return choices, nil

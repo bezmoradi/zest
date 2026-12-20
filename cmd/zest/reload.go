@@ -17,6 +17,7 @@ import (
 
 const (
 	maxListedTheme = 200
+	themeNameRule  = "its file name isn't a theme name, which is " + configs.ThemeNameShape + ", followed by .json"
 	fromNextNew    = "from the next /new"
 )
 
@@ -39,7 +40,7 @@ func (t themeFiles) Load(name string) (tui.Theme, error) {
 		return t, nil
 	}
 	if !configs.ValidThemeName(name) {
-		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit", name)
+		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is %s", name, configs.ThemeNameShape)
 	}
 	return tui.ReadTheme(t.dir, name)
 }
@@ -58,13 +59,18 @@ func (t themeFiles) List() ([]tui.ThemeInfo, error) {
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)
-		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || !configs.ValidThemeName(name) {
+		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || strings.HasPrefix(name, ".") {
 			continue
 		}
 		if len(list) > maxListedTheme {
 			break
 		}
 		info := tui.ThemeInfo{Name: name}
+		if !configs.ValidThemeName(name) {
+			info.Problem = themeNameRule
+			list = append(list, info)
+			continue
+		}
 		theme, err := tui.ReadTheme(t.dir, name)
 		if fe, isFile := errors.AsType[*tui.FileError](err); isFile {
 			info.Problem = fe.Problem

@@ -670,7 +670,7 @@ func (d *userDecoder) ui(doc map[string]any) error {
 	}
 	name, isString := value.(string)
 	if !isString || !ValidThemeName(name) {
-		return d.err("ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit, got %s", show(value))
+		return d.err("ui.theme must be a theme name of %s, got %s", ThemeNameShape, show(value))
 	}
 	d.user.Theme = name
 	return nil
@@ -699,6 +699,8 @@ func (d *userDecoder) uiDisplay(t map[string]any) error {
 	d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown")
 	return err
 }
+
+const ThemeNameShape = "1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit"
 
 func ValidThemeName(name string) bool {
 	if name == "" || len(name) > 64 || name[0] == '-' {

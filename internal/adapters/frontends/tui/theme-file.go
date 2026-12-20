@@ -160,6 +160,10 @@ type themeColors struct {
 }
 
 func parseTheme(name string, data []byte) (Theme, string) {
+	var raw jsontext.Value
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Theme{}, decodeProblem(err)
+	}
 	var doc themeDoc
 	if err := json.Unmarshal(data, &doc, json.RejectUnknownMembers(true)); err != nil {
 		return Theme{}, decodeProblem(err)
