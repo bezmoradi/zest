@@ -87,7 +87,7 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		}
 		return progress(line)
 	case domain.EventExtensionRun:
-		if ev.Extension.Status == domain.RunPassed || ev.Extension.Status == domain.RunKept {
+		if !ev.Extension.Drawn() {
 			return nil
 		}
 		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Extension.Line()))

@@ -34,13 +34,42 @@ func captureFor(filters []domain.ActiveExtension) int {
 }
 
 func (rn *run) noteExtensionRun(run domain.ExtensionRun) error {
+	if err := rn.recordExtensionRun(run); err != nil {
+		return err
+	}
+	return rn.emitExtensionRun(run)
+}
+
+func (rn *run) recordExtensionRun(run domain.ExtensionRun) error {
 	if err := rn.record(session.Entry{Type: session.RecordExtensionRun, CallID: run.CallID, Extension: extensionRecord(run)}); err != nil {
 		return err
 	}
+	rn.trace("extension_run", "call_id", run.CallID, "extension", run.Entry, "kind", run.Kind, "status", run.Status, "reason", run.Reason, "duration_ms", run.Duration.Milliseconds())
+	return nil
+}
+
+func (rn *run) emitWarnings(warned []domain.ExtensionRun, inPrompt bool) error {
+	for _, run := range warned {
+		run.InPrompt = inPrompt
+		if err := rn.emitExtensionRun(run); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func warningLines(warned []domain.ExtensionRun) []string {
+	lines := make([]string, 0, len(warned))
+	for _, run := range warned {
+		lines = append(lines, run.Line())
+	}
+	return lines
+}
+
+func (rn *run) emitExtensionRun(run domain.ExtensionRun) error {
 	if err := rn.emit(domain.Event{Kind: domain.EventExtensionRun, CallID: run.CallID, Extension: run}); err != nil {
 		return &outputFailure{err}
 	}
-	rn.trace("extension_run", "call_id", run.CallID, "extension", run.Entry, "kind", run.Kind, "status", run.Status, "reason", run.Reason, "duration_ms", run.Duration.Milliseconds())
 	return nil
 }
 
@@ -127,10 +156,11 @@ func editLocation(l permission.Location) string {
 	return domain.LocationOutside
 }
 
-func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, bool) {
+func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCall) (domain.Outcome, *halt, []domain.ExtensionRun, bool) {
 	if rn.deps.Checks == nil {
-		return domain.Outcome{}, nil, false
+		return domain.Outcome{}, nil, nil, false
 	}
+	var warned []domain.ExtensionRun
 	for _, e := range rn.cfg.Extensions {
 		in, ok := rn.checkKind(prepared, e)
 		if !ok {
@@ -143,28 +173,29 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 			err = unavailable(e)
 		} else {
 			if err := rn.snapshotBeforeExtension(e); err != nil {
-				return notRun(domain.NotRunInterrupted), haltFor(err), true
+				return notRun(domain.NotRunInterrupted), haltFor(err), nil, true
 			}
 			scope := rn.doorScope(call.ID, in.Kind, prepared.Tool)
 			reply, err = rn.deps.Checks.Check(rn.ctx, scope, rn.doorKeeper(), e, in)
 			if derr := rn.doorsEnded(scope, e.Name); derr != nil {
-				return notRun(domain.NotRunInterrupted), haltFor(derr), true
+				return notRun(domain.NotRunInterrupted), haltFor(derr), nil, true
 			}
 		}
 		run := domain.ExtensionRun{Entry: e.Name, SHA256: e.SHA256, Kind: in.Kind, CallID: call.ID, Duration: time.Since(started)}
 		if err != nil {
 			if run, err = failedRun(e, in.Kind, call.ID, err); err != nil {
 				end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running the check %s on call %s: %v", e.Name, call.ID, err)}
-				return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}, true
+				return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}, nil, true
 			}
 			run.Duration = time.Since(started)
 			if run.Reason == domain.ReasonCancelled && rn.ctx.Err() != nil {
 				out, h := cancelledCall()
-				return out, h, true
+				return out, h, nil, true
 			}
 			run.Detail = domain.HideKeys(run.Detail, rn.cfg.HiddenKeys)
 			text := fmt.Sprintf("Not run (denied): the check %s failed (%s: %s), so this call never ran.", e.Name, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail))
-			return rn.blockCall(call, prepared, run, text)
+			out, h := rn.blockCall(call, prepared, run, warned, text)
+			return out, h, nil, true
 		}
 		run.Message = domain.ExtensionShown(domain.HideKeys(reply.Message, rn.cfg.HiddenKeys))
 		switch reply.Action {
@@ -173,20 +204,31 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 		case domain.CheckBlock:
 			run.Status = domain.RunBlocked
 			text := fmt.Sprintf("Not run (denied): the extension %s blocked this call, so it never ran. Its reason: %s", e.Name, rn.deps.Sanitizer.Sanitize(run.Message))
-			return rn.blockCall(call, prepared, run, text)
+			out, h := rn.blockCall(call, prepared, run, warned, text)
+			return out, h, nil, true
 		default:
 			run.Status = domain.RunPassed
 		}
+		if run.Status == domain.RunWarned {
+			if err := rn.recordExtensionRun(run); err != nil {
+				return notRun(domain.NotRunInterrupted), haltFor(err), nil, true
+			}
+			warned = append(warned, run)
+			continue
+		}
 		if err := rn.noteExtensionRun(run); err != nil {
-			return notRun(domain.NotRunInterrupted), haltFor(err), true
+			return notRun(domain.NotRunInterrupted), haltFor(err), nil, true
 		}
 	}
-	return domain.Outcome{}, nil, false
+	return domain.Outcome{}, nil, warned, false
 }
 
-func (rn *run) blockCall(call conversation.ToolCall, prepared domain.PreparedCall, run domain.ExtensionRun, text string) (domain.Outcome, *halt, bool) {
+func (rn *run) blockCall(call conversation.ToolCall, prepared domain.PreparedCall, run domain.ExtensionRun, warned []domain.ExtensionRun, text string) (domain.Outcome, *halt) {
+	if err := rn.emitWarnings(warned, false); err != nil {
+		return notRun(domain.NotRunInterrupted), haltFor(err)
+	}
 	if err := rn.noteExtensionRun(run); err != nil {
-		return notRun(domain.NotRunInterrupted), haltFor(err), true
+		return notRun(domain.NotRunInterrupted), haltFor(err)
 	}
 	detail := run.Entry + ": " + run.Message
 	if run.Status == domain.RunFailed {
@@ -195,12 +237,12 @@ func (rn *run) blockCall(call conversation.ToolCall, prepared domain.PreparedCal
 	decision := permission.Decision{Allowed: false, Source: permission.SourceExtension, Detail: detail}
 	resolved := session.Entry{Type: session.RecordApprovalResolved, CallID: call.ID, Approval: session.Approval{Allowed: false, Source: string(decision.Source), Detail: decision.Detail}}
 	if err := rn.record(resolved); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}, true
+		return notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
-		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}, true
+		return notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
-	return domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: text, IsError: true}, nil, true
+	return domain.Outcome{Status: domain.StatusNotRun, NotRun: domain.NotRunDenied, Content: text, IsError: true}, nil
 }
 
 func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.Outcome) *halt {

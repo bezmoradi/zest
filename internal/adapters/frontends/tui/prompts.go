@@ -152,6 +152,9 @@ func (m *model) approvalBody() []bodyLine {
 			prose(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
 		}
 	}
+	if a.kind == promptApproval && !a.batch && a.always == nil {
+		m.addWarnings(prose, a.req.Warnings)
+	}
 	if a.kind == promptApproval && a.req.Extension != "" {
 		add(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
 	}
@@ -210,9 +213,16 @@ func (m *model) addBatch(add, prose func(span, string, lipgloss.Style), calls []
 		}
 		add(span{"", th.plain}, fmt.Sprintf("call %d of %d%s%s", i+1, len(calls), separator, what), th.muted)
 		m.addBatchCall(add, prose, call)
+		m.addWarnings(prose, call.Warnings)
 		if call.Reason != "" {
 			prose(span{"", th.plain}, m.sanitize(call.Reason), th.muted)
 		}
+	}
+}
+
+func (m *model) addWarnings(prose func(span, string, lipgloss.Style), warnings []string) {
+	for _, line := range warnings {
+		prose(span{glyphHook + " ", m.th.warning}, m.sanitize(line), m.th.warning)
 	}
 }
 

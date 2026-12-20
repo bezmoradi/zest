@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A check's warning shows as a line inside the call's approval prompt when the call asks, in the terminal UI, under `--print` and in `zest acp`, and on the call's line only when it doesn't; before, it printed on the call's line, outside the prompt ([extensions.md](docs/reference/extensions.md#command_check-and-edit_check)).
 - A command that names a filtered call's saved original, such as `cat` with its path, always asks, under autopilot and even when the allowlist covers the command, naming why; before, autopilot or an allowlist entry ran it, and the original reached the model.
 - An extension's `output_filter` covers every source its ABI names: `shell_output` and `shell_stop`, `search`, `skill`, MCP tools, named `<server>__<tool>` and also when called through the toolbox, and `explore`, each with its own fields; before, Zest refused an entry that named any tool but `bash`, a command tool or `read`, and accepted `toolbox`, which filtered nothing ([extensions.md](docs/reference/extensions.md#output_filter)).
 - A count of one byte reads `1 byte`, not `1 bytes`, in a filter's line, the model's filtered line and an extension's door lines.

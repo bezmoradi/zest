@@ -39,6 +39,7 @@ type Decision struct {
 	Detail    string
 	HardenGit bool
 	Reason    string
+	Prompted  bool
 }
 
 func (r ApprovalRequest) RunsIn() string {
@@ -67,6 +68,7 @@ type ApprovalRequest struct {
 	Extension            string
 	ModelDriven          bool
 	OverLimit            string
+	Warnings             []string
 	Waiting              func() int
 }
 

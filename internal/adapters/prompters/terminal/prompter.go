@@ -53,7 +53,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	}()
 	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
 
-	intro := p.describe(req) + p.asker(req) + p.reason(req) + p.others(req)
+	intro := p.describe(req) + p.warnings(req) + p.asker(req) + p.reason(req) + p.others(req)
 	if req.Notice != "" {
 		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
 	}
@@ -291,6 +291,7 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 		}
 		fmt.Fprintf(&b, "\nCall %d of %d: %s\n", i+1, n, what)
 		b.WriteString(p.body(call))
+		b.WriteString(p.warnings(call))
 		b.WriteString(p.reason(call))
 	}
 	if err := l.write(b.String()); err != nil {
@@ -324,6 +325,14 @@ func (p *Prompter) asker(req domain.ApprovalRequest) string {
 		return ""
 	}
 	return "  asked by the extension " + p.sanitizer.Sanitize(req.Extension) + "\n"
+}
+
+func (p *Prompter) warnings(req domain.ApprovalRequest) string {
+	var b strings.Builder
+	for _, line := range req.Warnings {
+		b.WriteString("  ⚑ " + p.sanitizer.Sanitize(line) + "\n")
+	}
+	return b.String()
 }
 
 func (p *Prompter) reason(req domain.ApprovalRequest) string {

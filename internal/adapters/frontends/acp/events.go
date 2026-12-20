@@ -373,7 +373,7 @@ func (s *sess) hookRun(h agentdomain.HookRun) {
 }
 
 func (s *sess) extensionRun(run agentdomain.ExtensionRun) {
-	if run.Status == agentdomain.RunPassed || run.Status == agentdomain.RunKept {
+	if !run.Drawn() {
 		return
 	}
 	level := "info"

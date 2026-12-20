@@ -511,6 +511,12 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	case err != nil:
 		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 	}
+	decision, err := p.answered(ctx, req, answer)
+	decision.Prompted = err == nil
+	return decision, err
+}
+
+func (p *Policy) answered(ctx context.Context, req domain.ApprovalRequest, answer domain.Answer) (domain.Decision, error) {
 	switch answer.Choice {
 	case domain.ChoiceAllowOnce:
 		return userDecision(true, req.Reason), nil

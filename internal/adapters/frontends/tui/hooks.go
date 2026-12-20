@@ -79,7 +79,7 @@ func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 }
 
 func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
-	if run.Status == agentdomain.RunPassed || run.Status == agentdomain.RunKept {
+	if !run.Drawn() {
 		return
 	}
 	text := m.sanitize(run.Line())

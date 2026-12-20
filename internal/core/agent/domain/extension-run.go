@@ -309,6 +309,7 @@ type ExtensionRun struct {
 	InBytes  int64
 	OutBytes int64
 	Original string
+	InPrompt bool
 }
 
 const (
@@ -319,6 +320,10 @@ const (
 	RunBlocked  = "blocked"
 	RunFailed   = "failed"
 )
+
+func (r ExtensionRun) Drawn() bool {
+	return r.Status != RunPassed && r.Status != RunKept && !r.InPrompt
+}
 
 func (r ExtensionRun) Line() string {
 	switch r.Status {

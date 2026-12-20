@@ -191,6 +191,9 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 	case permission.ActionMCP:
 		fmt.Fprintf(&b, "Server %s, tool %s, arguments:\n%s", inlineCode(reveal(a.MCP.Server)), inlineCode(reveal(a.MCP.Tool)), fenced(reveal(a.MCP.Arguments)))
 	}
+	for _, line := range req.Warnings {
+		b.WriteString("\n⚑ " + s.a.cfg.Sanitizer.Sanitize(line))
+	}
 	if req.OutcomeUnknownRepeat {
 		b.WriteString("\nThis repeats an action whose outcome is unknown after a crash.")
 	}

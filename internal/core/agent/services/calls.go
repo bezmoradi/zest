@@ -308,16 +308,20 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if out, h, blocker := rn.beforeTool(call, prepared); blocker != nil {
 		return nil, out, h
 	}
-	if out, h, blocked := rn.checkCall(call, prepared); blocked {
+	out, h, warned, blocked := rn.checkCall(call, prepared)
+	if blocked {
 		return nil, out, h
 	}
 	asked := time.Now()
-	decision, err := rn.decide(call.ID, prepared, autopilot, later)
+	decision, err := rn.decide(call.ID, prepared, autopilot, warningLines(warned), later)
 	*denied = err == nil && refusedByDecision(decision)
 	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "denied", *denied, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
+	}
+	if err := rn.emitWarnings(warned, decision.Prompted); err != nil {
+		return nil, notRun(domain.NotRunInterrupted), haltFor(err)
 	}
 	resolved := session.Entry{
 		Type:     session.RecordApprovalResolved,
@@ -473,7 +477,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 	return nil
 }
 
-func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot bool, later []conversation.ToolCall) (permission.Decision, error) {
+func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot bool, warnings []string, later []conversation.ToolCall) (permission.Decision, error) {
 	req := permission.ApprovalRequest{
 		CallID:               callID,
 		Reply:                rn.reply,
@@ -482,6 +486,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
 		Autopilot:            autopilot,
+		Warnings:             warnings,
 		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
 	}
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
