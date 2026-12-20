@@ -379,7 +379,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: bg-22-ui-stop-ended
-    name: in the terminal UI at 80 columns, /shells stop on a shell the model already stopped says it had already ended and how, instead of claiming to stop it
+    name: in the terminal UI at 80 columns, /shells stop on a shell the model already stopped says it had already ended and how, in the muted color of a notice that nothing happened, instead of claiming to stop it
     steps:
       - id: answer
         do: anthropic.respond
@@ -399,7 +399,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        with: { command: tmux, args: [start-truecolor, "s-${run.id}", "80", "24", "bg22-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -452,6 +452,12 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "bg1 had already ended: stopped by shell_stop\n" }
           excludes: { $.stdout_text: "stopped bg1" }
+      - id: told-muted
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\x1b[38;2;142;145;135mbg1 had already ended: stopped by shell_stop" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

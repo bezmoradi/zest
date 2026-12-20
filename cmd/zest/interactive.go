@@ -755,7 +755,7 @@ func (u uiShells) List() []tui.BackgroundShell {
 	return out
 }
 
-func (u uiShells) Stop(id string) (string, error) {
+func (u uiShells) Stop(id string) (tui.StoppedShell, error) {
 	for _, b := range u.managers() {
 		if !b.Has(id) {
 			continue
@@ -763,14 +763,11 @@ func (u uiShells) Stop(id string) (string, error) {
 		running := slices.ContainsFunc(b.List(), func(s execution.BackgroundShell) bool { return s.ID == id && s.Running })
 		out, err := b.StopWith(id, stoppedByUser)
 		if err != nil {
-			return "", err
+			return tui.StoppedShell{}, err
 		}
-		if !running || out.Shell.End != stoppedByUser {
-			return id + " had already ended: " + out.Shell.End, nil
-		}
-		return "stopped " + id, nil
+		return tui.StoppedShell{AlreadyEnded: !running || out.Shell.End != stoppedByUser, End: out.Shell.End}, nil
 	}
-	return "", fmt.Errorf("no background shell %s; /shells lists them", id)
+	return tui.StoppedShell{}, fmt.Errorf("no background shell %s; /shells lists them", id)
 }
 
 func uiShellsFor(s *uiSessions) tui.BackgroundShells {

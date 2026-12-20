@@ -22,9 +22,14 @@ type BackgroundShell struct {
 	End     string
 }
 
+type StoppedShell struct {
+	AlreadyEnded bool
+	End          string
+}
+
 type BackgroundShells interface {
 	List() []BackgroundShell
-	Stop(id string) (string, error)
+	Stop(id string) (StoppedShell, error)
 }
 
 func (m *model) runningShells() int {
@@ -89,12 +94,16 @@ func (m *model) listShells() {
 }
 
 func (m *model) stopShell(id string) {
-	text, err := m.cfg.Shells.Stop(id)
+	stopped, err := m.cfg.Shells.Stop(id)
 	if err != nil {
 		m.commitUsage(m.sanitize(err.Error()))
 		return
 	}
-	m.commitInfo([]span{{m.sanitize(text), m.th.success}})
+	if stopped.AlreadyEnded {
+		m.commitInfo([]span{{m.sanitize(id + " had already ended: " + stopped.End), m.th.muted}})
+		return
+	}
+	m.commitInfo([]span{{m.sanitize("stopped " + id), m.th.success}})
 }
 
 func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
