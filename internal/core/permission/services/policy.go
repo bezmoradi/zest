@@ -156,7 +156,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
 	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-		req.Shell = p.cfg.Classifier.Classify(domain.Script{Text: req.Action.Command}, req.SessionRoot)
+		req.Shell = p.cfg.Classifier.Classify(req.Action.Script(), req.SessionRoot)
 	}
 	if req.Action.Kind == domain.ActionCommand && req.Extension != "" {
 		return p.extensionExec(ctx, req)

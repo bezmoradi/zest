@@ -35,7 +35,7 @@ func (g DenyGate) match(list domain.Denylist, req domain.ApprovalRequest) (strin
 	if req.Action.Kind != domain.ActionCommand || len(list.Entries) == 0 {
 		return "", false
 	}
-	return g.check(list, domain.Script{Text: req.Action.Command}, req.SessionRoot, 0)
+	return g.check(list, req.Action.Script(), req.SessionRoot, 0)
 }
 
 func (g DenyGate) check(list domain.Denylist, script domain.Script, root string, depth int) (string, bool) {

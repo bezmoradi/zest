@@ -61,7 +61,11 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 		return domain.DoorExecResult{Refused: &domain.DoorError{Code: code, Message: message}}, k.Record(ctx, scope, use)
 	}
 	line := x.Line()
+	dir, asker := filepath.Join(rn.cfg.SessionRoot, x.Dir), scope.Asker(x.Entry)
 	action := permission.Action{Kind: permission.ActionCommand, Tool: bashTool, Command: line}
+	if x.Dir != "." {
+		action.Dir, asker = dir, asker+", to run in "+x.Dir
+	}
 	in := rn.hookInput(domain.HookBeforeTool)
 	in.CallID, in.Tool, in.Action, in.Extension = scope.CallID, bashTool, action, x.Entry
 	failed, h := rn.runHooks(in, true, noHookMessage)
@@ -73,7 +77,7 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 	case len(failed) > 0:
 		return refuse(domain.DoorDenied, domain.HookDetail(failed), string(permission.SourceHook))
 	}
-	req := permission.ApprovalRequest{CallID: scope.CallID, Action: action, SessionRoot: rn.cfg.SessionRoot, Autopilot: rn.Autopilot(), Extension: scope.Asker(x.Entry)}
+	req := permission.ApprovalRequest{CallID: scope.CallID, Action: action, SessionRoot: rn.cfg.SessionRoot, Autopilot: rn.Autopilot(), Extension: asker}
 	decision, err := rn.deps.Approver.Decide(ctx, req)
 	if err != nil {
 		return domain.DoorExecResult{}, fmt.Errorf("deciding on %s's command %s: %w", x.Entry, line, err)
@@ -89,7 +93,7 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 		return domain.DoorExecResult{}, errNoDoorCommands
 	}
 	ran, err := rn.deps.DoorCommands.Run(ctx, domain.DoorCommand{
-		CallID: scope.CallID, Argv: x.Argv, Dir: filepath.Join(rn.cfg.SessionRoot, x.Dir), Stdin: x.Stdin,
+		CallID: scope.CallID, Argv: x.Argv, Dir: dir, Stdin: x.Stdin,
 		Timeout: x.Timeout, MaxOutputBytes: x.MaxOutputBytes, HardenGit: decision.HardenGit,
 	})
 	if failure, ok := errors.AsType[*domain.DoorError](err); ok {

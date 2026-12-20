@@ -51,12 +51,12 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 		out.RealRoot = real
 	}
 	words, shape := simpleWords(command, file)
-	switch shape {
-	case plainCommand:
+	switch {
+	case shape == plainCommand && !script.AfterCd:
 		out.Simple = true
 		out.Words = words
 		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot, c.userHome)
-	case quotedCommand:
+	case shape == quotedCommand:
 		out.QuotedWord = true
 	}
 	return out

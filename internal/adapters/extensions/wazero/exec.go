@@ -38,6 +38,15 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 		if x.Dir != "." && !filepath.IsLocal(x.Dir) {
 			return refused(domain.DoorBadRequest, "cwd %q must stay inside the session root", *req.Cwd)
 		}
+		real, err := filepath.EvalSymlinks(filepath.Join(d.scope.Root, x.Dir))
+		if err != nil {
+			return refused(domain.DoorBadRequest, "cwd %q isn't a folder Zest can reach", *req.Cwd)
+		}
+		inside, err := filepath.Rel(d.realRoot, real)
+		if err != nil || (inside != "." && !filepath.IsLocal(inside)) {
+			return refused(domain.DoorBadRequest, "cwd %q leads outside the session root", *req.Cwd)
+		}
+		x.Dir = inside
 	}
 	if req.Stdin != nil {
 		x.Stdin = *req.Stdin

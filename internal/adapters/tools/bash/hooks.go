@@ -142,7 +142,8 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 		if in.Extension != "" {
 			command, err := json.Marshal(struct {
 				Command string `json:"command"`
-			}{in.Action.Command})
+				Cwd     string `json:"cwd,omitzero"`
+			}{in.Action.Command, in.Action.Dir})
 			if err != nil {
 				return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
 			}

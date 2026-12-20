@@ -73,7 +73,7 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 	var out []domain.ApprovalRequest
 	for _, other := range req.Later() {
 		if other.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-			other.Shell = p.cfg.Classifier.Classify(domain.Script{Text: other.Action.Command}, other.SessionRoot)
+			other.Shell = p.cfg.Classifier.Classify(other.Action.Script(), other.SessionRoot)
 		}
 		other.Offer, other.Notice, other.Reason, other.Later, other.Batch = domain.Offer{}, "", "", nil, nil
 		if !p.batchable(other) || p.alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {

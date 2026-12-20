@@ -138,6 +138,7 @@ type Action struct {
 	Kind       ActionKind
 	Tool       string
 	Command    string
+	Dir        string
 	Background bool
 	Shell      ShellOp
 	Edit       EditChange
@@ -181,4 +182,11 @@ func HelperLabel(id string, op HelperOp) string {
 		return "explore"
 	}
 	return id
+}
+
+func (a Action) Script() Script {
+	if a.Dir == "" {
+		return Script{Text: a.Command}
+	}
+	return Script{Text: a.Command, AfterCd: true, Folders: []string{a.Dir}}
 }

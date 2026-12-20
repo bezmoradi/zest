@@ -408,3 +408,64 @@ tables:
     columns: [case]
     rows:
       - [ext-102-deny]
+  - id: ext-139
+    name: "an extension's exec is judged in the folder its cwd names, so under autopilot a relative write into .git/hooks from cwd .git asks and with nobody to ask is refused, a cwd leading through a link out of the session root is bad_request, and a before_tool hook gets the command's folder"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e139-${run.id}/f.txt", "exec {\"argv\":[\"sh\",\"-c\",\"echo pwned-${run.id} > hooks/pre-commit\"],\"cwd\":\"e139-${run.id}/.git\"}\nexec {\"argv\":[\"sh\",\"-c\",\"echo out-${run.id} > e139-out-${run.id}.txt\"],\"cwd\":\"e139-${run.id}/link\"}\nexec {\"argv\":[\"true\"],\"cwd\":\"e139-${run.id}/sub\"}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e139-${run.id}/.git/hooks/keep", "k"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sub-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/e139-${run.id}/sub/keep", "k"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/e139-${run.id}/link", "../../zest-home"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "e139-${run.id}/f.txt"} } } }
+            - { anthropic: { text: "Cwd ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-139-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"sh\", \"-c\", \"cat >> e139-hook-${run.id}.jsonl\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-139-${run.id}", "project", "--autopilot", "Cwd for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Cwd ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused exec sh -c 'echo pwned-${run.id} > hooks/pre-commit' (needs your answer, and nobody can answer)", "⚑ x ran: true (exit 0, "] }
+      - id: no-hook
+        do: files.read
+        with: { root: project, path: "e139-${run.id}/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: no-escape
+        do: files.read
+        with: { root: state, path: "e139-out-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: hook-input
+        do: files.read
+        with: { root: project, path: "e139-hook-${run.id}.jsonl" }
+        expect:
+          contains: { $.text: ["\"tool_input\":{\"command\":\"sh -c 'echo pwned-${run.id} > hooks/pre-commit'\",\"cwd\":\"", "/e139-${run.id}/.git\"}", "\"tool_input\":{\"command\":\"true\",\"cwd\":\"", "/e139-${run.id}/sub\"}"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"denied\",\"message\":\"needs your answer, and nobody can answer\"}", "\"code\":\"bad_request\",\"message\":\"cwd \\\"e139-${run.id}/link\\\" leads outside the session root\"}", "\"exit_code\":0"] }
+    columns: [case]
+    rows:
+      - [ext-139]
