@@ -192,6 +192,11 @@ tables:
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
     steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
       - id: setup
         do: zest.run
         with: { command: wx-copy, args: [filter, "zest-home/ext-10-${row.key}-${run.id}/open.wasm"] }
@@ -224,7 +229,7 @@ tables:
           contains: { $.stderr_text: "${row.message}" }
       - id: nothing-sent
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
         expect: { equal: { $.count: 0 } }
     columns: [case, key, mode, name, module, sha, lines, message]
     rows:
@@ -247,6 +252,11 @@ tables:
   - id: ext-134-overlap
     name: Two files grants on one folder, or one inside the other, refuse the extension at add and at load, naming both
     steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
       - id: add
         do: zest.run
         with: { command: wx, args: ["ext-134-${row.key}-${run.id}", add, "wasm:${row.module}", --filter, bash, --grant, "${row.first}", --grant, "${row.second}"] }
@@ -268,7 +278,7 @@ tables:
           contains: { $.stderr_text: "zest: extension ${row.module}: grants ${row.first} and ${row.second}, which overlap: declare one (files.write also reads)" }
       - id: nothing-sent
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Overlap for ${row.key} ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Overlap for ${row.key} ${run.id}" } }
         expect: { equal: { $.count: 0 } }
     columns: [case, key, module, first, second]
     rows:
@@ -334,6 +344,11 @@ scenarios:
   - id: ext-09
     name: At start, a module whose hash differs from its pin is refused with both hashes, its modification time and what to do, and a FIFO path is refused at once
     steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
       - id: config
         do: zest.run
         with: { command: wx-cfg, args: ["ext-09-${run.id}", changed, "wasm:filter", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }"] }
@@ -365,7 +380,7 @@ scenarios:
           at_most: { $.duration_ms: 10000 }
       - id: nothing-sent
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
         expect: { equal: { $.count: 0 } }
   - id: ext-11
     name: zest --clean loads no extension, so even a broken entry doesn't stop it

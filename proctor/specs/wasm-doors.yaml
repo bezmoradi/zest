@@ -116,6 +116,11 @@ tables:
   - id: ext-97
     name: a hand-written grant of a variable Zest keeps from the programs it starts, of a folder in /proc, /sys or /dev, or of /state beside the state door, refuses the entry before anything is sent, naming the grant
     steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
       - id: config
         do: zest.run
         with: { command: wx-cfg, args: ["ext-97-${row.key}-${run.id}", t, "wasm:${row.module}", pin, "grants = ${row.grants}\noutput_filter = { tools = [\"bash\"] }"] }
@@ -128,7 +133,7 @@ tables:
           contains: { $.stderr_text: "${row.message}" }
       - id: nothing-sent
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${row.key} ${run.id}" } }
         expect: { equal: { $.count: 0 } }
     columns: [case, key, module, grants, message]
     rows:
