@@ -1,4 +1,73 @@
 scenarios:
+  - id: pc-14-openai-model-checked
+    name: with OpenAI, zest config check asks GET /v1/models with the key in the Authorization header, prints no model warning when model.id is listed and warns when it isn't, instead of saying the provider has no model list
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config-listed
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/pc14a-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[model]\nid = "gpt-pc14-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-missing
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/pc14b-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[model]\nid = "gpt-pc14-gone-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private-listed
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/pc14a-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private-missing
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/pc14b-${run.id}/config.toml", "0600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "pc14b-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "gpt-pc14-gone-${run.id}" } }
+      - id: lists
+        do: anthropic.respond
+        as: lists
+        with:
+          route: models
+          answers:
+            - json:
+                object: list
+                data: [{ id: "gpt-other-${run.id}", object: model, created: 1765000000, owned_by: system }, { id: "gpt-pc14-${run.id}", object: model, created: 1765000000, owned_by: system }]
+            - json:
+                object: list
+                data: [{ id: "gpt-pc14-${run.id}", object: model, created: 1765000000, owned_by: system }]
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: check-listed
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, check], env: { ZEST_HOME: "${state}/pc14a-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "pc14a-${run.id}/config.toml is valid" }
+          excludes: { $.stdout_text: ["warning:", "model list", "gpt-pc14-${run.id}"] }
+      - id: check-missing
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, check], env: { ZEST_HOME: "${state}/pc14b-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["pc14b-${run.id}/config.toml is valid", "warning: model.id \"gpt-pc14-gone-${run.id}\" isn't in the provider's model list"] }
+          excludes: { $.stdout_text: ["wasn't checked", "has no model list"] }
+      - id: listed
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].method": GET
+            "$.entries[0].path": /v1/models
+            "$.entries[0].headers.authorization": ["[redacted]"]
+            "$.entries[0].body_bytes": 0
+          absent: ["$.entries[0].headers.x-api-key"]
+
   - id: pc-10-model-listed
     name: zest config check pages through GET /v1/models with the key until it finds model.id, prints no model warning and exits 0; a --print run and zest config show never ask for the list
     steps:
