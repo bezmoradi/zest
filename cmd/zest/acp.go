@@ -374,6 +374,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	ws := withCommands(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
+	ws.Extensions = extensions.active
 	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}
@@ -425,7 +426,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), Extensions: extensions.active})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 

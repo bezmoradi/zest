@@ -317,7 +317,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
 		HiddenKeys:  hiddenKeys(ctx, cfg),
-		Extensions:  extensions.active,
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()
@@ -390,14 +389,15 @@ type uiSessions struct {
 	configFile string
 	configPath string
 
-	mu           sync.Mutex
-	first        *sessionports.Opened
-	policy       *services.Policy
-	shells       map[string]shell
-	retired      []shell
-	savedOutput  savedOutputFolder
-	trace        *trace.Writer
-	nextProvider string
+	mu               sync.Mutex
+	first            *sessionports.Opened
+	policy           *services.Policy
+	shells           map[string]shell
+	retired          []shell
+	savedOutput      savedOutputFolder
+	trace            *trace.Writer
+	nextProvider     string
+	reloadExtensions bool
 	isolateOptions
 }
 
@@ -431,6 +431,29 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	return sh, s.cfg, nil
 }
 
+func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root string) (startedExtensions, error) {
+	s.mu.Lock()
+	again, current := s.reloadExtensions, s.extensions
+	s.mu.Unlock()
+	if !again {
+		return current, nil
+	}
+	fresh, err := loadExtensions(ctx, processExtensions(), cfg, root, s.isolate)
+	if err != nil {
+		return startedExtensions{}, fmt.Errorf("the extensions in the reloaded config can't start: %w", err)
+	}
+	if err := fresh.openFolders(cfg, root, s.isolate); err != nil {
+		return startedExtensions{}, err
+	}
+	if err := emitNotices(s.sink, fresh.notices); err != nil {
+		return startedExtensions{}, err
+	}
+	s.mu.Lock()
+	s.extensions, s.reloadExtensions = fresh, false
+	s.mu.Unlock()
+	return fresh, nil
+}
+
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
@@ -439,11 +462,16 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput, s.extensions)
+	extensions, err := s.extensionsFor(ctx, cfg, root)
+	if err != nil {
+		return agentports.Workspace{}, err
+	}
+	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput, extensions)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
+	ws.Extensions = extensions.active
 	if !s.clean {
 		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, s.sanitizer, s.sink); err != nil {
 			return agentports.Workspace{}, err

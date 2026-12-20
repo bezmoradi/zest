@@ -196,6 +196,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
+	workspace.Extensions = extensions.active
 	if !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
@@ -246,7 +247,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
-		Extensions:            extensions.active,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ShareBudget = true

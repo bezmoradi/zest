@@ -34,7 +34,7 @@ Allow all of these? [y/N]
 
 Without `--copy`, the entry points at your file by its absolute path, and Zest notes when that file is in the session's folder or a git work tree, where a build or the model's commands can replace it. A replaced file is refused at the next load by its pin, but `--copy` avoids that: Zest writes the exact bytes it checked and hashed to `<config folder>/extensions/<name>.wasm` (folder 0700, file 0600), the entry points there, and Zest never touches your file again. `--copy` refuses when that path already exists. The copy is written under the config file's lock before the entry, and removed again if the config file can't be written.
 
-Every change applies from the next session.
+Every change applies from the next session: a new Zest, or `/reload` then `/new` in the one running. `/reload` lists `extensions` under what waits for `/new` when an entry changed or one couldn't start, and `/new` loads them again, showing why one can't start; the session already open keeps the extensions it started with.
 
 ## Managing extensions
 

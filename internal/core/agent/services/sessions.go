@@ -43,7 +43,6 @@ type SessionConfig struct {
 	ResendInterruptedOnce bool
 	Autopilot             bool
 	HiddenKeys            []string
-	Extensions            []domain.ActiveExtension
 }
 
 type SessionSettings struct {
@@ -222,7 +221,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undone:                sess.State.Undone,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
-		Extensions:            s.cfg.Extensions,
+		Extensions:            sess.workspace.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,
 		BuilderState:          sess.State.Builder,

@@ -20,7 +20,9 @@ func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) fun
 			fingerprint, ok := offered[entry.Tool]
 			view.MCPTools = append(view.MCPTools, tui.AllowedToolState{Tool: entry.Tool, Offered: ok, Changed: ok && fingerprint != entry.Fingerprint})
 		}
+		sessions.mu.Lock()
 		digests := sessions.extensions.toolDigests()
+		sessions.mu.Unlock()
 		for _, entry := range store.ExtensionTools() {
 			digest, ok := digests[entry.Tool]
 			view.ExtensionTools = append(view.ExtensionTools, tui.AllowedToolState{Tool: entry.Tool, Offered: ok, Changed: ok && digest != entry.SHA256})

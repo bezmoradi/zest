@@ -190,6 +190,10 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s := r.sessions
 	s.mu.Lock()
 	extensions := extensionsChanged(s.cfg.User, fresh.User)
+	if !reflect.DeepEqual(s.cfg.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(s.extensions.active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) {
+		s.reloadExtensions = true
+		extensions = append(extensions, "extensions")
+	}
 	next, out := reloadedConfig(s.cfg, fresh)
 	out.Provider = fresh.Provider
 	if fresh.Provider != s.cfg.Provider {

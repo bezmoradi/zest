@@ -22,6 +22,7 @@ type Workspace struct {
 	BuilderNotes  SessionNotes
 	Watch         ShellWatch
 	DoorCommands  DoorCommands
+	Extensions    []domain.ActiveExtension
 }
 
 type Workspaces interface {
