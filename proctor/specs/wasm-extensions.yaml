@@ -458,7 +458,8 @@ scenarios:
         with: { command: wx-print, args: ["ext-17b-${run.id}", project, "Memory for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Memory answer for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: extension big is unavailable for this session: it didn't answer describe: it exited with code 2; it printed: runtime: out of memory" }
+          contains: { $.stderr_text: "zest: extension big is unavailable for this session: it didn't answer describe: it ran out of memory; it printed: runtime: out of memory" }
+          excludes: { $.stderr_text: "exited with code" }
       - id: written
         do: files.read
         with: { root: state, path: "wx/ext-17-${run.id}/config.toml" }

@@ -42,8 +42,7 @@ func runtimeConfig() wazero.RuntimeConfig {
 	return wazero.NewRuntimeConfigInterpreter().
 		WithCoreFeatures(api.CoreFeaturesV2).
 		WithCloseOnContextDone(true).
-		WithDebugInfoEnabled(false).
-		WithMemoryLimitPages(maxInitialPages)
+		WithDebugInfoEnabled(false)
 }
 
 func (l *Loader) start(ctx context.Context) error {
