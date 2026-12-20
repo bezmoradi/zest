@@ -836,6 +836,15 @@ scenarios:
   - id: bg-18-watch-outlives-run
     name: when one watched shell ends during the run and another still runs as it finishes, --print waits for the other and wakes the model when it ends, instead of failing on the news the run already took
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bg18-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"touch\", \"bg18-${run.id}-release\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -844,7 +853,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 6", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-release ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 3" } } } }
             - { anthropic: { text: "Waiting on bg2 for ${run.id}." } }
@@ -853,7 +862,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-auto, args: ["Watch two shells for ${run.id}"] }
+        with: { command: print-home, args: [--autopilot, "Watch two shells for ${run.id}"], env: { ZEST_HOME: "${state}/bg18-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Waiting on bg2 for ${run.id}.\nSaw bg2 end for ${run.id}.\n" }
       - id: requests
@@ -864,6 +873,18 @@ scenarios:
           contains:
             "$.entries[5].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
             "$.entries[6].body.messages[-1].content[0].text": "Background shell bg2 that you watch ended: exit code 0."
+      - id: released
+        do: files.read
+        with: { root: project, path: "bg18-${run.id}-release" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: remove-release
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bg18-${run.id}-release", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-gone
+        do: files.read
+        with: { root: project, path: "bg18-${run.id}-release" }
+        expect: { equal: { $.exists: false } }
 
   - id: bg-12-unwatch
     name: shell_watch with watch false stops watching and leaves the shell running, so the model isn't woken and the shell is stopped only when the session ends
