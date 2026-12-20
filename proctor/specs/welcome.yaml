@@ -184,6 +184,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -974,6 +975,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server

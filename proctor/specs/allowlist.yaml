@@ -1096,6 +1096,7 @@ tables:
         expect: { equal: { $.type: file } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run

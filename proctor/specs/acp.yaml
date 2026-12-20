@@ -3111,6 +3111,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: script
@@ -3160,6 +3161,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: script

@@ -4,6 +4,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: bare
@@ -1460,6 +1461,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -1513,6 +1515,7 @@ tables:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -1566,6 +1569,7 @@ tables:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start

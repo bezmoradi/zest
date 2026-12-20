@@ -21,6 +21,7 @@ tables:
         expect: { equal: { $.type: file }, contains: { $.text: "theme = \"bad\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -195,6 +196,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "theme = \"${run.id}\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start

@@ -12,6 +12,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -80,6 +81,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -140,6 +142,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -357,6 +360,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -438,6 +442,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -528,6 +533,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -710,6 +716,7 @@ scenarios:
         expect: { equal: { $.active: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -873,6 +880,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "exited=1\n" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: resume
@@ -1256,6 +1264,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -2391,6 +2400,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -2509,6 +2519,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "exited=1\n" } }
       - id: mark-resume
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { resumed_mark: $.last_seq }
       - id: resume
@@ -4384,6 +4395,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4456,6 +4468,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4592,6 +4605,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4653,6 +4667,7 @@ scenarios:
         expect: { equal: { $.exists: true, $.size: 300000 } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4732,6 +4747,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4800,6 +4816,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -4944,6 +4961,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: server
@@ -5710,6 +5728,7 @@ scenarios:
           contains: { $.text: ['"outcome":"finished"', '"outcome":"stopped"'] }
       - id: mark-resume
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { resumed_mark: $.last_seq }
       - id: resume

@@ -31,6 +31,7 @@ scenarios:
     steps:
       - id: mark
         do: github.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -102,6 +103,7 @@ scenarios:
     steps:
       - id: mark
         do: github.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -249,7 +251,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -393,7 +395,7 @@ tables:
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -424,7 +426,7 @@ tables:
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -458,7 +460,7 @@ tables:
         save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: script
@@ -528,7 +530,7 @@ tables:
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: resume

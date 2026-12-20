@@ -406,6 +406,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: openai } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: continue
@@ -1326,6 +1327,7 @@ scenarios:
         expect: { contains: { $.text: "proctor-${run.id}" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: talk
@@ -1464,6 +1466,7 @@ tables:
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run

@@ -339,6 +339,7 @@ scenarios:
             $.stdout_text: "config file:          ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:        ${state}/cfg/c07-${run.id}\nkey file (anthropic): ${state}/cfg/c07-${run.id}/api-key\nkey file (openai):    ${state}/cfg/c07-${run.id}/openai-api-key\nthemes:               ${state}/cfg/c07-${run.id}/themes\nstate folder:         ${state}/cfg/c07-${run.id}\nsessions:             ${state}/cfg/c07-${run.id}/sessions\nlogs:                 ${state}/cfg/c07-${run.id}/logs\n"
       - id: mark-missing
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { gone: $.last_seq }
       - id: missing
@@ -586,6 +587,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "key_source = \"file\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -620,6 +622,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "runner = \"container\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -1017,6 +1020,7 @@ tables:
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
