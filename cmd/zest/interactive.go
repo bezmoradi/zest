@@ -445,6 +445,9 @@ func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root
 	if err := fresh.openFolders(cfg, root, s.isolate); err != nil {
 		return startedExtensions{}, err
 	}
+	if err := processExtensions().Keep(ctx, fresh.active); err != nil {
+		return startedExtensions{}, err
+	}
 	if err := emitNotices(s.sink, fresh.notices); err != nil {
 		return startedExtensions{}, err
 	}

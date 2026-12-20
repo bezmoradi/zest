@@ -29,12 +29,14 @@ const (
 type kept struct {
 	compiled    wazero.CompiledModule
 	description domain.ExtensionDescription
+	users       int
+	retired     bool
 }
 
 type Session struct {
 	loader    *Loader
 	mu        sync.Mutex
-	kept      map[string]kept
+	kept      map[string]*kept
 	transport *http.Transport
 	hidden    hiddenFolders
 	folders   map[string]*grantTop
@@ -49,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]kept{}, transport: newHTTPTransport(),
+		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
@@ -65,11 +67,41 @@ func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.Lo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := keptKey(name, loaded.SHA256)
-	if _, ok := s.kept[key]; ok {
+	if k, ok := s.kept[key]; ok {
+		k.retired = false
 		return loaded, compiled.Close(ctx)
 	}
-	s.kept[key] = kept{compiled: compiled, description: loaded.Description}
+	s.kept[key] = &kept{compiled: compiled, description: loaded.Description}
 	return loaded, nil
+}
+
+func (s *Session) Keep(ctx context.Context, active []domain.ActiveExtension) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wanted := map[string]bool{}
+	for _, e := range active {
+		wanted[keptKey(e.Name, e.SHA256)] = true
+	}
+	var errs []error
+	for key, k := range s.kept {
+		if wanted[key] {
+			continue
+		}
+		k.retired = true
+		errs = append(errs, s.closeUnused(ctx, key, k))
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Session) closeUnused(ctx context.Context, key string, k *kept) error {
+	if !k.retired || k.users > 0 {
+		return nil
+	}
+	delete(s.kept, key)
+	if err := k.compiled.Close(ctx); err != nil {
+		return fmt.Errorf("closing the compiled module of %s: %w", key, err)
+	}
+	return nil
 }
 
 func realOr(dir string) string {
@@ -82,21 +114,31 @@ func realOr(dir string) string {
 
 func keptKey(name, sha string) string { return name + "@" + sha }
 
-func (s *Session) module(e domain.ActiveExtension) (kept, error) {
+func (s *Session) module(e domain.ActiveExtension) (kept, func(context.Context) error, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	k, ok := s.kept[keptKey(e.Name, e.SHA256)]
-	if !ok {
-		return kept{}, &domain.RunError{Reason: domain.ReasonNotStarted, Detail: "it isn't loaded in this process"}
+	key := keptKey(e.Name, e.SHA256)
+	k, ok := s.kept[key]
+	if !ok || k.retired {
+		return kept{}, nil, &domain.RunError{Reason: domain.ReasonNotStarted, Detail: "it isn't loaded in this process"}
 	}
-	return k, nil
+	k.users++
+	return *k, func(ctx context.Context) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		k.users--
+		return s.closeUnused(ctx, key, k)
+	}, nil
 }
 
-func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, kind string, payload map[string]any, maxOutput int) (jsontext.Value, error) {
-	k, err := s.module(e)
+func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.DoorKeeper, e domain.ActiveExtension, kind string, payload map[string]any, maxOutput int) (_ jsontext.Value, err error) {
+	k, release, err := s.module(e)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		err = errors.Join(err, release(context.WithoutCancel(ctx)))
+	}()
 	request := object(map[string]any{
 		"abi":        domain.ExtensionABI,
 		"revision":   domain.ExtensionRevision,
