@@ -64,7 +64,7 @@ scenarios:
             "$.entries[5].body.messages[2].content[0].content": "err:open /state/kept.txt: No such file or directory\nlist:\n"
 
   - id: ext-100
-    name: "the state folder holds at most 256 MiB, counting 4 KiB for each entry: a write past it fails and changes nothing, the transcript and the journal say storage full once per request, a delete makes room, a 1 TiB sparse write fails, and zest extension list shows the folder full"
+    name: "the state folder holds at most 256 MiB, counting 4 KiB for each entry: a write past it fails and changes nothing, the transcript and the journal say storage full once per request, a delete makes room, a 1 TiB sparse write fails, zest extension list shows the folder full, and the session resumes with its storage full record"
     steps:
       - id: answer
         do: anthropic.respond
@@ -76,6 +76,7 @@ scenarios:
             - { anthropic: { text: "Full ${run.id}." } }
             - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/again x\nfs delete /state/f1\nfs write /state/after ok\nfs sparse /state/f2 1099511627776\nfs read /state/after\n" } } } }
             - { anthropic: { text: "Room ${run.id}." } }
+            - { anthropic: { text: "Again ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: config
@@ -102,6 +103,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Room ${run.id}.\n" }
           matches: { $.stderr_text: '^[^⚑]*⚑ x: storage full \(256 MiB\); run zest extension clear x to empty it\n[^⚑]*$' }
+      - id: resumed
+        do: zest.run
+        with: { command: wx-print, args: ["ext-100-${run.id}", project, --continue, "Again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Again ${run.id}.\n" }
       - id: kept
         do: files.tree
         with: { root: state, path: "wx/ext-100-${run.id}/extensions/x" }
@@ -113,7 +119,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 4
+            $.count: 5
             "$.entries[1].body.messages[2].content[0].content": "filled:/state/f1\nfilled:/state/f2\nfilled:/state/f3\nfilled:/state/f4\nfilled:/state/f5\nfilled:/state/f6\nfilled:/state/f7\nfilled:/state/f8\nfilled:/state/f9\nfilled:/state/f10\nfilled:/state/f11\nfilled:/state/f12\nfilled:/state/f13\nfilled:/state/f14\nfilled:/state/f15\nfilled:/state/f16\nerr:write /state/f16: I/O error\nerr:open /state/extra: I/O error\n"
             "$.entries[3].body.messages[2].content[0].content": "err:open /state/again: I/O error\ndeleted:/state/f1\nwrote:/state/after\nerr:write /state/f2: I/O error\nread:ok\n"
   - id: ext-116

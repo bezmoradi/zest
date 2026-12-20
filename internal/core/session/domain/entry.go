@@ -349,10 +349,10 @@ type ExtensionRecord struct {
 }
 
 var (
-	DoorRecordDoors  = []string{"exec", "http", "files.read", "files.write", "net.connect", "net.listen"}
+	DoorRecordDoors  = []string{"exec", "http", "files.read", "files.write", "net.connect", "net.listen", "state"}
 	DoorNetOps       = []string{"connect", "listen", "accept"}
 	DoorNetEnded     = []string{"closed", "peer_closed", "timed_out", "error", "request_end"}
-	DoorRecordErrors = []string{"bad_request", "too_large", "timed_out", "cancelled", "denied", "read_only", "limit", "failed"}
+	DoorRecordErrors = []string{"bad_request", "too_large", "timed_out", "cancelled", "denied", "read_only", "limit", "failed", "nospc"}
 )
 
 type DoorRecord struct {
