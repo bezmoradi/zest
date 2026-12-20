@@ -96,7 +96,7 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 	if errno := g.ask(write, change, requested, reached); errno != 0 {
 		return nil, errno
 	}
-	fd, err := unix.Openat(w.dir(), name, unixFlags(flag)|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, uint32(perm.Perm()))
+	fd, err := unix.Openat(w.dir(), name, openFlags(flag, change), uint32(perm.Perm()))
 	if err != nil {
 		return nil, experimentalsys.UnwrapOSError(err)
 	}
@@ -106,6 +106,9 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 	}
 	if errno == 0 {
 		errno = experimentalsys.UnwrapOSError(blocking(fd))
+	}
+	if errno == 0 && flag&experimentalsys.O_TRUNC != 0 && st.Mode&unix.S_IFMT == unix.S_IFREG {
+		errno = experimentalsys.UnwrapOSError(unix.Ftruncate(fd, 0))
 	}
 	if errno == 0 {
 		file, errno = wrapOpened(fd, reached, st, g.hidden)
@@ -148,6 +151,14 @@ func openable(st *unix.Stat_t) experimentalsys.Errno {
 	return experimentalsys.EACCES
 }
 
+func openFlags(flag experimentalsys.Oflag, change string) int {
+	out := unixFlags(flag) | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
+	if change == changeCreate {
+		out |= unix.O_EXCL
+	}
+	return out
+}
+
 func unixFlags(flag experimentalsys.Oflag) int {
 	var out int
 	switch {
@@ -164,7 +175,6 @@ func unixFlags(flag experimentalsys.Oflag) int {
 	}{
 		{experimentalsys.O_APPEND, unix.O_APPEND}, {experimentalsys.O_CREAT, unix.O_CREAT}, {experimentalsys.O_DIRECTORY, unix.O_DIRECTORY},
 		{experimentalsys.O_DSYNC, unix.O_DSYNC}, {experimentalsys.O_EXCL, unix.O_EXCL}, {experimentalsys.O_SYNC, unix.O_SYNC},
-		{experimentalsys.O_TRUNC, unix.O_TRUNC},
 	}
 	for _, p := range pairs {
 		if flag&p.from != 0 {
