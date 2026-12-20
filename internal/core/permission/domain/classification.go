@@ -33,6 +33,7 @@ type Classification struct {
 	Writes     []Write
 	Folders    []string
 	RealRoot   string
+	RealPath   func(path string) (string, bool)
 }
 
 const unreadMark = "\x00"

@@ -26,6 +26,8 @@ const (
 	HoldGitUnread       = autopilotAsks + "a git word Zest can't read"
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
+	HoldWriteGit        = autopilotAsks + "it writes a git hook or a repository's git config"
+	HoldEditGit         = autopilotAsks + "an edit of a git hook or a repository's git config"
 	HoldWriteOwn        = autopilotAsks + "it writes to Zest's own config or state folder"
 	HoldEditOwn         = autopilotAsks + "an edit in Zest's own config or state folder"
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
@@ -62,6 +64,7 @@ type Spot struct {
 	RealRoot string
 	Places   Places
 	Folders  []string
+	RealPath func(path string) (string, bool)
 }
 
 func HoldOn(hold, subject string) string {
@@ -254,6 +257,15 @@ func (s Spot) deletes(paths []string, afterCd, find bool) string {
 		}
 	}
 	return ""
+}
+
+func ShownEditPath(path, root, home string) string {
+	if root != "" && filepath.IsAbs(path) && within(path, root) {
+		if rel, err := filepath.Rel(root, path); err == nil && rel != "." {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return Tilde(path, home)
 }
 
 func Tilde(path, home string) string {
@@ -569,6 +581,16 @@ func (s Spot) WriteHold(w Write) string {
 			}
 		}
 	}
+	if s.RealPath != nil {
+		for _, path := range candidates {
+			if real, ok := s.RealPath(path); ok && real != path {
+				candidates = append(candidates, real)
+			}
+		}
+	}
+	if slices.ContainsFunc(candidates, GitRunsFile) {
+		return HoldOn(HoldWriteGit, Tilde(w.Path, s.Places.Home))
+	}
 	if slices.ContainsFunc(candidates, func(path string) bool { return HomeSettings(path, s.Places.Home) }) {
 		return HoldOn(HoldWriteSettings, Tilde(w.Path, s.Places.Home))
 	}
@@ -576,6 +598,26 @@ func (s Spot) WriteHold(w Write) string {
 		return HoldOn(HoldWriteOwn, Tilde(w.Path, s.Places.Home))
 	}
 	return ""
+}
+
+func GitRunsFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
+	for i, part := range parts {
+		if !SameName(part, ".git") {
+			continue
+		}
+		rest := parts[i+1:]
+		switch {
+		case len(rest) == 0, SameName(rest[0], "hooks"):
+			return true
+		case len(rest) == 1 && (SameName(rest[0], "config") || SameName(rest[0], "config.worktree")):
+			return true
+		}
+	}
+	return false
 }
 
 func HomeSettings(path, home string) bool {
@@ -637,7 +679,7 @@ func AutopilotAlwaysAsks() []string {
 	return append(out,
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
+		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	)
 }

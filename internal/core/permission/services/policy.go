@@ -173,6 +173,9 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 		return p.commandHold(req.Shell, req.SessionRoot, 0)
 	case domain.ActionEdit:
+		if domain.GitRunsFile(req.Action.Edit.Path) || domain.GitRunsFile(req.Action.Edit.Target) {
+			return domain.HoldOn(domain.HoldEditGit, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
+		}
 		for _, path := range []string{req.Action.Edit.Path, req.Action.Edit.Target} {
 			if domain.HomeSettings(path, p.cfg.Places.Home) {
 				return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, p.cfg.Places.Home))
@@ -198,7 +201,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	if hold := domain.PipeHold(c.Calls); hold != "" {
 		return hold
 	}
-	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders}
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath}
 	for _, call := range c.Calls {
 		reached := domain.Unwrap(call.Words)
 		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {

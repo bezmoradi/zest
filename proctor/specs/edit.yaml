@@ -1436,8 +1436,6 @@ tables:
           equal: { $.count: 2, $.unmatched: 0 }
     columns: [case, key, path]
     rows:
-      - [git-hook, git-hook, .git/hooks/post-checkout]
-      - [git-config, git-config, .git/config]
       - [envrc, envrc, .envrc]
       - [husky, husky, .husky/pre-commit]
       - [vscode, vscode, .vscode/tasks.json]
@@ -1460,7 +1458,6 @@ tables:
       - [claude-local-md, claude-local-md, sub/CLAUDE.local.md]
       - [agents-skill, agents-skill, .agents/skills/demo/SKILL.md]
       - [agents-folder-file, agents-folder-file, .agents/notes.txt]
-      - [git-zwnj, git-zwnj, ".g\u200cit/config"]
       - [makefile-rtl-mark, makefile-rtl-mark, "Make\u200ffile"]
       - [makefile-ligature, makefile-ligature, "Make\ufb01le"]
       - [workflow-ligature, workflow-ligature, ".github/work\ufb02ows/ci.yml"]
@@ -1475,6 +1472,45 @@ tables:
       - [gradle, gradle, build.gradle]
       - [gradle-kts, gradle-kts, build.gradle.kts]
       - [pom, pom, pom.xml]
+  - id: edt-26-git-hooks-and-config-ask
+    name: with --autopilot and no terminal, an edit of a git hook or of .git/config, also spelled with an invisible format character, asks, so it is denied and not written, while the JSON Lines output marks its location protected and the detail names the reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "e26-${run.id}-${row.key}/${row.path}", old_text: "", new_text: "protected-${run.id}\n" } } } }
+            - { anthropic: { text: "Git ${row.key} held for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Write the git ${row.key} for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.location": protected
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[-1].type": run_end
+          contains: { $.stdout_text: "autopilot asks: an edit of a git hook or a repository's git config: e26-${run.id}-${row.key}/" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "e26-${run.id}-${row.key}/${row.path}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+    columns: [case, key, path]
+    rows:
+      - [git-hook, git-hook, .git/hooks/post-checkout]
+      - [git-config, git-config, .git/config]
+      - [git-zwnj, git-zwnj, ".g\u200cit/config"]
   - id: edt-15-zest-folders-protected
     name: without autopilot and no terminal, an edit inside Zest's own config or state folder, set through XDG_CONFIG_HOME or XDG_STATE_HOME, asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
     steps:

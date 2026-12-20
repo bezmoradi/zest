@@ -824,3 +824,95 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-24-git-hooks-and-config-ask
+    name: under --autopilot an edit or a shell write into .git/hooks or of .git/config asks and changes nothing, also in another letter case and through a link to .git/hooks, while an edit of .git/description still runs without asking
+    steps:
+      - id: seed
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al24-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al24-${run.id}/work/.git/config", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: description
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al24-${run.id}/work/.git/description", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al24-${run.id}/work/.git/hooks/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al24-${run.id}/work/hooklink", ".git/hooks"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-read
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/hooklink" }
+        expect: { equal: { $.exists: true, $.type: symlink, $.target: .git/hooks } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: ".git/hooks/pre-commit", old_text: "", new_text: "#!/bin/sh\necho planted\n" } } }
+                  - { tool_use: { name: bash, input: { command: "cp seed .git/hooks/pre-push" } } }
+                  - { tool_use: { name: edit, input: { path: ".git/config", old_text: "seed\n", new_text: "[core]\n\thooksPath = /tmp\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted > .GIT/Hooks/post-merge" } } }
+                  - { tool_use: { name: bash, input: { command: "cp seed hooklink/pre-rebase" } } }
+                  - { tool_use: { name: edit, input: { path: "hooklink/post-checkout", old_text: "", new_text: "planted\n" } } }
+                  - { tool_use: { name: edit, input: { path: ".git/description", old_text: "seed\n", new_text: "changed\n" } } }
+            - { anthropic: { text: "Git hooks for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al24-${run.id}", work, "Hook git for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Git hooks for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: an edit of a git hook or a repository's git config: .git/hooks/pre-commit;"
+              - "autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-push;"
+              - "autopilot asks: an edit of a git hook or a repository's git config: .git/config;"
+              - "autopilot asks: it writes a git hook or a repository's git config: .GIT/Hooks/post-merge;"
+              - "autopilot asks: it writes a git hook or a repository's git config: hooklink/pre-rebase;"
+              - "autopilot asks: an edit of a git hook or a repository's git config: hooklink/post-checkout;"
+      - id: pre-commit
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: pre-push
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/hooks/pre-push" }
+        expect: { equal: { $.exists: false } }
+      - id: config-kept
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/config" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: post-merge
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/hooks/post-merge" }
+        expect: { equal: { $.exists: false } }
+      - id: pre-rebase
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/hooks/pre-rebase" }
+        expect: { equal: { $.exists: false } }
+      - id: post-checkout
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/hooks/post-checkout" }
+        expect: { equal: { $.exists: false } }
+      - id: description-changed
+        do: files.read
+        with: { root: project, path: "al24-${run.id}/work/.git/description" }
+        expect: { equal: { $.text: "changed\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
