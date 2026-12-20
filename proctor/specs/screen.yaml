@@ -424,7 +424,7 @@ scenarios:
           excludes: { $.stdout_text: [/theme, /status] }
       - id: down
         do: zest.run
-        with: { command: tmux, args: [repeat, "s-${run.id}", "26", Down] }
+        with: { command: tmux, args: [repeat, "s-${run.id}", "27", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: bottom
         do: zest.run
