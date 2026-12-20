@@ -177,6 +177,90 @@ tables:
       - [ext-62-exit, exit3, exit3, exit_code, "it exited with code 3; it printed: the extension exits 3 on purpose"]
       - [ext-62-timeout, spin, spin, timed_out, "timed out after 2 s"]
       - [ext-62-long, too-long, too-long, too_long, "its result is 65,537 bytes, over 65,536 bytes"]
+  - id: ext-142
+    name: "an approved filtered bash command stopped with Ctrl+C runs its filter chain, which withholds the output and records the run, so the next request never carries the unfiltered output"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'mark%s\\n' er-${run.id}; sleep 30" } } } }
+            - { anthropic: { text: "After ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-142-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e142-${run.id}", "--config=../zest-home/wx/ext-142-${run.id}/config.toml", "Run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "sleep 30"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["sleep 30", "Ctrl+C to stop"] }
+      - id: stop
+        do: zest.run
+        wait: 2s
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+          contains: { $.stdout_text: ["Run for ${run.id}"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Next for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After ${run.id}." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["Withheld: the call ran, but the filter kf failed (cancelled: "] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["marker-${run.id}"] }
+    columns: [case]
+    rows:
+      - [ext-142]
 scenarios:
   - id: ext-20-read
     name: an output_filter on read gives the model the read's header and the kept lines, never the rest of the file

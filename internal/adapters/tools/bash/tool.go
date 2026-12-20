@@ -203,9 +203,12 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		return out, fmt.Errorf("%s: %w", what, err)
 	}
 	if errors.Is(err, execution.ErrCleanupFailed) && started {
-		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
+		out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize("the command ran, but "+err.Error())
+		if hooks.Capture > 0 {
+			out.Raw = c.raw(opts, res, lead)
+		}
 		return out, nil
 	}
 	if err != nil && ctx.Err() != nil {
@@ -223,7 +226,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		}, nil
 	}
 	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
-	if hooks.Capture > 0 && !res.Cancelled {
+	if hooks.Capture > 0 {
 		out.Raw = c.raw(opts, res, lead)
 	}
 	return out, nil
