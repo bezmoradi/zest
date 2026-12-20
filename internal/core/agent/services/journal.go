@@ -123,7 +123,27 @@ func resultRecord(o domain.Outcome) session.Result {
 		IsError:      o.IsError,
 		Images:       o.Images,
 		Instructions: session.InstructionsSent{Folders: o.Instructions.Folders, Files: recordedFiles(o.Instructions.Files), Block: o.Instructions.Block},
+		Report:       recordedReport(o.Report),
 	}
+}
+
+func recordedReport(h *domain.HandoffReport) *session.BuildReport {
+	if h == nil {
+		return nil
+	}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack}
+	if h.Report == nil {
+		for _, t := range h.Tasks {
+			r.Missing = append(r.Missing, t.ID)
+		}
+		return r
+	}
+	for _, t := range h.Report.Tasks {
+		r.Tasks = append(r.Tasks, session.ReportedTask{ID: t.ID, Status: string(t.Status), Evidence: t.Evidence})
+	}
+	r.Missing, r.Unknown, r.Repeated, r.NoEvidence = h.Gaps.Missing, h.Gaps.Unknown, h.Gaps.Repeated, h.Gaps.NoEvidence
+	r.Decisions, r.Found, r.OutsideChanges = h.Report.Decisions, h.Report.Found, h.Report.OutsideChanges
+	return r
 }
 
 func recordedFiles(files []domain.InstructionFile) []session.InstructionFile {
@@ -177,6 +197,8 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionBuild, Tool: a.Tool, Question: a.Task, Tasks: tasks, Fresh: a.Fresh}
 	case permission.ActionBuildDiff:
 		return session.Action{Kind: session.ActionBuildDiff, Tool: a.Tool, Path: a.DiffPath}
+	case permission.ActionBuildReport:
+		return session.Action{Kind: session.ActionBuildReport, Tool: a.Tool}
 	case permission.ActionToolbox:
 		t := a.Toolbox
 		return session.Action{Kind: session.ActionToolbox, Tool: a.Tool, Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}

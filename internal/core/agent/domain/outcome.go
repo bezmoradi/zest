@@ -45,6 +45,7 @@ type Outcome struct {
 	Hidden       int
 	Raw          *RawResult
 	Extension    *ExtensionRun
+	Report       *HandoffReport
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {

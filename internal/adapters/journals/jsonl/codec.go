@@ -569,7 +569,7 @@ func strayActionFields(w *wireAction) error {
 		rest.Question, rest.Tasks, rest.Fresh = "", nil, false
 	case domain.ActionBuildDiff:
 		rest.Path = ""
-	case domain.ActionNotes:
+	case domain.ActionNotes, domain.ActionBuildReport:
 	default:
 		return fmt.Errorf("an action of unknown kind %q", w.Kind)
 	}
@@ -671,7 +671,40 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		code := r.ExitCode
 		w.ExitCode = &code
 	}
+	if rep := r.Report; rep != nil {
+		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Tasks: []wireReportedTask{},
+			Missing: nonNil(rep.Missing), Unknown: nonNil(rep.Unknown), Repeated: nonNil(rep.Repeated), NoEvidence: nonNil(rep.NoEvidence),
+			Decisions: nonNil(rep.Decisions), Found: nonNil(rep.Found), OutsideChanges: nonNil(rep.OutsideChanges)}
+		for _, t := range rep.Tasks {
+			w.Report.Tasks = append(w.Report.Tasks, wireReportedTask{ID: t.ID, Status: t.Status, Evidence: t.Evidence})
+		}
+	}
 	return w, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func decodeReport(w *wireReport) (*domain.BuildReport, error) {
+	if w == nil {
+		return nil, nil
+	}
+	if w.Outcome != "complete" && w.Outcome != "incomplete" {
+		return nil, fmt.Errorf("a build report with the unknown outcome %q", w.Outcome)
+	}
+	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
+		NoEvidence: w.NoEvidence, Decisions: w.Decisions, Found: w.Found, OutsideChanges: w.OutsideChanges}
+	for _, t := range w.Tasks {
+		if t.ID == "" || (t.Status != "done" && t.Status != "not_done" && t.Status != "blocked") {
+			return nil, fmt.Errorf("a build report entry with the id %q and the status %q", t.ID, t.Status)
+		}
+		r.Tasks = append(r.Tasks, domain.ReportedTask{ID: t.ID, Status: t.Status, Evidence: t.Evidence})
+	}
+	return r, nil
 }
 
 func encodeRecovery(w *wireEntry, e domain.Entry) error {
@@ -1078,6 +1111,9 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 			return domain.Result{}, err
 		}
 		r.Instructions = sent
+	}
+	if r.Report, err = decodeReport(w.Report); err != nil {
+		return domain.Result{}, err
 	}
 	return r, nil
 }

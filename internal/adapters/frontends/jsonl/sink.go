@@ -184,6 +184,12 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 			tasks = append(tasks, buildTask{ID: s.exact(t.ID), Task: s.exact(t.Task), DoneWhen: s.exact(t.DoneWhen)})
 		}
 		rec.Action = buildAction{Kind: "build", Task: s.exact(ev.Action.Task), Tasks: tasks, Fresh: ev.Action.Fresh}
+	case permission.ActionBuildReport:
+		r := ev.Action.Report
+		if r == nil {
+			return fmt.Errorf("jsonl: build_report %s has no report", ev.CallID)
+		}
+		rec.Action = reportAction{Kind: "build_report", Tasks: s.reported(r.Tasks), Decisions: s.texts(r.Decisions), Found: s.texts(r.Found), OutsideChanges: s.texts(r.OutsideChanges)}
 	case permission.ActionBuildDiff:
 		rec.Action = buildDiffAction{Kind: "build_diff", Path: s.exact(ev.Action.DiffPath)}
 	case permission.ActionToolbox:
@@ -223,7 +229,40 @@ func (s *Sink) actionResult(ev domain.Event) error {
 		code := o.ExitCode
 		rec.ExitCode = &code
 	}
+	if h := o.Report; h != nil {
+		rec.Report = s.buildReport(h)
+	}
 	return s.write(rec)
+}
+
+func (s *Sink) buildReport(h *domain.HandoffReport) *buildReport {
+	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
+		Repeated: s.texts(h.Gaps.Repeated), NoEvidence: s.texts(h.Gaps.NoEvidence), Decisions: []string{}, Found: []string{}, OutsideChanges: []string{}}
+	if h.Report == nil {
+		for _, t := range h.Tasks {
+			out.Missing = append(out.Missing, s.exact(t.ID))
+		}
+		return out
+	}
+	out.Tasks, out.Missing = s.reported(h.Report.Tasks), s.texts(h.Gaps.Missing)
+	out.Decisions, out.Found, out.OutsideChanges = s.texts(h.Report.Decisions), s.texts(h.Report.Found), s.texts(h.Report.OutsideChanges)
+	return out
+}
+
+func (s *Sink) reported(tasks []permission.TaskReport) []reportedTask {
+	out := make([]reportedTask, 0, len(tasks))
+	for _, t := range tasks {
+		out = append(out, reportedTask{ID: s.exact(t.ID), Status: string(t.Status), Evidence: s.exact(t.Evidence)})
+	}
+	return out
+}
+
+func (s *Sink) texts(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, t := range in {
+		out = append(out, s.exact(t))
+	}
+	return out
 }
 
 var recoveryStatuses = map[domain.RecoveryStatus]string{

@@ -12,19 +12,20 @@ import (
 )
 
 var recordedKinds = map[string]permission.ActionKind{
-	session.ActionCommand:   permission.ActionCommand,
-	session.ActionEdit:      permission.ActionEdit,
-	session.ActionSkill:     permission.ActionSkill,
-	session.ActionMCP:       permission.ActionMCP,
-	session.ActionRead:      permission.ActionRead,
-	session.ActionSearch:    permission.ActionSearch,
-	session.ActionExplore:   permission.ActionExplore,
-	session.ActionShell:     permission.ActionShell,
-	session.ActionNotes:     permission.ActionNotes,
-	session.ActionToolbox:   permission.ActionToolbox,
-	session.ActionBuild:     permission.ActionBuild,
-	session.ActionBuildDiff: permission.ActionBuildDiff,
-	session.ActionExtension: permission.ActionExtension,
+	session.ActionCommand:     permission.ActionCommand,
+	session.ActionEdit:        permission.ActionEdit,
+	session.ActionSkill:       permission.ActionSkill,
+	session.ActionMCP:         permission.ActionMCP,
+	session.ActionRead:        permission.ActionRead,
+	session.ActionSearch:      permission.ActionSearch,
+	session.ActionExplore:     permission.ActionExplore,
+	session.ActionShell:       permission.ActionShell,
+	session.ActionNotes:       permission.ActionNotes,
+	session.ActionToolbox:     permission.ActionToolbox,
+	session.ActionBuild:       permission.ActionBuild,
+	session.ActionBuildDiff:   permission.ActionBuildDiff,
+	session.ActionBuildReport: permission.ActionBuildReport,
+	session.ActionExtension:   permission.ActionExtension,
 }
 
 var recordedLocations = map[string]permission.Location{

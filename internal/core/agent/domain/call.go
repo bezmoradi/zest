@@ -28,6 +28,7 @@ type ExecHooks struct {
 	Explore    func(ctx context.Context, callID string, action permission.Action) ExploreResult
 	Build      func(ctx context.Context, callID string, action permission.Action) BuildResult
 	BuildDiff  func(ctx context.Context, path string) (string, error)
+	Report     func(report permission.BuildReport) (text string, sentBack bool)
 	Ended      func()
 	Steered    <-chan struct{}
 	Capture    int

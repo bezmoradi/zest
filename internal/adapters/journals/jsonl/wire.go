@@ -195,6 +195,27 @@ type wireResult struct {
 	IsError      bool        `json:"is_error"`
 	Images       []wireImage `json:"images,omitzero"`
 	Instructions *wireSent   `json:"instructions,omitzero"`
+	Report       *wireReport `json:"report,omitzero"`
+}
+
+type wireReport struct {
+	Outcome        string             `json:"outcome"`
+	Received       bool               `json:"received"`
+	SentBack       bool               `json:"sent_back"`
+	Tasks          []wireReportedTask `json:"tasks"`
+	Missing        []string           `json:"missing"`
+	Unknown        []string           `json:"unknown"`
+	Repeated       []string           `json:"repeated"`
+	NoEvidence     []string           `json:"no_evidence"`
+	Decisions      []string           `json:"decisions"`
+	Found          []string           `json:"found"`
+	OutsideChanges []string           `json:"outside_changes"`
+}
+
+type wireReportedTask struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Evidence string `json:"evidence"`
 }
 
 type wireSent struct {

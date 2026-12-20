@@ -21,6 +21,7 @@ const (
 	ActionBuild
 	ActionBuildDiff
 	ActionExtension
+	ActionBuildReport
 )
 
 type Location int
@@ -153,6 +154,7 @@ type Action struct {
 	Task       string
 	Handoff    *Handoff
 	Fresh      bool
+	Report     *BuildReport
 	DiffPath   string
 }
 

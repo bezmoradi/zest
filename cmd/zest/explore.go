@@ -91,7 +91,11 @@ func withBuilder(ws agentports.Workspace, builderNotes agentports.SessionNotes, 
 	if err != nil {
 		return ws, err
 	}
-	ws.BuilderTools = tools.NewView(ws.Tools, []string{buildTool.Name(), diffTool.Name(), explore.Name}, ownNotes)
+	reportTool, err := build.NewReport(sanitizer)
+	if err != nil {
+		return ws, err
+	}
+	ws.BuilderTools = tools.NewView(ws.Tools, []string{buildTool.Name(), diffTool.Name(), explore.Name}, ownNotes, reportTool)
 	ws.BuilderNotes = builderNotes
 	return ws, nil
 }

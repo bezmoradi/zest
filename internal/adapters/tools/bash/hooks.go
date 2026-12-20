@@ -188,6 +188,8 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 		return &hookAction{Kind: "build", Task: a.Task, Tasks: tasks, Fresh: a.Fresh}, nil
 	case permission.ActionBuildDiff:
 		return &hookAction{Kind: "build_diff", Path: a.DiffPath}, nil
+	case permission.ActionBuildReport:
+		return &hookAction{Kind: "build_report"}, nil
 	case permission.ActionSearch:
 		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:

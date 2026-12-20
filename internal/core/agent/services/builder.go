@@ -79,16 +79,18 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		task = domain.BuilderRestartTask(task)
 	}
 	fresh := start == startAfterContextLimit
-	b.start(callID, rn)
+	h := &handoff{tasks: a.Handoff.List()}
+	b.start(callID, rn, h)
 	rn.setActiveBuilder(b)
-	end := b.runner.Run(ctx, domain.Prompt{Text: task})
+	end := rn.runBuilder(ctx, b, task)
+	if end.Reason == domain.EndFinished && h.missing() {
+		end = rn.runBuilder(ctx, b, domain.ReportMissingPrompt(h.tasks))
+	}
 	rn.setActiveBuilder(nil)
-	rn.noChannel += end.NoChannelDenials
-	rn.unasked = domain.MergeUnasked(rn.unasked, end.Unasked)
 	if b.sink.err != nil && end.Reason != domain.EndCancelled {
 		end = outputError(b.sink.err)
 	}
-	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh}
+	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -96,6 +98,49 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		rn.builderLimit = end.Limit
 	}
 	return result
+}
+
+func (rn *run) runBuilder(ctx context.Context, b *builder, text string) domain.RunEnd {
+	end := b.runner.Run(ctx, domain.Prompt{Text: text})
+	rn.noChannel += end.NoChannelDenials
+	rn.unasked = domain.MergeUnasked(rn.unasked, end.Unasked)
+	return end
+}
+
+type handoff struct {
+	mu       sync.Mutex
+	tasks    []permission.BuildTask
+	report   *permission.BuildReport
+	gaps     domain.ReportGaps
+	sentBack bool
+}
+
+func (h *handoff) receive(r permission.BuildReport) (string, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	gaps := domain.CheckReport(h.tasks, r)
+	h.report, h.gaps = &r, gaps
+	if !gaps.Empty() && !h.sentBack {
+		h.sentBack = true
+		return domain.ReportSentBack(gaps, h.tasks), true
+	}
+	return domain.ReportAccepted(gaps), false
+}
+
+func (h *handoff) missing() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.report != nil || h.sentBack {
+		return false
+	}
+	h.sentBack = true
+	return true
+}
+
+func (h *handoff) result() domain.HandoffReport {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack}
 }
 
 func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
@@ -200,7 +245,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 	return b
 }
 
-func (b *builder) start(callID string, rn *run) {
+func (b *builder) start(callID string, rn *run, h *handoff) {
 	b.sink.start(callID)
 	if b.journal != nil {
 		b.journal.parent = callID
@@ -210,6 +255,7 @@ func (b *builder) start(callID string, rn *run) {
 	br.mu.Lock()
 	defer br.mu.Unlock()
 	br.cfg.ParentCallID = callID
+	br.handoff = h
 	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
 	br.maxOutputTokens = rn.maxOutputTokens
 	br.lent = rn.budget
@@ -222,6 +268,12 @@ func (rn *run) takeBuilderUndo() string {
 	text := rn.builderUndo
 	rn.builderUndo = ""
 	return text
+}
+
+func (rn *run) currentHandoff() *handoff {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	return rn.handoff
 }
 
 func (rn *run) setActiveBuilder(b *builder) {
@@ -274,7 +326,9 @@ func (s *builderSink) Emit(ev domain.Event) error {
 	case domain.EventAssistantText:
 		s.answer = ev.Text
 	case domain.EventActionRequested:
-		s.calls++
+		if ev.Action.Kind != permission.ActionBuildReport {
+			s.calls++
+		}
 	}
 	ev.ParentCallID = s.parent
 	s.mu.Unlock()

@@ -397,6 +397,9 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if rn.builderRun {
 		hooks.Build, hooks.BuildDiff = rn.build, rn.buildDiff
 	}
+	if h := rn.currentHandoff(); h != nil {
+		hooks.Report = h.receive
+	}
 	if a.background {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}

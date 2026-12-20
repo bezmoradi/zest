@@ -62,5 +62,8 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
 		m.commitWrapped(lead, reason+took, m.th.danger)
 	}
+	if start.build {
+		m.commitBuildReport(o.Report)
+	}
 	return true
 }

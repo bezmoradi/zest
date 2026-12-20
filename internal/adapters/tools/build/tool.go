@@ -131,10 +131,11 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	result := hooks.Build(ctx, call.CallID, call.Action)
 	summary := t.sanitizer.Sanitize(result.Summary())
 	text := t.sanitizer.Sanitize(result.Text())
+	report := result.Handoff
 	if result.End.Reason == domain.EndCancelled {
-		return domain.Outcome{Status: domain.StatusCancelled, Content: text, IsError: true, Summary: summary}, nil
+		return domain.Outcome{Status: domain.StatusCancelled, Content: text, IsError: true, Summary: summary, Report: &report}, nil
 	}
-	return domain.Outcome{Status: domain.StatusCompleted, Content: text, IsError: result.Failed(), Summary: summary}, nil
+	return domain.Outcome{Status: domain.StatusCompleted, Content: text, IsError: result.Failed(), Summary: summary, Report: &report}, nil
 }
 
 func text(name string, v *string) error {

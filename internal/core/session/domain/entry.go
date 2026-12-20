@@ -49,19 +49,20 @@ const (
 )
 
 const (
-	ActionCommand   = "command"
-	ActionEdit      = "edit"
-	ActionSkill     = "skill"
-	ActionMCP       = "mcp"
-	ActionRead      = "read"
-	ActionSearch    = "search"
-	ActionExplore   = "explore"
-	ActionShell     = "shell"
-	ActionNotes     = "notes"
-	ActionToolbox   = "toolbox"
-	ActionBuild     = "build"
-	ActionBuildDiff = "build_diff"
-	ActionExtension = "extension"
+	ActionCommand     = "command"
+	ActionEdit        = "edit"
+	ActionSkill       = "skill"
+	ActionMCP         = "mcp"
+	ActionRead        = "read"
+	ActionSearch      = "search"
+	ActionExplore     = "explore"
+	ActionShell       = "shell"
+	ActionNotes       = "notes"
+	ActionToolbox     = "toolbox"
+	ActionBuild       = "build"
+	ActionBuildDiff   = "build_diff"
+	ActionBuildReport = "build_report"
+	ActionExtension   = "extension"
 )
 
 const ShellStop = "stop"
@@ -210,6 +211,27 @@ type Result struct {
 	IsError      bool
 	Images       []conversation.Image
 	Instructions InstructionsSent
+	Report       *BuildReport
+}
+
+type BuildReport struct {
+	Outcome        string
+	Received       bool
+	SentBack       bool
+	Tasks          []ReportedTask
+	Missing        []string
+	Unknown        []string
+	Repeated       []string
+	NoEvidence     []string
+	Decisions      []string
+	Found          []string
+	OutsideChanges []string
+}
+
+type ReportedTask struct {
+	ID       string
+	Status   string
+	Evidence string
 }
 
 type InstructionsSent struct {

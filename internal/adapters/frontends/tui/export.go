@@ -262,6 +262,9 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
 		fence(b, "", "", s.Sanitize(agentdomain.BuilderHandoff(a.Question, tasks)))
 		return
+	case session.ActionBuildReport:
+		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+		return
 	case session.ActionBuildDiff:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
 		return

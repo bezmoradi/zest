@@ -104,6 +104,34 @@ type toolboxAction struct {
 	Page      int    `json:"page,omitzero"`
 }
 
+type reportAction struct {
+	Kind           string         `json:"kind"`
+	Tasks          []reportedTask `json:"tasks"`
+	Decisions      []string       `json:"decisions"`
+	Found          []string       `json:"found"`
+	OutsideChanges []string       `json:"outside_changes"`
+}
+
+type reportedTask struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Evidence string `json:"evidence"`
+}
+
+type buildReport struct {
+	Outcome        string         `json:"outcome"`
+	Received       bool           `json:"received"`
+	SentBack       bool           `json:"sent_back"`
+	Tasks          []reportedTask `json:"tasks"`
+	Missing        []string       `json:"missing"`
+	Unknown        []string       `json:"unknown"`
+	Repeated       []string       `json:"repeated"`
+	NoEvidence     []string       `json:"no_evidence"`
+	Decisions      []string       `json:"decisions"`
+	Found          []string       `json:"found"`
+	OutsideChanges []string       `json:"outside_changes"`
+}
+
 type notesAction struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`
@@ -134,12 +162,13 @@ type decisionRecord struct {
 
 type actionResultRecord struct {
 	header
-	ActionID     string `json:"action_id"`
-	Status       string `json:"status"`
-	NotRunReason string `json:"not_run_reason,omitempty"`
-	ExitCode     *int   `json:"exit_code,omitempty"`
-	Truncated    bool   `json:"truncated"`
-	Output       string `json:"output"`
+	ActionID     string       `json:"action_id"`
+	Status       string       `json:"status"`
+	NotRunReason string       `json:"not_run_reason,omitempty"`
+	ExitCode     *int         `json:"exit_code,omitempty"`
+	Truncated    bool         `json:"truncated"`
+	Output       string       `json:"output"`
+	Report       *buildReport `json:"report,omitempty"`
 }
 
 type recoveryRecord struct {

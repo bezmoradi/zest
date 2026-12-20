@@ -201,6 +201,9 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	case permission.ActionBuild:
 		u.Kind, u.Title = "other", "Build: "+firstLine(reveal(action.Task))
 		u.RawInput = buildInput(action, reveal)
+	case permission.ActionBuildReport:
+		u.Kind, u.Title = "other", "Report on the build"
+		u.RawInput = map[string]any{}
 	case permission.ActionBuildDiff:
 		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
 		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}

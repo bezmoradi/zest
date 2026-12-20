@@ -156,6 +156,7 @@ type Runner struct {
 	activeBuilder    *builder
 	builderResume    *session.Resumed
 	builderFresh     bool
+	handoff          *handoff
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool

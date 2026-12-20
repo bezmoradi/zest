@@ -73,6 +73,11 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		if err := progress("  " + s.result(ev.Outcome)); err != nil {
 			return err
 		}
+		if r := ev.Outcome.Report; r != nil {
+			if err := progress(s.report(r)); err != nil {
+				return err
+			}
+		}
 		return s.flushAfterHooks(ev.CallID, progress)
 	case domain.EventHookRun:
 		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
@@ -143,6 +148,8 @@ func (s *Sink) requested(a permission.Action) string {
 		return "⚒ build " + s.firstLine(a.Task)
 	case permission.ActionBuildDiff:
 		return strings.TrimSpace("» build_diff " + s.exact(a.DiffPath))
+	case permission.ActionBuildReport:
+		return "» build_report"
 	case permission.ActionToolbox:
 		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
@@ -236,6 +243,23 @@ func (s *Sink) result(o domain.Outcome) string {
 		return "not run: " + s.cfg.Sanitizer.Sanitize(string(o.NotRun))
 	}
 	return fmt.Sprintf("unknown status %d", o.Status)
+}
+
+func (s *Sink) report(r *domain.HandoffReport) string {
+	lines := []string{"  " + s.cfg.Sanitizer.Sanitize(r.Headline())}
+	statuses := r.Statuses()
+	for i, t := range r.Tasks {
+		st := statuses[i]
+		line := "[" + t.ID + "] missing"
+		if st.ID != "" {
+			line = "[" + t.ID + "] " + string(st.Status)
+			if evidence, _, _ := strings.Cut(strings.TrimSpace(st.Evidence), "\n"); evidence != "" {
+				line += ": " + evidence
+			}
+		}
+		lines = append(lines, "    "+s.cfg.Sanitizer.Sanitize(line))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (s *Sink) firstLine(text string) string {

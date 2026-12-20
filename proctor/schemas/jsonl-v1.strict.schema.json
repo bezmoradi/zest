@@ -517,6 +517,68 @@
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "build_report"
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "status": {
+                        "enum": [
+                          "done",
+                          "not_done",
+                          "blocked"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "found": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "outside_changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "tasks",
+                "decisions",
+                "found",
+                "outside_changes"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "build_diff"
                 },
                 "path": {
@@ -640,6 +702,107 @@
         },
         "output": {
           "type": "string"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "enum": [
+                "complete",
+                "incomplete"
+              ]
+            },
+            "received": {
+              "type": "boolean"
+            },
+            "sent_back": {
+              "type": "boolean"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "enum": [
+                      "done",
+                      "not_done",
+                      "blocked"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "status",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "repeated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "no_evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "outcome",
+            "received",
+            "sent_back",
+            "tasks",
+            "missing",
+            "unknown",
+            "repeated",
+            "no_evidence",
+            "decisions",
+            "found",
+            "outside_changes"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

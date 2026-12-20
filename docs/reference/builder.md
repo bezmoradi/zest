@@ -8,7 +8,7 @@ Builder mode is off by default. Turn it on with the Builder row in `/settings`, 
 
 | | Main conversation | Builder |
 |---|---|---|
-| Tools | `read`, `search`, `explore`, `skill`, `notes`, the provider's web tools, `build` and `build_diff` | `bash`, `edit`, `read`, `search`, `skill`, command tools, MCP tools and the MCP toolbox, the background-shell tools and its own `notes` |
+| Tools | `read`, `search`, `explore`, `skill`, `notes`, the provider's web tools, `build` and `build_diff` | `bash`, `edit`, `read`, `search`, `skill`, command tools, MCP tools and the MCP toolbox, the background-shell tools, its own `notes` and `build_report` |
 | Changes files, runs commands | never | yes, asking as the session's rules say |
 | Instruction files and skills | as without builder mode | the same `AGENTS.md` or `CLAUDE.md` files and skills list, in its first message and again after each compaction |
 | Notes | the session notes | its own notes, kept apart from the session notes |
@@ -25,7 +25,7 @@ With builder mode on, a call the main conversation makes to any other tool is re
 | `tasks` | the numbered tasks, 1 to 32, each with `id` (unique in this build: a letter or digit, then letters, digits, `.`, `_` and `-`, up to 32 characters), `task` and `done_when`, what shows it is done |
 | `fresh` | optional: `true` starts a new builder for this build; left out or `false`, the builder keeps its conversation |
 
-All the text together is at most 16000 characters. The builder sees `task`, then each task as `[<id>] <task>` with a `Done when:` line, as its next user message. The builder keeps one conversation for the whole session: a later build builds on what it did before. A build with `fresh` closes that conversation and starts a new builder, whose first message says so; the new builder gets the earlier builder's notes, and the files keep its changes. It ends each task with a report, which comes back as the result of the `build` call, with a footer such as `[the builder finished after 3 tool calls; build_diff shows what it changed in this prompt]`. Builds run one at a time: two `build` calls in one reply run one after the other, never side by side.
+All the text together is at most 16000 characters. The builder sees `task`, then each task as `[<id>] <task>` with a `Done when:` line, as its next user message. The builder keeps one conversation for the whole session: a later build builds on what it did before. A build with `fresh` closes that conversation and starts a new builder, whose first message says so; the new builder gets the earlier builder's notes, and the files keep its changes. It ends each build with a report, the `build_report` tool, which runs without asking (see [The report](#the-report)); the report comes back as the result of the `build` call, with a footer such as `[the builder finished after 3 tool calls; build_diff shows what it changed in this prompt]`. Builds run one at a time: two `build` calls in one reply run one after the other, never side by side.
 
 The builder's system prompt is the main conversation's, followed by a note saying it is the builder and how to report. Its model is the session's model.
 
@@ -39,15 +39,46 @@ The builder's system prompt is the main conversation's, followed by a note sayin
 - **Crashes.** When Zest stops while the builder works, the next `--continue` or `--resume` recovers the builder's unfinished call as the main conversation's would, the notices calling it a builder call, and the `build` call gets *outcome unknown*.
 - **Notes.** The builder keeps its own notes with its `notes` tool, stored beside the session notes as `<session-id>.builder-notes.md`. They are sent to it again after each of its compactions, word for word, as the session notes are to the main conversation, and never mixed with the session notes.
 
+## The report
+
+The builder calls `build_report` once, when it is done, with:
+
+| Input | |
+|---|---|
+| `tasks` | each task ID of the build once, with `status` (`done`, `not_done` or `blocked`) and `evidence`, what shows the status, such as the check it ran and its result |
+| `decisions` | the choices it made that the tasks didn't settle |
+| `found` | the problems it found and didn't fix |
+| `outside_changes` | the changes it made outside the tasks |
+
+Zest checks the report against the build's tasks. A report that leaves out a task ID, names one the build doesn't have, gives one twice or gives a status without evidence is sent back to the builder once, naming what is wrong; so is a builder that ends without a report, with a message asking for it. The next report is taken as it is: if it still falls short, the build's report is *incomplete*, naming the missing IDs. A builder stopped before it reports, such as by Ctrl+C or a limit, also leaves the report incomplete. After the report the builder ends its turn with one short line. The `build_report` call isn't counted among the builder's tool calls in the footer and the end line.
+
+The main conversation gets the report in one fixed form, every task in the build's order:
+
+```text
+The builder's report: incomplete (no status for 2)
+
+[1] done: go build ./... passes
+[2] missing: the builder gave this task no status
+
+Decisions:
+- kept the old name, since the CLI prints it
+
+Problems found: none
+
+Changes outside the tasks: none
+```
+
+When the builder sent no report, the form says so and ends with the builder's last message.
+
 ## build_diff
 
 `build_diff` shows the unified diff of every change made to the project's files since this prompt's first change, the builder's work included, from the [undo snapshots](files.md). `path`, relative to the project, limits it to one file or folder. An empty result says `no changes in this prompt`. It only reads and never asks. A diff over 256 KiB is cut, with a note to give `path`.
 
 ## Where you see it
 
-- **The terminal UI** shows `⚒ build` and the task's first line, then the builder's calls as the main conversation's would show, then a line that starts with `⚒` again, with how the builder ended, how long it took and what it cost, such as `⚒ the builder finished after 3 tool calls · 41s · $0.12`, or `⚒ the builder stopped: cancelled · 5s · $0.02` when you stop it. The builder's report isn't shown: the main conversation reads it and answers you.
-- **`--print`** writes `⚒ build` and the task's first line on stderr, then the builder's lines indented by two spaces, then the build's result.
-- **`--output jsonl`** writes the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records with `parent_action_id` naming the `build` call ([JSONL output](jsonl.md)).
-- **ACP:** the builder's tool calls reach the editor as tool call updates whose `_meta.parentToolCallId` names the `build` call, and the title of an approval request for one starts `The builder asks:`.
+- **The terminal UI** shows `⚒ build` and the task's first line, then the builder's calls as the main conversation's would show, then a line that starts with `⚒` again, with how the builder ended, how long it took and what it cost, such as `⚒ the builder finished after 3 tool calls · 41s · $0.12`, or `⚒ the builder stopped: cancelled · 5s · $0.02` when you stop it. Under it the report's outcome, `report complete`, `report incomplete:` with what is missing, or `the builder sent no report`, then one line per task with its status and the first line of its evidence, such as `[1] done: go build ./... passes`. The builder's `build_report` call shows as `⚒ build_report`, with `recorded`, or the reason Zest sent it back.
+- **`--print`** writes `⚒ build` and the task's first line on stderr, then the builder's lines indented by two spaces, its report call as `» build_report`, then the build's result, the report's outcome and one line per task, as the terminal UI shows them.
+- **`--output jsonl`** writes the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records with `parent_action_id` naming the `build` call, its report as a `build_report` action, and the checked report as `report` on the `build` call's `action_result` ([JSONL output](jsonl.md)).
+- **ACP:** the builder's tool calls reach the editor as tool call updates whose `_meta.parentToolCallId` names the `build` call, its report call titled `Report on the build`, and the title of an approval request for one starts `The builder asks:`. The `build` call's result holds the report in the fixed form.
 - **Telemetry:** the builder's run is an `invoke_agent zest` span under the `execute_tool build` span that started it, with its own chat and tool spans under it ([Telemetry](telemetry.md)).
-- **The journal** records the builder's conversation and calls with `agent` `builder` and the `build` call's ID ([The session journal](journal.md)), so `--continue`, `--resume` and `/fork` bring the builder back with its conversation, and `/fork` copies its notes into the new session.
+- **The journal** records the builder's conversation and calls with `agent` `builder` and the `build` call's ID, and the checked report as `report` on the `build` call's `tool_completed` ([The session journal](journal.md)), so `--continue`, `--resume` and `/fork` bring the builder back with its conversation, and `/fork` copies its notes into the new session.

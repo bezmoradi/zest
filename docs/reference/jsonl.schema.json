@@ -189,24 +189,42 @@
                 "type": "object",
                 "properties": {
                   "id": {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "string"
                   },
                   "task": {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "string"
                   },
                   "done_when": {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "id",
-                  "task",
-                  "done_when"
-                ],
-                "additionalProperties": false
+                  "id"
+                ]
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             },
             "fresh": {
@@ -293,6 +311,87 @@
         },
         "output": {
           "type": "string"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "received": {
+              "type": "boolean"
+            },
+            "sent_back": {
+              "type": "boolean"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "repeated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "no_evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "outcome",
+            "tasks",
+            "missing"
+          ]
         }
       },
       "required": [

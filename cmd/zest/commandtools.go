@@ -20,7 +20,7 @@ import (
 func ownToolNames() []string {
 	return []string{
 		bash.Name, edit.Name, read.Name, read.SearchName, skill.Name, toolbox.Name, explore.Name,
-		bash.ShellOutputName, bash.ShellStopName, bash.ShellWatchName, notes.Name, agentdomain.BuildTool, agentdomain.BuildDiffTool,
+		bash.ShellOutputName, bash.ShellStopName, bash.ShellWatchName, notes.Name, agentdomain.BuildTool, agentdomain.BuildDiffTool, agentdomain.BuildReportTool,
 	}
 }
 
