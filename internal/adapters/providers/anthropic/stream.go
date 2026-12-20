@@ -117,7 +117,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 	t := &timing{start: time.Now()}
 	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
-	r.resp.FirstChunk = t.firstEvent
+	if r.err == nil {
+		r.resp.FirstChunk = t.firstEvent
+	}
 	return r
 }
 
