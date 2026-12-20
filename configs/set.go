@@ -244,7 +244,15 @@ func checkKey(src Sources, key, command string) error {
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range slices.Concat([]string{schemaKey}, listKeys, keys) {
+	return unknownKeyError(src, key, command)
+}
+
+func unknownKeyError(src Sources, key, command string) error {
+	keys := SettableKeys(src)
+	if command == addCommand || command == removeCommand {
+		keys = ListKeys()
+	}
+	for _, k := range slices.Concat([]string{schemaKey}, listKeys, SettableKeys(src)) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}

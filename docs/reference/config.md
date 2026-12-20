@@ -170,9 +170,11 @@ zest config check   check the config file, risky allowlist entries and the model
 zest config get <key>           print the effective value of one key
 zest config set <key> <value>   set one key, keeping every other byte of the file
 zest config unset <key>         remove one key from the file, so its default applies
+zest config add <list-key> <entry>              add one entry to a list key
+zest config remove <list-key> <entry|name|number>  remove one entry from a list key
 ```
 
-All six take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort` (`provider.openai.effort` under OpenAI), `agent.max_run_cost_usd`, `ui.theme`, `ui.notify`, `ui.verbosity`, `agent.builder`, `agent.autopilot`, `agent.read_only`, `web.enabled` and `provider.name` (which removes `model.id`; [OpenAI](openai.md)), and `/model`, `/effort` and `/theme` write their own key.
+All eight take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), `/settings` in the session writes `model.id`, `provider.anthropic.effort` (`provider.openai.effort` under OpenAI), `agent.max_run_cost_usd`, `ui.theme`, `ui.notify`, `ui.verbosity`, `agent.builder`, `agent.autopilot`, `agent.read_only`, `web.enabled` and `provider.name` (which removes `model.id`; [OpenAI](openai.md)), and `/model`, `/effort` and `/theme` write their own key.
 
 - `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout, and its `tools` and `parallel` when set), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config get <key>` prints the effective value of one key that `zest config set` takes, after defaults, the file and the environment, exactly as `zest config show` prints it after `key =`: `"claude-opus-5-5"`, `0 (off: no limit on model replies per run)`, or `(unset: the session's model)`. A `provider.<name>.*` key prints that provider's value also when another provider is in use. An unknown key, `schema_version`, a list or a table is refused with exit code 2, the same keys `zest config set` refuses; for a list or table it points at `zest config show`. A config file that doesn't load stops it with exit code 2.
@@ -201,6 +203,30 @@ zest config unset model.id
 ```
 
 It takes the keys `zest config set` takes and refuses the same ones, with exit code 2. It removes the key's line, comment included, under the same lock and with the same atomic write, keeping every other byte, the table's header included, so the default (or the environment's value, such as `ANTHROPIC_BASE_URL`) applies again, and prints `Removed <key> from <path>.` A key that isn't in the file, or no file at all, leaves everything as it is, creates no file, prints `<key> isn't set in <path>, so nothing was written.` and exits 0. The file without the key must pass every check loading makes, or nothing is written and it exits 2. A key written as a dotted key or inside an inline table is refused as `zest config set` refuses it.
+
+## Adding to and removing from a list with `zest config add` and `zest config remove`
+
+```sh
+zest config add permissions.allow 'npm *'
+zest config add permissions.deny 'rm -rf'
+zest config add hooks '{event = "turn_end", command = ["make", "check"]}'
+zest config add tools '{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}'
+zest config add mcp.servers '{name = "files", command = "mcp-files", args = ["--root", "."]}'
+zest config remove permissions.allow 'npm *'
+zest config remove hooks 1
+zest config remove mcp.servers files
+```
+
+They take the list keys: `permissions.allow`, `permissions.deny` and `permissions.ask`, whose entry is a rule, and `hooks`, `tools`, `permissions.allow_mcp_tools` and `mcp.servers`, whose entry is one TOML inline table holding the keys of one entry as its page lists them. `zest permissions add` and `remove` ([Commands](commands.md)) do the same for the three rule lists.
+
+- **A rule** is a command's words, such as `npm test`, which becomes the exact entry `["npm", "test"]`, or words ending in `*`, such as `npm *`, which becomes the prefix entry `{ prefix = ["npm"] }`. Each word must be plain, as in [the allowlist](#the-allowlist): no quotes, spaces or shell characters.
+- **An `mcp.servers` entry** also holds `name = "…"`, the server's name, which becomes its table, `[mcp.servers.<name>]`.
+- **`zest config add`** writes a rule at the end of its array, creating the array in `[permissions]`, or the table, when there is none; a hook, tool or server goes at the end of the file as a `[[hooks]]`, `[[tools]]` or `[mcp.servers.<name>]` table, with its keys in the order given. It prints `Added <entry> to <key> in <path>.`, where a hook shows its timeout too. An entry the list already holds, a tool or server whose name is taken, or an MCP tool already allowed is refused.
+- **`zest config remove`** takes a rule as `zest config add` takes it, the name of a tool, server or MCP tool, or an entry's number as `zest config show` lists it, counting from 1; a hook has no name, so it takes only its number. It removes the entry, with its `[[hooks]]`, `[[tools]]` or `[mcp.servers.<name>]` table and the comment lines just above the next table, and prints `Removed <entry> from <key> in <path>.`
+- Both write under the same lock and with the same atomic write as `zest config set`, keeping every other byte. The new file must pass every check loading makes and hold exactly the changed list, or nothing is written and they exit 2 with the problem; so do an unknown key, a key that holds one value, an entry that isn't one inline table, and an entry that isn't there. `telemetry.headers` is refused: its values are secrets, so you edit them by hand and they never land in your shell history.
+- With autopilot on, the model running one of them through `bash` on a `permissions`, `hooks`, `tools` or `mcp` key still asks ([Commands](commands.md#zest-commands-that-change-zests-rules)).
+
+A running session reads its rules from the file again only on `/reload`, as for a change made by hand.
 
 ## The allowlist
 

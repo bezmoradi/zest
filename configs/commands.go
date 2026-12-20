@@ -104,20 +104,24 @@ func toolsValue(c Config) string {
 func hooksValue(c Config) string {
 	hooks := make([]string, len(c.User.Hooks))
 	for i, h := range c.User.Hooks {
-		command := Quote(h.ShellLine)
-		if h.ShellLine == "" {
-			command = tomlArray(h.Command)
-		}
-		extra := ""
-		if len(h.Tools) > 0 {
-			extra += ", tools = " + tomlArray(h.Tools)
-		}
-		if h.Parallel {
-			extra += ", parallel = true"
-		}
-		hooks[i] = fmt.Sprintf("{ event = %s, command = %s, timeout_seconds = %d%s }", Quote(h.Event), command, int64(h.Timeout.Seconds()), extra)
+		hooks[i] = hookText(h)
 	}
 	return "[" + strings.Join(hooks, ", ") + "]"
+}
+
+func hookText(h Hook) string {
+	command := Quote(h.ShellLine)
+	if h.ShellLine == "" {
+		command = tomlArray(h.Command)
+	}
+	extra := ""
+	if len(h.Tools) > 0 {
+		extra += ", tools = " + tomlArray(h.Tools)
+	}
+	if h.Parallel {
+		extra += ", parallel = true"
+	}
+	return fmt.Sprintf("{ event = %s, command = %s, timeout_seconds = %d%s }", Quote(h.Event), command, int64(h.Timeout.Seconds()), extra)
 }
 
 func tomlArray(items []string) string {

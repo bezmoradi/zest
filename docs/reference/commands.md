@@ -8,6 +8,7 @@ zest config show|path|check show, locate or check the config file
 zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
+zest config add|remove <list-key> <entry>  add or remove one entry of a list key
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
@@ -62,6 +63,8 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 | `zest config get <key>` | Print the effective value of one key that `zest config set` takes, as `zest config show` prints it, such as `"claude-opus-5-5"`. Refuses what `zest config set` refuses, and an unknown key, with exit code 2 ([details](config.md#zest-config)). |
 | `zest config set <key> <value>` | Set one key that holds one value, such as `model.id` or `agent.max_run_cost_usd`, in the config file in use, keeping every other byte of it, and print `Set <key> = <value> in <path>.` The new file must pass the same checks as loading, and a new `ui.theme` must load as starting Zest loads it, so it names a built-in theme or a usable theme file, or nothing is written and it exits 2 with the problem. It refuses `schema_version`; `permissions.allow`, whose entries `a` at an approval prompt and `/allowlist-defaults` add; `permissions.allow_mcp_tools`, whose entries `a` at an MCP approval prompt adds; and `permissions.deny`, `mcp.servers`, `tools` and `hooks`, which you edit by hand ([details](config.md#changing-the-file-with-zest-config-set)). |
 | `zest config unset <key>` | Remove one key that `zest config set` takes from the config file in use, keeping every other byte, so its default applies again, and print `Removed <key> from <path>.`; a key that isn't set, or no file, writes nothing, says so and exits 0. Refuses what `zest config set` refuses, and an unknown key, with exit code 2 ([details](config.md#removing-a-key-with-zest-config-unset)). |
+| `zest config add <list-key> <entry>` | Add one entry to a list key, keeping every other byte of the config file, and print `Added <entry> to <key> in <path>.`: a rule such as `'npm *'` to `permissions.allow`, `permissions.deny` or `permissions.ask`, or a TOML inline table to `hooks`, `tools`, `permissions.allow_mcp_tools` or `mcp.servers`. The new file must pass the same checks as loading, or nothing is written and it exits 2; so does an unknown key, a key with one value, an entry already there and `telemetry.headers`, whose values are secrets ([details](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)). |
+| `zest config remove <list-key> <entry>` | Remove one entry from a list key, named as `zest config add` takes a rule, by its name for a tool, server or MCP tool, or by its number in `zest config show`, and print `Removed <entry> from <key> in <path>.`; an entry that isn't there is refused with exit code 2 ([details](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)). |
 
 `zest config` alone prints its help.
 

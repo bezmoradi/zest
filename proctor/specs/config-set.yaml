@@ -368,6 +368,218 @@ scenarios:
         expect:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"keychain\"\n\n[provider.openai]\nkey_source = \"keychain\"\n" }
 
+  - id: cs-12-add-and-remove-one-entry-of-each-list
+    name: zest config add adds one entry to each list key, a rule to permissions.allow, deny and ask, a hook, a command tool, an MCP server and an MCP tool from a TOML inline table, keeping every other byte, and zest config remove takes each away again by its rule, number or name, and zest config show lists the entries between
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs12-${run.id}/config.toml", "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "# what runs" } }
+      - id: add-allow
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-deny
+        do: zest.run
+        with: { command: config-add, args: [permissions.deny, 'rm -rf'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added [\"rm\", \"-rf\"] to permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-ask
+        do: zest.run
+        with: { command: config-add, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-hook
+        do: zest.run
+        with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["make", "check"]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 } to hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-tool
+        do: zest.run
+        with: { command: config-add, args: [tools, '{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"go_test\" to tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-server
+        do: zest.run
+        with: { command: config-add, args: [mcp.servers, '{name = "files", command = "mcp-files"}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"files\" to mcp.servers in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-mcp-tool
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_mcp_tools, '{tool = "files__read", fingerprint = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"files__read\" to permissions.allow_mcp_tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: added
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n  { prefix = [\"npm\"] },\n]\ndeny = [\n  [\"rm\", \"-rf\"],\n]\nask = [\n  { prefix = [\"docker\"] },\n]\nallow_mcp_tools = [\n  { tool = \"files__read\", fingerprint = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" },\n]\n\n[ui]\ntheme = \"default\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"check\"]\n\n[[tools]]\nname = \"go_test\"\ndescription = \"Runs the Go tests.\"\ncommand = [\"go\", \"test\", \"./...\"]\n\n[mcp.servers.files]\ncommand = \"mcp-files\"\n" }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "permissions.allow = [[\"ls\"], { prefix = [\"npm\"] }]\n"
+              - "permissions.deny = [[\"rm\", \"-rf\"]]\n"
+              - "permissions.ask = [{ prefix = [\"docker\"] }]\n"
+              - "permissions.allow_mcp_tools = [\"files__read\"]\n"
+              - "mcp.servers = [\"files\"]"
+              - "tools = [\"go_test\"]\n"
+              - "hooks = [{ event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 }]\n"
+      - id: remove-allow
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-deny
+        do: zest.run
+        with: { command: config-remove, args: [permissions.deny, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed [\"rm\", \"-rf\"] from permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-ask
+        do: zest.run
+        with: { command: config-remove, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-hook
+        do: zest.run
+        with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 } from hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-tool
+        do: zest.run
+        with: { command: config-remove, args: [tools, go_test], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"go_test\" from tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-server
+        do: zest.run
+        with: { command: config-remove, args: [mcp.servers, files], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"files\" from mcp.servers in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-mcp-tool
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow_mcp_tools, files__read], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"files__read\" from permissions.allow_mcp_tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\ndeny = [\n]\nask = [\n]\nallow_mcp_tools = [\n]\n\n[ui]\ntheme = \"default\"\n" }
+      - id: show-again
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: ["permissions.allow = [[\"ls\"]]\n", "permissions.deny = []\n", "tools = []\n", "hooks = []\n"]
+
+  - id: cs-13-add-and-remove-refuse-bad-input
+    name: zest config add and remove refuse an unknown key, a key with one value, telemetry.headers, an entry that isn't one inline table, an entry the loader refuses, an MCP server without a name, a rule Zest can't write, an entry already there, and an entry that isn't there, each with exit 2 and a message, and leave the file byte for byte as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs13-${run.id}/config.toml", "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs13-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "# what runs" } }
+      - id: unknown
+        do: zest.run
+        with: { command: config-add, args: [model.name, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown key \"model.name\"" }
+      - id: scalar
+        do: zest.run
+        with: { command: config-add, args: [model.id, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "model.id holds one value, not a list: zest config set changes it" }
+      - id: headers
+        do: zest.run
+        with: { command: config-add, args: [telemetry.headers, '{a = "b"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "telemetry.headers holds secret header values: edit the file by hand, so no value lands in your shell history" }
+      - id: not-toml
+        do: zest.run
+        with: { command: config-add, args: [hooks, 'not toml'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "hooks takes one TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]}: got \"not toml\"; nothing was written" }
+      - id: bad-hook
+        do: zest.run
+        with: { command: config-add, args: [hooks, '{event = "never", command = "true"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "event must be \"turn_end\", \"before_tool\" or \"after_tool\", got \"never\"; nothing was written" }
+      - id: no-name
+        do: zest.run
+        with: { command: config-add, args: [mcp.servers, '{command = "x"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "an mcp.servers entry needs name = " }
+      - id: bad-rule
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, 'echo "$HOME"'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "isn't a rule Zest can write" }
+      - id: same
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, ls], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow already holds [\"ls\"]; nothing was written" }
+      - id: no-number
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, "2"], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow has 1 entry, so there is no entry 2; zest config show lists them" }
+      - id: no-rule
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow holds no { prefix = [\"npm\"] }; zest config show lists its entries" }
+      - id: hook-name
+        do: zest.run
+        with: { command: config-remove, args: [hooks, check], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1" }
+      - id: no-tool
+        do: zest.run
+        with: { command: config-remove, args: [tools, go_test], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "tools has no entry named \"go_test\"; zest config show lists them" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs13-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n" }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was
