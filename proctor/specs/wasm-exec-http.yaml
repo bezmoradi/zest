@@ -370,3 +370,41 @@ tables:
     columns: [case]
     rows:
       - [ext-101]
+  - id: ext-102-deny
+    name: "the deny list refuses an extension's command before anything else decides it: with an allowlist entry for the same command and from a check, the door answers denied with the deny rule, the record's decision is deny-rule and the command never runs"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo deny-${run.id} ##exec {\"argv\":[\"touch\",\"e102d-${run.id}\"]}"} } } }
+            - { anthropic: { text: "Deny ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-102-deny-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\ncommand_check = { tools = [\"bash\"] }\n\n[permissions]\nallow = [[\"touch\", \"e102d-${run.id}\"]]\ndeny = [[\"touch\", \"e102d-${run.id}\"]]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-102-deny-${run.id}", project, --autopilot, "Deny for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: command_check, door: exec, argv: [touch, "e102d-${run.id}"], error: denied, decision: deny-rule }
+      - id: untouched
+        do: files.read
+        with: { root: project, path: "e102d-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["deny-${run.id}"] }
+    columns: [case]
+    rows:
+      - [ext-102-deny]

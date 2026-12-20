@@ -9,6 +9,8 @@ specifications:
     path: specs/isolation-deny.yaml
   - id: isolation-gaps
     path: specs/isolation-gaps.yaml
+  - id: isolation-extensions
+    path: specs/isolation-extensions.yaml
   - id: leftovers-linux
     path: specs/leftovers-linux.yaml
   - id: proc-linux

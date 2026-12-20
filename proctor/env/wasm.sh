@@ -38,6 +38,7 @@ guest door-exec-env -tags zestexec -ldflags "-X main.variant=door-runner -X main
 guest door-files-read -ldflags "-X main.variant=door-runner -X main.doors=files.read:{project}"
 guest door-files-write -ldflags "-X main.variant=door-runner -X main.doors=files.write:{project}"
 guest door-files-root -ldflags "-X main.variant=door-runner -X main.doors=files.read:/"
+guest door-isolate -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec,files.write:{project},files.write:~/notes"
 guest door-http -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,http:anthropic-sim,http:api.example.test"
 CGO_ENABLED=0 go build -C "$here/../tools/wasmgen" -trimpath -o "$out/zest-wasmgen.part" .
 "$out/zest-wasmgen.part" "$out"

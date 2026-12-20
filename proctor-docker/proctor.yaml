@@ -118,6 +118,22 @@ drivers:
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
             JSONL_SCHEMA: "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"
+        wx-isolate:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in "" | *[!A-Za-z0-9._-]*) echo "wx-isolate: not a file name: $1" >&2; exit 64;; esac; m="$WX_WASM/door-isolate.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[permissions]\ndeny = [[\"touch\", \"%s\"]]\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\ngrants = [\"exec\", \"files.write:{project}\", \"files.write:~/notes\"]\noutput_filter = { tools = [\"bash\"] }\n" "$1" "$m" "$${h%% *}" >"$f.$$"; mv -f "$f.$$" "$f"; shift; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
         isolate-no-runtime:
           program: /bin/sh
           args:
