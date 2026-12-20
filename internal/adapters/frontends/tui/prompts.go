@@ -293,7 +293,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	case a.batch:
 		for _, call := range a.batchCalls() {
 			if call.Action.Kind == permission.ActionCommand {
-				return barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.SessionRoot), th.plain}}, inner))
+				return barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(call.RunsIn()), th.plain}}, inner))
 			}
 		}
 		return nil
