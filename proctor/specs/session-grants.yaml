@@ -111,7 +111,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*session(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sg01-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+until(?:\x1b\[[0-9;:]*m|[ ])+this(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+ends.*allow.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sg01-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+until(?:\x1b\[[0-9;:]*m|[ ])+this(?:\x1b\[[0-9;:]*m|[ ])+session(?:\x1b\[[0-9;:]*m|[ ])+ends.*autopilot.*' }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }

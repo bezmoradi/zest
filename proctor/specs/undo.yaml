@@ -3292,7 +3292,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "mkdir -p \"x/.g‌it\" && printf 'c\\n' > \"x/.g‌it/config\" && printf 'made\\n' > made.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p \"x/.g‌it\" && printf 'c\\n' > \"x/.g‌it/description\" && printf 'made\\n' > made.txt" } } }
             - { anthropic: { text: "Made un29 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3301,7 +3301,7 @@ scenarios:
         with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/config\", which git refuses to store, so /undo can't take back changes there\n" }
+          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so /undo can't take back changes there\n" }
           excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
         save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
       - id: made
