@@ -39,6 +39,21 @@ func ListKeys() []string {
 	return slices.Concat(patternKeys, tableKeys)
 }
 
+func ListEntries(src Sources, key string) ([]string, error) {
+	if !slices.Contains(ListKeys(), key) {
+		return nil, unknownKeyError(src, key, addCommand)
+	}
+	paths, err := Locate(src)
+	if err != nil {
+		return nil, err
+	}
+	user, err := LoadUser(paths.UserConfig())
+	if err != nil {
+		return nil, err
+	}
+	return listLabels(key, user), nil
+}
+
 func ParsePattern(text string) (permission.Entry, error) {
 	words := strings.Fields(text)
 	if len(words) == 0 {

@@ -408,6 +408,20 @@ func (s uiSettings) UnsetKey(key string) (bool, error) {
 	return change.Wrote, err
 }
 
+func (s uiSettings) ListEntries(key string) ([]string, error) {
+	return configs.ListEntries(s.src, key)
+}
+
+func (s uiSettings) AddEntry(key, value string) (string, error) {
+	change, err := configs.AddListEntry(s.src, key, value)
+	return change.Entry, err
+}
+
+func (s uiSettings) RemoveEntry(key, which string) (string, error) {
+	change, err := configs.RemoveListEntry(s.src, key, which)
+	return change.Entry, err
+}
+
 func (s uiSettings) SaveWeb(on bool) error {
 	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
 	return err

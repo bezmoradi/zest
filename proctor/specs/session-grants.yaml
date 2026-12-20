@@ -116,6 +116,11 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: close-panel
+        do: zest.stdin
+        on: zest
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: new
         do: zest.stdin
         on: zest

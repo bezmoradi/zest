@@ -24,6 +24,7 @@ func (m *model) hooksCommand(args []string) {
 	file := []reportRow{{cols: []span{{"Config file", m.th.muted}}, value: []span{{shortPath(m.reveal(m.cfg.ConfigFile), m.home), m.th.plain}}}}
 	if len(m.session.Hooks) == 0 {
 		m.commitReport(report{heading: "Hooks", groups: [][]reportRow{file}, closing: hooksNone})
+		m.openRules(true)
 		return
 	}
 	var groups [][]reportRow
@@ -37,6 +38,7 @@ func (m *model) hooksCommand(args []string) {
 		groups = append(groups, group)
 	}
 	m.commitReport(report{heading: "Hooks", groups: append(groups, file), closing: hooksAbout})
+	m.openRules(true)
 }
 
 func (m *model) hookRow(h agentdomain.Hook) reportRow {

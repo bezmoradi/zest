@@ -52,6 +52,9 @@ type Settings interface {
 	ConfigKeys() ([]ConfigKey, error)
 	SetKey(key, value string) (string, error)
 	UnsetKey(key string) (bool, error)
+	ListEntries(key string) ([]string, error)
+	AddEntry(key, value string) (string, error)
+	RemoveEntry(key, which string) (string, error)
 }
 
 type ProviderChoice struct {
@@ -77,6 +80,10 @@ const (
 	settingBuilder
 	settingAll
 	settingKey
+	settingRules
+	settingRuleText
+	settingRuleList
+	settingRuleRemove
 )
 
 var settingLabels = map[settingKind]string{
@@ -121,6 +128,8 @@ type settingsPanel struct {
 	scope   *scopeQuestion
 	keys    []ConfigKey
 	key     string
+	hooks   bool
+	rules   []ruleEntry
 }
 
 type scopeQuestion struct {
@@ -423,7 +432,7 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		m.scopeKey(stroke)
 		return nil
 	}
-	if m.allSettingsKey(stroke) {
+	if m.allSettingsKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
 		return nil
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
@@ -466,6 +475,10 @@ func (m *model) limitEdited() {
 }
 
 func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
+	if ruleKind(kind) {
+		m.ruleChosen(value)
+		return nil
+	}
 	switch kind {
 	case settingAll:
 		m.openKey(value)
@@ -954,9 +967,16 @@ func (m *model) panelLines() []string {
 	}
 	if p.text {
 		keys := panelLimitKeys
-		if p.kind == settingKey {
+		switch p.kind {
+		case settingKey:
 			lines = append(lines, fit(spans(span{p.title, th.strong}, span{separator + p.note, th.muted}), m.width))
 			keys = panelKeyText
+		case settingRuleText:
+			lines = append(lines, fit(spans(span{p.title, th.strong}), m.width))
+			keys = panelRuleText
+			if p.hooks {
+				keys = panelHookText
+			}
 		}
 		lines = append(lines, th.muted.Render(fit(keys, m.width)))
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
@@ -971,6 +991,8 @@ func (m *model) panelLines() []string {
 			keys = panelSwitchKeys
 		case p.kind == settingFork:
 			keys = panelForkKeys
+		case p.kind == settingRuleList || p.kind == settingRuleRemove:
+			keys = panelListKeys
 		case p.direct:
 			keys = panelPickKeys
 		}

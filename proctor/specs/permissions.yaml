@@ -364,3 +364,245 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: pm-06-ui-add-and-remove-a-rule
+    name: /permissions opens a panel under its report whose first row, Add a rule…, takes a command such as touch * and offers allow, deny and ask; the rule is saved in config.toml, reloaded at once, and the session runs a command it allows without asking; Enter on the rule asks before removing it, keep it changes nothing, and remove it takes it out of the file
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm06-${run.id}" } } } }
+            - { anthropic: { text: "Touched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "pm6-${run.id}", "120", "45", "pm06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\n", "Enter on an entry removes it after asking; saved in the config file, then reloaded as /reload does"] }
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add a rule…\n", "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"] }
+      - id: type-rule
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", "touch *"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lists
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add touch * to · ↑↓ to move · Enter to choose · Esc to go back\n› allow   runs without asking\n  deny    never runs\n  ask     asks even under autopilot\n"] }
+      - id: allow
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: added
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ added { prefix = [\"touch\"] } to permissions.allow\n", "applies from the next request: permissions.allow"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["allow = [\n  { prefix = [\"touch\"] },\n]\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", "Touch for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Touched for ${run.id}."] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: touched
+        do: files.read
+        with: { root: project, path: "pm06-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add a rule…\n  allow         { prefix = [\"touch\"] }\n"] }
+      - id: pick-rule
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: confirm
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove { prefix = [\"touch\"] } from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› keep it\n  remove it\n"] }
+      - id: keep
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow         { prefix = [\"touch\"] }\n"] }
+      - id: pick-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remove
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ removed { prefix = [\"touch\"] } from permissions.allow\n"] }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: [touch] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: pm-07-terminal-add-and-remove-rules
+    name: zest permissions add and remove change permissions.allow, deny and ask in config.toml as zest config add and remove do, by the rule or its number, and refuse a list other than allow, deny or ask, a rule that isn't there and a rule Zest can't write with exit 2, writing nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: none
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: add-allow
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: add-deny
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, deny, "rm -rf /"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added [\"rm\", \"-rf\", \"/\"] to permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: add-ask
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect:
+          equal: { $.mode: "0600", $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"npm\"] },\n]\ndeny = [\n  [\"rm\", \"-rf\", \"/\"],\n]\nask = [\n  { prefix = [\"docker\"] },\n]\n" }
+      - id: bad-list
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, always, "ls"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'" }
+      - id: not-there
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow holds no [\"npm\", \"test\"]; zest config show lists its entries" }
+      - id: bad-rule
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "ls;rm"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "isn't a rule Zest can write" }
+      - id: remove-allow
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: remove-deny
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, deny, "1"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed [\"rm\", \"-rf\", \"/\"] from permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: remove-ask
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: emptied
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }

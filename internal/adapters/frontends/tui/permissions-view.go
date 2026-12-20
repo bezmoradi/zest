@@ -6,7 +6,7 @@ import (
 
 const (
 	permissionsCommandName = "/permissions"
-	permissionsAbout       = "This only shows the rules: edit the lists in the config file, with zest config set, /allowlist-defaults or a at an approval prompt, then /reload."
+	permissionsAbout       = "Add or remove a rule in the panel below or with zest permissions add and remove; a change made to the config file by hand applies after /reload."
 	mcpToolOK              = "ok"
 	mcpToolChanged         = "changed, will ask again"
 	mcpToolNotOffered      = "no running server offers it now"
@@ -69,6 +69,7 @@ func (m *model) permissionsCommand(args []string) {
 		always = append(always, reportRow{cols: []span{{"autopilot", th.muted}}, value: []span{{text, th.plain}}})
 	}
 	m.commitReport(report{heading: "Permissions", groups: append(groups, always), closing: permissionsAbout})
+	m.openRules(false)
 }
 
 func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
