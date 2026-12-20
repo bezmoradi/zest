@@ -2,7 +2,7 @@
 
 An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the doors you allowed when you installed it.
 
-This release installs, checks, lists and loads extensions: `zest extension` manages them, and every session loads each one that is on, refusing a wrong one before anything is sent. Running their filters, checks and tools during a session comes in a later release.
+This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). The doors themselves come in a later release: until then every host function answers as it does in `describe`, and the tools of an extension that holds a door aren't offered.
 
 ## Trust
 
@@ -72,7 +72,7 @@ command_check = { tools = ["bash"] }
 | `sha256` | Required. The module's SHA-256, 64 lowercase hex digits: the pin |
 | `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares |
 | `enabled` | `false` turns the extension off; default `true` |
-| `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and `toolbox` is `mcp` |
+| `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and `toolbox` is `mcp`; this release filters only `bash`, command tools and `read`, and refuses an entry that names another tool |
 | `command_check` | `{ tools = [...] }`: `bash` or command tools whose commands it checks |
 | `edit_check` | `{}` |
 | `tool` | `{}`: offer the module's tools |
@@ -118,9 +118,55 @@ A wrong entry or module refuses the start with exit code 2, naming the extension
 zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned (pinned 9f2c…, now 41ab…, modified 2026-12-19 10:14). If you rebuilt it, run zest extension pin go-tools; if you didn't, something else changed it
 ```
 
-A module that takes longer than 10 seconds to compile, or whose `describe` traps, runs out of memory, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why.
+A module that takes longer than 10 seconds to compile, or whose `describe` traps, runs out of memory, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why. An unavailable extension is still respected: its filters withhold every result they cover and its checks block every call they cover, with the reason `not_started`, and its tools aren't offered, until you fix it and start a new session.
 
 [`zest config check`](config.md#zest-config) loads the extensions the same way, except for the checks that depend on the session's folder, and exits 2 for both kinds of problem, naming the extension.
+
+## What each kind does
+
+Zest compiles each module once per process and starts a fresh instance for every request, at most 4 at a time, with the memory, time and input size its `describe` declared. A request that runs out of time is stopped at its `timeout_seconds`, also in pure computation.
+
+### `output_filter`
+
+A filter runs right after the call of a tool its entry names, before anything else reads the result: before the `after_tool` hooks, the journal and the model. It covers the main conversation, the builder and the explore helpers, never a `/review` reviewer, which gets raw output. It runs only for a call that ran and produced a result; a `read` of an image passes unchanged. This release filters `bash`, command tools and `read`; an entry that names another tool is refused at load.
+
+It reads the tool's own text before Zest's sanitizer, with every configured API key replaced and invalid UTF-8 replaced as Go's `strings.ToValidUTF8` does, and nothing else changed: for `bash` and command tools every byte the command printed, as `stdout` and `stderr` streams; for `read` the lines it selected, without line numbers or footer, or a folder's entries. A stream longer than the filter's share of its `max_input_bytes` (shared evenly between the request's streams, 4 MiB at most) comes as its head and tail with the number of bytes left out; for it, Zest captures up to that much of each command stream, more than the tool's own cap.
+
+It answers `keep`, and the model gets exactly what it would have got without the filter, or `replace` with the new text, at most the tool's own cap (`shell.max_output_bytes` for commands, 64 KiB for `read`). Zest keeps its own lines around a replacement, the exit code and status for a command, a header naming the path and lines for a read, and adds the filtered line:
+
+```text
+exit code: 1
+stdout:
+--- FAIL: TestB (0.00s)
+stderr: empty
+Filtered by the extension go-test-failures (1,310,720 → 24 bytes).
+```
+
+You see `⚑ filtered by go-test-failures: 1,310,720 → 24 bytes · original: <path>`. Filters on one tool run in config order, each reading the one before's replacement, and the filtered line names every one that replaced.
+
+**The original is yours, not the model's.** For every call a filter ran on, the unfiltered result is kept in `<state folder>/originals/<session ID>/<call ID>.txt` (folder 0700, file 0600, at most 32 MiB), and deleted with the session; its path shows only where you look (the session, `--print`'s stderr, the journal and `--output jsonl`). Nothing of such a call goes to the session's saved-output folder, and the model gets no saved-output line, even when the output was cut. If the original can't be saved, the call fails with `original_not_saved`, so the model never gets a filtered result you can't compare with its original.
+
+**A filter that fails withholds the result.** A trap, a non-zero exit, a timeout, running out of memory, more than 8 × the tool's cap (at least 1 MiB) on stdout, a malformed answer, a replacement over the cap or the extension's own `error`: the chain stops, and the model gets `Withheld: the call ran, but the filter go-test-failures failed (timed_out: timed out after 30 s), so its result isn't shown.`, with none of the output. You see `⚑ the filter go-test-failures failed: …`.
+
+### `command_check` and `edit_check`
+
+A check sees a call after `Prepare` and the `before_tool` hooks, before the approval decision: `command_check` the `bash` and command tool calls its entry names, with the command `line`, the `args` of a command tool, `background`, `root` and `autopilot`; `edit_check` every edit, with its `path`, `location` (`inside`, `outside`, `protected`), `create`, `old_text` and `new_text`, and for an edit inside the project its `diff` and the whole file `after` it, as streams. Checks apply in every conversation, `/review` reviewers and the builder included; checks of one kind run in config order.
+
+It answers `pass`; `warn` with a one-line `message`, shown before the call as `⚑ go-guard warns: <message>`, never as Zest's own line, and the call goes on to its usual approval; or `block` with a one-line `reason`: the call doesn't run, the decision's source is `extension`, and the model gets `Not run (denied): the extension go-guard blocked this call, so it never ran. Its reason: <reason>`. The first block stops the checks after it. A check can never approve a call, skip a prompt or change what runs.
+
+A check that fails in any way blocks the call: `Not run (denied): the check go-guard failed (timed_out: timed out after 30 s), so this call never ran.`
+
+### `tool`
+
+Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers or `/review` reviewers. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true.
+
+A tool of an extension that holds no door runs without asking, also without a terminal, and counts in the `ran without asking` line; the decision's source is `extension-tool`. A tool that fails in any way fails its call: `the tool jq of the extension json-tools failed (exit_code: …), so it has no result`.
+
+A resumed session sends the tools its journal holds; a call to the tool of an entry that is off, removed or unavailable since, or that the current build no longer declares, is refused as an unknown tool and the extension doesn't run.
+
+### Failures and records
+
+The reasons a run fails are `exit_code`, `trap`, `timed_out`, `out_of_memory`, `output_too_large`, `bad_output`, `too_long`, `error`, `not_started`, `cancelled` and `original_not_saved`. Text an extension chose (a message, a reason, its first line of stderr) is cut to its first line and 200 characters, with API keys replaced, and sanitized on screen and for the model. Every run is recorded as an `extension_run` record in the [journal](journal.md) and in [`--output jsonl`](jsonl.md), before the call's `hook_run` records.
 
 ## Writing an extension
 
@@ -174,6 +220,24 @@ Every object Zest sends carries one key made of `_` and 8 hex digits with a smal
 Zest decodes the answer strictly: an unknown key, a duplicate key, a missing field or `null` refuses the module, except that `kinds` skips a kind it doesn't know. `built_revision` is the revision you wrote against and `min_revision` the lowest one the extension needs; `memory_mib` is 16 to 512, `timeout_seconds` 1 to 600 and `max_input_bytes` 65,536 to 4,194,304. `kinds.tool.tools` holds 1 to 32 tools, each with a `name` of 1 to 24 lowercase letters, digits and `_` (starting with a letter, without `__`), a `description` of 1 byte to 8 KiB and an `input_schema` object of at most 64 KiB whose `type` is `"object"`. `doors` lists door strings, `[]` for none. An answer `{"abi":1,"error":{"message":"..."}}` refuses the module and shows the message.
 
 `describe` runs with no door, whatever is granted: no folder, an empty environment, a fake clock and a fixed random source, and every `zest` host function answers `{"error":{"code":"not_in_describe",…}}`. So it gives the same answer at `add`, at every start and at `pin`.
+
+### Requests
+
+Every other request has the same envelope, with the session's ID and the payload under the key `request` names; each runs in a fresh instance with the resources `describe` declared. Long text is a stream: `{"head":…,"tail":…,"omitted_bytes":…,"total_bytes":…}`, with all of it in `head` when it fits.
+
+```json
+{"abi":1,"revision":0,"request":"output_filter","session_id":"20261219-101500-1a2b3c4d","output_filter":{"tool":"bash","call_id":"toolu_01","source":"command","max_output_bytes":65536,"root":"/work/proj","command":{"line":"go test ./...","status":"completed","exit_code":1,"stdout":{…},"stderr":{…}}}}
+{"abi":1,"output_filter":{"action":"replace","command":{"stdout":"--- FAIL: TestB (0.00s)\n","stderr":""}}}
+```
+
+| Request | Payload | Answer |
+|---|---|---|
+| `output_filter` | `tool`, `call_id`, `source`, `max_output_bytes`, `root`, and under the source's key: for `command`, `line`, `status` (`completed` or `timed_out`), `exit_code` (absent when a signal ended it), `signal` (when one did), `stdout` and `stderr`; for `read`, `path`, `first_line`, `last_line`, `total_lines` (absent when unknown) and `text` | `{"action":"keep"}`, or `{"action":"replace","command":{"stdout":…,"stderr":…}}`, or for `read` `{"action":"replace","read":{"text":…}}` |
+| `command_check` | `tool`, `call_id`, `line`, `args` (for a command tool), `background`, `root`, `autopilot` | `{"action":"pass"}`, `{"action":"warn","message":…}` or `{"action":"block","reason":…}`; a message or reason is 1 to 500 bytes on one line |
+| `edit_check` | `call_id`, `path`, `location`, `create`, `old_text`, `new_text`, `diff` (when Zest read the file before asking), `after` (for a file inside the project), `root` | as `command_check` |
+| `tool` | `name`, `call_id`, `input` (the model's object, as sent), `max_output_bytes`, `root` | `{"text":…,"is_error":false}` |
+
+The answer is `{"abi":1,"<request>":{…}}` or `{"abi":1,"error":{"message":"…"}}`, decoded strictly; whitespace around it is allowed and nothing else. Stdout holds at most 8 times `max_output_bytes`, and at least 1 MiB.
 
 ### Toolchains
 

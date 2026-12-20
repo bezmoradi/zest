@@ -90,7 +90,7 @@ The model asked for an action.
 |---|---|---|
 | `action_id` | string | identifies the action in later records |
 | `tool` | string | the tool that would carry it out, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output` or `skill` |
-| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), or `build_diff` for its changes |
+| `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), `build_diff` for its changes, or `extension` for a call of an [extension's tool](extensions.md#tool) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
 | `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (a protected path, which asks on its own and never in a batch: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
@@ -109,10 +109,10 @@ The model asked for an action.
 | `action.create` | boolean | for `edit`, `true` if the edit creates a new file |
 | `action.old_text`, `action.new_text` | string | for `edit`, the text to replace and its replacement, as the model sent them; `old_text` is empty for a new file or to fill an empty one |
 | `action.diff` | string, optional | for an `inside` or `protected` edit, the unified diff shown for approval; an `outside` file, and a `protected` one with a secret-looking name or in Zest's own folders, isn't read before approval, so it has none |
-| `action.name` | string | for `skill`, the skill's name; for `mcp`, the tool's name on its server (`tool` is `<server>__<name>`) |
+| `action.name` | string | for `skill`, the skill's name; for `mcp`, the tool's name on its server (`tool` is `<server>__<name>`); for `extension`, the tool's name in the extension (`tool` is `x_<extension>__<name>`) |
 | `action.file` | string, optional | for `skill`, the file to read, relative to the skill's folder; absent when the call loads the skill's `SKILL.md` |
-| `action.server` | string | for `mcp`, the server's name from the config file |
-| `action.arguments` | string | for `mcp`, the arguments as the exact JSON text the model sent |
+| `action.server` | string | for `mcp`, the server's name from the config file; for `extension`, the extension's name |
+| `action.arguments` | string | for `mcp` and `extension`, the arguments as the exact JSON text the model sent |
 
 ```json
 {"schema_version":1,"type":"action_requested","action_id":"toolu_01","tool":"bash","action":{"kind":"command","command":"ls -la"}}
@@ -147,7 +147,7 @@ What happened to the action. Every action the model asked for gets exactly one.
 | `status` | string | what happened (values below) |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run (values below) |
 | `exit_code` | integer, optional | the command's exit code, when it has one |
-| `truncated` | boolean | `true` if the output was cut: for `bash`, a command tool or an MCP tool, to the output cap, keeping its start and end, and the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed; for `read` and `search`, when the result shows only part of what was asked: a page of a file or lines cut to `read.max_line_chars`, the first entries of a large folder, or the first matches; the footer says what was left out, such as `[lines 1-2000 of 3000, …]`, and nothing is saved, since the files themselves hold the rest |
+| `truncated` | boolean | `true` if the output was cut: for `bash`, a command tool or an MCP tool, to the output cap, keeping its start and end, and the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed or an [`output_filter`](extensions.md#output_filter) ran on the call, whose `extension_run` record names the original instead; for `read` and `search`, when the result shows only part of what was asked: a page of a file or lines cut to `read.max_line_chars`, the first entries of a large folder, or the first matches; the footer says what was left out, such as `[lines 1-2000 of 3000, …]`, and nothing is saved, since the files themselves hold the rest |
 | `output` | string | what the model was given: the command's output, or an error message |
 
 A command that exits nonzero still has status `completed`; check `exit_code`.
@@ -172,6 +172,27 @@ A [hook](hooks.md) that ran or tried to run. A `before_tool` hook's record comes
 
 ```json
 {"schema_version":1,"type":"hook_run","event":"turn_end","command":["make","check"],"status":"failed","exit_code":2,"truncated":false,"output":"exit code: 2\nstdout:\nFAIL ./internal/...\nstderr: empty"}
+```
+
+### `extension_run`
+
+One run of an [extension](extensions.md) on a call: a check before the call's `decision`, a filter or a tool before its `action_result`, and before the call's `after_tool` `hook_run` records.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `action_id` | string | the call it ran on |
+| `extension` | string | the extension's name |
+| `kind` | string | `output_filter`, `command_check`, `edit_check` or `tool` |
+| `status` | string | `passed` (a check, or a tool that answered), `warned` or `blocked` (a check), `kept` or `replaced` (a filter), or `failed` |
+| `reason` | string, optional | with `failed`, why: `exit_code`, `trap`, `timed_out`, `out_of_memory`, `output_too_large`, `bad_output`, `too_long`, `error`, `not_started`, `cancelled` or `original_not_saved` |
+| `detail` | string, optional | with `failed`, what happened, such as `timed out after 30 s` |
+| `message` | string, optional | a check's warning or reason |
+| `duration_ms` | integer | how long the run took |
+| `in_bytes`, `out_bytes` | integer, optional | for a filter, the bytes of the result before and after it; for a tool, of its input and its result |
+| `original` | string, optional | for a filter, the file that holds the unfiltered result, for you, never sent to the model |
+
+```json
+{"schema_version":1,"type":"extension_run","action_id":"toolu_01","extension":"go-test-failures","kind":"output_filter","status":"replaced","duration_ms":182,"in_bytes":1310720,"out_bytes":24,"original":"/home/me/.local/state/zest/originals/20261219-101500-1a2b3c4d/toolu_01.txt"}
 ```
 
 ### `output_limit_continue`
@@ -264,6 +285,8 @@ These are the values version 1 writes. Expect new ones.
 | `own-notes` | a `notes` call, which only replaces this session's own notes in Zest's state folder and never asks |
 | `builder` | a `build` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
+| `extension` | an extension's [`command_check` or `edit_check`](extensions.md#command_check-and-edit_check) blocked the call or failed; `detail` names the extension and its reason |
+| `extension-tool` | a call of an extension's tool, whose extension holds no door, so it never asks |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
 
 A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.
