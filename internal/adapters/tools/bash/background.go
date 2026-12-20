@@ -179,19 +179,33 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks
 	if err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), IsError: true}, nil
 	}
+	lead := head + "\n\n"
+	if out.Dropped > 0 {
+		lead += fmt.Sprintf("[%d bytes of older output left out: a read gives at most the last %s of new output]\n", out.Dropped, byteSize(execution.BackgroundReadBytes))
+	}
 	body := string(lastFrames([]byte(out.Text)))
 	if body == "" {
 		body = noNewOutput
 	}
-	if out.Dropped > 0 {
-		body = fmt.Sprintf("[%d bytes of older output left out: a read gives at most the last %s of new output]\n", out.Dropped, byteSize(execution.BackgroundReadBytes)) + body
-	}
-	return domain.Outcome{
+	result := domain.Outcome{
 		Status:    domain.StatusCompleted,
-		Content:   t.sanitizer(head + "\n\n" + body),
+		Content:   t.sanitizer(lead + body),
 		Truncated: out.Dropped > 0,
 		Summary:   t.summary(out),
-	}, nil
+	}
+	if hooks.Capture > 0 {
+		result.Raw = &domain.RawResult{
+			Source:         domain.SourceBackground,
+			Lead:           t.sanitizer(lead),
+			MaxOutputBytes: execution.BackgroundReadBytes,
+			Background: &domain.RawBackground{
+				ShellID: out.Shell.ID, Line: out.Shell.Command, Running: out.Shell.Running,
+				ExitCode: out.Shell.Exit.Code, HasExitCode: out.Shell.Exit.HasCode, Signal: out.Shell.Exit.Signal,
+				Output: domain.WholeStream(out.Text), LeftOutBytes: out.Dropped,
+			},
+		}
+	}
+	return result, nil
 }
 
 func (t *ShellTool) output(ctx context.Context, op permission.ShellOp, steer <-chan struct{}) (execution.ShellOutput, bool, error) {

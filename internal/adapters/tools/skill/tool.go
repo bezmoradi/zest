@@ -95,7 +95,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}, nil
 }
 
-func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	if call.Action.Kind != permission.ActionSkill || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("skill tool: call %s is not a skill load", call.CallID)
 	}
@@ -110,5 +110,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 			IsError: true,
 		}, nil
 	}
-	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
+	out := domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}
+	if hooks.Capture > 0 {
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceSkill,
+			MaxOutputBytes: domain.FilterOutputCap,
+			Skill:          &domain.RawSkill{Skill: call.Action.Skill.Name, File: call.Action.Skill.File, Text: domain.WholeStream(text)},
+		}
+	}
+	return out, nil
 }

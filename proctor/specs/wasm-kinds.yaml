@@ -100,7 +100,7 @@ tables:
           matches: { "$.entries[1].body.messages[2].content[0].content": "${row.result}" }
     columns: [case, key, enabled, result]
     rows:
-      - [ext-69-on, "on", "", "exit code: 0\nstdout:\n\nstderr: empty\nFiltered by the extension kf \\([0-9]+ → 1 bytes\\)\\."]
+      - [ext-69-on, "on", "", "exit code: 0\nstdout:\n\nstderr: empty\nFiltered by the extension kf \\([0-9]+ → 1 byte\\)\\."]
       - [ext-69-off, "off", "enabled = false\n", "exit code: 0\nstdout:\nMARK-off-${run.id}\nstderr: empty"]
   - id: ext-44
     name: a check that fails in any way blocks the call, naming the check and the reason
@@ -498,6 +498,46 @@ scenarios:
             "$.entries[2].body.messages[4].content[0].is_error": true
           any:
             "$.entries[0].body.tools": { name: x_jt__pretty, description: "Pretty-print the JSON text given as json.", input_schema: { type: object, properties: { json: { type: string } }, required: [json] } }
+  - id: ext-61
+    name: an extension tool called with input that isn't one JSON object, an array, a string or null, fails as an error result the model reads, and the extension never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_echo__run, input: '["${run.id}"]' } } }
+            - { anthropic: { tool_use: { name: x_echo__run, input: '"${run.id}"' } } }
+            - { anthropic: { tool_use: { name: x_echo__run, input: "null" } } }
+            - { anthropic: { text: "Refused ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-61-${run.id}", echo, "wasm:echo-input", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-61-${run.id}", project, "Echo it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Refused ${run.id}.\n" }
+          excludes: { $.stderr_text: "input=" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[3].body.messages[6].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "the input must be one JSON object, with no repeated member and valid UTF-8"
+            "$.entries[2].body.messages[4].content[0].content": "the input must be one JSON object, with no repeated member and valid UTF-8"
+            "$.entries[3].body.messages[6].content[0].content": "the input must be one JSON object, with no repeated member and valid UTF-8"
+          excludes:
+            "$.entries[3].body.messages": "input="
   - id: ext-63
     name: two entries of the same module offer their tools side by side under their own entry names
     steps:
@@ -713,29 +753,255 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Withheld: the call ran, but the filter kf failed (original_not_saved: the original couldn't be saved: " }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-" }
-  - id: ext-filter-source
-    name: an output_filter entry naming a tool whose source this Zest doesn't filter yet is refused at start, so its results never reach the model unfiltered
+  - id: ext-21-search
+    name: an output_filter on search gets the pattern, each match's path, line and text, the files and whether the list is complete, and the model gets its replacement and Zest's footer, never the matched lines
     steps:
-      - id: mark
-        do: anthropic.received
-        with: { where: { $.route: messages, $.seq: -1 } }
-        expect: { equal: { $.count: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext21s-${run.id}/notes.txt", "first\nneedle-${run.id} MARK-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext21s-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "first\nneedle-${run.id} MARK-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}" } } } }
+            - { anthropic: { text: "Searched ${run.id}." } }
+        expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-fs-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"search\"] }"] }
+        with: { command: wx-cfg, args: ["ext-21s-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"search\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: configured
-        do: files.read
-        with: { root: state, path: "wx/ext-fs-${run.id}/config.toml" }
-        expect: { contains: { $.text: "output_filter = { tools = [\"search\"] }\n" } }
-      - id: start
+      - id: run
         do: zest.run
-        with: { command: wx-print, args: ["ext-fs-${run.id}", project, "Search for ${run.id}"] }
+        with: { command: wx-print, args: ["ext-21s-${run.id}", "run:project/ext21s-${run.id}", "Search for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: extension every: output_filter names the tool search, of the source search, which this Zest doesn't filter yet; it filters bash, command tools and read" }
-      - id: nothing-sent
+          equal: { $.exit_code: 0, $.stdout_text: "Searched ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Search for ${run.id}" } }
-        expect: { equal: { $.count: 0 } }
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ['TAG:search tool=search max=65536 pattern="needle-${run.id}" name="" matches=notes.txt:2:', " files=notes.txt complete=true\n\n[1 match in 1 file]\nFiltered by the extension every ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-${run.id}" }
+  - id: ext-21-skill
+    name: an output_filter on skill gets the skill's name, the file and its text, and the model gets the replacement instead of the skill's body
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext21k-${run.id}/.agents/skills/tagged/SKILL.md", "---\nname: tagged\ndescription: A skill for ext-21.\n---\nBody MARK-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext21k-${run.id}/.agents/skills/tagged/SKILL.md" }
+        expect: { contains: { $.text: "Body MARK-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: tagged } } } }
+            - { anthropic: { text: "Skill read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-21k-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"skill\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-21k-${run.id}", "run:project/ext21k-${run.id}", "Load it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Skill read ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ['TAG:skill tool=skill max=65536 skill=tagged file="" text=', "\nFiltered by the extension every ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-${run.id}" }
+  - id: ext-21-background
+    name: an output_filter on shell_output gets the shell's id, command line, state, exit code and output, and the model gets Zest's state line above the replacement, never the output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo bg-$((40+2))-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 30 } } } }
+            - { anthropic: { text: "Shell read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-21b-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"shell_output\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-21b-${run.id}", project, --autopilot, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Shell read ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[4].content[0].content": ["bg1 ended: exit code 0.\n\nTAG:background tool=shell_output max=32768 shell=bg1 line=\"echo bg-$((40+2))-${run.id}\" state=ended exit=0 output=", " left_out=0\nFiltered by the extension every ("] }
+          excludes: { "$.entries[2].body.messages[4].content[0].content": "bg-42-${run.id}" }
+  - id: ext-21-mcp
+    name: an output_filter on an MCP tool, called through the toolbox, gets the server, the tool, the arguments, the error flag and the blocks, and the model gets the replacement as an error result when the tool failed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "MARK-${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__fail, arguments: {} } } } }
+            - { anthropic: { text: "Called ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-21m-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"fake__echo\", \"fake__fail\"] }\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-21m-${run.id}", project, --autopilot, "Call it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Called ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ['TAG:mcp tool=fake__echo max=', ' server=fake name=echo args={"text":"MARK-${run.id}"} is_error=false blocks=text text=']
+            "$.entries[2].body.messages[4].content[0].content": ["TAG:mcp tool=fake__fail max=", " server=fake name=fail args={} is_error=true blocks=text text=", "\nFiltered by the extension every ("]
+          excludes:
+            "$.entries[2].body.messages[4].content[0].content": "failed on purpose"
+  - id: ext-21-explore
+    name: an output_filter on explore gets the helper, the question and the helper's answer, and the model gets the replacement above Zest's helper footer, never the answer
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is it for ${run.id}?" } } } }
+            - { anthropic: { text: "Answer MARK-${run.id}." } }
+            - { anthropic: { text: "Explored ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-21e-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"explore\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-21e-${run.id}", project, "Explore for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Explored ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": ['TAG:explore tool=explore max=65536 helper=explore-1 question="Where is it for ${run.id}?" answer=', "\n\n[explore-1 stays open: send it a follow-up", "]\nFiltered by the extension every ("] }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": "MARK-${run.id}" }
+  - id: ext-20-folder
+    name: an output_filter on read covers a folder's listing, gets its entries as the read's text, and the model gets the listing's header and the replacement, never the entries
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext20f-${run.id}/entry-MARK-${run.id}.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext20f-${run.id}/entry-MARK-${run.id}.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "ext20f-${run.id}" } } } }
+            - { anthropic: { text: "Listed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-20f-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-20f-${run.id}", project, "List it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Listed ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by every: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["[ext20f-${run.id}, 1 entry; folders end with /]\nTAG:read tool=read max=65536 text=", "\nFiltered by the extension every ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-${run.id}" }
+  - id: ext-22
+    name: a read of an image with a read filter configured passes unchanged, with the image and no extension run
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/ext22-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "ext22-${run.id}/dot.png" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "ext22-${run.id}/dot.png" } } } }
+            - { anthropic: { text: "Seen ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-22-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-22-${run.id}", project, "Look at it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          excludes: { $.stderr_text: ["⚑", "filtered"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content[0].text": "[ext22-${run.id}/dot.png is an image, sent with this result: dot.png (image/png, 84 B), 2x2 pixels]"
+            "$.entries[1].body.messages[2].content[0].content[1].type": image
+            "$.entries[1].body.messages[2].content[0].content[1].source.media_type": image/png

@@ -54,6 +54,7 @@ type bgShell struct {
 	lastOut time.Time
 	readAt  int64
 	end     string
+	exit    domain.ShellExit
 	stopped string
 }
 
@@ -137,12 +138,13 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
 	finishErr := b.runner.finished(s.pgid)
 	end := "ended"
+	var exit domain.ShellExit
 	if state := cmd.ProcessState; state != nil {
-		signal := ""
 		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			signal = unix.SignalName(status.Signal())
+			exit.Signal = unix.SignalName(status.Signal())
 		}
-		end = domain.ExitDescription(state.ExitCode(), signal)
+		exit.Code, exit.HasCode = state.ExitCode(), exit.Signal == ""
+		end = domain.ExitDescription(exit.Code, exit.Signal)
 	} else if waitErr != nil {
 		end = "ended: " + waitErr.Error()
 	}
@@ -156,7 +158,7 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	if s.stopped != "" {
 		end = s.stopped
 	}
-	s.end = end
+	s.end, s.exit = end, exit
 	s.dropReadOutput()
 	s.mu.Unlock()
 	if s.ended != nil {
@@ -210,7 +212,7 @@ func (s *bgShell) dropReadOutput() {
 func (s *bgShell) info() domain.BackgroundShell {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end, LastOutput: s.lastOut}
+	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end, Exit: s.exit, LastOutput: s.lastOut}
 }
 
 func (s *bgShell) read() domain.ShellOutput {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -183,7 +184,7 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	return q, folder, nil
 }
 
-func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
 	if a.Kind != permission.ActionSearch || a.Tool != SearchName {
 		return domain.Outcome{}, fmt.Errorf("search tool: call %s is not a search", call.CallID)
@@ -229,12 +230,16 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 		return s.failure(fmt.Sprintf("%s can't be searched: %v", read.Shown, unwrapPath(walkErr))), nil
 	}
 	content, summary := run.describe()
-	return domain.Outcome{
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   s.read.cfg.Sanitizer.Sanitize(content),
 		Truncated: run.results > len(run.shown),
 		Summary:   s.read.cfg.Sanitizer.Sanitize(summary),
-	}, nil
+	}
+	if hooks.Capture > 0 {
+		out.Raw = run.raw(read.Shown, content, s.read.cfg.Sanitizer.Sanitize)
+	}
+	return out, nil
 }
 
 func (s *Search) walkBase(read permission.FileRead) (string, string, func(string) string, string) {
@@ -298,6 +303,12 @@ func (r *searchRun) add(line shownLine) {
 		return
 	}
 	r.shown = append(r.shown, line.text)
+	if line.line > 0 {
+		r.matches = append(r.matches, domain.SearchMatch{Path: line.path, Line: line.line, Text: line.part})
+	}
+	if !slices.Contains(r.shownFiles, line.path) {
+		r.shownFiles = append(r.shownFiles, line.path)
+	}
 	r.bytes += len(line.text) + 1
 	r.cut = r.cut || line.cut
 }
@@ -335,6 +346,23 @@ func (r *searchRun) describe() (string, string) {
 		return footer, summary
 	}
 	return strings.Join(r.shown, "\n") + "\n\n" + footer, summary
+}
+
+func (r *searchRun) raw(path, content string, sanitize func(string) string) *domain.RawResult {
+	text := ""
+	if len(r.shown) > 0 {
+		text = strings.Join(r.shown, "\n") + "\n"
+	}
+	return &domain.RawResult{
+		Source:         domain.SourceSearch,
+		Trail:          sanitize("\n" + strings.TrimPrefix(content, text+"\n")),
+		MaxOutputBytes: maxTextBytes,
+		Search: &domain.RawSearch{
+			Path: path, Pattern: r.query.Pattern, Name: r.query.Name,
+			Matches: r.matches, Files: r.shownFiles, Complete: r.results == len(r.shown) && !r.stopped,
+			Text: domain.WholeStream(text),
+		},
+	}
 }
 
 func (r *searchRun) skipped() string {

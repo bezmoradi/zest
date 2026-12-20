@@ -111,22 +111,134 @@ type RawRead struct {
 	Text       RawStream
 }
 
+type RawBackground struct {
+	ShellID      string
+	Line         string
+	Running      bool
+	ExitCode     int
+	HasExitCode  bool
+	Signal       string
+	Output       RawStream
+	LeftOutBytes int64
+}
+
+type SearchMatch struct {
+	Path string
+	Line int
+	Text string
+}
+
+type RawSearch struct {
+	Path     string
+	Pattern  string
+	Name     string
+	Matches  []SearchMatch
+	Files    []string
+	Complete bool
+	Text     RawStream
+}
+
+type RawSkill struct {
+	Skill string
+	File  string
+	Text  RawStream
+}
+
+const (
+	MCPBlockText  = "text"
+	MCPBlockOther = "other"
+)
+
+type MCPBlock struct {
+	Kind string
+	Text string
+}
+
+type RawMCP struct {
+	Server    string
+	Name      string
+	Arguments string
+	IsError   bool
+	Blocks    []MCPBlock
+	Text      RawStream
+}
+
+type RawExplore struct {
+	Helper   string
+	Question string
+	Answer   RawStream
+}
+
 type RawResult struct {
 	Source         string
 	Lead           string
+	Trail          string
 	MaxOutputBytes int
 	Command        *RawCommand
+	Background     *RawBackground
 	Read           *RawRead
+	Search         *RawSearch
+	Skill          *RawSkill
+	MCP            *RawMCP
+	Explore        *RawExplore
 }
 
 func (r *RawResult) streams() []*RawStream {
 	switch {
 	case r.Command != nil:
 		return []*RawStream{&r.Command.Stdout, &r.Command.Stderr}
+	case r.Background != nil:
+		return []*RawStream{&r.Background.Output}
 	case r.Read != nil:
 		return []*RawStream{&r.Read.Text}
+	case r.Search != nil:
+		return []*RawStream{&r.Search.Text}
+	case r.Skill != nil:
+		return []*RawStream{&r.Skill.Text}
+	case r.MCP != nil:
+		return []*RawStream{&r.MCP.Text}
+	case r.Explore != nil:
+		return []*RawStream{&r.Explore.Answer}
 	}
 	return nil
+}
+
+func (r RawResult) Text() string {
+	streams := r.streams()
+	if len(streams) != 1 {
+		return ""
+	}
+	return streams[0].Head + streams[0].Tail
+}
+
+func (r RawResult) WithText(text string) RawResult {
+	switch {
+	case r.Background != nil:
+		b := *r.Background
+		b.Output = WholeStream(text)
+		r.Background = &b
+	case r.Read != nil:
+		rd := *r.Read
+		rd.Text = WholeStream(text)
+		r.Read = &rd
+	case r.Search != nil:
+		sr := *r.Search
+		sr.Text = WholeStream(text)
+		r.Search = &sr
+	case r.Skill != nil:
+		sk := *r.Skill
+		sk.Text = WholeStream(text)
+		r.Skill = &sk
+	case r.MCP != nil:
+		m := *r.MCP
+		m.Text = WholeStream(text)
+		r.MCP = &m
+	case r.Explore != nil:
+		e := *r.Explore
+		e.Answer = WholeStream(text)
+		r.Explore = &e
+	}
+	return r
 }
 
 func (r RawResult) TotalBytes() int64 {
@@ -211,7 +323,7 @@ const (
 func (r ExtensionRun) Line() string {
 	switch r.Status {
 	case RunReplaced:
-		line := fmt.Sprintf("filtered by %s: %s → %s bytes", r.Entry, conversation.GroupDigits(r.InBytes), conversation.GroupDigits(r.OutBytes))
+		line := fmt.Sprintf("filtered by %s: %s → %s", r.Entry, conversation.GroupDigits(r.InBytes), ByteCount(int(r.OutBytes)))
 		if r.Original != "" {
 			line += " · original: " + r.Original
 		}
@@ -276,10 +388,26 @@ func (r RawResult) ForExtension(keys []string, maxInput int) RawResult {
 		c := *r.Command
 		c.Line = ExtensionText(c.Line, keys)
 		out.Command = &c
+	case r.Background != nil:
+		b := *r.Background
+		b.Line = ExtensionText(b.Line, keys)
+		out.Background = &b
 	case r.Read != nil:
 		rd := *r.Read
 		rd.Path = ExtensionText(rd.Path, keys)
 		out.Read = &rd
+	case r.Search != nil:
+		out.Search = r.Search.forExtension(keys)
+	case r.Skill != nil:
+		sk := *r.Skill
+		sk.Skill, sk.File = ExtensionText(sk.Skill, keys), ExtensionText(sk.File, keys)
+		out.Skill = &sk
+	case r.MCP != nil:
+		out.MCP = r.MCP.forExtension(keys)
+	case r.Explore != nil:
+		e := *r.Explore
+		e.Helper, e.Question = ExtensionText(e.Helper, keys), ExtensionText(e.Question, keys)
+		out.Explore = &e
 	}
 	streams := out.streams()
 	budget := min(maxInput, ExtensionInputCeiling)
@@ -291,6 +419,30 @@ func (r RawResult) ForExtension(keys []string, maxInput int) RawResult {
 		*s = CutStream(*s, keys, share)
 	}
 	return out
+}
+
+func (r *RawSearch) forExtension(keys []string) *RawSearch {
+	s := *r
+	s.Path, s.Pattern, s.Name = ExtensionText(s.Path, keys), ExtensionText(s.Pattern, keys), ExtensionText(s.Name, keys)
+	s.Matches = make([]SearchMatch, len(r.Matches))
+	for i, m := range r.Matches {
+		s.Matches[i] = SearchMatch{Path: ExtensionText(m.Path, keys), Line: m.Line, Text: ExtensionText(m.Text, keys)}
+	}
+	s.Files = make([]string, len(r.Files))
+	for i, f := range r.Files {
+		s.Files[i] = ExtensionText(f, keys)
+	}
+	return &s
+}
+
+func (r *RawMCP) forExtension(keys []string) *RawMCP {
+	m := *r
+	m.Server, m.Name, m.Arguments = ExtensionText(m.Server, keys), ExtensionText(m.Name, keys), ExtensionText(m.Arguments, keys)
+	m.Blocks = make([]MCPBlock, len(r.Blocks))
+	for i, b := range r.Blocks {
+		m.Blocks[i] = MCPBlock{Kind: b.Kind, Text: ExtensionText(b.Text, keys)}
+	}
+	return &m
 }
 
 func CutStream(s RawStream, keys []string, share int) RawStream {
@@ -330,7 +482,12 @@ func utf8End(s string, from int) int {
 	return from
 }
 
-func ByteCount(n int) string { return conversation.GroupDigits(int64(n)) + " bytes" }
+func ByteCount(n int) string {
+	if n == 1 {
+		return "1 byte"
+	}
+	return conversation.GroupDigits(int64(n)) + " bytes"
+}
 
 func (r RawResult) Original() string {
 	var b strings.Builder
@@ -346,8 +503,16 @@ func (r RawResult) Original() string {
 				b.WriteString("\n")
 			}
 		}
-	case r.Read != nil:
-		b.WriteString(r.Read.Text.Head + r.Read.Text.Tail)
+	default:
+		for _, s := range r.streams() {
+			b.WriteString(s.Head + s.Tail)
+		}
+	}
+	if r.Trail != "" {
+		if !strings.HasSuffix(b.String(), "\n") {
+			b.WriteString("\n")
+		}
+		b.WriteString(r.Trail)
 	}
 	return b.String()
 }

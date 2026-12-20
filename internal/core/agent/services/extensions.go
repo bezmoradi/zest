@@ -278,10 +278,8 @@ func replaced(r domain.RawResult, reply domain.FilterReply) domain.RawResult {
 		c := *r.Command
 		c.Stdout, c.Stderr = domain.WholeStream(reply.Stdout), domain.WholeStream(reply.Stderr)
 		r.Command = &c
-	case r.Read != nil:
-		rd := *r.Read
-		rd.Text = domain.WholeStream(reply.Text)
-		r.Read = &rd
+	default:
+		r = r.WithText(reply.Text)
 	}
 	return r
 }
@@ -293,13 +291,19 @@ func (rn *run) renderFiltered(r domain.RawResult, names []string, from int64) st
 	case r.Command != nil:
 		rn.writeFilteredStream(&b, "stdout", r.Command.Stdout.Head)
 		rn.writeFilteredStream(&b, "stderr", r.Command.Stderr.Head)
-	case r.Read != nil:
-		b.WriteString(rn.deps.Sanitizer.Sanitize(r.Read.Text.Head))
+	default:
+		b.WriteString(rn.deps.Sanitizer.Sanitize(r.Text()))
 		if !strings.HasSuffix(b.String(), "\n") {
 			b.WriteString("\n")
 		}
 	}
-	fmt.Fprintf(&b, "Filtered by the extension %s (%s → %s bytes).", strings.Join(names, ", "), conversation.GroupDigits(from), conversation.GroupDigits(r.TotalBytes()))
+	if r.Trail != "" {
+		b.WriteString(r.Trail)
+		if !strings.HasSuffix(r.Trail, "\n") {
+			b.WriteString("\n")
+		}
+	}
+	fmt.Fprintf(&b, "Filtered by the extension %s (%s → %s).", strings.Join(names, ", "), conversation.GroupDigits(from), domain.ByteCount(int(r.TotalBytes())))
 	return b.String()
 }
 

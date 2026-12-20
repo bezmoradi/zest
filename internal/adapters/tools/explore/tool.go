@@ -136,14 +136,25 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while " + result.Helper + " worked", IsError: true}, nil
 	case domain.EndFinished, domain.EndLimit:
 		answer := strings.TrimSpace(result.Answer)
-		if answer == "" {
-			answer = "[" + result.Helper + " ended without an answer]"
+		shown := answer
+		if shown == "" {
+			shown = "[" + result.Helper + " ended without an answer]"
 		}
+		trail := "\n"
 		if note := result.LimitNote(); note != "" {
-			answer += "\n\n" + note
+			trail += note + "\n\n"
 		}
-		answer += "\n\n" + result.Footer()
-		return domain.Outcome{Status: domain.StatusCompleted, Content: t.sanitizer.Sanitize(answer), Summary: summary}, nil
+		trail += result.Footer()
+		out := domain.Outcome{Status: domain.StatusCompleted, Content: t.sanitizer.Sanitize(shown + "\n" + trail), Summary: summary}
+		if hooks.Capture > 0 {
+			out.Raw = &domain.RawResult{
+				Source:         domain.SourceExplore,
+				Trail:          t.sanitizer.Sanitize(trail),
+				MaxOutputBytes: domain.FilterOutputCap,
+				Explore:        &domain.RawExplore{Helper: result.Helper, Question: call.Action.Question, Answer: domain.WholeStream(answer)},
+			}
+		}
+		return out, nil
 	}
 	text := "explore failed: " + result.Helper + "'s run ended with " + result.End.Reason.String()
 	if result.End.Message != "" {

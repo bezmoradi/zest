@@ -37,6 +37,47 @@ type request struct {
 			Path string `json:"path"`
 			Text stream `json:"text"`
 		} `json:"read"`
+		Background *struct {
+			ShellID  string `json:"shell_id"`
+			Line     string `json:"line"`
+			State    string `json:"state"`
+			ExitCode *int   `json:"exit_code"`
+			Output   stream `json:"output"`
+			LeftOut  int    `json:"left_out_bytes"`
+		} `json:"background"`
+		Search *struct {
+			Path    string `json:"path"`
+			Pattern string `json:"pattern"`
+			Name    string `json:"name"`
+			Matches []struct {
+				Path string `json:"path"`
+				Line int    `json:"line"`
+				Text string `json:"text"`
+			} `json:"matches"`
+			Files    []string `json:"files"`
+			Complete bool     `json:"complete"`
+		} `json:"search"`
+		Skill *struct {
+			Skill string `json:"skill"`
+			File  string `json:"file"`
+			Text  stream `json:"text"`
+		} `json:"skill"`
+		MCP *struct {
+			Server    string `json:"server"`
+			Name      string `json:"name"`
+			Arguments string `json:"arguments"`
+			IsError   bool   `json:"is_error"`
+			Blocks    []struct {
+				Kind string `json:"kind"`
+				Text string `json:"text"`
+			} `json:"blocks"`
+			Text stream `json:"text"`
+		} `json:"mcp"`
+		Explore *struct {
+			Helper   string `json:"helper"`
+			Question string `json:"question"`
+			Answer   stream `json:"answer"`
+		} `json:"explore"`
 	} `json:"output_filter"`
 	CommandCheck *struct {
 		Root      string   `json:"root"`
@@ -203,6 +244,8 @@ func filter(req request) {
 	}
 	var out string
 	switch variant {
+	case "every-source":
+		out = sourceTag(req)
 	case "doors-probe":
 		out = doorsProbe()
 	case "sleep5":
@@ -230,9 +273,51 @@ func doorsProbe() string {
 	return fmt.Sprintf("GITHUB_TOKEN=%q set=%v WX_OTHER=%q set=%v real-clock=%v random=%s err=%v\n", token, tokenSet, other, otherSet, time.Now().After(time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)), hex.EncodeToString(buf), err)
 }
 
+func sourceTag(req request) string {
+	f := req.OutputFilter
+	tag := "TAG:" + f.Source + " tool=" + f.Tool + fmt.Sprintf(" max=%d", f.MaxOutputBytes)
+	switch {
+	case f.Command != nil:
+		tag += fmt.Sprintf(" line=%q stdout=%d", f.Command.Line, f.Command.Stdout.Total)
+	case f.Read != nil:
+		tag += fmt.Sprintf(" text=%d", f.Read.Text.Total)
+	case f.Background != nil:
+		b := f.Background
+		exit := "none"
+		if b.ExitCode != nil {
+			exit = fmt.Sprint(*b.ExitCode)
+		}
+		tag += fmt.Sprintf(" shell=%s line=%q state=%s exit=%s output=%d left_out=%d", b.ShellID, b.Line, b.State, exit, b.Output.Total, b.LeftOut)
+	case f.Search != nil:
+		sr := f.Search
+		var matches []string
+		for _, m := range sr.Matches {
+			matches = append(matches, fmt.Sprintf("%s:%d:%d", m.Path, m.Line, len(m.Text)))
+		}
+		tag += fmt.Sprintf(" pattern=%q name=%q matches=%s files=%s complete=%v", sr.Pattern, sr.Name, strings.Join(matches, ","), strings.Join(sr.Files, ","), sr.Complete)
+	case f.Skill != nil:
+		tag += fmt.Sprintf(" skill=%s file=%q text=%d", f.Skill.Skill, f.Skill.File, f.Skill.Text.Total)
+	case f.MCP != nil:
+		m := f.MCP
+		var kinds []string
+		for _, b := range m.Blocks {
+			kinds = append(kinds, b.Kind)
+		}
+		tag += fmt.Sprintf(" server=%s name=%s args=%s is_error=%v blocks=%s text=%d", m.Server, m.Name, m.Arguments, m.IsError, strings.Join(kinds, ","), m.Text.Total)
+	case f.Explore != nil:
+		tag += fmt.Sprintf(" helper=%s question=%q answer=%d", f.Explore.Helper, f.Explore.Question, f.Explore.Answer.Total)
+	}
+	return tag + "\n"
+}
+
 func replacement(source, text string) map[string]any {
-	if source == "command" {
+	switch source {
+	case "command":
 		return map[string]any{"stdout": text, "stderr": ""}
+	case "background":
+		return map[string]any{"output": text}
+	case "explore":
+		return map[string]any{"answer": text}
 	}
 	return map[string]any{"text": text}
 }

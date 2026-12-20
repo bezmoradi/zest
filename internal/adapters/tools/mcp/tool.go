@@ -190,44 +190,62 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil:
 		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	}
-	full := string(hide.Bytes([]byte(render(res)), t.cfg.Secrets, domain.HiddenKey))
+	blocks := render(res)
+	parts := make([]string, len(blocks))
+	for i, b := range blocks {
+		blocks[i].Text = string(hide.Bytes([]byte(b.Text), t.cfg.Secrets, domain.HiddenKey))
+		parts[i] = blocks[i].Text
+	}
+	full := strings.Join(parts, "\n")
 	text, truncated := t.capped(full)
 	if truncated && hooks.SaveOutput != nil {
 		hooks.SaveOutput([]byte(full))
 	}
-	return domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}, nil
+	out := domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}
+	if hooks.Capture > 0 {
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceMCP,
+			MaxOutputBytes: t.cfg.MaxOutputBytes,
+			MCP: &domain.RawMCP{
+				Server: t.server.Name, Name: t.remote, Arguments: a.MCP.Arguments, IsError: res.IsError,
+				Blocks: blocks, Text: domain.WholeStream(full),
+			},
+		}
+	}
+	return out, nil
 }
 
 func (t *Tool) notSent() string {
 	return fmt.Sprintf("not sent: the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
 }
 
-func render(res *sdk.CallToolResult) string {
-	var parts []string
+func render(res *sdk.CallToolResult) []domain.MCPBlock {
+	var blocks []domain.MCPBlock
+	other := func(text string) { blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockOther, Text: text}) }
 	for _, c := range res.Content {
 		switch v := c.(type) {
 		case *sdk.TextContent:
-			parts = append(parts, v.Text)
+			blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockText, Text: v.Text})
 		case *sdk.ImageContent:
-			parts = append(parts, fmt.Sprintf("[an image, %s, %d bytes, not shown]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[an image, %s, %d bytes, not shown]", v.MIMEType, len(v.Data)))
 		case *sdk.AudioContent:
-			parts = append(parts, fmt.Sprintf("[audio, %s, %d bytes, not played]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[audio, %s, %d bytes, not played]", v.MIMEType, len(v.Data)))
 		case *sdk.ResourceLink:
-			parts = append(parts, fmt.Sprintf("[a link to the resource %s: %s]", v.Name, v.URI))
+			other(fmt.Sprintf("[a link to the resource %s: %s]", v.Name, v.URI))
 		case *sdk.EmbeddedResource:
-			parts = append(parts, resource(v.Resource))
+			other(resource(v.Resource))
 		default:
-			parts = append(parts, fmt.Sprintf("[content of a kind Zest doesn't show: %T]", c))
+			other(fmt.Sprintf("[content of a kind Zest doesn't show: %T]", c))
 		}
 	}
-	if len(parts) == 0 && res.StructuredContent != nil {
+	if len(blocks) == 0 && res.StructuredContent != nil {
 		if data, err := json.Marshal(res.StructuredContent, json.Deterministic(true)); err == nil {
-			parts = append(parts, string(data))
+			other(string(data))
 		} else {
-			parts = append(parts, "[structured content Zest couldn't encode: "+err.Error()+"]")
+			other("[structured content Zest couldn't encode: " + err.Error() + "]")
 		}
 	}
-	return strings.Join(parts, "\n")
+	return blocks
 }
 
 func resource(r *sdk.ResourceContents) string {

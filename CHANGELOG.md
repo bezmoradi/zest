@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An extension's `output_filter` covers every source its ABI names: `shell_output` and `shell_stop`, `search`, `skill`, MCP tools, named `<server>__<tool>` and also when called through the toolbox, and `explore`, each with its own fields; before, Zest refused an entry that named any tool but `bash`, a command tool or `read`, and accepted `toolbox`, which filtered nothing ([extensions.md](docs/reference/extensions.md#output_filter)).
+- A count of one byte reads `1 byte`, not `1 bytes`, in a filter's line, the model's filtered line and an extension's door lines.
 - The prompt for an extension's `exec` with a `cwd` names the folder the command runs in, in the terminal UI (`in …`) and under `--print` (`runs in:`); before, it named the session root.
 - An extension's `exec` runs in the folder you approved: when a part of its `cwd` is swapped for a symbolic link or stops being a folder while the prompt waits, the door answers `failed` and nothing runs; before, the command followed the link and could run outside the project ([extensions.md](docs/reference/extensions.md#host-functions)).
 - `/undo` takes back what an extension holding `files.write` or `exec` changed in the project, whether it ran as a tool, a filter or a check: such a run counts as a change, so Zest snapshots the project before it, and a check's change made before you answer its call's prompt is no longer folded into the task's starting snapshot ([commands.md](docs/reference/commands.md#undo)).

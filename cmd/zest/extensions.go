@@ -14,7 +14,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -30,8 +30,6 @@ const (
 
 var hiddenSystemFolders = []string{"/proc", "/sys", "/dev"}
 
-var filteredSources = []string{agentdomain.SourceCommand, agentdomain.SourceRead}
-
 var fixedFilterSources = map[string]string{
 	"bash":         agentdomain.SourceCommand,
 	"shell_output": agentdomain.SourceBackground,
@@ -40,7 +38,6 @@ var fixedFilterSources = map[string]string{
 	"search":       agentdomain.SourceSearch,
 	"skill":        agentdomain.SourceSkill,
 	"explore":      agentdomain.SourceExplore,
-	toolbox.Name:   agentdomain.SourceMCP,
 }
 
 type extensionCheck struct {
@@ -83,9 +80,6 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 		if !slices.Contains(d.Sources, source) {
 			return refuse("output_filter names the tool %s, of the source %s, which it doesn't declare; it declares %s", tool, source, strings.Join(d.Sources, ", "))
 		}
-		if !slices.Contains(filteredSources, source) {
-			return refuse("output_filter names the tool %s, of the source %s, which this Zest doesn't filter yet; it filters bash, command tools and read", tool, source)
-		}
 	}
 	grants := d.Doors
 	if !c.install {
@@ -117,6 +111,9 @@ func (c extensionCheck) filterSource(tool string) (string, bool) {
 	}
 	if slices.ContainsFunc(c.cfg.User.Tools, func(t configs.Tool) bool { return t.Name == tool }) {
 		return agentdomain.SourceCommand, true
+	}
+	if slices.ContainsFunc(c.cfg.MCPServers, func(s configs.MCPServer) bool { return strings.HasPrefix(tool, s.Name+mcp.Separator) }) {
+		return agentdomain.SourceMCP, true
 	}
 	return "", false
 }

@@ -46,6 +46,8 @@ type searchRun struct {
 	listing       bool
 	listed        []string
 	shown         []string
+	matches       []domain.SearchMatch
+	shownFiles    []string
 	bytes         int
 	results       int
 	files         int
@@ -94,6 +96,9 @@ func (f *folder) release() {
 
 type shownLine struct {
 	text string
+	path string
+	line int
+	part string
 	cut  bool
 }
 
@@ -276,7 +281,8 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		return nil
 	}
 	if r.re == nil {
-		r.add(shownLine{text: r.show(p)})
+		shown := r.show(p)
+		r.add(shownLine{text: shown, path: shown})
 		r.files++
 		return nil
 	}
@@ -428,7 +434,7 @@ func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) 
 	}
 	part, cut := excerpt(text, loc[0], loc[1])
 	result := fmt.Sprintf("%s:%d: %s", shown, line, part)
-	hit.lines = append(hit.lines, shownLine{text: result, cut: cut})
+	hit.lines = append(hit.lines, shownLine{text: result, path: shown, line: line, part: part, cut: cut})
 	hit.bytes += len(result) + 1
 }
 
