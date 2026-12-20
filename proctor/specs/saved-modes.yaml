@@ -1,0 +1,270 @@
+scenarios:
+  - id: sm-01-print-config-read-only
+    name: with agent.read_only = true in the config file zest --print starts in read-only mode, says so on stderr and offers only the read tools, so a bash call is refused as an unknown tool; --read-only=false overrides the config file and offers bash again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm01-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm01-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm01-${run.id}-bash" } } } }
+            - { anthropic: { text: "Read only for ${run.id}." } }
+            - { anthropic: { text: "Writable for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
+          contains: { $.stderr_text: "read-only mode is on" }
+      - id: run-overridden
+        do: zest.run
+        with: { command: print-home, args: [--read-only=false, "Plain for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Writable for ${run.id}.\n" }
+          excludes: { $.stderr_text: "read-only mode is on" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.tools[0].name": read
+            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+            "$.entries[2].body.tools[0].name": bash
+          contains:
+            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+      - id: bash-not-run
+        do: files.read
+        with: { root: project, path: "sm01-${run.id}-bash" }
+        expect: { equal: { $.exists: false } }
+
+  - id: sm-02-print-config-autopilot
+    name: with agent.autopilot = true in the config file zest --print runs a command without asking and says autopilot is on because the config file says so; --autopilot=false overrides the config file, so the same call has nobody to ask, doesn't run, and zest exits 3
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm02-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "autopilot = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm02-${run.id}-ran" } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm02-${run.id}-asked" } } } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot is on, as agent.autopilot in the config file says: commands and edits run without asking" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sm02-${run.id}-ran" }
+        expect: { equal: { $.exists: true } }
+      - id: run-overridden
+        do: zest.run
+        with: { command: print-home, args: [--autopilot=false, "Touch again for ${run.id}"], env: { ZEST_HOME: "${state}/sm02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: "Asked for ${run.id}." }
+          excludes: { $.stderr_text: "autopilot is on" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sm02-${run.id}-asked" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: sm-03-print-config-autopilot-at-home
+    name: with agent.autopilot = true in the config file and the session root at your home folder, zest --print starts with autopilot off and says why on stderr, so a command has nobody to ask and doesn't run; --autopilot there is still refused with exit 2
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "autopilot = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm03-${run.id}-ran" } } } }
+            - { anthropic: { text: "Home for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-at-home, args: ["sm03-home-${run.id}", "Touch at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains:
+            $.stdout_text: "Home for ${run.id}."
+            $.stderr_text: "agent.autopilot is true in the config file, but autopilot stays off: the session root is your home folder or holds it"
+          excludes: { $.stderr_text: "autopilot is on" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sm03-home-${run.id}/sm03-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: flag-refused
+        do: zest.run
+        with: { command: print-at-home, args: ["sm03-home-${run.id}", --autopilot, "Flag at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "--autopilot can't be used here: the session root is your home folder or holds it" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: sm-04-acp-config-modes
+    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, and offers only the read tools
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/sm04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Modes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sm04-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Modes for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "sm04-${run.id}/script.json" }
+        expect: { contains: { $.text: "Modes for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/sm04-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/sm04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.got.new.result.configOptions[?@.configId=='mode'].currentValue": "autopilot"
+            "$.stdout_json.got.new.result.configOptions[?@.configId=='read_only'].currentValue": "on"
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.tools[0].name": read
+          length: { "$.entries[0].body.tools": 7 }
+
+  - id: sm-05-ui-config-modes
+    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sm05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sm05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "sm05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n]+\n.*' }

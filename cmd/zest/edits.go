@@ -16,10 +16,42 @@ import (
 )
 
 const (
-	autopilotUsage = "run commands and edits without asking (risky ones ask)"
-	readOnlyUsage  = "offer only tools that can't change anything"
-	readOnlyNotice = "read-only mode is on: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."
+	autopilotUsage        = "run commands and edits without asking (risky ones ask)"
+	readOnlyUsage         = "offer only tools that can't change anything"
+	readOnlyNotice        = "read-only mode is on: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."
+	autopilotFlagNotice   = "--autopilot is on: commands and edits run without asking, except the few autopilot still asks for, so the model can change files and run most commands with your permissions."
+	autopilotConfigNotice = "autopilot is on, as agent.autopilot in the config file says: commands and edits run without asking, except the few autopilot still asks for, so the model can change files and run most commands with your permissions."
+	autopilotHomeNotice   = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
 )
+
+func flagOrConfig(flag, set, configured bool) bool {
+	if set {
+		return flag
+	}
+	return configured
+}
+
+func autopilotAt(auto, set, home bool) (bool, string, error) {
+	if auto && home && set {
+		return false, "", autopilotRefused()
+	}
+	on, notice := configuredAutopilot(auto, home)
+	return on, notice, nil
+}
+
+func configuredAutopilot(on, home bool) (bool, string) {
+	if on && home {
+		return false, autopilotHomeNotice
+	}
+	return on, ""
+}
+
+func autopilotNotice(set bool) string {
+	if set {
+		return autopilotFlagNotice
+	}
+	return autopilotConfigNotice
+}
 
 func newFileEditor() executionports.FileEditor {
 	return osroot.New()

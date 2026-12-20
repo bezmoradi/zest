@@ -16,18 +16,20 @@ import (
 )
 
 type options struct {
-	config   string
-	print    bool
-	auto     bool
-	readOnly bool
-	output   string
-	model    string
-	resume   string
-	cont     bool
-	clean    bool
-	effort   string
-	images   []string
-	trace    bool
+	config      string
+	print       bool
+	auto        bool
+	autoSet     bool
+	readOnly    bool
+	readOnlySet bool
+	output      string
+	model       string
+	resume      string
+	cont        bool
+	clean       bool
+	effort      string
+	images      []string
+	trace       bool
 	isolateOptions
 }
 
@@ -61,6 +63,8 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
+			opts.autoSet = cmd.Flags().Changed("autopilot")
+			opts.readOnlySet = cmd.Flags().Changed("read-only")
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--resume needs a session ID; zest sessions list shows them"}

@@ -31,6 +31,8 @@ func (c Config) Settings() []Setting {
 		limitSetting("agent.max_tool_calls", c.MaxToolCalls, "off: no limit on tool calls per run"),
 		costSetting(c),
 		{Key: BuilderKey, Value: strconv.FormatBool(c.Builder)},
+		{Key: AutopilotKey, Value: strconv.FormatBool(c.Autopilot)},
+		{Key: ReadOnlyKey, Value: strconv.FormatBool(c.ReadOnly)},
 		{Key: "shell.executable", Value: Quote(c.Shell)},
 		{Key: "shell.runner", Value: Quote(c.ShellRunner)},
 		{Key: "shell.timeout_seconds", Value: seconds(c.ShellTimeout)},

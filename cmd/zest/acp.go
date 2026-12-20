@@ -33,9 +33,10 @@ import (
 
 type acpOptions struct {
 	isolateOptions
-	model    string
-	effort   string
-	readOnly bool
+	model       string
+	effort      string
+	readOnly    bool
+	readOnlySet bool
 }
 
 func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -47,6 +48,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 		Args:  exactArgs(0, "zest acp takes no arguments other than setup"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
+			opts.readOnlySet = cmd.Flags().Changed("read-only")
 			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
 				*exitCode = agentdomain.ExitUsage
 				return err
@@ -115,6 +117,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		cfg.Model = opts.model
 	}
 	opts.isolateOptions = opts.settle(cfg)
+	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
 	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
 	}
@@ -296,6 +299,7 @@ type acpWorkspace struct {
 	notices  []string
 	saved    *savedOutputFolder
 	shell    shell
+	auto     bool
 }
 
 func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, setup acp.Setup, saved *savedOutputFolder) (acpWorkspace, error) {
@@ -305,6 +309,13 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	servers, notices, err := h.servers(setup.MCPServers)
 	if err != nil {
 		return acpWorkspace{}, err
+	}
+	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
+	switch {
+	case auto:
+		notices = append(notices, autopilotConfigNotice)
+	case homeNotice != "":
+		notices = append(notices, homeNotice)
 	}
 	sh, err := h.shellFor(root)
 	if err != nil {
@@ -372,8 +383,8 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		MergeTool:          mergedfindings.Tool{},
 		TypedText:          typedText,
 		Tracer:             h.tracer,
-	}, agentservices.SessionConfig{ZestVersion: VERSION, HiddenKeys: hiddenKeys(ctx, cfg)})
-	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh}, nil
+	}, agentservices.SessionConfig{ZestVersion: VERSION, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 
 func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, error) {
@@ -420,7 +431,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 		closeMCP(ctx, w.client, h.logger)
 		return acp.Session{}, err
 	}
-	settings := sessionSettings(h.cfg, w.provider, false, h.readOnly, h.iso)
+	settings := sessionSettings(h.cfg, w.provider, w.auto, h.readOnly, h.iso)
 	started, err := w.core.Create(ctx, setup.Root, settings)
 	if err != nil {
 		closeMCP(ctx, w.client, h.logger)
@@ -482,7 +493,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
-	settings := sessionSettings(cfg, w.provider, false, h.readOnly, h.iso)
+	settings := sessionSettings(cfg, w.provider, w.auto, h.readOnly, h.iso)
 	w.Session = started
 	return h.finish(ctx, w, settings, setup, true)
 }

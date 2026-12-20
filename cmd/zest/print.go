@@ -48,6 +48,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg = withoutExtensions(cfg)
 	}
 	opts.isolateOptions = opts.settle(cfg)
+	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
+	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
 	attach, err := newAttachments(cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -118,9 +120,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		cfg.Model = opts.model
 	}
 	home := rootHoldsHome(root)
-	if opts.auto && home {
-		return agentdomain.ExitUsage, autopilotRefused()
+	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, home)
+	if err != nil {
+		return agentdomain.ExitUsage, err
 	}
+	opts.auto = auto
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -168,7 +172,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	policy := newApprover(sanitizer, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if opts.auto {
-		if err := printNotice(stderr, autopilotNotice); err != nil {
+		if err := printNotice(stderr, autopilotNotice(opts.autoSet)); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
+	if homeNotice != "" {
+		if err := printNotice(stderr, homeNotice); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}

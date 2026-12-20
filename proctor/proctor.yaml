@@ -133,6 +133,19 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-at-home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto-default-home:
           program: /bin/sh
           args: [-c, 'd="$PWD/$1"; w=$2; shift 2; HOME="$d/home"; export HOME; cd "$d/$w" || exit 65; exec zest --print --autopilot "$@"', print-auto-default-home]

@@ -78,6 +78,8 @@ type User struct {
 	MaxToolCalls       int
 	MaxRunCostMicroUSD *int64
 	Builder            *bool
+	Autopilot          *bool
+	ReadOnly           *bool
 	Shell              string
 	ShellRunner        string
 	ShellTimeout       time.Duration
@@ -409,11 +411,17 @@ func (d *userDecoder) provider(doc map[string]any) error {
 }
 
 func (d *userDecoder) agent(doc map[string]any) error {
-	t, err := d.table(doc, "agent", "max_turns", "max_tool_calls", "max_run_cost_usd", "builder")
+	t, err := d.table(doc, "agent", "max_turns", "max_tool_calls", "max_run_cost_usd", "builder", "autopilot", "read_only")
 	if err != nil || t == nil {
 		return err
 	}
 	if d.user.Builder, err = d.flag(t, "builder"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	if d.user.Autopilot, err = d.flag(t, "autopilot"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	if d.user.ReadOnly, err = d.flag(t, "read_only"); err != nil {
 		return prefixed(err, "agent.")
 	}
 	if d.user.MaxTurns, err = d.limit(t, "max_turns", MaxTurns, "model replies"); err != nil {

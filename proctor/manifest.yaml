@@ -91,6 +91,8 @@ specifications:
     path: specs/model-switch.yaml
   - id: config-set
     path: specs/config-set.yaml
+  - id: saved-modes
+    path: specs/saved-modes.yaml
   - id: welcome
     path: specs/welcome.yaml
   - id: settings

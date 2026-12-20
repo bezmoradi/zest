@@ -35,8 +35,7 @@ import (
 )
 
 const (
-	needsTerminal   = `the interactive session needs a terminal; use zest --print "<prompt>" to run once`
-	autopilotNotice = "--autopilot is on: commands and edits run without asking, except the few autopilot still asks for, so the model can change files and run most commands with your permissions."
+	needsTerminal = `the interactive session needs a terminal; use zest --print "<prompt>" to run once`
 )
 
 func runInteractive(ctx context.Context, opts options, prompt string, release releaseNotices, stdin io.Reader, stdout, stderr io.Writer, kills *killSwitch) (code int, err error) {
@@ -84,6 +83,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.clean {
 		cfg = withoutExtensions(cfg)
 	}
+	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
+	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
 	themes := newThemeFiles(cfg.Paths)
 	theme, err := loadTheme(themes, cfg.Theme)
 	if err != nil {
@@ -161,9 +162,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	} else if opts.model != "" {
 		cfg.Model = opts.model
 	}
-	if opts.auto && rootHoldsHome(root) {
-		return agentdomain.ExitUsage, autopilotRefused()
+	auto, homeNotice, err := autopilotAt(opts.auto, opts.autoSet, rootHoldsHome(root))
+	if err != nil {
+		return agentdomain.ExitUsage, err
 	}
+	opts.auto, sessions.auto = auto, auto
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -195,7 +198,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, firstRun)
 	}
 	if opts.auto {
-		notices = append(notices, autopilotNotice)
+		notices = append(notices, autopilotNotice(opts.autoSet))
+	}
+	if homeNotice != "" {
+		notices = append(notices, homeNotice)
 	}
 	if opts.clean {
 		notices = append(notices, cleanNotice)
