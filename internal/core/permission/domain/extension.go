@@ -15,13 +15,16 @@ var askingDoors = []DoorKind{DoorExec, DoorFilesWrite, DoorHTTP, DoorNetConnect,
 var readOnlyClosed = []DoorKind{DoorExec, DoorFilesWrite, DoorHTTP, DoorNetConnect, DoorNetListen}
 
 func (c ExtensionCall) open(kinds []DoorKind) []Door {
+	return slices.DeleteFunc(c.OpenDoors(), func(d Door) bool { return !slices.Contains(kinds, d.Kind) })
+}
+
+func (c ExtensionCall) OpenDoors() []Door {
 	if c.Holds == nil {
 		return nil
 	}
 	var out []Door
 	for _, d := range c.Holds.Doors {
-		closed := c.ReadOnly && slices.Contains(readOnlyClosed, d.Kind)
-		if slices.Contains(kinds, d.Kind) && !closed {
+		if !c.ReadOnly || !slices.Contains(readOnlyClosed, d.Kind) {
 			out = append(out, d)
 		}
 	}

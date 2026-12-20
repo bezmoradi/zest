@@ -50,8 +50,13 @@ type SkillRead struct {
 
 const ExtensionToolPrefix = "x_"
 
+func (a Action) AllowsWholeTool() bool {
+	return a.Kind == ActionMCP || a.Kind == ActionExtension
+}
+
 type ExtensionCall struct {
 	Entry    string
+	SHA256   string
 	Tool     string
 	Input    string
 	Holds    *ExtensionHolds

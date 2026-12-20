@@ -33,12 +33,12 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isMCP())
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
 }
 
 func (m *model) offersSession() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && !a.isMCP() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
 }
 
 func (m *model) offersBatch() bool {
@@ -89,6 +89,8 @@ func (m *model) actionTitle() string {
 		return "Apply this edit?"
 	case a.isMCP():
 		return "Call this MCP tool?"
+	case a.isExtension():
+		return "Call this extension tool?"
 	case a.isRead():
 		return "Read this file?"
 	case a.isSearch():
@@ -131,6 +133,8 @@ func (m *model) approvalBody() []bodyLine {
 		m.addEdit(add, a.req.Action.Edit)
 	case a.isMCP():
 		m.addMCPCall(add, a.req.Action.MCP)
+	case a.isExtension():
+		m.addExtensionCall(add, a.req.Action)
 	case a.isRead():
 		m.addRead(add, a.req.Action.Read)
 	case a.isSearch():
@@ -306,7 +310,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	if a.req.OutcomeUnknownRepeat {
 		lines = append(lines, barred(bar, wrapSpans([]span{{glyphNotice + " " + fmt.Sprintf(repeatNote, repeatedAction(a.req.Action.Kind)), th.warning}}, inner))...)
 	}
-	if !a.isEdit() && !a.isMCP() && !a.isRead() && !a.isSearch() {
+	if !a.isEdit() && !a.isTool() && !a.isRead() && !a.isSearch() {
 		lines = append(lines, barred(bar, wrapSpans([]span{{"in ", th.muted}, {m.reveal(a.req.SessionRoot), th.plain}}, inner))...)
 	}
 	return lines
@@ -524,7 +528,7 @@ func (m *model) promptKeys() []span {
 	case a.isSearch():
 		return join(yes("search"), no("don't search"), stop)
 	}
-	if a.isMCP() {
+	if a.isTool() {
 		groups := [][]span{yes("call it")}
 		if m.offersAlways() {
 			groups = append(groups, key("a", "always allow this tool"))

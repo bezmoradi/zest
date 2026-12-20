@@ -286,16 +286,18 @@ const (
 )
 
 type Policy struct {
-	Trigger      string
-	Allowlist    []AllowEntry
-	Added        AllowEntry
-	MCPTools     []string
-	AddedMCPTool string
-	Autopilot    bool
+	Trigger            string
+	Allowlist          []AllowEntry
+	Added              AllowEntry
+	MCPTools           []string
+	AddedMCPTool       string
+	ExtensionTools     []string
+	AddedExtensionTool string
+	Autopilot          bool
 }
 
 func (p Policy) SameRules(other Policy) bool {
-	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) &&
+	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
 		slices.EqualFunc(p.Allowlist, other.Allowlist, func(a, b AllowEntry) bool {
 			return a.Prefix == b.Prefix && slices.Equal(a.Words, b.Words)
 		})

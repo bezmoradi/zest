@@ -65,7 +65,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	}
 	question, retry := "Allow? [y]es once / [n]o or Enter: ", "Please answer y or n.\n"
 	switch {
-	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
+	case req.Offer.AlwaysAllow && req.Action.AllowsWholeTool():
 		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter: ", "Please answer y, a or n.\n"
 	case req.Offer.AllowSession:
 		question, retry = "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter: ", "Please answer y, a, s or n.\n"
@@ -84,7 +84,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 		case "", "n", "no":
 			return domain.Answer{Choice: domain.ChoiceDeny}, nil
 		case "a", "always":
-			if req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP {
+			if req.Offer.AlwaysAllow && req.Action.AllowsWholeTool() {
 				return domain.Answer{Choice: domain.ChoiceAlwaysAllow}, nil
 			}
 			if req.Offer.AlwaysAllow {
@@ -354,6 +354,8 @@ func (p *Prompter) describe(req domain.ApprovalRequest) string {
 		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
 	case domain.ActionMCP:
 		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
+	case domain.ActionExtension:
+		return "\nZest needs your approval to call an extension tool.\n" + p.body(req)
 	case domain.ActionRead:
 		return "\nZest needs your approval to read a file.\n" + p.body(req)
 	case domain.ActionSearch:
@@ -371,6 +373,8 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 		return p.describeEdit(req)
 	case domain.ActionMCP:
 		return p.describeMCP(req)
+	case domain.ActionExtension:
+		return p.describeExtension(req.Action)
 	case domain.ActionRead:
 		return p.describeRead(req.Action.Read)
 	case domain.ActionSearch:
@@ -420,6 +424,16 @@ func (p *Prompter) describeMCP(req domain.ApprovalRequest) string {
 	fmt.Fprintf(&b, "  server:  %s\n", p.exact(call.Server))
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(call.Tool))
 	p.block(&b, "arguments", call.Arguments)
+	return b.String()
+}
+
+func (p *Prompter) describeExtension(a domain.Action) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(a.Tool))
+	if doors := a.Extension.OpenDoors(); len(doors) > 0 {
+		fmt.Fprintf(&b, "  doors:   %s\n", p.exact(domain.DoorNames(doors)))
+	}
+	p.block(&b, "input", a.Extension.Input)
 	return b.String()
 }
 

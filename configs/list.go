@@ -25,7 +25,7 @@ const (
 
 var (
 	patternKeys = []string{allowKey, denyKey, askKey}
-	tableKeys   = []string{hooksKey, toolsKey, allowMCPKey, mcpServersKey}
+	tableKeys   = []string{hooksKey, toolsKey, allowMCPKey, allowExtKey, mcpServersKey}
 	bareKey     = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 )
 
@@ -156,7 +156,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 			return "", "", "", err
 		}
 		return "[mcp.servers." + tomlKey(n) + "]\n" + body, Quote(n), n, nil
-	case allowMCPKey:
+	case allowMCPKey, allowExtKey:
 		line, err := inlineValue(order, fields)
 		if err != nil {
 			return "", "", "", err
@@ -229,6 +229,8 @@ func tableExample(key string) string {
 		return `{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}`
 	case allowMCPKey:
 		return `{tool = "github__get_issue", fingerprint = "…"}`
+	case allowExtKey:
+		return `{tool = "x_go-tools__issue", sha256 = "…"}`
 	case mcpServersKey:
 		return `{name = "github", command = "github-mcp"}`
 	}
@@ -378,6 +380,8 @@ func entryNames(key string, u User) []string {
 		}
 	case allowMCPKey:
 		out = permission.MCPToolNames(u.AllowMCPTools)
+	case allowExtKey:
+		out = permission.ExtensionToolNames(u.AllowExtensionTools)
 	case mcpServersKey:
 		for _, s := range u.MCPServers {
 			out = append(out, s.Name)
@@ -408,6 +412,10 @@ func renderList(key string, u User) []string {
 	case allowMCPKey:
 		for _, e := range u.AllowMCPTools {
 			out = append(out, mcpAllowLine(e))
+		}
+	case allowExtKey:
+		for _, e := range u.AllowExtensionTools {
+			out = append(out, extensionAllowLine(e))
 		}
 	case mcpServersKey:
 		for _, s := range u.MCPServers {

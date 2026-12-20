@@ -49,52 +49,53 @@ const (
 )
 
 type User struct {
-	Allow              []permission.Entry
-	Deny               []permission.Entry
-	Ask                []permission.Entry
-	CompactAtTokens    int
-	Theme              string
-	Notify             string
-	Verbosity          string
-	ContextUsage       string
-	Suggestions        *bool
-	HighlightCode      *bool
-	PasteChipLines     int
-	PasteChipChars     int
-	PromptHistory      *int
-	ResumedMessages    *int
-	ReadMaxLines       int
-	ReadMaxLineChars   int
-	WatchNotice        time.Duration
-	WatchRepeat        time.Duration
-	SettingsScope      string
-	Found              bool
-	Model              string
-	ExploreModel       string
-	MaxOutputTokens    int
-	Provider           string
-	Providers          map[string]map[string]any
-	MaxTurns           int
-	MaxToolCalls       int
-	MaxRunCostMicroUSD *int64
-	Builder            *bool
-	Autopilot          *bool
-	ReadOnly           *bool
-	Shell              string
-	ShellRunner        string
-	ShellTimeout       time.Duration
-	MaxOutputBytes     int
-	Compaction         string
-	RetentionDays      int
-	IsolateImage       string
-	UpdatesCheck       *bool
-	Web                *bool
-	Tools              []Tool
-	Hooks              []Hook
-	Extensions         []Extension
-	MCPServers         []MCPServer
-	AllowMCPTools      []permission.MCPAllowEntry
-	Telemetry          Telemetry
+	Allow               []permission.Entry
+	Deny                []permission.Entry
+	Ask                 []permission.Entry
+	CompactAtTokens     int
+	Theme               string
+	Notify              string
+	Verbosity           string
+	ContextUsage        string
+	Suggestions         *bool
+	HighlightCode       *bool
+	PasteChipLines      int
+	PasteChipChars      int
+	PromptHistory       *int
+	ResumedMessages     *int
+	ReadMaxLines        int
+	ReadMaxLineChars    int
+	WatchNotice         time.Duration
+	WatchRepeat         time.Duration
+	SettingsScope       string
+	Found               bool
+	Model               string
+	ExploreModel        string
+	MaxOutputTokens     int
+	Provider            string
+	Providers           map[string]map[string]any
+	MaxTurns            int
+	MaxToolCalls        int
+	MaxRunCostMicroUSD  *int64
+	Builder             *bool
+	Autopilot           *bool
+	ReadOnly            *bool
+	Shell               string
+	ShellRunner         string
+	ShellTimeout        time.Duration
+	MaxOutputBytes      int
+	Compaction          string
+	RetentionDays       int
+	IsolateImage        string
+	UpdatesCheck        *bool
+	Web                 *bool
+	Tools               []Tool
+	Hooks               []Hook
+	Extensions          []Extension
+	MCPServers          []MCPServer
+	AllowMCPTools       []permission.MCPAllowEntry
+	AllowExtensionTools []permission.ExtensionAllowEntry
+	Telemetry           Telemetry
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -576,11 +577,14 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools")
+	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools", "allow_extension_tools")
 	if err != nil || t == nil {
 		return err
 	}
 	if d.user.AllowMCPTools, err = d.mcpTools(t); err != nil {
+		return err
+	}
+	if d.user.AllowExtensionTools, err = d.extensionTools(t); err != nil {
 		return err
 	}
 	if d.user.Allow, err = d.permissionEntries(t, "allow"); err != nil {

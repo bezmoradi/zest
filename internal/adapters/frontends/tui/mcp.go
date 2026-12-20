@@ -15,6 +15,24 @@ func (a *pendingApproval) isMCP() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionMCP
 }
 
+func (a *pendingApproval) isExtension() bool {
+	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionExtension
+}
+
+func (a *pendingApproval) isTool() bool {
+	return a.kind == promptApproval && !a.batch && a.req.Action.AllowsWholeTool()
+}
+
+func (m *model) addExtensionCall(add func(span, string, lipgloss.Style), action permission.Action) {
+	add(span{glyphMCP + " ", m.th.command.Bold(true)}, m.reveal(action.Tool), m.th.command)
+	if doors := action.Extension.OpenDoors(); len(doors) > 0 {
+		add(span{"doors ", m.th.muted}, m.reveal(permission.DoorNames(doors)), m.th.plain)
+	}
+	for line := range strings.SplitSeq(expandTabs(m.reveal(action.Extension.Input)), "\n") {
+		add(span{"  ", m.th.plain}, line, m.th.plain)
+	}
+}
+
 func (m *model) commitMCPCall(callID string, call permission.MCPCall) {
 	if m.mcpCalls == nil {
 		m.mcpCalls = map[string]permission.MCPCall{}

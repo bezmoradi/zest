@@ -404,7 +404,7 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.answer(permission.ChoiceAllowOnce)
 		}
 	case "a", "shift+a":
-		if m.mayApprove() && m.offersAlways() && m.approval.isMCP() {
+		if m.mayApprove() && m.offersAlways() && m.approval.isTool() {
 			m.answer(permission.ChoiceAlwaysAllow)
 			return nil
 		}

@@ -86,6 +86,7 @@ const (
 	denyKey       = "permissions.deny"
 	askKey        = "permissions.ask"
 	allowMCPKey   = "permissions.allow_mcp_tools"
+	allowExtKey   = "permissions.allow_extension_tools"
 	mcpServersKey = "mcp.servers"
 	runCostKey    = "agent.max_run_cost_usd"
 	BuilderKey    = "agent.builder"
@@ -222,6 +223,7 @@ var listKinds = map[string]string{
 	toolsKey:            "a list of tables",
 	hooksKey:            "a list of tables",
 	allowMCPKey:         "a list of tables",
+	allowExtKey:         "a list of tables",
 	mcpServersKey:       "a table of servers",
 	telemetryHeadersKey: "a table of secret header values",
 	extensionsKey:       "a list of tables",

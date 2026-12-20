@@ -40,14 +40,15 @@ var (
 )
 
 type PolicyConfig struct {
-	Allowlist     ports.AllowlistStore
-	MCPAllowlist  ports.MCPAllowlistStore
-	Asklist       ports.AsklistStore
-	Classifier    ports.Classifier
-	GitConfig     ports.GitConfig
-	RootHoldsHome bool
-	NeverAsks     string
-	Places        domain.Places
+	Allowlist          ports.AllowlistStore
+	MCPAllowlist       ports.MCPAllowlistStore
+	ExtensionAllowlist ports.ExtensionAllowlistStore
+	Asklist            ports.AsklistStore
+	Classifier         ports.Classifier
+	GitConfig          ports.GitConfig
+	RootHoldsHome      bool
+	NeverAsks          string
+	Places             domain.Places
 }
 
 type Policy struct {
@@ -91,6 +92,9 @@ func (p *Policy) record(ctx context.Context, change domain.PolicyChange) error {
 	}
 	if p.cfg.MCPAllowlist != nil {
 		change.MCPTools = domain.MCPToolNames(p.cfg.MCPAllowlist.MCPTools())
+	}
+	if p.cfg.ExtensionAllowlist != nil {
+		change.ExtensionTools = domain.ExtensionToolNames(p.cfg.ExtensionAllowlist.ExtensionTools())
 	}
 	return p.recorder.RecordPolicy(ctx, change)
 }
@@ -364,8 +368,25 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
+	case domain.ActionExtension:
+		if !p.extensionAlwaysAllowable(req.Action.Extension) {
+			return domain.Decision{}, false
+		}
+		entry, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), req.Action.Tool)
+		if !listed {
+			return domain.Decision{}, false
+		}
+		if entry.SHA256 != req.Action.Extension.SHA256 {
+			req.Reason = domain.AsksBecause(domain.ExtensionChangedNotice(req.Action.Extension, req.Action.Tool))
+			return domain.Decision{}, false
+		}
+		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
 	}
 	return domain.Decision{}, false
+}
+
+func (p *Policy) extensionAlwaysAllowable(c domain.ExtensionCall) bool {
+	return p.cfg.ExtensionAllowlist != nil && len(c.ReachesOutside(p.cfg.RootHoldsHome)) == 0
 }
 
 func (p *Policy) onAllowlist(req domain.ApprovalRequest) bool {
@@ -423,6 +444,11 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 			o.AlwaysAllow = true
 			o.AllowlistPath = p.cfg.MCPAllowlist.Path()
 		}
+	case domain.ActionExtension:
+		if p.extensionAlwaysAllowable(req.Action.Extension) {
+			o.AlwaysAllow = true
+			o.AllowlistPath = p.cfg.ExtensionAllowlist.Path()
+		}
 	}
 	return o
 }
@@ -467,6 +493,15 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
 			}
 			if err := p.addMCPTool(ctx, domain.MCPAllowEntry{Tool: req.Action.Tool, Fingerprint: req.Action.MCP.Fingerprint}); err != nil {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			}
+			return userDecision(true, req.Reason), nil
+		}
+		if req.Action.Kind == domain.ActionExtension {
+			if !req.Offer.AlwaysAllow {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+			}
+			if err := p.addExtensionTool(ctx, domain.ExtensionAllowEntry{Tool: req.Action.Tool, SHA256: req.Action.Extension.SHA256}); err != nil {
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 			}
 			return userDecision(true, req.Reason), nil
@@ -534,15 +569,24 @@ func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {
 
 func (p *Policy) addMCPTool(ctx context.Context, entry domain.MCPAllowEntry) error {
 	kind, err := p.cfg.MCPAllowlist.AllowMCPTool(entry)
-	effect := domain.Effect{Kind: kind, Tool: entry.Tool, Path: p.cfg.MCPAllowlist.Path()}
-	if err != nil {
-		effect.Kind, effect.Err = domain.EffectAllowlistFailed, err
+	return p.reportToolAllowed(ctx, domain.Effect{Kind: kind, Tool: entry.Tool, List: domain.MCPToolList, Path: p.cfg.MCPAllowlist.Path(), Err: err}, domain.PolicyChange{AddedMCPTool: entry.Tool})
+}
+
+func (p *Policy) addExtensionTool(ctx context.Context, entry domain.ExtensionAllowEntry) error {
+	kind, err := p.cfg.ExtensionAllowlist.AllowExtensionTool(entry)
+	return p.reportToolAllowed(ctx, domain.Effect{Kind: kind, Tool: entry.Tool, List: domain.ExtensionToolList, Path: p.cfg.ExtensionAllowlist.Path(), Err: err}, domain.PolicyChange{AddedExtensionTool: entry.Tool})
+}
+
+func (p *Policy) reportToolAllowed(ctx context.Context, effect domain.Effect, change domain.PolicyChange) error {
+	if effect.Err != nil {
+		effect.Kind = domain.EffectAllowlistFailed
 	}
 	reportErr := p.prompter.Report(ctx, effect)
 	if effect.Kind != domain.EffectAllowlistAdded && effect.Kind != domain.EffectAllowlistUpdated {
 		return reportErr
 	}
-	return errors.Join(reportErr, p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: entry.Tool, Autopilot: p.Autopilot()}))
+	change.Trigger, change.Autopilot = domain.TriggerAlwaysAllow, p.Autopilot()
+	return errors.Join(reportErr, p.record(ctx, change))
 }
 
 func userDecision(allowed bool, reason string) domain.Decision {

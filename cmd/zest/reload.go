@@ -180,7 +180,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	listsChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
+	listsChanged, err := r.reloadAllowlist(fresh.User)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
@@ -250,19 +250,22 @@ func (r *reloader) saveModel(id string) error {
 	return nil
 }
 
-func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {
-	old, oldTools := r.allowlist.Current(), r.allowlist.MCPTools()
+func (r *reloader) reloadAllowlist(fresh configs.User) ([]string, error) {
 	var changed []string
-	if !reflect.DeepEqual(old, list) {
+	if !reflect.DeepEqual(r.allowlist.Current(), fresh.Allowlist()) {
 		changed = append(changed, "permissions.allow")
 	}
-	if !slices.Equal(oldTools, tools) {
-		changed = append(changed, "permissions.allow_mcp_tools")
+	if !slices.Equal(r.allowlist.MCPTools(), fresh.AllowMCPTools) {
+		changed = append(changed, permission.MCPAllowKey)
+	}
+	if !slices.Equal(r.allowlist.ExtensionTools(), fresh.AllowExtensionTools) {
+		changed = append(changed, permission.ExtensionAllowKey)
 	}
 	if len(changed) == 0 {
 		return nil, nil
 	}
-	r.allowlist.replace(list, tools)
+	before := r.allowlist.lists()
+	r.allowlist.restore(listsOf(fresh))
 	s := r.sessions
 	s.mu.Lock()
 	policy := s.policy
@@ -271,7 +274,7 @@ func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission
 		return changed, nil
 	}
 	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
-		r.allowlist.replace(old, oldTools)
+		r.allowlist.restore(before)
 		return nil, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
 	}
 	return changed, nil
@@ -326,9 +329,24 @@ func extensionsChanged(old, fresh configs.User) []string {
 	return changed
 }
 
-func (u *userConfig) replace(list permission.Allowlist, tools []permission.MCPAllowEntry) {
+type allowLists struct {
+	list     permission.Allowlist
+	mcpTools []permission.MCPAllowEntry
+	extTools []permission.ExtensionAllowEntry
+}
+
+func listsOf(user configs.User) allowLists {
+	return allowLists{list: user.Allowlist(), mcpTools: slices.Clone(user.AllowMCPTools), extTools: slices.Clone(user.AllowExtensionTools)}
+}
+
+func (u *userConfig) lists() allowLists {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.list = list
-	u.mcpTools = slices.Clone(tools)
+	return u.allowLists
+}
+
+func (u *userConfig) restore(l allowLists) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.allowLists = l
 }

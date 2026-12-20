@@ -13,23 +13,40 @@ import (
 const allowlistOfferNotice = "/allowlist-defaults offers ls, pwd and git status --porcelain for your allowlist, so they run without asking; git also runs programs the repository's .git/config names. It shows them and asks before adding them."
 
 type userConfig struct {
-	path     string
-	mu       sync.Mutex
-	list     permission.Allowlist
-	deny     permission.Denylist
-	ask      permission.Asklist
-	mcpTools []permission.MCPAllowEntry
+	path string
+	mu   sync.Mutex
+	allowLists
+	deny permission.Denylist
+	ask  permission.Asklist
 }
 
 var (
-	_ permissionports.AllowlistStore    = (*userConfig)(nil)
-	_ permissionports.MCPAllowlistStore = (*userConfig)(nil)
-	_ permissionports.DenylistStore     = (*userConfig)(nil)
-	_ permissionports.AsklistStore      = (*userConfig)(nil)
+	_ permissionports.AllowlistStore          = (*userConfig)(nil)
+	_ permissionports.MCPAllowlistStore       = (*userConfig)(nil)
+	_ permissionports.ExtensionAllowlistStore = (*userConfig)(nil)
+	_ permissionports.DenylistStore           = (*userConfig)(nil)
+	_ permissionports.AsklistStore            = (*userConfig)(nil)
 )
 
 func newUserConfig(cfg configs.Config) *userConfig {
-	return &userConfig{path: cfg.Paths.UserConfig(), list: cfg.User.Allowlist(), deny: cfg.User.Denylist(), ask: cfg.User.Asklist(), mcpTools: slices.Clone(cfg.User.AllowMCPTools)}
+	return &userConfig{path: cfg.Paths.UserConfig(), allowLists: listsOf(cfg.User), deny: cfg.User.Denylist(), ask: cfg.User.Asklist()}
+}
+
+func (u *userConfig) ExtensionTools() []permission.ExtensionAllowEntry {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.extTools)
+}
+
+func (u *userConfig) AllowExtensionTool(entry permission.ExtensionAllowEntry) (permission.EffectKind, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	user, kind, err := configs.AddExtensionTool(u.path, entry)
+	if err != nil {
+		return 0, err
+	}
+	u.allowLists = listsOf(user)
+	return kind, nil
 }
 
 func (u *userConfig) Denylist() permission.Denylist {
@@ -77,7 +94,7 @@ func (u *userConfig) AllowMCPTool(entry permission.MCPAllowEntry) (permission.Ef
 	if err != nil {
 		return 0, err
 	}
-	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
+	u.allowLists = listsOf(user)
 	return kind, nil
 }
 
@@ -98,7 +115,7 @@ func (u *userConfig) Add(entries []permission.Entry) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	u.list, u.mcpTools = user.Allowlist(), slices.Clone(user.AllowMCPTools)
+	u.allowLists = listsOf(user)
 	return added, nil
 }
 

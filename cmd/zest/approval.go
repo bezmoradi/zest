@@ -25,13 +25,14 @@ func denyFirst(store *userConfig, inner permissionports.Approver) permissionport
 
 func policyConfig(store *userConfig, home bool, cfg configs.Config) services.PolicyConfig {
 	return services.PolicyConfig{
-		Allowlist:     store,
-		MCPAllowlist:  store,
-		Asklist:       store,
-		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
-		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
-		RootHoldsHome: home,
-		Places:        places(cfg.Paths),
+		Allowlist:          store,
+		MCPAllowlist:       store,
+		ExtensionAllowlist: store,
+		Asklist:            store,
+		Classifier:         shellparse.ForEnv(commandEnv(cfg)),
+		GitConfig:          gitconfig.New(commandEnv(cfg), gitConfigGit),
+		RootHoldsHome:      home,
+		Places:             places(cfg.Paths),
 	}
 }
 

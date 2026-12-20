@@ -970,6 +970,7 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
 	w.MCPTools, w.AddedMCP = p.MCPTools, p.AddedMCPTool
+	w.ExtTools, w.AddedExt = p.ExtensionTools, p.AddedExtensionTool
 }
 
 func decodePolicy(w wireEntry) (domain.Policy, error) {
@@ -979,13 +980,22 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.Allow == nil || w.Autopilot == nil {
 		return domain.Policy{}, errors.New("a policy_changed record without allow or autopilot")
 	}
-	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
-		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
+	added := 0
+	for _, set := range []bool{w.Added != nil, w.AddedMCP != "", w.AddedExt != ""} {
+		if set {
+			added++
+		}
+	}
+	if (added > 0) != (w.Trigger == "always_allow") || added > 1 {
+		return domain.Policy{}, errors.New("a policy_changed record has one of added, added_mcp_tool and added_extension_tool only when its trigger is always_allow, and always then")
 	}
 	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
 		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
 	}
-	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
+	if w.AddedExt != "" && !slices.Contains(w.ExtTools, w.AddedExt) {
+		return domain.Policy{}, errors.New("a policy_changed record whose added_extension_tool isn't in its allow_extension_tools")
+	}
+	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP, ExtensionTools: w.ExtTools, AddedExtensionTool: w.AddedExt}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")

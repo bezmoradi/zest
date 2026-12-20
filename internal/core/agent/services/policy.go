@@ -19,12 +19,14 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		return nil
 	}
 	policy := session.Policy{
-		Trigger:      string(change.Trigger),
-		Allowlist:    allowEntries(change.Allowlist.Entries),
-		Added:        session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
-		MCPTools:     slices.Clone(change.MCPTools),
-		AddedMCPTool: change.AddedMCPTool,
-		Autopilot:    change.Autopilot,
+		Trigger:            string(change.Trigger),
+		Allowlist:          allowEntries(change.Allowlist.Entries),
+		Added:              session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
+		MCPTools:           slices.Clone(change.MCPTools),
+		AddedMCPTool:       change.AddedMCPTool,
+		ExtensionTools:     slices.Clone(change.ExtensionTools),
+		AddedExtensionTool: change.AddedExtensionTool,
+		Autopilot:          change.Autopilot,
 	}
 	if change.Trigger == permission.TriggerResume && r.lastPolicy != nil && r.lastPolicy.SameRules(policy) {
 		return nil

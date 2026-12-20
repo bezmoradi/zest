@@ -100,7 +100,7 @@ Every action that asks in the terminal UI asks the editor with `session/request_
 | Option | Offered for | Effect |
 |---|---|---|
 | Allow once | every request | Runs this call. |
-| Always allow | a simple command not yet on the allowlist that doesn't [always ask](commands.md#commands-that-always-ask); an MCP tool | Adds the exact command to the allowlist in your config, the same list the terminal UI uses, or adds the MCP tool to `permissions.allow_mcp_tools`. The option's name says which. |
+| Always allow | a simple command not yet on the allowlist that doesn't [always ask](commands.md#commands-that-always-ask); an MCP tool; an extension tool whose extension holds no `files` grant reaching outside the project | Adds the exact command to the allowlist in your config, the same list the terminal UI uses, adds the MCP tool to `permissions.allow_mcp_tools`, or adds the extension tool to `permissions.allow_extension_tools`. The option's name says which. |
 | Allow for this session | a simple command not yet on the allowlist that doesn't [always ask](commands.md#commands-that-always-ask) | Runs it, and runs the exact same command without asking for the rest of the session, as `s` does in the terminal UI. Nothing is saved. Its option ID is `allow-session` and its kind `allow_always`, since ACP has no kind for a choice remembered only for the session; it comes after *Always allow*. |
 | Reject | every request | Doesn't run it; the model gets *not run (denied)*. |
 

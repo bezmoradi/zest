@@ -63,37 +63,64 @@ func AddMCPTool(path string, entry permission.MCPAllowEntry) (User, permission.E
 	if !ValidMCPFingerprint(entry.Fingerprint) {
 		return User{}, 0, fmt.Errorf("%s isn't an MCP tool fingerprint", Quote(entry.Fingerprint))
 	}
-	const key = "allow_mcp_tools"
+	return addToolEntry(path, toolList[permission.MCPAllowEntry]{key: "allow_mcp_tools", member: "fingerprint", entries: func(u User) []permission.MCPAllowEntry { return u.AllowMCPTools }, tool: func(e permission.MCPAllowEntry) string { return e.Tool }, digest: func(e permission.MCPAllowEntry) string { return e.Fingerprint }, line: mcpAllowLine}, entry)
+}
+
+func AddExtensionTool(path string, entry permission.ExtensionAllowEntry) (User, permission.EffectKind, error) {
+	if !ValidExtensionToolName(entry.Tool) {
+		return User{}, 0, fmt.Errorf("%s isn't an extension tool name", Quote(entry.Tool))
+	}
+	if !lowerHex(entry.SHA256, sha256HexDigits) {
+		return User{}, 0, fmt.Errorf("%s isn't a module's SHA-256", Quote(entry.SHA256))
+	}
+	return addToolEntry(path, toolList[permission.ExtensionAllowEntry]{key: "allow_extension_tools", member: "sha256", entries: func(u User) []permission.ExtensionAllowEntry { return u.AllowExtensionTools }, tool: func(e permission.ExtensionAllowEntry) string { return e.Tool }, digest: func(e permission.ExtensionAllowEntry) string { return e.SHA256 }, line: extensionAllowLine}, entry)
+}
+
+type toolList[E comparable] struct {
+	key     string
+	member  string
+	entries func(User) []E
+	tool    func(E) string
+	digest  func(E) string
+	line    func(E) string
+}
+
+func addToolEntry[E comparable](path string, l toolList[E], entry E) (User, permission.EffectKind, error) {
 	kind := permission.EffectAllowlistHad
 	index := -1
 	user, err := updateArray(path, arrayUpdate{
-		key: key,
+		key: l.key,
 		edit: func(old User, data []byte, blank bool) ([]byte, error) {
-			index = slices.IndexFunc(old.AllowMCPTools, func(e permission.MCPAllowEntry) bool { return e.Tool == entry.Tool })
+			list := l.entries(old)
+			index = slices.IndexFunc(list, func(e E) bool { return l.tool(e) == l.tool(entry) })
 			switch {
 			case index < 0:
 				kind = permission.EffectAllowlistAdded
-				return appendLines(data, blank, key, entryIndent+mcpAllowLine(entry)+",\n")
-			case old.AllowMCPTools[index] == entry:
+				return appendLines(data, blank, l.key, entryIndent+l.line(entry)+",\n")
+			case list[index] == entry:
 				return nil, nil
 			}
 			kind = permission.EffectAllowlistUpdated
-			return replaceFingerprint(data, key, index, entry.Fingerprint)
+			return replaceDigest(data, l.key, l.member, index, l.digest(entry))
 		},
 		holds: func(old, updated User) bool {
-			want := slices.Clone(old.AllowMCPTools)
+			want := slices.Clone(l.entries(old))
 			if index < 0 {
 				want = append(want, entry)
 			} else {
 				want[index] = entry
 			}
-			return slices.Equal(updated.AllowMCPTools, want)
+			return slices.Equal(l.entries(updated), want)
 		},
 	})
 	if err != nil {
 		return User{}, 0, err
 	}
 	return user, kind, nil
+}
+
+func extensionAllowLine(entry permission.ExtensionAllowEntry) string {
+	return "{ tool = " + Quote(entry.Tool) + ", sha256 = " + Quote(entry.SHA256) + " }"
 }
 
 func mcpAllowLine(entry permission.MCPAllowEntry) string {
@@ -427,19 +454,19 @@ func scanArray(data []byte, open, closeAt int) (arrayShape, error) {
 	return shape, nil
 }
 
-func replaceFingerprint(data []byte, key string, index int, fingerprint string) ([]byte, error) {
-	start, end, err := fingerprintRange(data, key, index)
+func replaceDigest(data []byte, key, member string, index int, digest string) ([]byte, error) {
+	start, end, err := digestRange(data, key, member, index)
 	if err != nil {
-		return nil, fmt.Errorf("couldn't update the %s array: %w; change the fingerprint by hand", key, err)
+		return nil, fmt.Errorf("couldn't update the %s array: %w; change the %s by hand", key, err, member)
 	}
 	var b bytes.Buffer
 	b.Write(data[:start])
-	b.WriteString(Quote(fingerprint))
+	b.WriteString(Quote(digest))
 	b.Write(data[end:])
 	return b.Bytes(), nil
 }
 
-func fingerprintRange(data []byte, key string, index int) (int, int, error) {
+func digestRange(data []byte, key, member string, index int) (int, int, error) {
 	site, err := locateArray(data, key)
 	if err != nil {
 		return 0, 0, err
@@ -467,14 +494,14 @@ func fingerprintRange(data []byte, key string, index int) (int, int, error) {
 		}
 		members := item.Children()
 		for members.Next() {
-			member := members.Node()
-			value := member.Value()
-			if slices.Equal(keyParts(member.Key()), []string{"fingerprint"}) && value.Kind == unstable.String {
+			node := members.Node()
+			value := node.Value()
+			if slices.Equal(keyParts(node.Key()), []string{member}) && value.Kind == unstable.String {
 				start := site.open + int(value.Raw.Offset) - len(lead)
 				return start, start + int(value.Raw.Length), nil
 			}
 		}
-		return 0, 0, fmt.Errorf("item %d has no fingerprint string", i+1)
+		return 0, 0, fmt.Errorf("item %d has no %s string", i+1, member)
 	}
 	return 0, 0, fmt.Errorf("it has no item %d", index+1)
 }

@@ -77,7 +77,7 @@ func (t *extensionTool) Prepare(_ context.Context, callID string, input []byte) 
 	return agentdomain.PreparedCall{
 		CallID: callID,
 		Tool:   t.Name(),
-		Action: permission.Action{Kind: permission.ActionExtension, Tool: t.Name(), Extension: permission.ExtensionCall{Entry: t.ext.Name, Tool: t.tool.Name, Input: string(input), Holds: t.holds}},
+		Action: permission.Action{Kind: permission.ActionExtension, Tool: t.Name(), Extension: permission.ExtensionCall{Entry: t.ext.Name, SHA256: t.ext.SHA256, Tool: t.tool.Name, Input: string(input), Holds: t.holds}},
 	}, nil
 }
 

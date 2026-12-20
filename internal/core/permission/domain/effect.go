@@ -31,11 +31,25 @@ type Effect struct {
 	Kind  EffectKind
 	Entry Entry
 	Tool  string
+	List  ToolList
 	Path  string
 	Err   error
 }
 
-const mcpAllowKey = "permissions.allow_mcp_tools"
+type ToolList struct {
+	Key    string
+	Digest string
+}
+
+const (
+	MCPAllowKey       = "permissions.allow_mcp_tools"
+	ExtensionAllowKey = "permissions.allow_extension_tools"
+)
+
+var (
+	MCPToolList       = ToolList{Key: MCPAllowKey, Digest: "fingerprint"}
+	ExtensionToolList = ToolList{Key: ExtensionAllowKey, Digest: "SHA-256"}
+)
 
 func (e Effect) Describe(path, reason string) string {
 	if e.Tool != "" {
@@ -57,13 +71,13 @@ func (e Effect) Describe(path, reason string) string {
 func (e Effect) describeTool(path, reason string) string {
 	switch e.Kind {
 	case EffectAllowlistAdded:
-		return "added " + e.Tool + " to " + mcpAllowKey + " in " + path
+		return "added " + e.Tool + " to " + e.List.Key + " in " + path
 	case EffectAllowlistUpdated:
-		return "saved the new fingerprint of " + e.Tool + " in " + mcpAllowKey + " in " + path
+		return "saved the new " + e.List.Digest + " of " + e.Tool + " in " + e.List.Key + " in " + path
 	case EffectAllowlistHad:
-		return e.Tool + " is already in " + mcpAllowKey + " in " + path
+		return e.Tool + " is already in " + e.List.Key + " in " + path
 	case EffectAllowlistFailed:
-		return "couldn't save " + e.Tool + " in " + mcpAllowKey + ": " + reason + "; calling it once"
+		return "couldn't save " + e.Tool + " in " + e.List.Key + ": " + reason + "; calling it once"
 	}
 	return ""
 }

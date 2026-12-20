@@ -16,7 +16,6 @@ const (
 	optionAllowAlways = "allow-always"
 	optionSession     = "allow-session"
 	optionReject      = "reject-once"
-	mcpAllowKey       = "permissions.allow_mcp_tools"
 	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
 )
 
@@ -78,7 +77,7 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		switch {
 		case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: permission.ExactEntry(req.Shell.Words...)}
-		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
+		case req.Action.AllowsWholeTool() && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow}
 		}
 	case optionSession:
@@ -107,7 +106,13 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 	case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
 		opts = append(opts, permissionOption{
 			OptionID: optionAllowAlways,
-			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), mcpAllowKey, reveal(req.Offer.AllowlistPath)),
+			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), permission.MCPAllowKey, reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		})
+	case req.Action.Kind == permission.ActionExtension && req.Offer.AlwaysAllow:
+		opts = append(opts, permissionOption{
+			OptionID: optionAllowAlways,
+			Name:     fmt.Sprintf("Always allow the extension tool %s while its module is unchanged (adds it to %s in %s)", reveal(req.Action.Tool), permission.ExtensionAllowKey, reveal(req.Offer.AllowlistPath)),
 			Kind:     "allow_always",
 		})
 	}
@@ -131,6 +136,8 @@ func askTitle(a permission.Action) string {
 		return "Apply this edit?"
 	case permission.ActionMCP:
 		return "Call this MCP tool?"
+	case permission.ActionExtension:
+		return "Call this extension tool?"
 	case permission.ActionRead:
 		return "Read this file?"
 	case permission.ActionSearch:

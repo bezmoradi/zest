@@ -10,10 +10,12 @@ const (
 )
 
 type PolicyChange struct {
-	Trigger      PolicyTrigger
-	Allowlist    Allowlist
-	Added        Entry
-	MCPTools     []string
-	AddedMCPTool string
-	Autopilot    bool
+	Trigger            PolicyTrigger
+	Allowlist          Allowlist
+	Added              Entry
+	MCPTools           []string
+	AddedMCPTool       string
+	ExtensionTools     []string
+	AddedExtensionTool string
+	Autopilot          bool
 }

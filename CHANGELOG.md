@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `a` at the approval prompt of an extension's tool always allows it: Zest saves the tool with its extension's SHA-256 in the new `permissions.allow_extension_tools`, and the tool runs without asking until the module changes. `zest config add`, `remove` and `show` take the new key. The prompt now shows the tool, the doors its extension holds and its input, as *Call this extension tool?* ([extensions.md](docs/reference/extensions.md#tool)).
 - Telemetry's model metrics carry `server.address` and `server.port`, and a new histogram, `gen_ai.client.operation.time_to_first_chunk`, records each answered request's time to its first streamed event, as GenAI conventions 1.41.0 recommend ([telemetry.md](docs/reference/telemetry.md)).
 - Telemetry's `invoke_agent` spans carry the run's token totals, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` and `gen_ai.usage.cache_creation.input_tokens` ([telemetry.md](docs/reference/telemetry.md)).
 - With `telemetry.include_content = true`, telemetry's `execute_tool` spans carry `gen_ai.tool.description`, the description the model was given for the tool ([telemetry.md](docs/reference/telemetry.md)).

@@ -49,6 +49,7 @@ func (c Config) Settings() []Setting {
 		{Key: denyKey, Value: entriesValue(c.User.Deny)},
 		{Key: askKey, Value: entriesValue(c.User.Ask)},
 		{Key: allowMCPKey, Value: quotedArray(permission.MCPToolNames(c.User.AllowMCPTools))},
+		{Key: allowExtKey, Value: quotedArray(permission.ExtensionToolNames(c.User.AllowExtensionTools))},
 		mcpSetting(c),
 		{Key: "updates.check", Value: strconv.FormatBool(c.UpdatesCheck)},
 		{Key: "web.enabled", Value: strconv.FormatBool(c.Web)},
