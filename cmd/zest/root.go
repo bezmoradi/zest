@@ -137,6 +137,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
 	root.AddCommand(newPermissionsCommand(stdout, exitCode, sources))
 	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, load))
+	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
 	return root, nil

@@ -11,5 +11,6 @@ func withoutExtensions(cfg configs.Config) configs.Config {
 	cfg.User.Hooks = nil
 	cfg.User.Tools = nil
 	cfg.MCPServers = nil
+	cfg.User.Extensions = nil
 	return cfg
 }

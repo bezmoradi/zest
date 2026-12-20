@@ -120,6 +120,9 @@ func checkListKey(src Sources, key, command string) error {
 	if key == telemetryHeadersKey {
 		return &KeyError{Problem: key + " holds secret header values: edit the file by hand, so no value lands in your shell history"}
 	}
+	if key == extensionsKey {
+		return &KeyError{Problem: key + " is a list of tables: " + extensionsHint}
+	}
 	if slices.Contains(ListKeys(), key) {
 		return nil
 	}

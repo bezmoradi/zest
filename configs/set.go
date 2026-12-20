@@ -224,6 +224,7 @@ var listKinds = map[string]string{
 	allowMCPKey:         "a list of tables",
 	mcpServersKey:       "a table of servers",
 	telemetryHeadersKey: "a table of secret header values",
+	extensionsKey:       "a list of tables",
 }
 
 func refusal(key, command string) (string, bool) {
@@ -248,6 +249,8 @@ func refusal(key, command string) (string, bool) {
 		hint = "zest config show prints it"
 	case key == telemetryHeadersKey:
 		hint = "edit the file by hand, so no value lands in your shell history"
+	case key == extensionsKey:
+		hint = extensionsHint
 	case slices.Contains(patternKeys, key):
 		hint = "zest permissions add and remove, or zest config add and remove, change it"
 	}

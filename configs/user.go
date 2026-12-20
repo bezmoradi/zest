@@ -91,6 +91,7 @@ type User struct {
 	Web                *bool
 	Tools              []Tool
 	Hooks              []Hook
+	Extensions         []Extension
 	MCPServers         []MCPServer
 	AllowMCPTools      []permission.MCPAllowEntry
 	Telemetry          Telemetry
@@ -207,7 +208,7 @@ type userDecoder struct {
 
 func validateUser(path string, doc map[string]any) (User, error) {
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry", "extensions"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -217,7 +218,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry, d.extensions} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}

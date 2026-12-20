@@ -170,6 +170,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	sessions.cfg = cfg
 	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
 	defer sessions.mcp.close(ctx, logger)
@@ -206,6 +210,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.clean {
 		notices = append(notices, cleanNotice)
 	}
+	notices = append(notices, extensions.notices...)
 	notices = append(notices, isolateNotices(opts.isolateOptions)...)
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)

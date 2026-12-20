@@ -3118,6 +3118,129 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        wx:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              n=$#; while [ "$n" -gt 0 ]; do a=$(map "$1"); shift; set -- "$@" "$a"; n=$((n - 1)); done;
+              exec zest extension "$@"
+            - zest-wx
+          kind: act
+          targets: [extensions]
+          extra_args: 14
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-tty:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              line=; for a in "$@"; do line="$line '$(map "$a")'"; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "exec zest extension$line" /dev/null; fi;
+              eval "exec script -q /dev/null zest extension$line"
+            - zest-wx-tty
+          kind: act
+          targets: [extensions]
+          extra_args: 14
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-cfg:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              module=$(map "$2");
+              case $3 in pin) if command -v sha256sum >/dev/null; then sum=$(sha256sum "$module"); else sum=$(shasum -a 256 "$module"); fi; sum=$${sum%% *};; *) sum=$3;; esac;
+              printf 'schema_version = 1\n\n[[extensions]]\nname = "%s"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$1" "$module" "$sum" "$4" >"$ZEST_HOME/config.toml";
+              echo "wx-cfg: wrote $ZEST_HOME/config.toml"
+            - zest-wx-cfg
+          kind: act
+          targets: [extensions]
+          extra_args: 5
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-print:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
+              shift; exec zest --print "$@"
+            - zest-wx-print
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-copy:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $2 in /* | .. | ../* | */.. | */../*) echo "wx-copy: $2 must stay under the run folder" >&2; exit 2;; esac;
+              mkdir -p "$(dirname "$WX_RUN/$2")"; cp "$WX_WASM/$1.wasm" "$WX_RUN/$2"; echo "wx-copy: $1 to $2"
+            - zest-wx-copy
+          kind: act
+          targets: [fixtures]
+          extra_args: 2
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   otel: { official: otel }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }

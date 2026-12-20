@@ -1,4 +1,6 @@
 specifications:
+  - id: wasm-extensions
+    path: specs/wasm-extensions.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print

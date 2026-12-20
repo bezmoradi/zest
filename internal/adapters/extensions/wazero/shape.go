@@ -60,7 +60,7 @@ func checkShape(info *moduleInfo, wasi map[string]funcType) error {
 	start, hasStart := info.export(startExport, externFunc)
 	_, reactor := info.export(reactorInit, externFunc)
 	if reactor || !hasStart {
-		return refuse("is a reactor, not a command module: build it as a command module, not a reactor (it must export _start and not _initialize)")
+		return refuse("is a reactor: build it as a command module, not a reactor (it must export _start and not _initialize)")
 	}
 	if t, ok := info.functionType(start.index); !ok || len(t.params) != 0 || len(t.results) != 0 {
 		return refuse("exports _start with a type other than () -> ()")

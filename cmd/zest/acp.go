@@ -310,6 +310,11 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	if err != nil {
+		return acpWorkspace{}, &acp.InvalidError{Err: err}
+	}
+	notices = append(notices, extensions.notices...)
 	auto, homeNotice := configuredAutopilot(cfg.Autopilot, rootHoldsHome(root))
 	switch {
 	case auto:

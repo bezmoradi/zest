@@ -128,6 +128,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	keys, err := newKeyStore(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -185,6 +189,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
+	if err := emitNotices(sink, extensions.notices); err != nil {
+		return agentdomain.ExitError, err
+	}
 	workspace := withHooks(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	if !opts.clean {
 		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {

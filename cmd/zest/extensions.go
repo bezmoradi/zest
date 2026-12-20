@@ -1,0 +1,242 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	stateGuestFolder = "/state"
+	zestEnvPrefix    = "ZEST_"
+	copiesFolder     = "extensions"
+	wasmSuffix       = ".wasm"
+)
+
+var hiddenSystemFolders = []string{"/proc", "/sys", "/dev"}
+
+var fixedFilterSources = map[string]string{
+	"bash":         agentdomain.SourceCommand,
+	"shell_output": agentdomain.SourceBackground,
+	"shell_stop":   agentdomain.SourceBackground,
+	"read":         agentdomain.SourceRead,
+	"search":       agentdomain.SourceSearch,
+	"skill":        agentdomain.SourceSkill,
+	"explore":      agentdomain.SourceExplore,
+	toolbox.Name:   agentdomain.SourceMCP,
+}
+
+type extensionCheck struct {
+	cfg     configs.Config
+	root    string
+	home    string
+	install bool
+}
+
+func newExtensionCheck(cfg configs.Config, root string, install bool) (extensionCheck, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return extensionCheck{}, fmt.Errorf("finding the home folder for the extensions' ~ grants: %w", err)
+	}
+	return extensionCheck{cfg: cfg, root: root, home: home, install: install}, nil
+}
+
+type extensionVerdict struct {
+	refused    error
+	notStarted string
+	warnings   []string
+}
+
+func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.ExtensionDescription) extensionVerdict {
+	var v extensionVerdict
+	refuse := func(format string, args ...any) extensionVerdict {
+		v.refused = agentdomain.RefuseExtension(entry.Name, format, args...)
+		return v
+	}
+	for _, kind := range entry.Use.Kinds() {
+		if !d.Declares(kind) {
+			return refuse("is set up for %s, which it doesn't declare; it declares %s", kind, strings.Join(d.Kinds, ", "))
+		}
+	}
+	for _, tool := range entry.Use.FilterTools {
+		source, known := c.filterSource(tool)
+		if !known {
+			return refuse("output_filter names the tool %s, which no filter source covers", tool)
+		}
+		if !slices.Contains(d.Sources, source) {
+			return refuse("output_filter names the tool %s, of the source %s, which it doesn't declare; it declares %s", tool, source, strings.Join(d.Sources, ", "))
+		}
+	}
+	grants := d.Doors
+	if !c.install {
+		if missing := permission.UngrantedDoors(d.Doors, entry.Grants); len(missing) > 0 {
+			return refuse("asks for the door `%s`, which isn't granted. Run zest extension pin %s to review it", missing[0], entry.Name)
+		}
+		for _, g := range permission.UngrantedDoors(entry.Grants, d.Doors) {
+			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which it no longer declares", entry.Name, g))
+		}
+		grants = entry.Grants
+	}
+	if problem := c.envProblem(grants); problem != "" {
+		return refuse("%s", problem)
+	}
+	problem, rootDependent := c.folderProblem(grants)
+	switch {
+	case problem == "":
+	case rootDependent:
+		v.notStarted = problem
+	default:
+		return refuse("%s", problem)
+	}
+	return v
+}
+
+func (c extensionCheck) filterSource(tool string) (string, bool) {
+	if source, ok := fixedFilterSources[tool]; ok {
+		return source, true
+	}
+	if slices.ContainsFunc(c.cfg.User.Tools, func(t configs.Tool) bool { return t.Name == tool }) {
+		return agentdomain.SourceCommand, true
+	}
+	return "", false
+}
+
+func (c extensionCheck) envProblem(grants []permission.Door) string {
+	refused := keyVariables(c.cfg)
+	for _, g := range grants {
+		if g.Kind != permission.DoorEnv {
+			continue
+		}
+		if slices.Contains(refused, g.Target) || strings.HasPrefix(g.Target, zestEnvPrefix) || otelHeaders(g.Target) {
+			return fmt.Sprintf("grants %s, a variable Zest keeps from every program it starts", g)
+		}
+	}
+	return ""
+}
+
+func otelHeaders(name string) bool {
+	return strings.HasPrefix(name, "OTEL_EXPORTER_OTLP_") && strings.HasSuffix(name, "HEADERS")
+}
+
+type grantFolder struct {
+	door     permission.Door
+	path     string
+	fromRoot bool
+}
+
+func (c extensionCheck) folders(grants []permission.Door) []grantFolder {
+	var out []grantFolder
+	for _, g := range grants {
+		if !g.Files() {
+			continue
+		}
+		folder := grantFolder{door: g}
+		switch {
+		case g.Target == permission.ProjectFolder && c.root == "":
+			folder.path = permission.ProjectFolder
+			out = append(out, folder)
+			continue
+		case g.Target == permission.ProjectFolder:
+			folder.path, folder.fromRoot = c.root, true
+		case g.Target == "~" || strings.HasPrefix(g.Target, "~/"):
+			folder.path = filepath.Join(c.home, strings.TrimPrefix(g.Target, "~"))
+		default:
+			folder.path = g.Target
+		}
+		if real, ok := contain.RealPath(folder.path); ok {
+			folder.path = real
+		}
+		out = append(out, folder)
+	}
+	return out
+}
+
+func (c extensionCheck) folderProblem(grants []permission.Door) (string, bool) {
+	folders := c.folders(grants)
+	own := slices.Concat(zestFolders(c.cfg.Paths), []string{filepath.Dir(c.cfg.Paths.UserConfig())}, hiddenSystemFolders)
+	state := slices.ContainsFunc(grants, func(d permission.Door) bool { return d.Kind == permission.DoorState })
+	for _, f := range folders {
+		if i := slices.IndexFunc(own, func(dir string) bool { return contain.Within(realOr(dir), f.path) }); i >= 0 {
+			return c.where(f.fromRoot, fmt.Sprintf("grants %s, which is or lies inside %s, a folder no extension may reach", f.door, own[i])), f.fromRoot
+		}
+		if state && (f.path == "/" || contain.Within(stateGuestFolder, f.path)) {
+			return c.where(f.fromRoot, fmt.Sprintf("grants %s with state, but its folder would collide with the state folder at %s", f.door, stateGuestFolder)), f.fromRoot
+		}
+	}
+	for i, a := range folders {
+		for _, b := range folders[i+1:] {
+			if contain.Within(a.path, b.path) || contain.Within(b.path, a.path) {
+				fromRoot := a.fromRoot != b.fromRoot
+				return c.where(fromRoot, fmt.Sprintf("grants %s and %s, which overlap: declare one (files.write also reads)", a.door, b.door)), fromRoot
+			}
+		}
+	}
+	return "", false
+}
+
+func (c extensionCheck) where(fromRoot bool, problem string) string {
+	if !fromRoot {
+		return problem
+	}
+	return problem + fmt.Sprintf(", in a session rooted at %s", c.root)
+}
+
+func realOr(dir string) string {
+	if real, ok := contain.RealPath(dir); ok {
+		return real
+	}
+	return dir
+}
+
+var processExtensionLoader = sync.OnceValue(func() agentports.ExtensionLoader { return wazero.New() })
+
+type startedExtensions struct {
+	notices []string
+}
+
+func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg configs.Config, root string) (startedExtensions, error) {
+	var started startedExtensions
+	check, err := newExtensionCheck(cfg, root, false)
+	if err != nil {
+		return started, err
+	}
+	for _, entry := range cfg.User.Extensions {
+		if !entry.Enabled {
+			continue
+		}
+		loaded, err := loader.Load(ctx, entry.Name, entry.Module, entry.SHA256)
+		if failed, ok := errors.AsType[*agentdomain.ExtensionError](err); ok && failed.Failure == agentdomain.ExtensionNotStarted {
+			started.notices = append(started.notices, notStartedNotice(entry.Name, failed.Problem))
+			continue
+		}
+		if err != nil {
+			return started, usageError{err.Error()}
+		}
+		v := check.verdict(entry, loaded.Description)
+		if v.refused != nil {
+			return started, usageError{v.refused.Error()}
+		}
+		started.notices = append(started.notices, v.warnings...)
+		if v.notStarted != "" {
+			started.notices = append(started.notices, notStartedNotice(entry.Name, v.notStarted))
+		}
+	}
+	return started, nil
+}
+
+func notStartedNotice(name, problem string) string {
+	return fmt.Sprintf("extension %s is unavailable for this session: it %s", name, problem)
+}
