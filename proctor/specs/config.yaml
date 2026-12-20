@@ -814,6 +814,60 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: cfg-23-own-folders-linked-from-outside
+    name: with ZEST_HOME, XDG_CONFIG_HOME or XDG_STATE_HOME set to a symbolic link outside the project that leads into it, or the session root reached through a link while ZEST_HOME names the real folder inside it, zest --print refuses to start with exit 2, naming the variable as written and the session root, creates nothing in the project and sends nothing
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never sent for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: home-linked
+        do: zest.run
+        with: { command: print-own-home, args: [outside-link, "c23-${run.id}-h", "Start with the home linked in ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: ZEST_HOME is ", "/zest-home/c23-${run.id}-h-link, inside the session root ", "the allowlist, autopilot and hooks", "set ZEST_HOME to a folder outside the project"]
+      - id: home-left-empty
+        do: files.read
+        with: { root: project, path: "c23-${run.id}-h/sessions" }
+        expect: { equal: { $.exists: false } }
+      - id: config-linked
+        do: zest.run
+        with: { command: print-own-home, args: [xdg-config-link, "c23-${run.id}-c", "Start with the config folder linked in ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: XDG_CONFIG_HOME puts Zest's config folder at ", "/zest-home/c23-${run.id}-c-link/zest, inside the session root ", "set XDG_CONFIG_HOME to a folder outside the project"]
+      - id: state-linked
+        do: zest.run
+        with: { command: print-own-home, args: [xdg-state-link, "c23-${run.id}-s", "Start with the state folder linked in ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: XDG_STATE_HOME puts Zest's state folder at ", "/zest-home/c23-${run.id}-s-link/zest, inside the session root ", "set XDG_STATE_HOME to a folder outside the project"]
+      - id: state-left-empty
+        do: files.read
+        with: { root: project, path: "c23-${run.id}-s/zest" }
+        expect: { equal: { $.exists: false } }
+      - id: root-linked
+        do: zest.run
+        with: { command: print-own-home, args: [root-link, "c23-${run.id}-r", "Start from the linked root ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains:
+            $.stderr_text: ["zest: ZEST_HOME is ", "/c23-${run.id}-r, inside the session root ", "set ZEST_HOME to a folder outside the project"]
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
   - id: cfg-21-get
     name: zest config get prints the effective value of one key as zest config show prints it, a provider key of a provider not in use included, and refuses an unknown key, schema_version and a list with exit 2, printing nothing on stdout
     steps:
