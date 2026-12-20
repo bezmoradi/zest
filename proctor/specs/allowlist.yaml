@@ -1037,6 +1037,7 @@ tables:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[1].tool_use_id": "toolu_sim_${first}_1"
+            "$.entries[1].body.messages[2].content[1].content": "exit code: 0\nstdout: empty\nstderr: empty"
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
           absent: ["$.entries[1].body.messages[2].content[1].is_error"]
     columns: [case, key, cmd]
