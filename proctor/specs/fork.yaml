@@ -1,6 +1,6 @@
 scenarios:
   - id: fork-01-fork-and-undo
-    name: /fork lists the user's earlier prompts newest first; /fork <n> with file changes after that prompt asks whether to undo them; /fork <n> undo undoes them in the original session, starts a new session whose journal names the original and the prompt, whose first request holds exactly the turns before that prompt and tells the model what was undone, puts the prompt in the input, and /sessions marks it as a fork
+    name: /fork lists the user's earlier prompts newest first; /fork <n> with file changes after that prompt asks whether to undo them; /fork <n> undo undoes them in the original session, starts a new session whose journal names the original and the prompt, whose first request holds exactly the turns before that prompt and tells the model what was undone, puts the prompt in the input, /export shows that note as a message from Zest before the prompt, and /sessions marks it as a fork
     steps:
       - id: answer
         do: anthropic.respond
@@ -123,7 +123,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Changed files  +"Second fork01 ${run.id}" at [0-9]{2}:[0-9]{2}:[0-9]{2}\n    Forking starts a new session.*' }
+          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Task  +Second fork01 ${run.id} · [0-9]{2}:[0-9]{2}:[0-9]{2}\n    Forking starts a new session.*' }
       - id: two-still
         do: files.read
         with: { root: project, path: "fork01-${run.id}/two.txt" }
@@ -174,7 +174,7 @@ scenarios:
           length: { "$.entries[4].body.messages": 5 }
           contains:
             "$.entries[4].body.messages[4].content[0].text":
-              - "Zest note: the user undid your earlier task \"Second fork01 ${run.id}\", so its file changes are gone. These files went back to how they were before it: two.txt."
+              - "Zest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\nSecond fork01 ${run.id}"
               - "Second fork01 ${run.id}"
             "$.entries[4].body.messages[0].content[0].text": "First fork01 ${run.id}"
       - id: fork-journal
@@ -194,6 +194,30 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Forked answer fork01 ${run.id}\..*\n / for commands.*' }
+      - id: type-export
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/export fork01.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-export
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ exported the conversation to " }
+      - id: export-file
+        do: files.read
+        with: { root: project, path: "fork01-${run.id}/fork01.md" }
+        expect:
+          contains:
+            $.text:
+              - "- Model: Opus 5.5\n"
+              - "## You\n\nFirst fork01 ${run.id}\n"
+              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.5\n\nForked answer fork01 ${run.id}.\n"
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }
@@ -211,7 +235,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\(fork of ${original}\).*' }
 
   - id: fork-02-fork-keep-files
-    name: /fork in a session with no earlier prompt says so; /fork <n> keep starts the new session without touching the files or a byte of the original journal; arguments it doesn't take get its usage; and zest sessions list marks the fork with the session it came from
+    name: /fork in a session with no earlier prompt says so; /fork <n> keep starts the new session without touching the files or a byte of the original journal; arguments it doesn't take, a word in place of the number included, get its usage; and the fork, kept out of zest sessions list until its first prompt, is then listed with the session it came from
     steps:
       - id: state
         do: zest.run
@@ -315,6 +339,22 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list" }
+      - id: type-word
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-word
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: word-usage
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\n› /fork x\n✗ usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list\n.*" }
+          excludes: { $.stdout_text: "there is no prompt x" }
       - id: type-out
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 9"] }

@@ -235,6 +235,9 @@ func (m *model) configuredName(id string) string {
 			return c.Name
 		}
 	}
+	if m.cfg.ModelName != nil {
+		return m.cfg.ModelName(id)
+	}
 	return id
 }
 

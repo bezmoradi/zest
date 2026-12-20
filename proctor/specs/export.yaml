@@ -1,6 +1,6 @@
 scenarios:
   - id: exp-001-export
-    name: /export writes the conversation as Markdown to exports/zest-<session-id>.md in Zest's state folder, made with mode 0700, with mode 0600 and the full path on screen, the model's text sanitized and each command exactly as it was approved, escapes shown, and never overwrites a file; /export <file> names a file in the current folder
+    name: /export writes the conversation as Markdown, naming the model as the session list does, to exports/zest-<session-id>.md in Zest's state folder, made with mode 0700, with mode 0600 and the full path on screen, the model's text sanitized and each command exactly as it was approved, escapes shown, and never overwrites a file; /export <file> names a file in the current folder
     steps:
       - id: answer
         do: anthropic.respond
@@ -87,6 +87,7 @@ scenarios:
           contains:
             $.text:
               - "# Zest session ${id}\n"
+              - "- Model: Opus 5.5\n"
               - "## You\n\nExport prompt ${run.id}\n"
               - "echo exported-${run.id} # \\u001b]0;t-${run.id}\\u0007"
               - "exit 0"

@@ -95,6 +95,7 @@ type Config struct {
 	Reload        func() (Reloaded, error)
 	SaveModel     func(id string) error
 	Models        []ModelChoice
+	ModelName     func(id string) string
 	Settings      Settings
 	EffortLevels  []string
 	Effort        agentports.EffortSwitch

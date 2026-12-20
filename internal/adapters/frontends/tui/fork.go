@@ -52,7 +52,8 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 		m.openPicker(settingFork)
 		return nil
 	}
-	if len(args) > 2 || (len(args) == 2 && args[1] != forkKeep && args[1] != forkUndo) {
+	n, err := strconv.Atoi(args[0])
+	if err != nil || len(args) > 2 || (len(args) == 2 && args[1] != forkKeep && args[1] != forkUndo) {
 		m.commitUsage(forkUsage)
 		return nil
 	}
@@ -60,8 +61,7 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	n, err := strconv.Atoi(args[0])
-	if err != nil || n < 1 || n > len(points) {
+	if n < 1 || n > len(points) {
 		m.commitUsage("there is no prompt " + m.sanitize(args[0]) + " to fork from: /fork lists prompts 1 to " + strconv.Itoa(len(points)))
 		return nil
 	}
@@ -106,7 +106,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
-	return m.openFork(f, done.Notice)
+	return m.openFork(f, done.ForkNotice())
 }
 
 func (m *model) openFork(f *forkOpening, notice string) tea.Cmd {
@@ -123,7 +123,7 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	rows := []reportRow{m.undoRow("From", strconv.Itoa(point.N)+" · "+m.sanitize(point.FirstLine()), m.th.plain)}
 	var changes []reportRow
 	for _, u := range after {
-		changes = append(changes, m.undoRow("Changed files", m.reveal(u.Named())+" at "+u.At.Local().Format("15:04:05"), m.th.plain))
+		changes = append(changes, m.undoRow("Task", m.reveal(u.Line())+" · "+u.At.Local().Format("15:04:05"), m.th.plain))
 	}
 	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; /fork " + n + " keep leaves the files as they are."
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})

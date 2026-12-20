@@ -224,7 +224,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/nonexistent/sh05$.*' }
+          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +/nonexistent/sh05$.*' }
           excludes: { $.stdout_text: damaged }
       - id: resume
         do: zest.run

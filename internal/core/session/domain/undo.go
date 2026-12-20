@@ -131,15 +131,39 @@ type UndoneSince struct {
 	Failed    []string
 	Unchecked []string
 	Blocked   *CantUndoError
-	Notice    string
 }
 
-func (u *UndoneSince) Add(target Undoable, r UndoRecord) {
+func (u *UndoneSince) Add(r UndoRecord) {
 	u.Changed = append(u.Changed, r.Changed()...)
 	u.Left = append(u.Left, r.Left...)
 	u.Failed = append(u.Failed, r.Failed...)
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
-	u.Notice = JoinNotices(u.Notice, UndoNotice(target, r))
+}
+
+func (u UndoneSince) ForkNotice() string {
+	if len(u.Changed)+len(u.Left)+len(u.Failed)+len(u.Unchecked) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Zest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it.")
+	writeFileGroups(&b, u.Changed, u.Failed, u.Unchecked, u.Left, "")
+	b.WriteString(" Read a file again before you rely on its content.")
+	return b.String()
+}
+
+func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []string, before string) {
+	if len(changed) > 0 {
+		fmt.Fprintf(b, " These files went back to how they were%s: %s.", before, strings.Join(changed, ", "))
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(b, " These files are still not as they were%s: %s.", before, strings.Join(failed, ", "))
+	}
+	if len(unchecked) > 0 {
+		fmt.Fprintf(b, " Zest couldn't check whether these files went back: %s.", strings.Join(unchecked, ", "))
+	}
+	if len(left) > 0 {
+		fmt.Fprintf(b, " These files had changed since and were left as they are: %s.", strings.Join(left, ", "))
+	}
 }
 
 func UndoNotice(u Undoable, r UndoRecord) string {
@@ -149,18 +173,7 @@ func UndoNotice(u Undoable, r UndoRecord) string {
 	} else {
 		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
 	}
-	if paths := r.Changed(); len(paths) > 0 {
-		fmt.Fprintf(&b, " These files went back to how they were before it: %s.", strings.Join(paths, ", "))
-	}
-	if len(r.Failed) > 0 {
-		fmt.Fprintf(&b, " These files are still not as they were before it: %s.", strings.Join(r.Failed, ", "))
-	}
-	if len(r.Unchecked) > 0 {
-		fmt.Fprintf(&b, " Zest couldn't check whether these files went back: %s.", strings.Join(r.Unchecked, ", "))
-	}
-	if len(r.Left) > 0 {
-		fmt.Fprintf(&b, " These files had changed since and were left as they are: %s.", strings.Join(r.Left, ", "))
-	}
+	writeFileGroups(&b, r.Changed(), r.Failed, r.Unchecked, r.Left, " before it")
 	b.WriteString(" Read a file again before you rely on its content.")
 	return b.String()
 }
@@ -173,7 +186,10 @@ func firstLine(s string) string {
 	return line
 }
 
-var ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
+var (
+	ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
+	ErrAllUndone     = errors.New("every task in this session that changed files is undone, so there is nothing left to undo")
+)
 
 type CantUndoError struct {
 	Target Undoable

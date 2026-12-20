@@ -209,6 +209,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingReview:         pendingReview(sess.State.PendingReview),
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
+		Undone:                sess.State.Undone,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 		Builder:               settings.Builder,

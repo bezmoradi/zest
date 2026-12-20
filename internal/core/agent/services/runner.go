@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -85,6 +86,7 @@ type Config struct {
 	PendingReview         string
 	PendingUndo           string
 	Undoable              []session.Undoable
+	Undone                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
 	Builder               bool
@@ -148,6 +150,7 @@ type Runner struct {
 	builderFresh     bool
 	builderUndo      string
 	lastPolicy       *session.Policy
+	undone           bool
 	parent           *Runner
 	lent             *domain.Budget
 }
@@ -198,6 +201,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingReview:    cfg.PendingReview,
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
+		undone:           cfg.Undone,
 		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
@@ -325,24 +329,22 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
-	if attached := rn.takeReview(); attached != "" {
-		sent, typed = attached+"\n\n"+prompt.Text, prompt.Shown()
+	var notes []string
+	for _, note := range []string{rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+		if note != "" {
+			notes = append(notes, note)
+		}
 	}
-	if notice := rn.takeReadOnlyNotice(); notice != "" {
-		sent, typed = notice+"\n\n"+sent, prompt.Shown()
-	}
-	if notice := rn.takeBuilderNotice(); notice != "" {
-		sent, typed = notice+"\n\n"+sent, prompt.Shown()
-	}
-	if undone := rn.takeUndoNotice(); undone != "" {
-		sent, typed = undone+"\n\n"+sent, prompt.Shown()
+	note := strings.Join(notes, "\n\n")
+	if note != "" {
+		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
 		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock())
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock())
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Images: prompt.Images}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {

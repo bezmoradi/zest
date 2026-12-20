@@ -173,7 +173,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
       - id: journal-file
         do: files.tree
         with: { root: state, path: "keys/un01-${run.id}/sessions", depth: 1 }
@@ -335,7 +335,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
       - id: a-back
         do: files.read
         with: { root: project, path: "un02-${run.id}/a.txt" }
@@ -2170,7 +2170,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2793,7 +2793,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  back as before: p/z/y\.txt\n\n› /undo\n  no task in this session changed files, so there is nothing to undo\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  back as before: p/z/y\.txt\n\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n.*' }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

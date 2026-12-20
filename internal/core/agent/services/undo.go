@@ -79,6 +79,9 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, err
 	}
 	i, running := r.undoOffered()
+	if i < 0 && running < 0 && r.undone {
+		return session.Undoable{}, nil, session.ErrAllUndone
+	}
 	if i < 0 && running < 0 {
 		return session.Undoable{}, nil, session.ErrNothingToUndo
 	}
@@ -128,6 +131,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	r.mu.Lock()
 	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
+		r.undone = true
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
 	if r.builder != nil || r.builderResume != nil || r.builderFresh {
@@ -141,7 +145,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 	var done session.UndoneSince
 	for {
 		plan, err := r.PlanUndo(ctx)
-		if errors.Is(err, session.ErrNothingToUndo) {
+		if errors.Is(err, session.ErrNothingToUndo) || errors.Is(err, session.ErrAllUndone) {
 			return done, nil
 		}
 		if cant, ok := errors.AsType[*session.CantUndoError](err); ok {
@@ -158,7 +162,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 		}
 		rec, err := r.Undo(ctx, plan, false)
 		if len(rec.Changed())+len(rec.Left)+len(rec.Failed)+len(rec.Unchecked) > 0 {
-			done.Add(plan.Target, rec)
+			done.Add(rec)
 		}
 		switch {
 		case err != nil:

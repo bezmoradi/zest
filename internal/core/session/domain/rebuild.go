@@ -40,6 +40,7 @@ type Resumed struct {
 	BuilderFresh                 bool
 	BuilderUndo                  string
 	Policy                       *Policy
+	Undone                       bool
 }
 
 const contextLimitReason = "context_limit"
@@ -258,6 +259,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	}
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
+	r.Undone = undo.undone
 	if err := r.rebuildBuilder(builder); err != nil {
 		return Resumed{}, err
 	}
@@ -409,6 +411,7 @@ func (n *nestedCalls) running() []PendingCall {
 
 type taskLog struct {
 	tasks      []Undoable
+	undone     bool
 	open       map[string]bool
 	ran        map[string]bool
 	background map[string]string
@@ -453,6 +456,7 @@ func (u *taskLog) apply(e Entry) {
 	case RecordUndo:
 		if e.Undo.Finished() {
 			u.tasks = slices.DeleteFunc(u.tasks, func(t Undoable) bool { return t.ID == e.Undo.ID })
+			u.undone = true
 		}
 	}
 }

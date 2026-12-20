@@ -259,6 +259,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:        reload.reload,
 		SaveModel:     reload.saveModel,
 		Models:        uiModels(cfg),
+		ModelName:     modelDisplayName,
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  providerWirings[cfg.Provider].efforts,
 		Effort:        effortSwitch(provider),

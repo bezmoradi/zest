@@ -80,9 +80,9 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	for _, s := range summaries {
 		when := "-"
 		if !s.LastActivity.IsZero() {
-			when = s.LastActivity.Local().Format("2006-01-02 15:04")
+			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
-		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(s.Model), sanitizer.Reveal(s.Root))
+		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sanitizer.Reveal(s.Root))
 		if s.Unreadable != "" {
 			line += "\t(" + sanitizer.Sanitize(s.Unreadable) + ")"
 		} else if s.ForkedFrom != "" {

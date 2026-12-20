@@ -357,7 +357,7 @@ func (m *model) folderSessions() ([]session.Summary, error) {
 func (m *model) sessionCols(s session.Summary) []string {
 	when := "-"
 	if !s.LastActivity.IsZero() {
-		when = s.LastActivity.Local().Format("2006-01-02 15:04")
+		when = s.LastActivity.UTC().Format(session.ListTime)
 	}
 	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
 	if s.Unreadable != "" {

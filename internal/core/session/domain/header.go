@@ -139,6 +139,8 @@ func FirstLine(text string, maxRunes int) string {
 	return line
 }
 
+const ListTime = "2006-01-02 15:04 UTC"
+
 type Retained struct {
 	Deleted []string
 	Orphans []string

@@ -249,6 +249,17 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 	return models
 }
 
+func modelDisplayName(id string) string {
+	for _, w := range providerWirings {
+		for _, c := range w.models() {
+			if c.id == id {
+				return strings.TrimPrefix(c.name, tui.VendorPrefix)
+			}
+		}
+	}
+	return id
+}
+
 func welcomeDefaults(cfg configs.Config) string {
 	limit := "No spending limit"
 	if cfg.MaxRunCostMicroUSD > 0 {

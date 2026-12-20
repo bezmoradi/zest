@@ -44,6 +44,7 @@ type wireEntry struct {
 	AddedMCP    string         `json:"added_mcp_tool,omitzero"`
 	Text        *string        `json:"text,omitzero"`
 	Typed       string         `json:"typed,omitzero"`
+	Note        string         `json:"note,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`

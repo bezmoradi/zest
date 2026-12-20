@@ -377,7 +377,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +ROOT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +claude-opus-5-5 +/[^\n]*/run/project\n.*' }
+          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +ROOT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC +Opus 5\.5 +/[^\n]*/run/project\n.*' }
           excludes: { $.stdout_text: [FIRST PROMPT, "List me ${run.id}"] }
       - id: journal-before-rm
         do: files.read
@@ -520,7 +520,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/[^ \n]*$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +/[^ \n]*$.*' }
       - id: v1-before
         do: files.read
         with: { root: state, path: sessions/f32-v1.jsonl }
@@ -604,14 +604,14 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v6 +[0-9-]+ [0-9:]+ +\(written by a newer version of Zest \(journal schema version 6; this Zest reads version [0-9]+\)\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v6 +[0-9-]+ [0-9:]+ UTC +\(written by a newer version of Zest \(journal schema version 6; this Zest reads version [0-9]+\)\)$.*' }
           excludes: { $.stdout_text: "(damaged: written by" }
       - id: list-damaged
         do: zest.run
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f33-damaged +[0-9-]+ [0-9:]+ +\(damaged: line 1: [^()\n]+\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f33-damaged +[0-9-]+ [0-9:]+ UTC +\(damaged: line 1: [^()\n]+\)$.*' }
           excludes: { $.stdout_text: "damaged: damaged" }
       - id: newer-unchanged
         do: files.read

@@ -160,7 +160,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 	h := l.Header
 	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
 	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
-	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(h.Model))
+	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(modelName(h.Model)))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	current := h.Model
 	for _, e := range l.Entries {
@@ -169,6 +169,9 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 		}
 		switch e.Type {
 		case session.RecordUserMessage:
+			if e.Note != "" {
+				section(&b, "## Zest", s.Sanitize(e.Note))
+			}
 			section(&b, "## You", s.Sanitize(e.Prompt()))
 			for _, img := range e.Images {
 				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.Sanitize(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
@@ -197,7 +200,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			section(&b, "## Zest", s.Sanitize(e.Text))
 		case session.RecordModelChanged:
 			current = e.Model
-			section(&b, "", "*The model changed to "+s.Sanitize(e.Model)+".*")
+			section(&b, "", "*The model changed to "+s.Sanitize(modelName(e.Model))+".*")
 		case session.RecordRunCancelled:
 			section(&b, "", "*Stopped.*")
 		case session.RecordRunFailed:
