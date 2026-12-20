@@ -216,3 +216,78 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, "$.entries[3].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call, so it never ran." }
+
+  - id: ext-157
+    name: "at 80 columns, /permissions lists permissions.allow_extension_tools under extension, an entry whose extension's SHA-256 changed as changed, will ask again and one no extension offers as such, and the rules panel lists both entries and removes one from the config file"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-157-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}\n\n[permissions]\nallow_extension_tools = [{ tool = \"x_x__run\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }, { tool = \"x_gone__run\", sha256 = \"1111111111111111111111111111111111111111111111111111111111111111\" }]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "e157-${run.id}", "--config=../zest-home/wx/ext-157-${run.id}/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\n  extension     \"x_x__run\"\n  extension     \"x_gone__run\"\nEnter on an entry removes it after asking;"] }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    mcp           none\n\n    extension     x_x__run · changed, will ask again\n    extension     x_gone__run · no extension in this session offers it\n\n    session       none\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: confirm
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove \"x_gone__run\" from permissions.allow_extension_tools?"] }
+      - id: remove
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ removed \"x_gone__run\" from permissions.allow_extension_tools\n"] }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "wx/ext-157-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["x_x__run"] }
+          excludes: { $.text: [x_gone__run] }

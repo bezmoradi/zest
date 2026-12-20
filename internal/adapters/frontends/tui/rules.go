@@ -23,8 +23,8 @@ const (
 
 var (
 	ruleLists = []string{"allow", "deny", "ask"}
-	ruleKeys  = []string{"permissions.allow", "permissions.deny", "permissions.ask", "permissions.allow_mcp_tools"}
-	ruleNames = map[string]string{"permissions.allow": "allow", "permissions.deny": "deny", "permissions.ask": "ask", "permissions.allow_mcp_tools": "mcp"}
+	ruleKeys  = []string{"permissions.allow", "permissions.deny", "permissions.ask", "permissions.allow_mcp_tools", "permissions.allow_extension_tools"}
+	ruleNames = map[string]string{"permissions.allow": "allow", "permissions.deny": "deny", "permissions.ask": "ask", "permissions.allow_mcp_tools": "mcp", "permissions.allow_extension_tools": "extension"}
 )
 
 type ruleEntry struct {

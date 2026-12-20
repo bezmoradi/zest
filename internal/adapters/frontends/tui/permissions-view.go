@@ -7,9 +7,10 @@ import (
 const (
 	permissionsCommandName = "/permissions"
 	permissionsAbout       = "Add or remove a rule in the panel below or with zest permissions add and remove; a change made to the config file by hand applies after /reload."
-	mcpToolOK              = "ok"
-	mcpToolChanged         = "changed, will ask again"
+	allowedToolOK          = "ok"
+	allowedToolChanged     = "changed, will ask again"
 	mcpToolNotOffered      = "no running server offers it now"
+	extensionNotOffered    = "no extension in this session offers it"
 	isolateOnText          = "in a container (--isolate)"
 	isolateOffText         = "on this computer, with your account's permissions"
 	permissionsNoEntry     = "none"
@@ -23,19 +24,20 @@ type PermissionEntry struct {
 	Source string
 }
 
-type MCPToolState struct {
+type AllowedToolState struct {
 	Tool    string
 	Offered bool
 	Changed bool
 }
 
 type PermissionsView struct {
-	Isolate  bool
-	Session  []permission.Entry
-	Allow    []PermissionEntry
-	Deny     []PermissionEntry
-	Ask      []PermissionEntry
-	MCPTools []MCPToolState
+	Isolate        bool
+	Session        []permission.Entry
+	Allow          []PermissionEntry
+	Deny           []PermissionEntry
+	Ask            []PermissionEntry
+	MCPTools       []AllowedToolState
+	ExtensionTools []AllowedToolState
 }
 
 func (m *model) permissionsCommand(args []string) {
@@ -61,7 +63,8 @@ func (m *model) permissionsCommand(args []string) {
 		m.entryRows("allow", view.Allow),
 		m.entryRows("deny", view.Deny),
 		m.entryRows("ask", view.Ask),
-		m.mcpRows(view.MCPTools),
+		m.allowedToolRows("mcp", mcpToolNotOffered, view.MCPTools),
+		m.allowedToolRows("extension", extensionNotOffered, view.ExtensionTools),
 		m.sessionRows(view.Session),
 	}
 	var always []reportRow
@@ -109,22 +112,22 @@ func (m *model) source(source string) string {
 	return shortPath(m.reveal(source), m.home)
 }
 
-func (m *model) mcpRows(tools []MCPToolState) []reportRow {
+func (m *model) allowedToolRows(list, notOffered string, tools []AllowedToolState) []reportRow {
 	th := m.th
 	if len(tools) == 0 {
-		return []reportRow{{cols: []span{{"mcp", th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{list, th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(tools))
 	for _, t := range tools {
-		status, style := mcpToolOK, th.success
+		status, style := allowedToolOK, th.success
 		switch {
 		case !t.Offered:
-			status, style = mcpToolNotOffered, th.muted
+			status, style = notOffered, th.muted
 		case t.Changed:
-			status, style = mcpToolChanged, th.warning
+			status, style = allowedToolChanged, th.warning
 		}
 		rows = append(rows, reportRow{
-			cols:  []span{{"mcp", th.accentRegular}},
+			cols:  []span{{list, th.accentRegular}},
 			value: []span{{m.reveal(t.Tool), th.command}, {separator, th.muted}, {status, style}},
 		})
 	}
