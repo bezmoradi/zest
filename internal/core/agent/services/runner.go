@@ -242,6 +242,9 @@ type run struct {
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
+	if err := r.CanSend(prompt); err != nil {
+		return refusedEnd(err)
+	}
 	return r.execute(ctx, func(rn *run) domain.RunEnd {
 		rn.prompt = prompt.Shown()
 		return rn.loop(prompt)

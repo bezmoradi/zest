@@ -28,15 +28,27 @@ func (rn *run) warnOverhead() error {
 	}
 	rn.overheadChecked = true
 	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)
-	texts := []string{domain.SystemFor(rn.cfg.System, rn.mode()), rn.instructionsText(), rn.cfg.Skills}
-	for _, t := range rn.offered {
-		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
-	}
-	overhead := domain.EstimateTextTokens(texts...)
+	overhead := rn.overheadTokens(rn.mode(), rn.offered)
 	if trigger == 0 || overhead*2 < trigger {
 		return nil
 	}
 	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.OverheadNotice(overhead, trigger)})
+}
+
+func (r *Runner) overheadTokens(mode domain.ToolMode, offered []conversation.ToolSpec) int64 {
+	texts := []string{domain.SystemFor(r.cfg.System, mode), r.instructionsText(), r.cfg.Skills}
+	for _, t := range offered {
+		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
+	}
+	return domain.EstimateTextTokens(texts...)
+}
+
+func (r *Runner) CanSend(prompt domain.Prompt) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	mode := r.toolMode()
+	overhead := r.overheadTokens(mode, r.offeredTools(slices.Clone(r.tools), mode))
+	return domain.CheckPromptSize(prompt, overhead, r.deps.Provider.ContextWindow(r.cfg.Model), r.cfg.Model)
 }
 
 func (rn *run) nextRequestSize() (int64, int64) {

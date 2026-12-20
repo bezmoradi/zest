@@ -74,6 +74,8 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 | `resource_link` | A line naming the link and its URI; the model reads it with its tools if it needs it. |
 | `audio` and anything else | Refused with `-32602`. |
 
+A prompt that by Zest's estimate can't fit in the model's context window even after compaction is refused with `-32602`, naming its estimated size and the window, and nothing is sent ([Compaction](config.md#compaction)).
+
 A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit: each reviewer, the merge and each adjudicator is a `tool_call_update` named `review`, kind `other`, titled `<name> reviewer`, `merge` or `adjudicator: <claim>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: The model gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
 
 ## What the editor sees

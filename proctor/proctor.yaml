@@ -160,6 +160,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        openai-stdin-file:
+          program: /bin/sh
+          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "openai-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec zest --print "$@" <"$f"', openai-stdin-file]
+          kind: act
+          targets: [model]
+          extra_args: 22
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-no-home:
           program: /bin/sh
           args: [-c, 'unset HOME; exec zest --print "$@"', print-no-home]

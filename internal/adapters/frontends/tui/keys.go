@@ -258,6 +258,12 @@ func (m *model) submit(queue bool) tea.Cmd {
 		}
 	}
 	full := m.expandPastes(text)
+	if !slash && m.session.Runner != nil {
+		if err := m.session.Runner.CanSend(agentdomain.Prompt{Text: full, Images: att.images}); err != nil {
+			m.commitError(m.sanitize(err.Error()))
+			return nil
+		}
+	}
 	m.input.Reset()
 	m.pastes = nil
 	m.menuClosed = ""

@@ -225,6 +225,15 @@ paste)
 	t set-buffer -b zest-paste -- "$1"
 	t paste-buffer -p -d -b zest-paste -t "$pane"
 	;;
+paste-file)
+	[ $# -eq 1 ] || fail "usage: paste-file SESSION FILE"
+	case $1 in
+	'' | /* | .. | ../* | */.. | */../*) fail "a file is a path below the project folder, not '$1'" ;;
+	esac
+	[ -f "$PWD/$1" ] || fail "no file $1"
+	t load-buffer -b zest-paste -- "$PWD/$1"
+	t paste-buffer -p -d -b zest-paste -t "$pane"
+	;;
 resize)
 	size "$@"
 	t resize-window -t "$pane" -x "$1" -y "$2"

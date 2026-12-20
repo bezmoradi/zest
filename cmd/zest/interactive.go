@@ -116,7 +116,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, true)
+	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg)
 	tw, err := newTraceWriter(opts.trace, cfg.Paths)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -696,6 +696,10 @@ func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.Run
 
 func (r loggedRunner) CanRetry() error {
 	return r.runner.CanRetry()
+}
+
+func (r loggedRunner) CanSend(prompt agentdomain.Prompt) error {
+	return r.runner.CanSend(prompt)
 }
 
 func (r loggedRunner) CanCompact() error {

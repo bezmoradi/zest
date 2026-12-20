@@ -25,6 +25,8 @@ const (
 	doneMarker    = "[DONE]"
 
 	contextLengthExceeded = "context_length_exceeded"
+	stringAboveMaxLength  = "string_above_max_length"
+	stringTooLong         = "string too long"
 	webSearchMicroUSD     = 10_000
 )
 
@@ -131,7 +133,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
-		pe.Usage = asm.usage(body)
+		if !pe.DoesNotFit() {
+			pe.Usage = asm.usage(body)
+		}
 		if asm.forwarded && onText != nil {
 			onText(domain.TextDelta{Discard: true})
 		}
@@ -235,10 +239,26 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 
 func streamFailure(code string, message string) *domain.ProviderError {
 	kind := domain.ErrorServer
-	if code == contextLengthExceeded {
+	switch {
+	case code == contextLengthExceeded:
 		kind = domain.ErrorContextOverflow
+	case tooLong(code, message):
+		kind = domain.ErrorTooLarge
 	}
-	return &domain.ProviderError{Kind: kind, Message: "the stream reported an error: " + message}
+	reason := strings.TrimSpace(message)
+	switch {
+	case reason == "" && code == "":
+		reason = "no reason given"
+	case reason == "":
+		reason = code
+	case code != "":
+		reason = code + ": " + reason
+	}
+	return &domain.ProviderError{Kind: kind, Message: "the stream reported an error: " + reason}
+}
+
+func tooLong(code, message string) bool {
+	return code == stringAboveMaxLength || strings.Contains(message, stringTooLong)
 }
 
 func (s *assembled) response(requestID string, body []byte) (domain.Response, error) {
@@ -393,6 +413,8 @@ func (a *Adapter) statusError(res *http.Response, requestID string, key apiKey) 
 		pe.Kind = domain.ErrorTooLarge
 	case body.Error.Code == contextLengthExceeded:
 		pe.Kind = domain.ErrorContextOverflow
+	case status == http.StatusBadRequest && tooLong(body.Error.Code, body.Error.Message):
+		pe.Kind = domain.ErrorTooLarge
 	case status == http.StatusTooManyRequests && body.Error.Type == "insufficient_quota":
 		pe.Kind = domain.ErrorBilling
 	case status == http.StatusTooManyRequests:

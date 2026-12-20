@@ -281,6 +281,10 @@ func (s *sess) run(ctx context.Context, j *job) {
 			s.failed(j, err)
 			return
 		}
+		if err := s.host.Runner.CanSend(prompt); err != nil {
+			s.failed(j, invalidParams("Invalid params: %s", s.a.cfg.Sanitizer.Sanitize(err.Error())))
+			return
+		}
 		s.setState(stateRunning)
 		end = s.host.Runner.Run(ctx, prompt)
 	} else {

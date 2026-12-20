@@ -12,6 +12,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -91,7 +92,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg, false)
+	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg)
 	var opened sessionports.Opened
 	if resuming {
 		var code int
@@ -155,6 +156,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}()
 	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr, logger)
@@ -339,7 +343,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: "attached image " + p.Describe()}); err != nil {
 			return agentdomain.ExitError, fmt.Errorf("writing output: %w", err)
 		}
-		run.Images = append(run.Images, p.Image)
+	}
+	run.Images = preparedImages(attached)
+	if err := runner.CanSend(run); err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
 	end := runner.Run(ctx, run)
@@ -396,4 +403,12 @@ func printNotice(stderr io.Writer, text string) error {
 		return fmt.Errorf("writing a notice to stderr: %w", err)
 	}
 	return nil
+}
+
+func preparedImages(attached []conversation.Prepared) []conversation.Image {
+	images := make([]conversation.Image, 0, len(attached))
+	for _, p := range attached {
+		images = append(images, p.Image)
+	}
+	return images
 }

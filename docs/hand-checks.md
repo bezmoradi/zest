@@ -641,6 +641,13 @@ How fast the input answers during a long, code-heavy answer, and how long a resi
 - Steps: against Proctor's simulator, have the model stream an answer with ten 15 KB Go code blocks in 20-byte pieces while you type into the input; then, after a session with many such answers, resize the window once
 - Expected: what you type shows at once while the answer streams, and the reprint after the resize takes well under a second
 
+### HC-277: A prompt too large for the window over ACP
+
+The scripted ACP client takes its prompt from the spec's YAML, which can't hold a prompt the size of a context window.
+
+- Steps: with `provider.name = "openai"` in a fresh `ZEST_HOME`, a dummy `OPENAI_API_KEY` and `OPENAI_BASE_URL` pointing at Proctor's simulator, run `zest acp` from a script or an editor that sends `session/prompt` with a text block of 1,000,000 characters and 20 small PNG image blocks.
+- Expected: the answer is error `-32602` with `Invalid params: the prompt is too large to send: by Zest's estimate it is about …`, naming the 272,000-token window of `gpt-6.2-sol`; the simulator receives no `/v1/responses` request, and no session file is written.
+
 ## File and platform checks
 
 These need a case-insensitive file system, a file system fault or a platform that Proctor's runs don't have.

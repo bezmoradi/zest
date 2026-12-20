@@ -17,7 +17,6 @@ type SessionsConfig struct {
 	Files         executionports.FileEditor
 	Snapshots     ports.SnapshotStore
 	RetentionDays int
-	CreateLazily  bool
 }
 
 type Sessions struct {
@@ -60,21 +59,7 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 
 func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (ports.Journal, error) {
 	first := domain.Entry{Type: domain.RecordConfigSnapshot, Config: snapshot}
-	if s.cfg.CreateLazily {
-		return &lazyJournal{store: s.cfg.Store, header: header, first: first}, nil
-	}
-	journal, err := s.cfg.Store.Create(header)
-	if err != nil {
-		return nil, fmt.Errorf("creating the session journal: %w", err)
-	}
-	if err := journal.Append(first); err != nil {
-		err = fmt.Errorf("recording the session journal: %w", err)
-		if cerr := journal.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
-		}
-		return nil, err
-	}
-	return journal, nil
+	return &lazyJournal{store: s.cfg.Store, header: header, first: first}, nil
 }
 
 func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser ports.RecoveryChooser) (domain.RecoveryReport, error) {

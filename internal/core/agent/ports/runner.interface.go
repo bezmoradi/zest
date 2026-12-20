@@ -11,6 +11,7 @@ type Runner interface {
 	Retry(ctx context.Context) domain.RunEnd
 	Wake(ctx context.Context) domain.RunEnd
 	Compact(ctx context.Context, focus string) domain.RunEnd
+	CanSend(prompt domain.Prompt) error
 	CanRetry() error
 	CanCompact() error
 	Steer(text string) bool

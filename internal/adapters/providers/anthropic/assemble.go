@@ -29,8 +29,13 @@ type streamErrorEvent struct {
 }
 
 func (e *streamErrorEvent) Error() string {
-	if e.message == "" {
+	switch {
+	case e.message == "" && e.errType == "":
+		return "no reason given"
+	case e.message == "":
 		return e.errType
+	case e.errType == "":
+		return e.message
 	}
 	return e.errType + ": " + e.message
 }
