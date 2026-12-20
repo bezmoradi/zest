@@ -9,7 +9,7 @@ tables:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "echo first-${row.key}-${run.id}" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo secnd-${row.key}-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo later-${row.key}-${run.id}" } } } }
             - { anthropic: { text: "Probed ${row.key} ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -49,7 +49,7 @@ tables:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "echo first-${row.key}-${run.id}" } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo secnd-${row.key}-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo later-${row.key}-${run.id}" } } } }
             - { anthropic: { text: "Probed ${row.key} ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
