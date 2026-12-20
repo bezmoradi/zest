@@ -9,10 +9,11 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 MARKDOWNLINT_IMAGE := docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
 TYPOS_VERSION := 1.53.0
 INSTRUCTIONS_MAX_BYTES := 3700
+BINARY_MAX_BYTES := 57671680
 GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags pins changelog instructions fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags pins changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
 
 build:
 	@go build -o zest ./cmd/zest
@@ -46,6 +47,9 @@ changelog:
 instructions:
 	@go run -C tools/repocheck . instructions "$(CURDIR)" $(INSTRUCTIONS_MAX_BYTES)
 
+size: build
+	@bytes=$$(wc -c < zest | tr -d ' '); if [ "$$bytes" -gt $(BINARY_MAX_BYTES) ]; then echo "size: zest is $$bytes bytes, over BINARY_MAX_BYTES, $(BINARY_MAX_BYTES); find what grew before raising it"; exit 1; fi
+
 fix:
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix ./...) || exit 1; done
 
@@ -61,7 +65,7 @@ vuln:
 check:
 	@unformatted="$$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 gofmt -l)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go vet ./...) || { echo "check: go vet failed in $$m"; exit 1; }; done
-	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions
+	@$(MAKE) --no-print-directory lint arch-check pins fix-check tidy-check changelog instructions size
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \

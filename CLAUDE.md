@@ -15,7 +15,7 @@ Zest is a minimalist coding agent for the terminal, written in Go: one binary, `
 
 ```text
 make build        build ./zest
-make check        gofmt, go vet, golangci-lint, the comment, tag, architecture and pin checks, go fix, go mod tidy, the changelog and this file's size
+make check        gofmt, go vet, golangci-lint, the comment, tag, architecture and pin checks, go fix, go mod tidy, the changelog, this file's size and the binary's size
 make vuln         govulncheck on every Go module
 make cross-build  build and vet for every release target
 make audit        file hygiene, workflow lint, shellcheck, Markdown, spelling, links and the secret scan; needs Docker and typos
