@@ -44,6 +44,7 @@ const (
 	RecordForked              RecordType = "forked"
 	RecordSnapshotBefore      RecordType = "snapshot_before"
 	RecordSnapshotAfter       RecordType = "snapshot_after"
+	RecordExtensionRun        RecordType = "extension_run"
 )
 
 const (
@@ -59,6 +60,7 @@ const (
 	ActionToolbox   = "toolbox"
 	ActionBuild     = "build"
 	ActionBuildDiff = "build_diff"
+	ActionExtension = "extension"
 )
 
 const ShellStop = "stop"
@@ -98,6 +100,7 @@ type Entry struct {
 	Review       Review
 	Snapshot     string
 	Undo         UndoRecord
+	Extension    ExtensionRecord
 
 	Model    string
 	ReadOnly bool
@@ -288,6 +291,27 @@ type HookRecord struct {
 	HasExitCode bool
 	Truncated   bool
 	Output      string
+}
+
+var (
+	ExtensionRunKinds    = []string{"output_filter", "command_check", "edit_check", "tool"}
+	ExtensionRunStatuses = []string{"passed", "warned", "blocked", "kept", "replaced", "failed"}
+)
+
+const ExtensionRunFailed = "failed"
+
+type ExtensionRecord struct {
+	Entry      string
+	SHA256     string
+	Kind       string
+	Status     string
+	Reason     string
+	Detail     string
+	Message    string
+	DurationMS int64
+	InBytes    int64
+	OutBytes   int64
+	Original   string
 }
 
 type Setting struct {

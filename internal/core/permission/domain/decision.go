@@ -13,21 +13,23 @@ var (
 type Source string
 
 const (
-	SourceUser        Source = "user"
-	SourceAllowlist   Source = "allowlist"
-	SourceAutopilot   Source = "autopilot"
-	SourceNoChannel   Source = "no-approval-channel"
-	SourceCancelled   Source = "cancelled"
-	SourceIsolated    Source = "isolated"
-	SourceReadOnly    Source = "read-only"
-	SourceHook        Source = "hook"
-	SourceInsideRead  Source = "inside-project"
-	SourceDenyRule    Source = "deny-rule"
-	SourceSavedOutput Source = "saved-output"
-	SourceOwnShell    Source = "own-shell"
-	SourceOwnNotes    Source = "own-notes"
-	SourceSession     Source = "session-grant"
-	SourceBuilder     Source = "builder"
+	SourceUser          Source = "user"
+	SourceAllowlist     Source = "allowlist"
+	SourceAutopilot     Source = "autopilot"
+	SourceNoChannel     Source = "no-approval-channel"
+	SourceCancelled     Source = "cancelled"
+	SourceIsolated      Source = "isolated"
+	SourceReadOnly      Source = "read-only"
+	SourceHook          Source = "hook"
+	SourceInsideRead    Source = "inside-project"
+	SourceDenyRule      Source = "deny-rule"
+	SourceSavedOutput   Source = "saved-output"
+	SourceOwnShell      Source = "own-shell"
+	SourceOwnNotes      Source = "own-notes"
+	SourceSession       Source = "session-grant"
+	SourceBuilder       Source = "builder"
+	SourceExtension     Source = "extension"
+	SourceExtensionTool Source = "extension-tool"
 )
 
 type Decision struct {

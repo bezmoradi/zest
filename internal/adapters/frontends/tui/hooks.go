@@ -76,3 +76,21 @@ func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 		return append(lines, spans(span{"  " + glyphResult + " ", th.muted}, span{fit(status, m.width-4), style}))
 	}
 }
+
+func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
+	if run.Status == agentdomain.RunPassed || run.Status == agentdomain.RunKept {
+		return
+	}
+	text := m.sanitize(run.Line())
+	m.commit(func() string {
+		th := m.th
+		style := th.muted
+		switch run.Status {
+		case agentdomain.RunFailed, agentdomain.RunBlocked:
+			style = th.danger
+		case agentdomain.RunWarned:
+			style = th.warning
+		}
+		return strings.Join(gutter(span{glyphHook + " ", style}, "  ", wrapLines(text, m.width-2), style), "\n")
+	})
+}

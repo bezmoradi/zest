@@ -139,7 +139,7 @@ func newShell(ctx context.Context, cfg configs.Config, root string, kills *killS
 	return shell{runner: runner, info: info, host: runner, forget: []func(){forget}}, nil
 }
 
-func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
+func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder, extensions startedExtensions) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.EditTool = true
@@ -164,6 +164,9 @@ func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sa
 		return nil, err
 	}
 	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
+		return nil, err
+	}
+	if err := extensions.register(registry, hiddenKeys(ctx, cfg), sanitizer); err != nil {
 		return nil, err
 	}
 	return registry, nil

@@ -13,20 +13,21 @@ import (
 )
 
 const (
-	detailNoChannel   = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
-	detailNoTerminal  = "approval is unavailable: no terminal to ask on"
-	detailOffNoAsking = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
-	detailRepeat      = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
-	detailCancelled   = "the approval prompt was cancelled"
-	detailReadOnly    = "the skill tool only reads files inside a skill's folder"
-	detailInsideRead  = "a read inside the project"
-	detailExplore     = "the explore helper only reads and searches inside the project, and never asks"
-	detailBuild       = "the builder asks for each of its own calls"
-	detailBuildDiff   = "build_diff only reads the changes the builder made"
-	detailOwnShell    = "it only reads or stops a background shell this session started"
-	detailToolbox     = "a toolbox lookup only reads the list of tools Zest already has"
-	detailOwnNotes    = "it only writes this session's own notes, which Zest keeps in its state folder"
-	detailSavedOutput = "a read of this session's saved full output"
+	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
+	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
+	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
+	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailCancelled     = "the approval prompt was cancelled"
+	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
+	detailInsideRead    = "a read inside the project"
+	detailExplore       = "the explore helper only reads and searches inside the project, and never asks"
+	detailBuild         = "the builder asks for each of its own calls"
+	detailBuildDiff     = "build_diff only reads the changes the builder made"
+	detailOwnShell      = "it only reads or stops a background shell this session started"
+	detailToolbox       = "a toolbox lookup only reads the list of tools Zest already has"
+	detailOwnNotes      = "it only writes this session's own notes, which Zest keeps in its state folder"
+	detailSavedOutput   = "a read of this session's saved full output"
+	detailExtensionTool = "the extension holds no door, so its tool can only compute on what the model sends it"
 )
 
 var (
@@ -129,6 +130,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	}
 	if req.Action.Kind == domain.ActionBuild {
 		return domain.Decision{Allowed: true, Source: domain.SourceBuilder, Detail: detailBuild}, nil
+	}
+	if req.Action.Kind == domain.ActionExtension {
+		return domain.Decision{Allowed: true, Source: domain.SourceExtensionTool, Detail: detailExtensionTool}, nil
 	}
 	if req.Action.Kind == domain.ActionBuildDiff {
 		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailBuildDiff}, nil

@@ -55,6 +55,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.notice("info", ev.Text)
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
+	case agentdomain.EventExtensionRun:
+		s.extensionRun(ev.Extension)
 	case agentdomain.EventReview:
 		s.reviewProgress(ev.Review)
 	case agentdomain.EventWeb:
@@ -186,6 +188,10 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		m := action.MCP
 		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
 		u.RawInput = mcpArguments(m.Arguments)
+	case permission.ActionExtension:
+		x := action.Extension
+		u.Kind, u.Title = "other", "Call "+reveal(x.Tool)+" of the extension "+reveal(x.Entry)
+		u.RawInput = mcpArguments(x.Input)
 	case permission.ActionBuild:
 		u.Kind, u.Title = "other", "Build: "+firstLine(reveal(action.Task))
 		u.RawInput = map[string]string{"task": reveal(action.Task)}
@@ -355,6 +361,17 @@ func (s *sess) hookRun(h agentdomain.HookRun) {
 		text += ": " + line
 	}
 	s.notice("warning", text)
+}
+
+func (s *sess) extensionRun(run agentdomain.ExtensionRun) {
+	if run.Status == agentdomain.RunPassed || run.Status == agentdomain.RunKept {
+		return
+	}
+	level := "info"
+	if run.Status != agentdomain.RunReplaced {
+		level = "warning"
+	}
+	s.notice(level, "⚑ "+run.Line())
 }
 
 type readInput struct {

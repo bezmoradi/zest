@@ -30,6 +30,20 @@ func (s *Store) CreateOutput(sessionID, callID string) (io.WriteCloser, string, 
 	if err != nil {
 		return nil, "", err
 	}
+	return createPrivate(dir, callID)
+}
+
+func (s *Store) CreateOriginal(sessionID, callID string) (io.WriteCloser, string, error) {
+	if !domain.ValidSessionID(sessionID) {
+		return nil, "", fmt.Errorf("%q is %w", sessionID, domain.ErrInvalidID)
+	}
+	if err := privateFolder(s.originals); err != nil {
+		return nil, "", err
+	}
+	return createPrivate(filepath.Join(s.originals, sessionID), callID)
+}
+
+func createPrivate(dir, callID string) (io.WriteCloser, string, error) {
 	if !callIDPattern.MatchString(callID) {
 		return nil, "", fmt.Errorf("the call ID %q can't name a file", callID)
 	}

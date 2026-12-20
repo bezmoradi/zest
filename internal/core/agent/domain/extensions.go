@@ -98,7 +98,6 @@ const (
 type ExtensionError struct {
 	Entry   string
 	Failure ExtensionFailure
-	Reason  string
 	Problem string
 }
 
@@ -110,6 +109,6 @@ func RefuseExtension(entry, format string, args ...any) *ExtensionError {
 	return &ExtensionError{Entry: entry, Failure: ExtensionRefused, Problem: fmt.Sprintf(format, args...)}
 }
 
-func ExtensionDidNotStart(entry, reason, format string, args ...any) *ExtensionError {
-	return &ExtensionError{Entry: entry, Failure: ExtensionNotStarted, Reason: reason, Problem: fmt.Sprintf(format, args...)}
+func ExtensionDidNotStart(entry, format string, args ...any) *ExtensionError {
+	return &ExtensionError{Entry: entry, Failure: ExtensionNotStarted, Problem: fmt.Sprintf(format, args...)}
 }

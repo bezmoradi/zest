@@ -16,6 +16,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -27,6 +28,8 @@ const (
 )
 
 var hiddenSystemFolders = []string{"/proc", "/sys", "/dev"}
+
+var filteredSources = []string{agentdomain.SourceCommand, agentdomain.SourceRead}
 
 var fixedFilterSources = map[string]string{
 	"bash":         agentdomain.SourceCommand,
@@ -78,6 +81,9 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 		}
 		if !slices.Contains(d.Sources, source) {
 			return refuse("output_filter names the tool %s, of the source %s, which it doesn't declare; it declares %s", tool, source, strings.Join(d.Sources, ", "))
+		}
+		if !slices.Contains(filteredSources, source) {
+			return refuse("output_filter names the tool %s, of the source %s, which this Zest doesn't filter yet; it filters bash, command tools and read", tool, source)
 		}
 	}
 	grants := d.Doors
@@ -201,11 +207,42 @@ func realOr(dir string) string {
 	return dir
 }
 
-var processExtensionLoader = sync.OnceValue(func() agentports.ExtensionLoader { return wazero.New() })
+var processExtensionLoader = sync.OnceValue(wazero.New)
+
+var processExtensions = sync.OnceValue(func() *wazero.Session { return processExtensionLoader().NewSession() })
 
 type startedExtensions struct {
 	notices     []string
 	unavailable error
+	active      []agentdomain.ActiveExtension
+	offered     []offeredTools
+}
+
+type offeredTools struct {
+	extension agentdomain.ActiveExtension
+	tools     []agentdomain.ExtensionTool
+}
+
+func (s startedExtensions) register(registry agentports.ToolRegistry, keys []string, sanitizer contracts.Sanitizer) error {
+	for _, o := range s.offered {
+		for _, t := range o.tools {
+			if err := registry.Register(&extensionTool{session: processExtensions(), ext: o.extension, tool: t, keys: keys, sanitizer: sanitizer}); err != nil {
+				return fmt.Errorf("offering the tool %s of the extension %s: %w", t.Name, o.extension.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func activeExtension(entry configs.Extension, loaded agentdomain.LoadedExtension, unavailable string) agentdomain.ActiveExtension {
+	active := agentdomain.ActiveExtension{Name: entry.Name, SHA256: entry.SHA256, CheckTools: entry.Use.CheckTools, EditCheck: entry.Use.EditCheck, MaxInputBytes: loaded.Description.Resources.MaxInputBytes, Unavailable: unavailable}
+	if entry.Use.Filter {
+		active.FilterTools = entry.Use.FilterTools
+	}
+	if !entry.Use.Check {
+		active.CheckTools = nil
+	}
+	return active
 }
 
 func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg configs.Config, root string) (startedExtensions, error) {
@@ -221,6 +258,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		loaded, err := loader.Load(ctx, entry.Name, entry.Module, entry.SHA256)
 		if failed, ok := errors.AsType[*agentdomain.ExtensionError](err); ok && failed.Failure == agentdomain.ExtensionNotStarted {
 			started.notStarted(entry.Name, failed.Problem)
+			started.active = append(started.active, activeExtension(entry, loaded, failed.Problem))
 			continue
 		}
 		if err != nil {
@@ -233,6 +271,11 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		started.notices = append(started.notices, v.warnings...)
 		if v.notStarted != "" {
 			started.notStarted(entry.Name, v.notStarted)
+		}
+		active := activeExtension(entry, loaded, v.notStarted)
+		started.active = append(started.active, active)
+		if entry.Use.Tool && v.notStarted == "" && len(entry.Grants) == 0 && len(loaded.Description.Doors) == 0 {
+			started.offered = append(started.offered, offeredTools{extension: active, tools: loaded.Description.Tools})
 		}
 	}
 	return started, nil

@@ -43,6 +43,8 @@ type Outcome struct {
 	SavedNote    string
 	Instructions InstructionsSent
 	Hidden       int
+	Raw          *RawResult
+	Extension    *ExtensionRun
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {

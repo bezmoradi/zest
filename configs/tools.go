@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 var (
@@ -66,6 +68,8 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 	switch {
 	case slices.Contains(webTools, name) && (d.user.Web == nil || *d.user.Web):
 		return Tool{}, d.err("%s: name %q is the provider's web tool of that name, which the model gets while web.enabled is true; pick another name, or set web.enabled = false", where, name)
+	case strings.HasPrefix(name, permission.ExtensionToolPrefix):
+		return Tool{}, d.err("%s: name %q starts with %s, which Zest keeps for extension tools, named %s<extension>__<tool>; pick another name", where, name, permission.ExtensionToolPrefix, permission.ExtensionToolPrefix)
 	case strings.Contains(name, "__"):
 		return Tool{}, d.err("%s: name %q holds a double underscore (__), which Zest keeps for MCP tools, named <server>__<tool>", where, name)
 	case !toolName.MatchString(name):

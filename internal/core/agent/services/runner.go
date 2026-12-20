@@ -51,6 +51,10 @@ type Deps struct {
 	Instructions       ports.ProjectInstructions
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes
+
+	Filters   ports.FilterRunner
+	Checks    ports.CheckRunner
+	Sanitizer contracts.Sanitizer
 }
 
 type Config struct {
@@ -95,6 +99,8 @@ type Config struct {
 	BuilderFresh          bool
 	BuilderUndo           string
 	LastPolicy            *session.Policy
+	Extensions            []domain.ActiveExtension
+	NoFilters             bool
 }
 
 type Runner struct {

@@ -20,6 +20,7 @@ const (
 	ActionToolbox
 	ActionBuild
 	ActionBuildDiff
+	ActionExtension
 )
 
 type Location int
@@ -43,6 +44,14 @@ type EditChange struct {
 type SkillRead struct {
 	Name string
 	File string
+}
+
+const ExtensionToolPrefix = "x_"
+
+type ExtensionCall struct {
+	Entry string
+	Tool  string
+	Input string
 }
 
 type MCPCall struct {
@@ -130,6 +139,7 @@ type Action struct {
 	Edit       EditChange
 	Skill      SkillRead
 	MCP        MCPCall
+	Extension  ExtensionCall
 	Read       FileRead
 	Search     SearchQuery
 	Question   string

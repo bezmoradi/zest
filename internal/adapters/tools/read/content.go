@@ -52,7 +52,7 @@ type window struct {
 	maxLines int
 }
 
-func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
+func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead, raw bool) domain.Outcome {
 	head := make([]byte, sniffBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
@@ -65,7 +65,7 @@ func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read perm
 	if bytes.IndexByte(head, 0) >= 0 {
 		return t.failure(read.Shown + " looks binary: it has a NUL byte in its first 8 KiB")
 	}
-	return t.text(ctx, hide.NewReader(io.MultiReader(bytes.NewReader(head), f), t.cfg.Secrets, domain.HiddenKey), read)
+	return t.text(ctx, hide.NewReader(io.MultiReader(bytes.NewReader(head), f), t.cfg.Secrets, domain.HiddenKey), read, raw)
 }
 
 func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.FileRead) domain.Outcome {
@@ -101,9 +101,9 @@ func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.
 	}
 }
 
-func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) domain.Outcome {
+func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, raw bool) domain.Outcome {
 	br := bufio.NewReaderSize(r, readBuffer)
-	var body strings.Builder
+	var body, selected strings.Builder
 	w := window{first: max(read.Offset, 1), maxLines: t.cfg.MaxLines}
 	line := 0
 	for {
@@ -136,16 +136,32 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) 
 			break
 		}
 		body.WriteString(shown)
+		if raw {
+			selected.Write(text)
+			selected.WriteByte('\n')
+		}
 		w.last = line
 		w.cutLines = w.cutLines || cut
 	}
 	content, summary := w.describe(body.String(), read.Offset, t.cfg.MaxLineChars)
-	return domain.Outcome{
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
 		Truncated: w.stop == stopLines || w.stop == stopBytes || w.cutLines,
 		Summary:   summary,
 	}
+	if raw {
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceRead,
+			Lead:           t.cfg.Sanitizer.Sanitize(fmt.Sprintf("[%s, %s]", read.Shown, summary)) + "\n",
+			MaxOutputBytes: maxTextBytes,
+			Read:           &domain.RawRead{Path: read.Path, FirstLine: w.first, LastLine: w.last, Text: domain.WholeStream(selected.String())},
+		}
+		if w.counted {
+			out.Raw.Read.TotalLines = w.total
+		}
+	}
+	return out
 }
 
 func (w *window) next(limit, written, adding int) stopReason {
@@ -275,7 +291,7 @@ func countLines(ctx context.Context, br *bufio.Reader) (int, bool, error) {
 	return lines, false, nil
 }
 
-func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead) domain.Outcome {
+func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead, raw bool) domain.Outcome {
 	var names []string
 	total := 0
 	for {
@@ -324,12 +340,25 @@ func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead
 	if len(shown) > 0 {
 		content = strings.Join(shown, "\n") + "\n\n" + content
 	}
-	return domain.Outcome{
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
 		Truncated: total > maxListed,
 		Summary:   "a folder of " + countEntries(total),
 	}
+	if raw {
+		text := strings.Join(shown, "\n")
+		if text != "" {
+			text += "\n"
+		}
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceRead,
+			Lead:           t.cfg.Sanitizer.Sanitize("["+read.Shown+", "+footer+"]") + "\n",
+			MaxOutputBytes: maxTextBytes,
+			Read:           &domain.RawRead{Path: read.Path, FirstLine: min(1, len(shown)), LastLine: len(shown), TotalLines: total, Text: domain.WholeStream(text)},
+		}
+	}
+	return out
 }
 
 func countEntries(n int) string {

@@ -13,6 +13,7 @@ type savedOutput struct {
 	store     sessionports.OutputStore
 	sessionID string
 	callID    string
+	original  bool
 
 	mu      sync.Mutex
 	file    io.WriteCloser
@@ -31,7 +32,11 @@ func (s *savedOutput) save(p []byte) {
 		return
 	}
 	if s.file == nil {
-		s.file, s.path, s.err = s.store.CreateOutput(s.sessionID, s.callID)
+		create := s.store.CreateOutput
+		if s.original {
+			create = s.store.CreateOriginal
+		}
+		s.file, s.path, s.err = create(s.sessionID, s.callID)
 		if s.err != nil {
 			return
 		}

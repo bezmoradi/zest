@@ -269,6 +269,11 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))
 		return
 	}
+	if a.Kind == session.ActionExtension {
+		fmt.Fprintf(b, "\n**%s** (extension %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
+		fence(b, "json", "", s.Reveal(a.Args))
+		return
+	}
 	if a.Kind == session.ActionMCP {
 		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
 		fence(b, "json", "", s.Reveal(a.Args))

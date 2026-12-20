@@ -171,11 +171,12 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	sessions.cfg = cfg
+	sessions.extensions = extensions
 	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
 	defer sessions.mcp.close(ctx, logger)
 	keys, err := newKeyStore(ctx, cfg, &notes)
@@ -305,10 +306,14 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notes:              store,
 		Snapshots:          newSnapshots(cfg),
 		TypedText:          typedText,
+		Filters:            processExtensions(),
+		Checks:             processExtensions(),
+		Sanitizer:          sanitizer,
 	}, agentservices.SessionConfig{
 		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
 		HiddenKeys:  hiddenKeys(ctx, cfg),
+		Extensions:  extensions.active,
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()
@@ -356,6 +361,7 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 type uiSessions struct {
 	ctx        context.Context
 	cfg        configs.Config
+	extensions startedExtensions
 	auto       bool
 	readOnly   bool
 	clean      bool
@@ -425,7 +431,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
-	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput)
+	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput, s.extensions)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}

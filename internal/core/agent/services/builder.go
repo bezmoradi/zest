@@ -138,6 +138,9 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Notes:        rn.deps.BuilderNotes,
 		Watch:        rn.deps.Watch,
 		Instructions: rn.deps.Instructions,
+		Filters:      rn.deps.Filters,
+		Checks:       rn.deps.Checks,
+		Sanitizer:    rn.deps.Sanitizer,
 	}
 	if rn.deps.Journal != nil {
 		b.journal = &builderJournal{inner: rn.deps.Journal}
@@ -159,6 +162,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Skills:                rn.cfg.Skills,
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {
 		cfg.History = resumed.History

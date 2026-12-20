@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
 
@@ -22,7 +21,6 @@ const (
 	describeMemoryBytes  = domain.MaxExtensionMemoryMiB << 20
 	describeDeadline     = 10 * time.Second
 	describeAnswerBytes  = 4 << 20
-	maxShownChars        = 200
 	maxErrorMessageBytes = 1000
 )
 
@@ -89,7 +87,7 @@ func (l *Loader) describe(ctx context.Context, name string, compiled wazero.Comp
 			return domain.ExtensionDescription{}, ctx.Err()
 		}
 		if failure, ok := errors.AsType[*runFailure](err); ok {
-			return domain.ExtensionDescription{}, domain.ExtensionDidNotStart(name, failure.reason, "didn't answer describe: %s", failure.detail)
+			return domain.ExtensionDescription{}, domain.ExtensionDidNotStart(name, "didn't answer describe: %s", failure.detail)
 		}
 		return domain.ExtensionDescription{}, err
 	}
@@ -114,7 +112,7 @@ func decodeDescribe(out []byte) (domain.ExtensionDescription, error) {
 	}
 	var answer describeAnswer
 	if err := strict(data, &answer); err != nil {
-		return domain.ExtensionDescription{}, fmt.Errorf("answered describe with malformed JSON: %s", shown(err.Error()))
+		return domain.ExtensionDescription{}, fmt.Errorf("answered describe with malformed JSON: %s", domain.ExtensionShown(err.Error()))
 	}
 	if answer.ABI == nil || *answer.ABI != domain.ExtensionABI {
 		return domain.ExtensionDescription{}, fmt.Errorf("answered describe without \"abi\": %d", domain.ExtensionABI)
@@ -123,20 +121,12 @@ func decodeDescribe(out []byte) (domain.ExtensionDescription, error) {
 		if answer.Describe != nil || answer.Error.Message == nil {
 			return domain.ExtensionDescription{}, errors.New("answered describe with an error that isn't {\"message\": \"...\"} alone")
 		}
-		return domain.ExtensionDescription{}, fmt.Errorf("answered describe with an error: %s", shown(*answer.Error.Message))
+		return domain.ExtensionDescription{}, fmt.Errorf("answered describe with an error: %s", domain.ExtensionShown(*answer.Error.Message))
 	}
 	if answer.Describe == nil {
 		return domain.ExtensionDescription{}, errors.New("answered describe without \"describe\"")
 	}
 	return validateDescribe(answer.Describe)
-}
-
-func shown(text string) string {
-	line := firstLine(text)
-	if utf8.RuneCountInString(line) > maxShownChars {
-		line = string([]rune(line)[:maxShownChars]) + "…"
-	}
-	return line
 }
 
 func firstLine(text string) string {
@@ -174,10 +164,10 @@ func validateDescribe(w *describeWire) (domain.ExtensionDescription, error) {
 	for _, text := range *w.Doors {
 		door, err := permission.ParseDoor(text)
 		if errors.Is(err, permission.ErrUnknownDoor) {
-			return d, fmt.Errorf("needs the door `%s`, which this Zest doesn't have: upgrade Zest", shown(text))
+			return d, fmt.Errorf("needs the door `%s`, which this Zest doesn't have: upgrade Zest", domain.ExtensionShown(text))
 		}
 		if err != nil {
-			return d, fmt.Errorf("describe declares a door that doesn't parse: %s", shown(err.Error()))
+			return d, fmt.Errorf("describe declares a door that doesn't parse: %s", domain.ExtensionShown(err.Error()))
 		}
 		if slices.Contains(d.Doors, door) {
 			return d, fmt.Errorf("describe declares the door %s twice", door)
@@ -262,7 +252,7 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 			return nil, fmt.Errorf("describe's tool %d needs name, description and input_schema", i+1)
 		}
 		if !domain.ValidExtensionToolName(*t.Name) {
-			return nil, fmt.Errorf("describe's tool name %q must be 1 to %d lowercase letters, digits and _, starting with a letter, without __", shown(*t.Name), domain.MaxExtensionToolName)
+			return nil, fmt.Errorf("describe's tool name %q must be 1 to %d lowercase letters, digits and _, starting with a letter, without __", domain.ExtensionShown(*t.Name), domain.MaxExtensionToolName)
 		}
 		if slices.ContainsFunc(tools, func(o domain.ExtensionTool) bool { return o.Name == *t.Name }) {
 			return nil, fmt.Errorf("describe names the tool %s twice", *t.Name)

@@ -79,6 +79,7 @@ type wireEntry struct {
 	ReadOnly    *bool          `json:"read_only,omitzero"`
 	Builder     *bool          `json:"builder,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
+	Extension   *wireExtension `json:"extension,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`

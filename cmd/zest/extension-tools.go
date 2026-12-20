@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const maxExtensionToolInput = 1 << 20
+
+type extensionTool struct {
+	session   *wazero.Session
+	ext       agentdomain.ActiveExtension
+	tool      agentdomain.ExtensionTool
+	keys      []string
+	sanitizer contracts.Sanitizer
+}
+
+var _ agentports.Tool = (*extensionTool)(nil)
+
+func (t *extensionTool) Name() string {
+	return permission.ExtensionToolPrefix + t.ext.Name + "__" + t.tool.Name
+}
+
+func (t *extensionTool) Spec() conversation.ToolSpec {
+	return conversation.ToolSpec{Name: t.Name(), Description: t.tool.Description, InputSchema: t.tool.InputSchema, ReadOnly: true, Role: conversation.RolePlanning}
+}
+
+func (t *extensionTool) Prepare(_ context.Context, callID string, input []byte) (agentdomain.PreparedCall, error) {
+	if len(input) > maxExtensionToolInput {
+		return agentdomain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(input), maxExtensionToolInput)
+	}
+	var object map[string]jsontext.Value
+	if err := json.Unmarshal(input, &object); err != nil || object == nil {
+		return agentdomain.PreparedCall{}, errors.New("the input must be one JSON object, with no repeated member and valid UTF-8")
+	}
+	return agentdomain.PreparedCall{
+		CallID: callID,
+		Tool:   t.Name(),
+		Action: permission.Action{Kind: permission.ActionExtension, Tool: t.Name(), Extension: permission.ExtensionCall{Entry: t.ext.Name, Tool: t.tool.Name, Input: string(input)}},
+	}, nil
+}
+
+func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCall, hooks agentdomain.ExecHooks) (agentdomain.Outcome, error) {
+	x := call.Action.Extension
+	if call.Action.Kind != permission.ActionExtension || call.Action.Tool != t.Name() || x.Entry != t.ext.Name || x.Tool != t.tool.Name {
+		return agentdomain.Outcome{}, fmt.Errorf("extension tool %s: call %s is not one of its calls", t.Name(), call.CallID)
+	}
+	started := time.Now()
+	run := agentdomain.ExtensionRun{Entry: t.ext.Name, SHA256: t.ext.SHA256, Kind: agentdomain.KindTool, CallID: call.CallID, Status: agentdomain.RunPassed, InBytes: int64(len(x.Input))}
+	var text string
+	var isError bool
+	var err error
+	if t.ext.Unavailable != "" {
+		err = &agentdomain.RunError{Reason: agentdomain.ReasonNotStarted, Detail: "it didn't start: " + t.ext.Unavailable}
+	} else {
+		text, isError, err = t.session.CallTool(ctx, hooks.Scope, t.ext, t.tool.Name, agentdomain.HideKeys(x.Input, t.keys))
+	}
+	run.Duration = time.Since(started)
+	if err != nil {
+		failure, ok := errors.AsType[*agentdomain.RunError](err)
+		if !ok {
+			return agentdomain.Outcome{}, err
+		}
+		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideKeys(failure.Detail, t.keys))
+		return agentdomain.Outcome{
+			Status:    agentdomain.StatusFailed,
+			Content:   fmt.Sprintf("the tool %s of the extension %s failed (%s: %s), so it has no result", t.tool.Name, t.ext.Name, run.Reason, t.sanitizer.Sanitize(run.Detail)),
+			IsError:   true,
+			Extension: &run,
+		}, nil
+	}
+	run.OutBytes = int64(len(text))
+	return agentdomain.Outcome{Status: agentdomain.StatusCompleted, Content: t.sanitizer.Sanitize(text), IsError: isError, Extension: &run}, nil
+}

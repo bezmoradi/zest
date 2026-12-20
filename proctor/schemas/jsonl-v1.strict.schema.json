@@ -219,6 +219,30 @@
               "type": "object",
               "properties": {
                 "kind": {
+                  "const": "extension"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "server",
+                "name",
+                "arguments"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
                   "const": "read"
                 },
                 "path": {
@@ -520,7 +544,9 @@
             "saved-output",
             "own-shell",
             "own-notes",
-            "builder"
+            "builder",
+            "extension",
+            "extension-tool"
           ]
         },
         "detail": {
@@ -719,6 +745,94 @@
         "status",
         "truncated",
         "output"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "extension_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output_filter",
+            "command_check",
+            "edit_check",
+            "tool"
+          ]
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "warned",
+            "blocked",
+            "kept",
+            "replaced",
+            "failed"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "exit_code",
+            "trap",
+            "timed_out",
+            "out_of_memory",
+            "output_too_large",
+            "bad_output",
+            "too_long",
+            "error",
+            "not_started",
+            "cancelled",
+            "original_not_saved"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "status",
+        "duration_ms"
       ],
       "additionalProperties": false
     },

@@ -397,6 +397,69 @@
           "const": 1
         },
         "type": {
+          "const": "extension_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "status",
+        "duration_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "output_limit_continue"
         },
         "try": {
@@ -532,6 +595,7 @@
               "action_result",
               "usage",
               "hook_run",
+              "extension_run",
               "output_limit_continue",
               "recovery",
               "web",

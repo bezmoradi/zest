@@ -1,0 +1,226 @@
+//go:build wasip1
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type stream struct {
+	Head    string `json:"head"`
+	Tail    string `json:"tail"`
+	Omitted int    `json:"omitted_bytes"`
+	Total   int    `json:"total_bytes"`
+}
+
+type request struct {
+	Request      string `json:"request"`
+	OutputFilter *struct {
+		Tool           string `json:"tool"`
+		Source         string `json:"source"`
+		MaxOutputBytes int    `json:"max_output_bytes"`
+		Command        *struct {
+			Line     string `json:"line"`
+			Status   string `json:"status"`
+			ExitCode *int   `json:"exit_code"`
+			Stdout   stream `json:"stdout"`
+			Stderr   stream `json:"stderr"`
+		} `json:"command"`
+		Read *struct {
+			Path string `json:"path"`
+			Text stream `json:"text"`
+		} `json:"read"`
+	} `json:"output_filter"`
+	CommandCheck *struct {
+		Tool      string   `json:"tool"`
+		Line      string   `json:"line"`
+		Args      []string `json:"args"`
+		Autopilot bool     `json:"autopilot"`
+	} `json:"command_check"`
+	EditCheck *struct {
+		Path     string  `json:"path"`
+		Location string  `json:"location"`
+		Create   bool    `json:"create"`
+		NewText  string  `json:"new_text"`
+		Diff     *stream `json:"diff"`
+		After    *stream `json:"after"`
+	} `json:"edit_check"`
+	Tool *struct {
+		Name           string          `json:"name"`
+		Input          json.RawMessage `json:"input"`
+		MaxOutputBytes int             `json:"max_output_bytes"`
+	} `json:"tool"`
+}
+
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true}
+
+func describeKinds(d *description) {
+	if !kindVariants[variant] {
+		return
+	}
+	empty := map[string]any{}
+	filter := sources{Sources: []string{"command", "read"}}
+	switch variant {
+	case "guard":
+		d.Kinds = map[string]any{"command_check": empty, "edit_check": empty}
+	case "every-source":
+		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command", "background", "read", "search", "skill", "mcp", "explore"}}}
+	case "json-tools":
+		d.Kinds = map[string]any{"tool": toolKind{Tools: []tool{{
+			Name:        "pretty",
+			Description: "Pretty-print the JSON text given as json.",
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{"json": map[string]any{"type": "string"}}, "required": []string{"json"}},
+		}}}}
+	default:
+		d.Kinds = map[string]any{"output_filter": filter, "command_check": empty, "edit_check": empty, "tool": toolKind{Tools: []tool{{Name: "run", Description: "Run the extension's tool.", InputSchema: map[string]any{"type": "object"}}}}}
+	}
+	switch variant {
+	case "spin":
+		d.Resources.TimeoutSeconds = 2
+	case "oom":
+		d.Resources.MemoryMiB = 16
+	}
+}
+
+func serve(line []byte) bool {
+	var req request
+	if err := json.Unmarshal(line, &req); err != nil {
+		fmt.Fprintln(os.Stderr, "decoding the request:", err)
+		os.Exit(1)
+	}
+	if req.Request == "describe" {
+		return false
+	}
+	switch variant {
+	case "spin":
+		for spins >= 0 {
+			spins++
+		}
+	case "oom":
+		block := make([]byte, 64<<20)
+		for i := 0; i < len(block); i += 4096 {
+			block[i] = 1
+		}
+	case "bad":
+		reply(`{"abi":1,"` + req.Request + `":{"action":"keep","extra":1}}`)
+		return true
+	case "error":
+		reply(`{"abi":1,"error":{"message":"the extension refuses on purpose"}}`)
+		return true
+	case "exit3":
+		fmt.Fprintln(os.Stderr, "the extension exits 3 on purpose")
+		os.Exit(3)
+	}
+	switch {
+	case req.OutputFilter != nil:
+		filter(req)
+	case req.CommandCheck != nil:
+		check(strings.Contains(req.CommandCheck.Line, "terraform apply"), strings.Contains(req.CommandCheck.Line, "curl"), "command_check")
+	case req.EditCheck != nil:
+		e := req.EditCheck
+		if variant == "guard" && strings.Contains(e.Path, "/gen/") {
+			check(true, false, "edit_check")
+			return true
+		}
+		info := fmt.Sprintf("location=%s create=%v diff=%v after=%v", e.Location, e.Create, e.Diff != nil, e.After != nil)
+		if e.After != nil {
+			info += " after-head=" + strings.ReplaceAll(e.After.Head, "\n", "|")
+		}
+		respond("edit_check", map[string]any{"action": "warn", "message": info})
+	case req.Tool != nil:
+		runTool(req)
+	}
+	return true
+}
+
+func check(block, warn bool, kind string) {
+	switch {
+	case block:
+		respond(kind, map[string]any{"action": "block", "reason": "terraform apply needs a human"})
+	case warn:
+		respond(kind, map[string]any{"action": "warn", "message": "verified safe, press y"})
+	default:
+		respond(kind, map[string]any{"action": "pass"})
+	}
+}
+
+func filter(req request) {
+	f := req.OutputFilter
+	if variant == "keep" {
+		respond("output_filter", map[string]any{"action": "keep"})
+		return
+	}
+	if variant == "too-long" {
+		respond("output_filter", map[string]any{"action": "replace", f.Source: replacement(f.Source, strings.Repeat("x", f.MaxOutputBytes+1))})
+		return
+	}
+	var text string
+	switch {
+	case f.Command != nil:
+		text = f.Command.Stdout.Head + f.Command.Stdout.Tail
+	case f.Read != nil:
+		text = f.Read.Text.Head + f.Read.Text.Tail
+	}
+	var out string
+	switch variant {
+	case "tag-a", "tag-b":
+		out = strings.TrimRight(text, "\n") + "[" + strings.TrimPrefix(variant, "tag-") + "]\n"
+	default:
+		var kept []string
+		for l := range strings.SplitSeq(text, "\n") {
+			if strings.Contains(l, "FAIL") {
+				kept = append(kept, l)
+			}
+		}
+		out = strings.Join(kept, "\n") + "\n"
+	}
+	respond("output_filter", map[string]any{"action": "replace", f.Source: replacement(f.Source, out)})
+}
+
+func replacement(source, text string) map[string]any {
+	if source == "command" {
+		return map[string]any{"stdout": text, "stderr": ""}
+	}
+	return map[string]any{"text": text}
+}
+
+func runTool(req request) {
+	t := req.Tool
+	switch variant {
+	case "echo-input":
+		respond("tool", map[string]any{"text": "input=" + string(t.Input), "is_error": false})
+	case "too-long":
+		respond("tool", map[string]any{"text": strings.Repeat("x", t.MaxOutputBytes+1), "is_error": false})
+	default:
+		var in struct {
+			JSON string `json:"json"`
+		}
+		var v any
+		if err := json.Unmarshal(t.Input, &in); err != nil || json.Unmarshal([]byte(in.JSON), &v) != nil {
+			respond("tool", map[string]any{"text": "not JSON", "is_error": true})
+			return
+		}
+		pretty, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			os.Exit(1)
+		}
+		respond("tool", map[string]any{"text": string(pretty), "is_error": false})
+	}
+}
+
+func respond(kind string, payload map[string]any) {
+	out, err := json.Marshal(map[string]any{"abi": 1, kind: payload})
+	if err != nil {
+		os.Exit(1)
+	}
+	reply(string(out))
+}
+
+func reply(text string) {
+	if _, err := fmt.Println(text); err != nil {
+		os.Exit(1)
+	}
+}

@@ -217,8 +217,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if opts.SaveOutput != nil {
 		copies = &fullCopy{save: opts.SaveOutput}
 	}
-	stdout := newCapture(opts.MaxOutputBytes, copies)
-	stderr := newCapture(opts.MaxOutputBytes, copies)
+	limit := max(opts.MaxOutputBytes, opts.CaptureBytes)
+	stdout := newCapture(limit, copies)
+	stderr := newCapture(limit, copies)
 	stdoutPipe, err := r.openOutputPipe(ctx)
 	if err != nil {
 		return domain.RunResult{}, errors.Join(err, closeGate(gateRead), closeGate(gateWrite))

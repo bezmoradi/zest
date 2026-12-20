@@ -217,6 +217,7 @@ type toolRun struct {
 	err     error
 	saved   *savedOutput
 	started time.Time
+	filters []domain.ActiveExtension
 }
 
 func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
@@ -304,6 +305,9 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if out, h, blocker := rn.beforeTool(call, prepared); blocker != nil {
 		return nil, out, h
 	}
+	if out, h, blocked := rn.checkCall(call, prepared); blocked {
+		return nil, out, h
+	}
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, later)
 	*denied = err == nil && refusedByDecision(decision)
@@ -381,8 +385,9 @@ func (rn *run) showUnrun(call conversation.ToolCall) error {
 }
 
 func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
-	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: a.id}
-	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save, Steered: rn.steered()}
+	filters := rn.filtersFor(a.prepared.Tool)
+	saved := &savedOutput{store: rn.deps.Outputs, sessionID: rn.cfg.SessionID, callID: a.id, original: len(filters) > 0}
+	hooks := domain.ExecHooks{Launched: rn.recordLaunch(a.id), Writing: rn.recordWriting(a.id), SaveOutput: saved.save, Steered: rn.steered(), Capture: captureFor(filters), Scope: rn.doorScope(a.id)}
 	if rn.canExplore() {
 		hooks.Explore = rn.explore
 	}
@@ -397,7 +402,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)
 	started := time.Now()
 	out, err := a.tool.Execute(ctx, prepared, hooks)
-	return toolRun{out: out, err: err, saved: saved, started: started}
+	return toolRun{out: out, err: err, saved: saved, started: started, filters: filters}
 }
 
 func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
@@ -408,8 +413,19 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started),
 		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
-	if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
+	if len(r.filters) > 0 {
+		if h := rn.filterOutcome(a, r, err, &out); h != nil {
+			return out, h
+		}
+	} else if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
+	}
+	out.Raw = nil
+	if run := out.Extension; run != nil {
+		out.Extension = nil
+		if err := rn.noteExtensionRun(*run); err != nil {
+			return out, haltFor(err)
+		}
 	}
 	if err != nil {
 		return out, &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}, rest: domain.NotRunInterrupted}

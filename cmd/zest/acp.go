@@ -341,7 +341,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root)
 	if err != nil {
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
@@ -366,7 +366,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	registry, err := newTools(ctx, cfg, root, sh, h.sanitizer, saved)
+	registry, err := newTools(ctx, cfg, root, sh, h.sanitizer, saved, extensions)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -419,7 +419,10 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		MergeTool:          mergedfindings.Tool{},
 		TypedText:          typedText,
 		Tracer:             h.tracer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+		Filters:            processExtensions(),
+		Checks:             processExtensions(),
+		Sanitizer:          h.sanitizer,
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), Extensions: extensions.active})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 

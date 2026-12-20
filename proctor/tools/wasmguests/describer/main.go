@@ -120,6 +120,8 @@ func answer() envelope {
 		d.Kinds = map[string]any{"tool": toolList(32, textPadding, schemaPadding)}
 	case "mem16":
 		d.Resources.MemoryMiB = 16
+	default:
+		describeKinds(&d)
 	}
 	out := envelope{ABI: 1, Describe: &d}
 	if variant == "envelope-noise" {
@@ -145,9 +147,13 @@ func probe() string {
 
 func main() {
 	flag.Parse()
-	if _, err := bufio.NewReader(os.Stdin).ReadBytes('\n'); err != nil {
+	line, err := bufio.NewReader(os.Stdin).ReadBytes('\n')
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "reading the request:", err)
 		os.Exit(1)
+	}
+	if serve(line) {
+		return
 	}
 	if hook != nil {
 		hook()

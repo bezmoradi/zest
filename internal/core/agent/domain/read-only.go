@@ -15,7 +15,7 @@ const readOnlyPrompt = "\n\nThis session is in read-only mode: Zest offers only 
 
 func ReadOnlyAction(a permission.Action) bool {
 	switch a.Kind {
-	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox, permission.ActionBuildDiff:
+	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox, permission.ActionBuildDiff, permission.ActionExtension:
 		return true
 	case permission.ActionShell:
 		return slices.Contains([]string{permission.ShellOutput, permission.ShellWatch, permission.ShellUnwatch}, a.Shell.Operation)

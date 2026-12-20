@@ -13,19 +13,17 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
 	"github.com/tetratelabs/wazero/sys"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
-	pageBytes         = 64 << 10
-	pagesPerMiB       = (1 << 20) / pageBytes
-	extensionArg      = "zest-extension"
-	stderrKeptBytes   = 4 << 10
-	reasonTimedOut    = "timed_out"
-	reasonTrap        = "trap"
-	reasonExitCode    = "exit_code"
-	reasonOutOfMemory = "out_of_memory"
-	noiseKeyDigits    = 8
-	noiseIntRange     = 100
+	pageBytes       = 64 << 10
+	pagesPerMiB     = (1 << 20) / pageBytes
+	extensionArg    = "zest-extension"
+	stderrKeptBytes = 4 << 10
+	noiseKeyDigits  = 8
+	noiseIntRange   = 100
 )
 
 type cappedMemory struct {
@@ -105,13 +103,13 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 	exit, isExit := errors.AsType[*sys.ExitError](err)
 	switch {
 	case ctx.Err() != nil:
-		return &runFailure{reason: reasonTimedOut, detail: "it didn't finish in time"}
+		return &runFailure{reason: domain.ReasonTimedOut, detail: "it didn't finish in time"}
 	case refused.Load():
-		return &runFailure{reason: reasonOutOfMemory, detail: withDetail("it ran out of memory", detail)}
+		return &runFailure{reason: domain.ReasonOutOfMemory, detail: withDetail("it ran out of memory", detail)}
 	case isExit:
-		return &runFailure{reason: reasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
+		return &runFailure{reason: domain.ReasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
 	}
-	return &runFailure{reason: reasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
+	return &runFailure{reason: domain.ReasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
 }
 
 func withDetail(what, stderr string) string {

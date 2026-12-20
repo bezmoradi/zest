@@ -19,6 +19,7 @@ type RunOptions struct {
 	Env            []string
 	Timeout        time.Duration
 	MaxOutputBytes int
+	CaptureBytes   int
 	SaveOutput     func([]byte)
 	Ended          func()
 }
@@ -37,6 +38,18 @@ type Captured struct {
 
 func (c Captured) Truncated() bool {
 	return c.Total > int64(len(c.Head)+len(c.Tail))
+}
+
+func (c Captured) CutTo(limit int) Captured {
+	quarter := limit / 4
+	if c.Total <= int64(2*quarter) {
+		return Captured{Head: append(append([]byte(nil), c.Head...), c.Tail...), Total: c.Total}
+	}
+	rest := c.Tail
+	if !c.Truncated() {
+		rest = append(append([]byte(nil), c.Head...), c.Tail...)
+	}
+	return Captured{Head: c.Head[:quarter], Tail: rest[len(rest)-quarter:], Total: c.Total}
 }
 
 type RunResult struct {

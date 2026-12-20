@@ -28,7 +28,9 @@ func checkOwnToolNames(registry agentports.ToolRegistry) error {
 	own := ownToolNames()
 	for _, spec := range registry.Specs() {
 		tool, _ := registry.Lookup(spec.Name)
-		if _, command := tool.(*bash.Command); !command && !slices.Contains(own, spec.Name) {
+		_, command := tool.(*bash.Command)
+		_, extension := tool.(*extensionTool)
+		if !command && !extension && !slices.Contains(own, spec.Name) {
 			return fmt.Errorf("the tool %q is missing from Zest's own tool names, so a command tool could take its name", spec.Name)
 		}
 	}

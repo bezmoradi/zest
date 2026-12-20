@@ -21,6 +21,7 @@ var unaskedReasons = []struct {
 	{permission.SourceSession, "session grant"},
 	{permission.SourceAutopilot, "autopilot"},
 	{permission.SourceIsolated, "--isolate"},
+	{permission.SourceExtensionTool, "an extension without doors"},
 }
 
 var unaskedKinds = []struct {
@@ -32,6 +33,7 @@ var unaskedKinds = []struct {
 	{permission.ActionRead, "read", "reads"},
 	{permission.ActionSearch, "search", "searches"},
 	{permission.ActionMCP, "MCP call", "MCP calls"},
+	{permission.ActionExtension, "extension tool call", "extension tool calls"},
 }
 
 func AddUnasked(list []Unasked, kind permission.ActionKind, d permission.Decision) []Unasked {

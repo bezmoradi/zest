@@ -25,6 +25,7 @@ const (
 	EventReview
 	EventRecovery
 	EventWeb
+	EventExtensionRun
 )
 
 type RecoveryStatus int
@@ -89,4 +90,5 @@ type Event struct {
 	Review          ReviewProgress
 	Recovery        RecoveredCall
 	Web             conversation.WebCall
+	Extension       ExtensionRun
 }

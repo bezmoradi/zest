@@ -3264,8 +3264,10 @@ drivers:
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               module=$(map "$2");
-              case $3 in pin) if command -v sha256sum >/dev/null; then sum=$(sha256sum "$module"); else sum=$(shasum -a 256 "$module"); fi; sum=$${sum%% *};; *) sum=$3;; esac;
-              printf 'schema_version = 1\n\n[[extensions]]\nname = "%s"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$1" "$module" "$sum" "$4" >"$ZEST_HOME/config.toml";
+              hash() { if command -v sha256sum >/dev/null; then h=$(sha256sum "$1"); else h=$(shasum -a 256 "$1"); fi; printf '%s' "$${h%% *}"; };
+              case $3 in pin) sum=$(hash "$module");; *) sum=$3;; esac;
+              lines=$4; while :; do case $lines in *@wasm:*@*) ;; *) break;; esac; m=$${lines#*@wasm:}; m=$${m%%@*}; case $m in '' | *[!A-Za-z0-9-]*) echo "$0: not a module name: $m" >&2; exit 64;; esac; lines=$(printf '%s' "$lines" | sed "s|@wasm:$m@|name = \"$m\"\\\\nmodule = \"$WX_WASM/$m.wasm\"\\\\nsha256 = \"$(hash "$WX_WASM/$m.wasm")\"|g"); done;
+              printf 'schema_version = 1\n\n[[extensions]]\nname = "%s"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$1" "$module" "$sum" "$lines" >"$ZEST_HOME/config.toml";
               echo "wx-cfg: wrote $ZEST_HOME/config.toml"
             - zest-wx-cfg
           kind: act
@@ -3293,6 +3295,32 @@ drivers:
               case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
               shift; exec zest --print "$@"
             - zest-wx-print
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ANTHROPIC_BASE_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-jsonl:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
+              shift; exec zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-wx-jsonl
           kind: act
           targets: [model]
           extra_args: 4

@@ -21,6 +21,7 @@ type helperRun struct {
 	toolRecords  bool
 	instructions ports.ProjectInstructions
 	loaded       domain.Instructions
+	filters      bool
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -33,6 +34,10 @@ func (rn *run) helper(h helperRun) *Runner {
 		Tracer:   rn.deps.Tracer,
 
 		Instructions: h.instructions,
+
+		Filters:   rn.deps.Filters,
+		Checks:    rn.deps.Checks,
+		Sanitizer: rn.deps.Sanitizer,
 	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),
@@ -47,10 +52,15 @@ func (rn *run) helper(h helperRun) *Runner {
 		ParentCallID:          h.parentCallID,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		Extensions:            rn.cfg.Extensions,
+		NoFilters:             !h.filters,
 	}
 	cfg.LeftReadOnly = rn.readOnlyRun
 	if h.toolRecords && rn.deps.Journal != nil {
 		deps.Journal = toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
+	}
+	if h.filters {
+		deps.Outputs = rn.deps.Outputs
 	}
 	if h.savedOutput {
 		deps.Outputs, cfg.SavedOutput = rn.deps.Outputs, rn.cfg.SavedOutput

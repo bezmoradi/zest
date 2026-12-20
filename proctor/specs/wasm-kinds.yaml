@@ -1,0 +1,657 @@
+tables:
+  - id: ext-20
+    name: an output_filter on bash gives the model only the lines it keeps, under Zest's exit code line and the filtered line, and shows the user the byte counts and where the original is
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'ok 1\\n--- FAIL: TestA-${row.key}\\nMARK-${run.id}\\n--- FAIL: TestB\\n'; exit 1" } } } }
+            - { anthropic: { text: "Filtered ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-20-${row.key}-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-20-${row.key}-${run.id}", project, --autopilot, "Run the tests for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filtered ${row.key} ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*\n⚑ filtered by kf: [0-9]+ → 40 bytes · original: /[^ ]*/originals/[0-9a-z-]+/[A-Za-z0-9_-]+\\.txt\n.*" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": "exit code: 1\nstdout:\n--- FAIL: TestA-${row.key}\n--- FAIL: TestB\nstderr: empty\nFiltered by the extension kf \\([0-9]+ → 40 bytes\\)\\." }
+    columns: [case, key]
+    rows:
+      - [ext-20-command, command]
+  - id: ext-filter-fails
+    name: a filter that fails in any way withholds the result, naming the extension and the reason, and the model gets none of the original
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo MARK-${row.key}-${run.id}" } } } }
+            - { anthropic: { text: "Withheld ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-ff-${row.key}-${run.id}", broken, "wasm:${row.module}", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-ff-${row.key}-${run.id}", project, --autopilot, "Run it for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Withheld ${row.key} ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ the filter broken failed: ${row.shown}" }
+          at_most: { $.duration_ms: 20000 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Withheld: the call ran, but the filter broken failed (${row.reason}: ${row.shown}" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-" }
+    columns: [case, key, module, reason, shown]
+    rows:
+      - [ext-18, spin, spin, timed_out, "timed out after 2 s"]
+      - [ext-19, oom, oom, out_of_memory, "it ran out of memory"]
+      - [ext-23, bad, bad, bad_output, "it answered badly: unknown member /extra"]
+      - [ext-25-error, error, error, error, "it answered an error: the extension refuses on purpose"]
+      - [ext-25-exit, exit3, exit3, exit_code, "it exited with code 3; it printed: the extension exits 3 on purpose"]
+      - [ext-24, too-long, too-long, too_long, "its replacement is 65,537 bytes, over the tool's 65,536 bytes"]
+      - [ext-08-filter, not-started, loop, not_started, "it didn't start: didn't answer describe: it didn't finish in time"]
+  - id: ext-69
+    name: an entry with a filter and a check turned off acts as if it weren't installed, so the output reaches the model unfiltered and the command runs unchecked
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo MARK-${row.key}-${run.id}" } } } }
+            - { anthropic: { text: "Ran ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-69-${row.key}-${run.id}", kf, "wasm:keep-failures", pin, "${row.enabled}output_filter = { tools = [\"bash\"] }\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-69-${row.key}-${run.id}", project, --autopilot, "Run it for ${row.key} ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Ran ${row.key} ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": "${row.result}" }
+    columns: [case, key, enabled, result]
+    rows:
+      - [ext-69-on, "on", "", "exit code: 0\nstdout:\n\nstderr: empty\nFiltered by the extension kf \\([0-9]+ → 1 bytes\\)\\."]
+      - [ext-69-off, "off", "enabled = false\n", "exit code: 0\nstdout:\nMARK-off-${run.id}\nstderr: empty"]
+  - id: ext-44
+    name: a check that fails in any way blocks the call, naming the check and the reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ext44-${row.key}-${run.id}" } } } }
+            - { anthropic: { text: "Check failed ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-44-${row.key}-${run.id}", broken, "wasm:${row.module}", pin, "command_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-44-${row.key}-${run.id}", project, --autopilot, "Touch it for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Check failed ${row.key} ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (extension): broken failed: ${row.reason}" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ext44-${row.key}-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the check broken failed (${row.reason}: ${row.shown}), so this call never ran." }
+    columns: [case, key, module, reason, shown]
+    rows:
+      - [ext-44-trap, exit3, exit3, exit_code, "it exited with code 3; it printed: the extension exits 3 on purpose"]
+      - [ext-44-timeout, spin, spin, timed_out, "timed out after 2 s"]
+      - [ext-44-bad, bad, bad, bad_output, "it answered badly: unknown member /extra"]
+      - [ext-08-check, not-started, exit1, not_started, "it didn't start: didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose"]
+  - id: ext-62
+    name: an extension tool that fails in any way fails its call with an error result naming the tool, the extension and the reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_broken__run, input: { go: "${row.key}" } } } }
+            - { anthropic: { text: "Tool failed ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-62-${row.key}-${run.id}", broken, "wasm:${row.module}", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-62-${row.key}-${run.id}", project, "Call it for ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tool failed ${row.key} ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ the tool of broken failed: ${row.shown}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "the tool run of the extension broken failed (${row.reason}: ${row.shown}), so it has no result"
+    columns: [case, key, module, reason, shown]
+    rows:
+      - [ext-62-exit, exit3, exit3, exit_code, "it exited with code 3; it printed: the extension exits 3 on purpose"]
+      - [ext-62-timeout, spin, spin, timed_out, "timed out after 2 s"]
+      - [ext-62-long, too-long, too-long, too_long, "its result is 65,537 bytes, over 65,536 bytes"]
+scenarios:
+  - id: ext-20-read
+    name: an output_filter on read gives the model the read's header and the kept lines, never the rest of the file
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext20r-${run.id}.txt", "line one\n--- FAIL: TestR\nMARK-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext20r-${run.id}.txt" }
+        expect: { equal: { $.text: "line one\n--- FAIL: TestR\nMARK-${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "ext20r-${run.id}.txt" } } } }
+            - { anthropic: { text: "Read filtered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-20r-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-20r-${run.id}", project, "Read it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read filtered ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ filtered by kf: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: TestR\n", "Filtered by the extension kf ("] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["MARK-${run.id}", "line one"] }
+  - id: ext-29
+    name: filters chain in config order, each reading the one before's replacement, and the filtered line names both
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo chain-${run.id}" } } } }
+            - { anthropic: { text: "Chained ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-29-${run.id}", tag-a, "wasm:tag-a", pin, "output_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:tag-b@\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-29-${run.id}", project, --autopilot, "Chain it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["chain-${run.id}[a][b]\n", "Filtered by the extension tag-a, tag-b ("] }
+  - id: ext-42
+    name: a command_check that blocks stops the command, also under autopilot, and the model gets the extension's name and reason
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ext42-${run.id} && echo terraform apply" } } } }
+            - { anthropic: { text: "Blocked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-42-${run.id}", guard, "wasm:guard", pin, "command_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-42-${run.id}", project, --autopilot, "Apply it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Blocked ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ guard blocked it: terraform apply needs a human", "denied (extension): guard: terraform apply needs a human"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ext42-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the extension guard blocked this call, so it never ran. Its reason: terraform apply needs a human"
+  - id: ext-41
+    name: a command_check's warning is drawn as the extension's, on the call's line, and the command still runs without a prompt under autopilot
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo curl-${run.id}" } } } }
+            - { anthropic: { text: "Warned ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-41-${run.id}", guard, "wasm:guard", pin, "command_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-41-${run.id}", project, --autopilot, "Warn me for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Warned ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ guard warns: verified safe, press y\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncurl-${run.id}\nstderr: empty" }
+  - id: ext-50
+    name: an edit_check that blocks an edit under gen/ leaves the file unwritten, also under autopilot
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "gen/ext50-${run.id}.go", old_text: "", new_text: "package gen\n" } } } }
+            - { anthropic: { text: "Edit blocked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-50-${run.id}", guard, "wasm:guard", pin, "edit_check = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-50-${run.id}", project, --autopilot, "Edit gen for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edit blocked ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ guard blocked it: terraform apply needs a human" }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "gen/ext50-${run.id}.go" }
+        expect: { equal: { $.exists: false } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-50-${run.id}/config.toml" }
+        expect: { contains: { $.text: "edit_check = {}\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the extension guard blocked this call, so it never ran. Its reason: terraform apply needs a human"
+  - id: ext-51
+    name: an edit_check gets the location, whether the edit creates the file, and for a file inside the project the whole file after the edit
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "ext51-${run.id}.txt", old_text: "", new_text: "first ${run.id}\nsecond\n" } } } }
+            - { anthropic: { text: "Edit checked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-51-${run.id}", inspect, "wasm:keep", pin, "edit_check = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-51-${run.id}", project, --autopilot, "Write it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edit checked ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ inspect warns: location=inside create=true diff=true after=true after-head=first ${run.id}|second|\n" }
+      - id: written
+        do: files.read
+        with: { root: project, path: "ext51-${run.id}.txt" }
+        expect: { equal: { $.text: "first ${run.id}\nsecond\n" } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-51-${run.id}/config.toml" }
+        expect: { contains: { $.text: "edit_check = {}\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+  - id: ext-60
+    name: an extension tool of an extension without doors is offered as x_<entry>__<tool> with its description and schema, and runs without asking, also in --print without a terminal
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_jt__pretty, input: { json: "{\"a\":1,\"id\":\"${run.id}\"}" } } } }
+            - { anthropic: { tool_use: { name: x_jt__pretty, input: { json: "not json ${run.id}" } } } }
+            - { anthropic: { text: "Pretty ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-60-${run.id}", jt, "wasm:json-tools", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-60-${run.id}", project, "Pretty-print it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Pretty ${run.id}.\n" }
+          contains: { $.stderr_text: "⚙ extension jt · pretty {\"json\":" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[2].content[0].content": "{\n  \"a\": 1,\n  \"id\": \"${run.id}\"\n}"
+            "$.entries[2].body.messages[4].content[0].content": "not JSON"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+          any:
+            "$.entries[0].body.tools": { name: x_jt__pretty, description: "Pretty-print the JSON text given as json.", input_schema: { type: object, properties: { json: { type: string } }, required: [json] } }
+  - id: ext-63
+    name: two entries of the same module offer their tools side by side under their own entry names
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: x_json-a__pretty, input: { json: "1" } } }
+                  - { tool_use: { name: x_json-tools__pretty, input: { json: "2" } } }
+            - { anthropic: { text: "Both ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-63-${run.id}", json-a, "wasm:json-tools", pin, "tool = {}\n\n[[extensions]]\n@wasm:json-tools@\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-63-${run.id}", project, "Call both for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Both ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "1"
+            "$.entries[1].body.messages[2].content[1].content": "2"
+  - id: ext-64
+    name: a command tool whose name starts with x_ is refused, since Zest keeps the prefix for extension tools
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-64-${run.id}", jt, "wasm:json-tools", pin, "tool = {}\n\n[[tools]]\nname = \"x_thing\"\ndescription = \"A thing.\"\ncommand = [\"true\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ext-64-${run.id}", project, "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "name \"x_thing\" starts with x_, which Zest keeps for extension tools, named x_<extension>__<tool>; pick another name" }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-64-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"x_thing\"\n" } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
+        expect: { equal: { $.count: 0 } }
+  - id: ext-65
+    name: an extension tool's result is sanitized and holds no API key, and the extension never sees the key the model sent
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_echo__run, input: { t: "\u001b]52;c;aGk=\u0007 proctor-dummy-key-not-a-secret ${run.id}" } } } }
+            - { anthropic: { text: "Echoed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-65-${run.id}", echo, "wasm:echo-input", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-65-${run.id}", project, "Echo it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Echoed ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["input={\"t\":\"", "[Zest's API key, hidden] ${run.id}"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["proctor-dummy-key-not-a-secret", "\u001b"] }
+  - id: ext-123
+    name: a resumed session sends the tools its header holds, and a call to the tool of an entry turned off since is refused as an unknown tool without running the extension
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_jt__pretty, input: { json: "1" } } } }
+            - { anthropic: { text: "First ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_jt__pretty, input: { json: "2" } } } }
+            - { anthropic: { text: "Second ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-123-${run.id}", jt, "wasm:json-tools", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: wx-print, args: ["ext-123-${run.id}", project, "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "First ${run.id}.\n" } }
+      - id: off
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-123-${run.id}", jt, "wasm:json-tools", pin, "enabled = false\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: wx-print, args: ["ext-123-${run.id}", project, --continue, "Second for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Second ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "1"
+            "$.entries[3].body.messages[6].content[0].is_error": true
+          contains: { "$.entries[3].body.messages[6].content[0].content": "unknown tool \"x_jt__pretty\", so nothing ran" }
+          any:
+            "$.entries[2].body.tools": { name: x_jt__pretty }
+  - id: ext-39
+    name: a filtered call whose output was cut keeps no saved-output file and tells the model of none, JSONL still marks it truncated, and the extension_run record names the original kept for the user
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ext39-${run.id}.txt", "plain ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "ext39-${run.id}.txt" }
+        expect: { equal: { $.text: "plain ${run.id}\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { id: toolu_ext39_plain, name: read, input: { path: "ext39-${run.id}.txt" } } }
+                  - { tool_use: { id: toolu_ext39_cut, name: bash, input: { command: "seq 1 40000; echo MARK-${run.id}" } } }
+            - { anthropic: { text: "Cut ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-39-${run.id}", kept, "wasm:keep", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-39-${run.id}", project, --autopilot, "Cut it for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records:
+              - { type: extension_run, action_id: toolu_ext39_cut, extension: kept, kind: output_filter, status: kept }
+              - { type: action_result, action_id: toolu_ext39_cut, truncated: true }
+          none:
+            $.stdout_json.records: [{ type: extension_run, action_id: toolu_ext39_plain }]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[1].content": ["exit code: 0\nstdout (truncated: kept the first 16384 and the last 16384 of ", "MARK-${run.id}"] }
+          excludes: { "$.entries[1].body.messages[2].content[1].content": ["is saved in", ".output/"] }
+  - id: ext-39-unsaved
+    name: when the original of a filtered call can't be saved, the call fails with original_not_saved and the model gets none of the output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo MARK-${run.id}" } } } }
+            - { anthropic: { text: "Unsaved ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-39u-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blocker
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/wx/ext-39u-${run.id}/originals", "not a folder\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: blocker-made
+        do: files.read
+        with: { root: state, path: "wx/ext-39u-${run.id}/originals" }
+        expect: { equal: { $.type: file } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-39u-${run.id}", project, --autopilot, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Unsaved ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ the filter kf failed: the original couldn't be saved: " }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Withheld: the call ran, but the filter kf failed (original_not_saved: the original couldn't be saved: " }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-" }
+  - id: ext-filter-source
+    name: an output_filter entry naming a tool whose source this Zest doesn't filter yet is refused at start, so its results never reach the model unfiltered
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-fs-${run.id}", every, "wasm:every-source", pin, "output_filter = { tools = [\"search\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "wx/ext-fs-${run.id}/config.toml" }
+        expect: { contains: { $.text: "output_filter = { tools = [\"search\"] }\n" } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ext-fs-${run.id}", project, "Search for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: extension every: output_filter names the tool search, of the source search, which this Zest doesn't filter yet; it filters bash, command tools and read" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Search for ${run.id}" } }
+        expect: { equal: { $.count: 0 } }

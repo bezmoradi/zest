@@ -33,6 +33,7 @@ type Store struct {
 	dir       string
 	real      string
 	reviews   string
+	originals string
 	snapshots ports.SnapshotStore
 }
 
@@ -42,12 +43,12 @@ var (
 	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error) {
+func NewStore(dir, reviews, originals string, snapshots ports.SnapshotStore) (*Store, error) {
 	if snapshots == nil {
 		return nil, errors.New("the journal store needs a snapshot store to delete a session's snapshots")
 	}
-	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
-		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) || !filepath.IsAbs(originals) {
+		return nil, fmt.Errorf("the sessions folder %q, the reviews folder %q or the originals folder %q is not an absolute path", dir, reviews, originals)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -71,7 +72,7 @@ func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error
 	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
 		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
 	}
-	return &Store{dir: dir, real: real, reviews: reviews, snapshots: snapshots}, nil
+	return &Store{dir: dir, real: real, reviews: reviews, originals: originals, snapshots: snapshots}, nil
 }
 
 func (s *Store) Dir() string {
@@ -624,6 +625,9 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 func (s *Store) removeFiles(id string) error {
 	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
 		return fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
+	}
+	if err := os.RemoveAll(filepath.Join(s.originals, id)); err != nil {
+		return fmt.Errorf("delete the filtered calls' originals of session %s: %w", id, err)
 	}
 	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
 		return fmt.Errorf("delete the saved reviews of session %s: %w", id, err)

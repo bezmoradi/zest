@@ -172,7 +172,7 @@ func decode(raw []byte) (permission.FileRead, error) {
 	return read, nil
 }
 
-func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	if call.Action.Kind != permission.ActionRead || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("read tool: call %s is not a read", call.CallID)
 	}
@@ -181,18 +181,18 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 	if failure != "" {
 		return t.failure(failure), nil
 	}
-	out := t.readOpen(ctx, f, info, read)
+	out := t.readOpen(ctx, f, info, read, hooks.Capture > 0)
 	if err := f.Close(); err != nil && out.Status == domain.StatusCompleted {
 		return t.failure(fmt.Sprintf("%s couldn't be closed: %v", read.Shown, err)), nil
 	}
 	return out, nil
 }
 
-func (t *Tool) readOpen(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
+func (t *Tool) readOpen(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead, raw bool) domain.Outcome {
 	if info.IsDir() {
-		return t.listing(ctx, f, read)
+		return t.listing(ctx, f, read, raw)
 	}
-	return t.file(ctx, f, info, read)
+	return t.file(ctx, f, info, read, raw)
 }
 
 func (t *Tool) open(read permission.FileRead) (*os.File, fs.FileInfo, string) {

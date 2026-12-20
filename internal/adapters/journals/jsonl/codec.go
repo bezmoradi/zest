@@ -66,6 +66,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordForked:          true,
 	domain.RecordSnapshotBefore:  true,
 	domain.RecordSnapshotAfter:   true,
+	domain.RecordExtensionRun:    true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -381,6 +382,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordExtensionRun:
+		encodeExtension(&w, e)
 	case domain.RecordHookStarted:
 		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
@@ -430,7 +433,7 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
 	}
-	if a.Kind == domain.ActionMCP {
+	if a.Kind == domain.ActionMCP || a.Kind == domain.ActionExtension {
 		w.Server, w.Name, w.Args = a.Server, a.Name, a.Args
 	}
 	if a.Kind == domain.ActionRead {
@@ -482,9 +485,9 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("a skill action without its skill")
 		}
 		a.Skill, a.File = w.Skill, w.File
-	case domain.ActionMCP:
+	case domain.ActionMCP, domain.ActionExtension:
 		if w.Server == "" || w.Name == "" || w.Args == "" {
-			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
+			return domain.Action{}, fmt.Errorf("an %s action without its server, name or arguments", w.Kind)
 		}
 		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
 	case domain.ActionRead:
@@ -530,7 +533,7 @@ func strayActionFields(w *wireAction) error {
 		rest.Operation, rest.ShellID, rest.WaitSeconds = "", "", 0
 	case domain.ActionSkill:
 		rest.Skill, rest.File = "", ""
-	case domain.ActionMCP:
+	case domain.ActionMCP, domain.ActionExtension:
 		rest.Server, rest.Name, rest.Args = "", "", ""
 	case domain.ActionRead:
 		rest.Path, rest.Location, rest.Offset, rest.Limit = "", "", 0, 0
@@ -870,6 +873,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		e.Policy = p
 	case domain.RecordHookRun:
 		if err := decodeHook(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
+	case domain.RecordExtensionRun:
+		if err := decodeExtension(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
 	case domain.RecordHookStarted:

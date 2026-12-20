@@ -81,6 +81,11 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 			return nil
 		}
 		return progress(line)
+	case domain.EventExtensionRun:
+		if ev.Extension.Status == domain.RunPassed || ev.Extension.Status == domain.RunKept {
+			return nil
+		}
+		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Extension.Line()))
 	case domain.EventNotice:
 		line := "zest: " + s.cfg.Sanitizer.Sanitize(ev.Text)
 		if _, held := s.afterHooks[ev.CallID]; held && ev.CallID != "" {
@@ -122,6 +127,8 @@ func (s *Sink) requested(a permission.Action) string {
 		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	case permission.ActionMCP:
 		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
+	case permission.ActionExtension:
+		return "⚙ extension " + s.exact(a.Extension.Entry) + " · " + s.exact(a.Extension.Tool) + " " + strings.ReplaceAll(s.exact(a.Extension.Input), "\n", " ")
 	case permission.ActionRead:
 		return "» read " + s.exact(a.Read.Shown)
 	case permission.ActionShell:

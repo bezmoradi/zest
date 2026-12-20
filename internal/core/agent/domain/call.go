@@ -30,6 +30,8 @@ type ExecHooks struct {
 	BuildDiff  func(ctx context.Context, path string) (string, error)
 	Ended      func()
 	Steered    <-chan struct{}
+	Capture    int
+	Scope      DoorScope
 }
 
 type RejectedError struct {

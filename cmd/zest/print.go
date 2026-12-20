@@ -129,7 +129,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := ownFoldersRefused(cfg.Paths, root, sanitizer); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, root)
+	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -172,7 +172,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	shell = shell.withBackground(kills)
 	shell.reserveShellIDs(opened.Loaded.Entries)
 	saved := &savedOutputFolder{}
-	tools, err := newTools(ctx, cfg, root, shell, sanitizer, saved)
+	tools, err := newTools(ctx, cfg, root, shell, sanitizer, saved, extensions)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -234,11 +234,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Tracer:       tel.tracer(tracerOf(tw)),
 		Notes:        store,
 		Snapshots:    newSnapshots(cfg),
+		Filters:      processExtensions(),
+		Checks:       processExtensions(),
+		Sanitizer:    sanitizer,
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
+		Extensions:            extensions.active,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ShareBudget = true

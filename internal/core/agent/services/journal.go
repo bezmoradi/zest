@@ -160,6 +160,8 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionSkill, Tool: a.Tool, Skill: a.Skill.Name, File: a.Skill.File}
 	case permission.ActionMCP:
 		return session.Action{Kind: session.ActionMCP, Tool: a.Tool, Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}
+	case permission.ActionExtension:
+		return session.Action{Kind: session.ActionExtension, Tool: a.Tool, Server: a.Extension.Entry, Name: a.Extension.Tool, Args: a.Extension.Input}
 	case permission.ActionRead:
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}

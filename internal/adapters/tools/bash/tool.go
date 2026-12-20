@@ -188,7 +188,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		started = hookErr == nil
 		return hookErr
 	}
-	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.SaveOutput
+	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.CaptureBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.Capture, hooks.SaveOutput
 	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
 		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)
@@ -197,13 +197,13 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		if !started {
 			return domain.Outcome{}, fmt.Errorf("%s: %w", what, err)
 		}
-		out := c.outcome(res, c.Timeout, timeoutHint)
+		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
 		return out, fmt.Errorf("%s: %w", what, err)
 	}
 	if errors.Is(err, execution.ErrCleanupFailed) && started {
-		out := c.outcome(res, c.Timeout, timeoutHint)
+		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize("the command ran, but "+err.Error())
 		return out, nil
@@ -222,10 +222,39 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 			IsError: true,
 		}, nil
 	}
-	return c.outcome(res, c.Timeout, timeoutHint), nil
+	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
+	if hooks.Capture > 0 && !res.Cancelled {
+		out.Raw = c.raw(opts, res, lead)
+	}
+	return out, nil
 }
 
-func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string) domain.Outcome {
+func cutBack(res execution.RunResult, limit int) execution.RunResult {
+	res.Stdout, res.Stderr = res.Stdout.CutTo(limit), res.Stderr.CutTo(limit)
+	return res
+}
+
+func (c Config) raw(opts execution.RunOptions, res execution.RunResult, lead string) *domain.RawResult {
+	line := opts.Command
+	if len(opts.Args) > 0 {
+		line = execution.CommandLine(opts.Args)
+	}
+	return &domain.RawResult{
+		Source:         domain.SourceCommand,
+		Lead:           lead,
+		MaxOutputBytes: c.MaxOutputBytes,
+		Command: &domain.RawCommand{
+			Line: line, TimedOut: res.TimedOut, ExitCode: res.ExitCode, HasExitCode: res.Signal == "", Signal: res.Signal,
+			Stdout: rawStream(res.Stdout), Stderr: rawStream(res.Stderr),
+		},
+	}
+}
+
+func rawStream(c execution.Captured) domain.RawStream {
+	return domain.RawStream{Head: string(c.Head), Tail: string(c.Tail), Total: c.Total}
+}
+
+func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string) (domain.Outcome, string) {
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
@@ -249,9 +278,10 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	}
+	lead := b.String()
 	out.Hidden = c.writeStream(&b, "stdout", res.Stdout) + c.writeStream(&b, "stderr", res.Stderr)
 	out.Content = strings.TrimSuffix(b.String(), "\n")
-	return out
+	return out, lead
 }
 
 func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) int {

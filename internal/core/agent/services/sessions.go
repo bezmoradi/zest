@@ -33,6 +33,9 @@ type SessionDeps struct {
 	Notes              ports.SessionNotes
 	TypedText          func(message string) string
 	Snapshots          sessionports.SnapshotStore
+	Filters            ports.FilterRunner
+	Checks             ports.CheckRunner
+	Sanitizer          contracts.Sanitizer
 }
 
 type SessionConfig struct {
@@ -40,6 +43,7 @@ type SessionConfig struct {
 	ResendInterruptedOnce bool
 	Autopilot             bool
 	HiddenKeys            []string
+	Extensions            []domain.ActiveExtension
 }
 
 type SessionSettings struct {
@@ -178,6 +182,9 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Snapshots:          s.snapshots(sess.Header),
 		BuilderTools:       sess.workspace.BuilderTools,
 		BuilderNotes:       sess.workspace.BuilderNotes,
+		Filters:            s.deps.Filters,
+		Checks:             s.deps.Checks,
+		Sanitizer:          s.deps.Sanitizer,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
@@ -212,6 +219,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undone:                sess.State.Undone,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
+		Extensions:            s.cfg.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,
 		BuilderState:          sess.State.Builder,

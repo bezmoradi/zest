@@ -56,6 +56,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.skillReads[ev.CallID] = ev.Action.Skill
 		case permission.ActionMCP:
 			m.commitMCPCall(ev.CallID, ev.Action.MCP)
+		case permission.ActionExtension:
+			x := ev.Action.Extension
+			m.commitMCPCall(ev.CallID, permission.MCPCall{Server: "extension " + x.Entry, Tool: x.Tool, Arguments: x.Input})
 		case permission.ActionRead:
 			m.fileReads[ev.CallID] = ev.Action.Read
 		case permission.ActionSearch:
@@ -137,6 +140,8 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitHook(ev.Hook)
 	case agentdomain.EventWeb:
 		m.commitWeb(ev)
+	case agentdomain.EventExtensionRun:
+		m.commitExtensionRun(ev.Extension)
 	case agentdomain.EventNotice:
 		if _, held := m.afterHooks[ev.CallID]; held && ev.CallID != "" {
 			text := m.sanitize(m.shortFolders(ev.Text))

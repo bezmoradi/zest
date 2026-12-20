@@ -110,6 +110,7 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 		parentCallID: callID,
 		neverAsks:    domain.ExploreNeverAsks,
 		instructions: rn.deps.Instructions,
+		filters:      true,
 	})
 	rn.helpers.add(h)
 	return rn.ask(ctx, h, a)

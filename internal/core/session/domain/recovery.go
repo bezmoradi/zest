@@ -91,7 +91,7 @@ func SameAction(a, b Action) bool {
 		return a.Command == b.Command
 	case ActionEdit:
 		return a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText
-	case ActionMCP:
+	case ActionMCP, ActionExtension:
 		return a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
 	}
 	return false

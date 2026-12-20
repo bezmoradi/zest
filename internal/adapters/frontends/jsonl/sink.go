@@ -54,7 +54,7 @@ func New(cfg Config) *Sink {
 func (s *Sink) Emit(ev domain.Event) error {
 	if ev.ParentCallID != "" {
 		switch ev.Kind {
-		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventNotice:
+		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventNotice:
 		default:
 			return nil
 		}
@@ -85,6 +85,8 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.runEnd(ev.End)
 	case domain.EventHookRun:
 		return s.hookRun(ev)
+	case domain.EventExtensionRun:
+		return s.extensionRun(ev)
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventRecovery:
@@ -160,6 +162,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	case permission.ActionMCP:
 		m := ev.Action.MCP
 		rec.Action = mcpAction{Kind: "mcp", Server: s.exact(m.Server), Name: s.exact(m.Tool), Arguments: s.exact(m.Arguments)}
+	case permission.ActionExtension:
+		x := ev.Action.Extension
+		rec.Action = mcpAction{Kind: "extension", Server: s.exact(x.Entry), Name: s.exact(x.Tool), Arguments: s.exact(x.Input)}
 	case permission.ActionRead:
 		r := ev.Action.Read
 		location, ok := locations[r.Location]
