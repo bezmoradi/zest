@@ -423,3 +423,49 @@ tables:
     columns: [case]
     rows:
       - [ext-162]
+  - id: ext-161-jsonl
+    name: "in JSONL, an extension_io record carries a door's counters only for the door they count: a TCP listener's connections and a model request's tokens, and none of the net or model counters on an exec record"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"echo\",\"count-${run.id}\"]}\nnet {\"op\":\"listen\",\"protocol\":\"tcp\",\"address\":\"127.0.0.1\",\"port\":0}\nnet {\"op\":\"connect\",\"protocol\":\"tcp\",\"host\":\"127.0.0.1\",\"port\":{local_port}}\nnet {\"op\":\"accept\",\"handle\":1,\"timeout_ms\":5000}\nmodel {\"messages\":[{\"role\":\"user\",\"text\":\"side ${run.id}\"}],\"max_tokens\":16}\n" } } } }
+            - { anthropic: { text: "side answer ${run.id}", usage: { input_tokens: 21, output_tokens: 4 } } }
+            - { anthropic: { text: "Counted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-161j-${run.id}", x, "wasm:door-tool-all", pin, "grants = [\"exec\", \"files.write:{project}\", \"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\", \"model\", \"user\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-161j-${run.id}", project, --autopilot, "Count for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, door: exec, argv: [echo, "count-${run.id}"], exit_code: 0 }
+              - { type: extension_io, extension: x, door: net.listen, op: listen, connections: 1, ended: request_end }
+              - { type: extension_io, extension: x, door: model, input_tokens: 21, output_tokens: 4 }
+          absent:
+            - "$.stdout_json.records[?@.door=='exec'].connections"
+            - "$.stdout_json.records[?@.door=='exec'].datagrams_sent"
+            - "$.stdout_json.records[?@.door=='exec'].datagrams_received"
+            - "$.stdout_json.records[?@.door=='exec'].input_tokens"
+            - "$.stdout_json.records[?@.door=='exec'].output_tokens"
+            - "$.stdout_json.records[?@.door=='exec'].port"
+            - "$.stdout_json.records[?@.door=='exec'].status"
+            - "$.stdout_json.records[?@.door=='exec'].sent_bytes"
+            - "$.stdout_json.records[?@.door=='exec'].received_bytes"
+            - "$.stdout_json.records[?@.door=='model'].connections"
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, "$.entries[1].body.messages[0].content[0].text": "side ${run.id}" } }
+    columns: [case]
+    rows:
+      - [ext-161-jsonl]

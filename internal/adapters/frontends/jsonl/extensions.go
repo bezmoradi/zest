@@ -15,8 +15,8 @@ type extensionRunRecord struct {
 	Detail     string `json:"detail,omitempty"`
 	Message    string `json:"message,omitempty"`
 	DurationMS int64  `json:"duration_ms"`
-	InBytes    int64  `json:"in_bytes,omitempty"`
-	OutBytes   int64  `json:"out_bytes,omitempty"`
+	InBytes    int64  `json:"in_bytes,omitzero"`
+	OutBytes   int64  `json:"out_bytes,omitzero"`
 	Original   string `json:"original,omitempty"`
 }
 
@@ -52,9 +52,9 @@ type extensionIORecord struct {
 	Decision      string       `json:"decision,omitempty"`
 	Method        string       `json:"method,omitempty"`
 	URL           string       `json:"url,omitempty"`
-	Status        int          `json:"status,omitempty"`
-	SentBytes     int64        `json:"sent_bytes,omitempty"`
-	ReceivedBytes int64        `json:"received_bytes,omitempty"`
+	Status        int          `json:"status,omitzero"`
+	SentBytes     int64        `json:"sent_bytes,omitzero"`
+	ReceivedBytes int64        `json:"received_bytes,omitzero"`
 	Remote        string       `json:"remote,omitempty"`
 	Path          string       `json:"path,omitempty"`
 	Files         *filesRecord `json:"files,omitempty"`
@@ -62,8 +62,8 @@ type extensionIORecord struct {
 	netRecord
 	Text         string   `json:"text,omitempty"`
 	Answer       *string  `json:"answer,omitempty"`
-	InputTokens  int64    `json:"input_tokens,omitempty"`
-	OutputTokens int64    `json:"output_tokens,omitempty"`
+	InputTokens  int64    `json:"input_tokens,omitzero"`
+	OutputTokens int64    `json:"output_tokens,omitzero"`
 	CostUSD      *float64 `json:"cost_usd,omitempty"`
 }
 
@@ -71,13 +71,13 @@ type netRecord struct {
 	Op                string `json:"op,omitempty"`
 	Protocol          string `json:"protocol,omitempty"`
 	Host              string `json:"host,omitempty"`
-	Port              int    `json:"port,omitempty"`
+	Port              int    `json:"port,omitzero"`
 	Local             string `json:"local,omitempty"`
 	TLSVersion        string `json:"tls_version,omitempty"`
 	ServerName        string `json:"server_name,omitempty"`
-	DatagramsSent     int    `json:"datagrams_sent,omitempty"`
-	DatagramsReceived int    `json:"datagrams_received,omitempty"`
-	Connections       int    `json:"connections,omitempty"`
+	DatagramsSent     int    `json:"datagrams_sent,omitzero"`
+	DatagramsReceived int    `json:"datagrams_received,omitzero"`
+	Connections       int    `json:"connections,omitzero"`
 	Ended             string `json:"ended,omitempty"`
 }
 

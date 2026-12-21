@@ -192,7 +192,7 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 | `detail` | string, optional | with `failed`, what happened, such as `timed out after 30 s` |
 | `message` | string, optional | a check's warning or reason |
 | `duration_ms` | integer | how long the run took |
-| `in_bytes`, `out_bytes` | integer, optional | for a filter, the bytes of the result before and after it; for a tool, of its input and its result |
+| `in_bytes`, `out_bytes` | integer, optional | for a filter, the bytes of the result before and after it; for a tool, of its input and its result; left out when 0 |
 | `original` | string, optional | for a filter, the file that holds the unfiltered result, for you, never sent to the model |
 
 ```json
