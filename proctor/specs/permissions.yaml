@@ -844,3 +844,31 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: pm-f1-escaped-quote-is-a-quoted-word
+    name: one plain command whose word holds an escaped quote, as Zest writes an apostrophe in a command tool's input, asks with the quoted-word reason, not as more than one plain command
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 'it'\\''s pmf1-${run.id}'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo it\\'s-pmf1-${run.id}" } } }
+            - { anthropic: { text: "Quoted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Quote for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Quoted for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a quoted word, which your allowlist never matches" }
+          excludes: { $.stderr_text: "not one plain command" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

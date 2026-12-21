@@ -307,7 +307,7 @@ The model could otherwise let its own commands run: a `bash` call such as `zest 
 
 Every approval prompt has one muted line under the command or edit that says why Zest is asking, naming the part that caused it. With `--print` it is the `why:` line, and an editor over [ACP](acp.md) gets it in the permission request's description. With autopilot off it is one of:
 
-- `asks: not on your allowlist`, or `asks: not one plain command, which your allowlist can't cover` for a command with pipes, variables or more than one statement, or `asks: a quoted word, which your allowlist never matches` for one plain command with a quoted word, such as `echo "two words"`;
+- `asks: not on your allowlist`, or `asks: not one plain command, which your allowlist can't cover` for a command with pipes, variables or more than one statement, or `asks: a quoted word, which your allowlist never matches` for one plain command with a quoted or escaped word, such as `echo "two words"` or `echo 'it'\''s'`, as Zest writes an apostrophe in a [command tool](command-tools.md)'s input;
 - `asks: the session root is your home folder or holds it`, for a read or search there, since every one asks ([read.md](read.md));
 - `asks: PATH could run a program from the project in place of the allowlisted one`, for a command on your allowlist or one you allowed for the session;
 - `asks: the repository's git config sets …` for an allowlisted git command held by its config ([config.md](config.md#allowlisted-git-commands));

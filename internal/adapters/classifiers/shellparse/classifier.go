@@ -132,9 +132,11 @@ func quotedLiteral(w *syntax.Word) bool {
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			if strings.ContainsAny(p.Value, literalOnlyChars) {
+			literal, escaped := escapedLiteral(p.Value)
+			if !literal {
 				return false
 			}
+			quoted = quoted || escaped
 		case *syntax.SglQuoted:
 			if p.Dollar {
 				return false
@@ -150,6 +152,19 @@ func quotedLiteral(w *syntax.Word) bool {
 		}
 	}
 	return quoted
+}
+
+func escapedLiteral(text string) (literal, escaped bool) {
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '\\' && i+1 < len(text) && text[i+1] != '\n':
+			i++
+			escaped = true
+		case strings.IndexByte(literalOnlyChars, text[i]) >= 0:
+			return false, false
+		}
+	}
+	return true, escaped
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {
