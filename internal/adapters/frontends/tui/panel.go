@@ -1057,7 +1057,7 @@ func (m *model) visibleRows(rows [][]string, pick, reserved int) []string {
 	if p.problem != "" {
 		reserved += len(problemRows(m.th, p.problem, m.width))
 	}
-	room := max(m.approvalRoom()-reserved, 1)
+	room := max(m.panelRoom()-reserved, 1)
 	pick = min(max(pick, 0), len(rows)-1)
 	p.top = min(p.top, pick)
 	for p.top < pick && linesIn(rows[p.top:pick+1]) > room {

@@ -96,7 +96,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 }
 
 func clearScreen() tea.Cmd {
-	return tea.Sequence(tea.Println(clearAll), tea.ClearScreen)
+	return tea.Sequence(tea.Raw(clearAll), tea.ClearScreen)
 }
 
 type slashCommand struct {
