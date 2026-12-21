@@ -280,7 +280,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:      cfg.Provider,
 		Providers:     uiProviders(),
 		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
-		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }},
+		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }, edited: reload.extensionsEdited},
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
 		Web:           cfg.Web,

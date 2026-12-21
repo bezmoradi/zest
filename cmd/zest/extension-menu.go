@@ -15,6 +15,7 @@ import (
 type extensionMenu struct {
 	load    configLoader
 	sources func() configs.Sources
+	edited  func() error
 }
 
 func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *extensionManager {
@@ -23,8 +24,17 @@ func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *exten
 
 func (e extensionMenu) run(ctx context.Context, act func(*extensionManager) error) (string, error) {
 	var out strings.Builder
-	err := act(e.manager(ctx, &out))
-	return out.String(), err
+	if err := act(e.manager(ctx, &out)); err != nil {
+		return out.String(), err
+	}
+	return out.String(), e.taken()
+}
+
+func (e extensionMenu) taken() error {
+	if err := e.edited(); err != nil {
+		return fmt.Errorf("the change is written, but this session couldn't read it back for its next session: %w", err)
+	}
+	return nil
 }
 
 func (e extensionMenu) List(ctx context.Context) (tui.ExtensionList, error) {
@@ -100,8 +110,10 @@ func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.E
 		Prompt:   m.doorList(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil),
 		Declined: doorsNotConfirmed,
 		Apply: func() (string, error) {
-			err := m.finishAdd(plan)
-			return out.String(), err
+			if err := m.finishAdd(plan); err != nil {
+				return out.String(), err
+			}
+			return out.String(), e.taken()
 		},
 	}, nil
 }
@@ -127,8 +139,10 @@ func (e extensionMenu) PlanPin(ctx context.Context, name, path string) (tui.Exte
 		Prompt:   m.doorList(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants),
 		Declined: doorsNotConfirmed,
 		Apply: func() (string, error) {
-			err := m.finishPin(plan)
-			return out.String(), err
+			if err := m.finishPin(plan); err != nil {
+				return out.String(), err
+			}
+			return out.String(), e.taken()
 		},
 	}, nil
 }

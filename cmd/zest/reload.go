@@ -236,6 +236,22 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
+func (r *reloader) extensionsEdited() error {
+	if r.clean {
+		return nil
+	}
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return err
+	}
+	s := r.sessions
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.User.Extensions = fresh.User.Extensions
+	s.reloadExtensions = true
+	return nil
+}
+
 func (r *reloader) saveModel(id string) error {
 	fresh, err := loadConfig(r.configFile)
 	if err != nil {
