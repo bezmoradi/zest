@@ -40,7 +40,7 @@ const (
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Set up the provider, the API key and the model on the terminal, for an editor",
+		Short: "Set up the provider, API key and model for an editor",
 		Long:  "zest acp setup is the sign-in an editor runs in a terminal. It opens Zest's\nwelcome screen, which asks for the provider, its API key (hidden) and the\nmodel, and writes each answer you change. Enter keeps what is set now.\nCtrl+C stops it; what it already wrote stays. /settings in a zest session\nchanges the rest.",
 		Args:  exactArgs(0, "zest acp setup takes no arguments: it asks its questions on a terminal"),
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {

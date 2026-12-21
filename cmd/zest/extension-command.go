@@ -43,7 +43,38 @@ tool, check a command or an edit before it runs, or add tools. They come only
 from [[extensions]] entries in your config file, never from the project, and
 each is pinned by its SHA-256. An extension asks at install for the doors it
 needs (files, the network, commands, ...); you confirm all of them or it isn't
-installed. Changes apply from the next session. See docs/reference/extensions.md.`
+installed. Changes apply from the next session. Exit codes: 0 done, 2 refused
+or not confirmed with nothing written, 1 when the config file couldn't be
+written.`
+
+const (
+	extensionAddLong = `zest extension add checks a .wasm module, asks it what it does, shows the
+doors it asks for and, once you confirm them, adds an [[extensions]] entry
+pinned by the module's SHA-256. Name at least one kind: --filter, which filters
+the output of the tools named, --command-check, which checks the commands of
+the tools named, --edit-check, which checks every edit, or --tool, which offers
+the extension's tools to the model. Without a terminal, --grant confirms the
+doors instead, once for each door the module asks for.`
+	extensionPinLong = `zest extension pin trusts a new build of an extension: it loads the module as
+it is now, or with --copy the file at that path, shows the pinned and the new
+hash and every door it asks for, marking new ones, and asks, even when no door
+is new, since a new build is new code. Yes writes the new hash and doors.`
+	extensionOnLong = `zest extension on loads the module and checks it against its pin and its
+doors, then turns the extension on. A changed file or a door not granted is
+refused: zest extension pin trusts the new build.`
+	extensionOffLong = `zest extension off turns an extension off, so it acts as if it weren't
+installed and its module isn't read. Its entry, pin and data stay.`
+	extensionClearLong = `zest extension clear empties the extension's state folder and keeps the
+extension, its pin and whether it is on. It works on an extension that is off
+or whose module changed, since it doesn't load the module.`
+	extensionRemoveLong = `zest extension remove deletes the extension's entry and its state folder, and
+Zest's copy of its module when the entry uses one; never your own file. It
+says what it deleted.`
+	extensionListLong = `zest extension list shows each extension in the config file: whether it is on,
+what it is used for, its doors, its module and short hash, whether the file
+changed since it was pinned, and the size of its data.`
+	grantUsage = "confirm this `door` with no terminal; once per door"
+)
 
 type extensionManager struct {
 	ctx       context.Context
@@ -109,42 +140,45 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	}
 	var add addOptions
 	addCmd := &cobra.Command{
-		Use:   "add <path> (--filter <tools> | --command-check <tools> | --edit-check | --tool)... [--name <name>] [--copy] [--grant <door>]...",
-		Short: "Check a module, confirm the doors it asks for, and add it to the config file",
+		Use:   "add <path> <kind>... [flags]",
+		Short: "Check a module, confirm its doors and add it to the config file",
+		Long:  extensionAddLong,
 		Args:  exactArgs(1, "zest extension add takes the path of one .wasm module"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).add(args[0], add)
 		},
 	}
-	addCmd.Flags().StringVar(&add.name, "name", "", "the entry's name (default: the file's name without .wasm)")
-	addCmd.Flags().BoolVar(&add.copy, "copy", false, "copy the module into Zest's config folder and use the copy")
-	addCmd.Flags().StringSliceVar(&add.filter, "filter", nil, "filter the output of these tools, such as bash,read")
-	addCmd.Flags().StringSliceVar(&add.commandCheck, "command-check", nil, "check the commands of these tools, such as bash")
+	addCmd.Flags().StringVar(&add.name, "name", "", "the entry's `name` (default: file name minus .wasm)")
+	addCmd.Flags().BoolVar(&add.copy, "copy", false, "use a copy of the module in Zest's config folder")
+	addCmd.Flags().StringSliceVar(&add.filter, "filter", nil, "filter these `tools`' output, such as bash,read")
+	addCmd.Flags().StringSliceVar(&add.commandCheck, "command-check", nil, "check the commands of these `tools`, such as bash")
 	addCmd.Flags().BoolVar(&add.editCheck, "edit-check", false, "check every edit")
 	addCmd.Flags().BoolVar(&add.tool, "tool", false, "offer the extension's tools to the model")
-	addCmd.Flags().StringArrayVar(&add.grants, "grant", nil, "without a terminal, confirm one door; repeat it for every door the module asks for")
+	addCmd.Flags().StringArrayVar(&add.grants, "grant", nil, grantUsage)
 	cmd.AddCommand(addCmd)
 	var pinCopy string
 	var pinGrants []string
 	pinCmd := &cobra.Command{
-		Use:   "pin <name> [--copy <path>] [--grant <door>]...",
+		Use:   "pin <name> [flags]",
 		Short: "Trust a new build: show its hash and doors, confirm, and pin it",
+		Long:  extensionPinLong,
 		Args:  exactArgs(1, "zest extension pin takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).pin(args[0], pinCopy, pinGrants)
 		},
 	}
-	pinCmd.Flags().StringVar(&pinCopy, "copy", "", "for an entry that uses Zest's copy, copy the new build from this path")
-	pinCmd.Flags().StringArrayVar(&pinGrants, "grant", nil, "without a terminal, confirm one door; repeat it for every door the module asks for")
+	pinCmd.Flags().StringVar(&pinCopy, "copy", "", "take the new build from this `path` into Zest's copy")
+	pinCmd.Flags().StringArrayVar(&pinGrants, "grant", nil, grantUsage)
 	cmd.AddCommand(pinCmd)
 	for _, on := range []bool{true, false} {
-		use, short := "on <name>", "Turn an extension back on, after checking it still matches its pin"
+		use, short, long := "on <name>", "Turn an extension back on, after checking it still matches its pin", extensionOnLong
 		if !on {
-			use, short = "off <name>", "Turn an extension off, so it acts as if it weren't installed"
+			use, short, long = "off <name>", "Turn an extension off, so it acts as if it weren't installed", extensionOffLong
 		}
 		cmd.AddCommand(&cobra.Command{
 			Use:   use,
 			Short: short,
+			Long:  long,
 			Args:  exactArgs(1, "zest extension "+strings.Fields(use)[0]+" takes the name of one extension"),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				return m(cmd).turn(args[0], on)
@@ -154,6 +188,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "clear <name>",
 		Short: "Empty an extension's state folder, keeping the extension",
+		Long:  extensionClearLong,
 		Args:  exactArgs(1, "zest extension clear takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).clear(args[0])
@@ -161,7 +196,8 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <name>",
-		Short: "Remove an extension's entry and its state folder, and Zest's copy of its module if it has one",
+		Short: "Remove an extension, its state and Zest's copy of its module",
+		Long:  extensionRemoveLong,
 		Args:  exactArgs(1, "zest extension remove takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return m(cmd).remove(args[0])
@@ -170,6 +206,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List the extensions in the config file",
+		Long:  extensionListLong,
 		Args:  exactArgs(0, "zest extension list takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return m(cmd).list()
