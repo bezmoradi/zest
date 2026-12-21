@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -71,7 +72,7 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 	}
 	d.timer.Pause()
 	res, err := d.keeper.Exec(ctx, d.scope, x)
-	d.timer.Resume(res.Duration)
+	d.timer.Resume(commandTime(res, x.Timeout))
 	if err != nil {
 		d.keepFatal(err)
 		return refused(domain.DoorFailed, "the command couldn't be run or recorded")
@@ -84,4 +85,11 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 		"stdout_omitted_bytes": res.StdoutOmitted, "stderr_omitted_bytes": res.StderrOmitted,
 		"duration_ms": res.Duration.Milliseconds(),
 	}}
+}
+
+func commandTime(res domain.DoorExecResult, timeout time.Duration) time.Duration {
+	if res.Refused != nil && res.Refused.Code == domain.DoorTimedOut {
+		return max(res.Duration, timeout)
+	}
+	return res.Duration
 }

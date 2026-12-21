@@ -320,6 +320,11 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/ext-185-${run.id}/config.toml" }
         expect: { contains: { $.text: "output_filter = { tools = [\"toolbox\"] }\n" } }
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages, $.seq: -1 } }
+        expect: { equal: { $.count: 0 } }
+        save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-185-${run.id}", project, "Say hello for ${run.id}"] }
@@ -328,5 +333,5 @@ scenarios:
           contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>\n" }
       - id: nothing-sent
         do: anthropic.received
-        with: { where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
+        with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
         expect: { equal: { $.count: 0 } }
