@@ -382,13 +382,28 @@ func (m *extensionManager) doorList(heading string, doors, old []permission.Door
 	return b.String()
 }
 
+func joinDoors(doors []permission.Door) string {
+	names := make([]string, len(doors))
+	for i, door := range doors {
+		names[i] = door.String()
+	}
+	return strings.Join(names, ", ")
+}
+
 func (m *extensionManager) matchGrants(doors []permission.Door, grants []string) error {
 	given, err := permission.ParseDoors(grants)
 	if err != nil {
-		return m.refuse("--grant: %v", err)
+		return m.refuse("--grant: %v; %s", err, doorsNotConfirmed)
 	}
 	if missing := permission.UngrantedDoors(doors, given); len(missing) > 0 {
-		return m.refuse("the module asks for the door %s; without a terminal, confirm every door with --grant, such as --grant %s; %s", missing[0], missing[0], doorsNotConfirmed)
+		flags := make([]string, len(missing))
+		for i, door := range missing {
+			flags[i] = fmt.Sprintf("--grant '%s'", door)
+		}
+		if len(missing) == 1 {
+			return m.refuse("the module asks for the door %s; without a terminal, confirm it with %s; %s", missing[0], flags[0], doorsNotConfirmed)
+		}
+		return m.refuse("the module asks for %d doors no --grant confirms: %s; without a terminal, confirm each: %s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), doorsNotConfirmed)
 	}
 	if extra := permission.UngrantedDoors(given, doors); len(extra) > 0 {
 		return m.refuse("--grant %s names a door the module doesn't ask for; %s", extra[0], doorsNotConfirmed)
