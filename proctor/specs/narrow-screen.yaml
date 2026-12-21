@@ -147,7 +147,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n? Model    ↑↓ to move, Enter to choose\n    1 Claude Fable 5.2    The most capable,     $8 / $40 per million tokens\n                          at twice Opus's\n                          price\n    2 Claude Haiku 5.5    The fastest and       $0.10 / $0.50 per million tokens\n                          cheapest\n  › 3 Claude Opus 5.5     Very capable          $4 / $20 per million tokens\n    4 Claude Sonnet 5.5   Balanced              $2 / $10 per million tokens\n"
+              - "\n? Model    ↑↓ to move · Enter to choose\n    1 Claude Fable 5.2    The most capable,     $8 / $40 per million tokens\n                          at twice Opus's\n                          price\n    2 Claude Haiku 5.5    The fastest and       $0.10 / $0.50 per million tokens\n                          cheapest\n  › 3 Claude Opus 5.5     Very capable          $4 / $20 per million tokens\n    4 Claude Sonnet 5.5   Balanced              $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
 
   - id: nw-03-background-note-wraps-at-spaces

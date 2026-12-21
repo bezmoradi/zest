@@ -97,6 +97,8 @@ func ReadTheme(dir, name string) (Theme, error) {
 	return t, nil
 }
 
+const onlyRegularThemes = "; Zest reads only regular theme files"
+
 func readThemeFile(path string) (data []byte, problem string) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -106,10 +108,10 @@ func readThemeFile(path string) (data []byte, problem string) {
 		return nil, err.Error()
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
-		return nil, "it is a symbolic link; Zest reads only regular theme files"
+		return nil, "it is a symbolic link" + onlyRegularThemes
 	}
 	if !info.Mode().IsRegular() {
-		return nil, "it is not a regular file"
+		return nil, "it is not a regular file" + onlyRegularThemes
 	}
 	if info.Size() > maxThemeBytes {
 		return nil, "it is larger than 64 KiB"
@@ -128,7 +130,7 @@ func readThemeFile(path string) (data []byte, problem string) {
 		return nil, err.Error()
 	}
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return nil, "it is not a regular file"
+		return nil, "it is not a regular file" + onlyRegularThemes
 	}
 	read, err := io.ReadAll(io.LimitReader(f, maxThemeBytes+1))
 	if err != nil {
