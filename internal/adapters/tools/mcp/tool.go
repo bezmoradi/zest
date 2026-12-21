@@ -184,11 +184,8 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
 		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
-	case errors.Is(err, sdk.ErrConnectionClosed):
-		t.link.broken.Store(true)
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session: %v", t.server.Name, t.remote, err)), IsError: true}, nil
 	case err != nil:
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(fmt.Sprintf("the MCP server %s failed the call to %s: %v", t.server.Name, t.remote, err)), IsError: true}, nil
+		return t.failed(err), nil
 	}
 	blocks := render(res)
 	parts := make([]string, len(blocks))
@@ -213,6 +210,20 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		}
 	}
 	return out, nil
+}
+
+func (t *Tool) failed(err error) domain.Outcome {
+	text := fmt.Sprintf("the MCP server %s failed the call to %s: %s", t.server.Name, t.remote, plain(err, t.server.URL))
+	ue, overHTTP := requestFailure(err, t.server.URL)
+	switch {
+	case overHTTP && unreachable(ue):
+		t.link.broken.Store(true)
+		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off for the rest of the session", t.server.Name, t.remote, plain(err, t.server.URL))
+	case overHTTP, errors.Is(err, sdk.ErrConnectionClosed):
+		t.link.broken.Store(true)
+		text = fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session", t.server.Name, t.remote)
+	}
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func (t *Tool) notSent() string {

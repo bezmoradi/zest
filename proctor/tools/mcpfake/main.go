@@ -388,6 +388,8 @@ type grant struct {
 
 type server struct {
 	*fake
+	open     bool
+	status   int
 	base     string
 	life     time.Duration
 	clientID string
@@ -410,7 +412,10 @@ func serveHTTP(args []string) int {
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
 	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || (*secret != "" && *clientID == "") {
+	open := flags.Bool("open", false, "serve MCP requests without sign-in")
+	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
+	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -419,7 +424,9 @@ func serveHTTP(args []string) int {
 		return 1
 	}
 	s := &server{
-		fake:     &fake{logPath: *logPath},
+		fake:     &fake{logPath: *logPath, crashOn: *crashOn},
+		open:     *open,
+		status:   *status,
 		base:     "http://" + listener.Addr().String(),
 		life:     time.Duration(*life) * time.Second,
 		clientID: *clientID,
@@ -456,8 +463,13 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "only POST", http.StatusMethodNotAllowed)
 		return
 	}
+	if s.status != 0 {
+		s.note("answered HTTP %d", s.status)
+		http.Error(w, "failing on purpose", s.status)
+		return
+	}
 	token, ok := s.bearer(r)
-	if !ok {
+	if !ok && !s.open {
 		s.note("unauthorized request")
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s%s"`, s.base, resourcePath))
 		http.Error(w, "sign in first", http.StatusUnauthorized)

@@ -212,7 +212,7 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 	case errors.Is(err, sdk.ErrConnectionClosed), errors.Is(err, io.EOF):
 		err = errors.New("it closed the connection before it finished starting")
 	default:
-		err = fmt.Errorf("it failed to start: %w", err)
+		err = errors.New("it failed to start: " + plain(err, server.URL))
 	}
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)

@@ -1305,9 +1305,9 @@ scenarios:
             $.count: 3
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "the connection to the MCP server fake broke during the call to echo (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session"
           contains:
             "$.entries[2].body.messages[4].content[0].content": "the call never reached it"
-          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)the connection to the MCP server fake broke during the call to echo \(the server stopped, or sent a reply too long to read\), so it may have carried the call out; the server is off for the rest of the session: .+' }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp23-${run.id}/fake.log" }
@@ -1697,6 +1697,103 @@ scenarios:
         with: { root: state, path: "mcp32-${run.id}/config.toml" }
         expect:
           contains: { $.text: "[mcp.servers.dead]" }
+
+  - id: mcp-33-http-server-dies-mid-call
+    name: when a remote server's connection breaks during a call, the model is told plainly that the server may have carried the call out and is off for the session, and a later call to it is refused without being sent, as for a program server
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --open, --crash-on, echo] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp33-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.web]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: web__echo, arguments: { text: "crash mcp33-${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: web__fail, arguments: {} } } } }
+            - { anthropic: { text: "Remote server gone for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Call the remote server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Remote server gone for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "the connection to the MCP server web broke during the call to echo (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[2].body.messages[4].content[0].content": "not sent: the connection to the MCP server web broke earlier in this session, and Zest doesn't restart it, so the call never reached it"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp33-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "crashing on echo" }
+          excludes: { $.text: "call fail" }
+
+  - id: mcp-34-http-start-errors-plain
+    name: zest mcp list says plainly why a remote server is off, nothing listening at its address or the HTTP status it answered, without Go's or the MCP library's error text
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp34-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --status, "500"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp34-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.down]\nurl = "http://127.0.0.1:1/mcp"\n\n[mcp.servers.broken]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains:
+            $.stdout_text:
+              - "down: off: it failed to start: nothing is listening at http://127.0.0.1:1/mcp\n"
+              - "broken: off: it failed to start: it answered HTTP 500 Internal Server Error\n"
+          excludes: { $.stdout_text: ["calling", "sending", "rejected by transport", "dial tcp", "Post "] }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp34-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "answered HTTP 500" }
 
   - id: mcp-29-key-across-result-cut
     name: Zest's API key in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
