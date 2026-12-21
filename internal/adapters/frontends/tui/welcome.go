@@ -102,6 +102,7 @@ type welcome struct {
 	err           error
 	width         int
 	haveSize      bool
+	resizeGen     int
 	haveProfile   bool
 	haveColors    bool
 	dark          bool
@@ -198,8 +199,19 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ModeReportMsg:
 		measureLikeTerminal(msg)
 	case tea.WindowSizeMsg:
-		w.width = max(msg.Width, 20)
+		width := max(msg.Width, minWidth)
+		resized := w.haveSize && width != w.width
+		w.width = width
 		w.haveSize = true
+		if resized {
+			w.resizeGen++
+			gen := w.resizeGen
+			return w, tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
+		}
+	case resizedMsg:
+		if msg.gen == w.resizeGen {
+			return w, tea.Sequence(tea.Raw(clearAll), tea.ClearScreen)
+		}
 	case tea.ColorProfileMsg:
 		w.convert = msg.Convert
 		w.haveProfile = true

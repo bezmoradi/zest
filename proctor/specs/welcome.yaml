@@ -1078,3 +1078,65 @@ scenarios:
         with: { after: "${mark}", where: { $.route: models } }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: wl-13-resize-leaves-no-copy
+    name: resizing the window on the welcome screen's key step, so its hint wraps and unwraps, leaves one copy of the welcome screen in the scrollback, not one per resize
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w13-${run.id}", "80", "30", "wl13-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: [keys, "w13-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n" }
+      - id: narrower
+        do: zest.run
+        with: { command: tmux, args: [resize, "w13-${run.id}", "70", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without\n  storing it.\n" }
+      - id: wider
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [resize, "w13-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unwrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["w13-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Paste your Anthropic API key and press Enter; Ctrl+C quits without storing it.\n" }
+      - id: one-copy
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-history, args: ["w13-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n? API key\n" }
+          matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n(?:[^W]|W[^e])*' }
