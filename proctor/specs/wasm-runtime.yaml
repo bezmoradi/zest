@@ -98,6 +98,85 @@ scenarios:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "timed out after 1 s" }
+  - id: ext-193-reload-sees-module-change
+    name: "an extension whose module file is replaced by another build while the terminal UI runs is noticed by /reload, which says extensions wait for /new, and /new refuses the changed module as a fresh start would, instead of running the old build"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First e193 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-193-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-193-${run.id}", x, "run:zest-home/wx-mod-193-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "e193-${run.id}", "--config=../zest-home/wx/ext-193-${run.id}/config.toml", "First for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First e193 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: replace
+        do: zest.run
+        with: { command: wx-copy, args: [door-exec, "zest-home/wx-mod-193-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: replaced
+        do: files.read
+        with: { root: state, path: "wx-mod-193-${run.id}/mod.wasm" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  waits for /new: extensions\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ couldn't start a new session: the extensions in the reloaded config can't start: extension x:", "run zest extension pin x;"] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
   - id: ext-182-reload-turns-on
     name: "an extension turned on in the config file while the terminal UI runs is offered to the model after /reload and /new, without restarting Zest, and /reload says extensions wait for /new"
     steps:

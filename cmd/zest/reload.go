@@ -190,7 +190,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s := r.sessions
 	s.mu.Lock()
 	extensions := extensionsChanged(s.cfg.User, fresh.User)
-	if !reflect.DeepEqual(s.cfg.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(s.extensions.active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) {
+	if !reflect.DeepEqual(s.cfg.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(s.extensions.active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) || moduleChanged(fresh.User.Extensions) {
 		s.reloadExtensions = true
 		extensions = append(extensions, "extensions")
 	}
@@ -336,6 +336,10 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	next.Model = old.Model
 	next.Paths = old.Paths
 	return next, out
+}
+
+func moduleChanged(entries []configs.Extension) bool {
+	return slices.ContainsFunc(entries, func(e configs.Extension) bool { return e.Enabled && fileState(e) != "" })
 }
 
 func extensionsChanged(old, fresh configs.User) []string {
