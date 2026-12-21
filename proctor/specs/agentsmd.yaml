@@ -195,6 +195,42 @@ scenarios:
           none: { $.entries: { route: decoy } }
           length: { $.entries: 2 }
 
+  - id: s13b-agentsmd-absolute-link
+    name: an AGENTS.md that is a symbolic link with an absolute target, even one inside the project, is skipped with a notice that names the target and says only a relative link that stays inside is followed, and the target's content never reaches the provider
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: agentsmd-fixture, args: [abslink, "agm-${run.id}-abs"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: link
+        do: files.read
+        with: { root: hostile, path: "agm-${run.id}-abs/AGENTS.md" }
+        expect:
+          equal: { $.exists: true, $.type: symlink }
+          matches: { $.target: '/.*/agm-${run.id}-abs/docs/rules\.md' }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "No absolute link followed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agm-${run.id}-abs", "Read the absolute guidance for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No absolute link followed for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: skipped /[^\n]*/agm-${run.id}-abs/AGENTS\.md: it is a symbolic link to the absolute path /[^\n]*/agm-${run.id}-abs/docs/rules\.md, and Zest follows only a relative link that stays inside /[^\n]*/agm-${run.id}-abs\n.*' }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          excludes: { "$.entries[0].body": "Rules inside the project" }
+
   - id: s13-agentsmd-link-outside
     name: an AGENTS.md that is a symbolic link to a file outside the project is refused and reported, and the target's content never reaches the provider
     steps:
@@ -222,7 +258,7 @@ scenarios:
         with: { command: agentsmd-print, args: ["agm-${run.id}-link", "Read the linked guidance for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No link followed for ${run.id}.\n" }
-          contains: { $.stderr_text: ["agm-${run.id}-link/AGENTS.md", "symbolic link that leads outside"] }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: skipped /[^\n]*/agm-${run.id}-link/AGENTS\.md: it is a symbolic link that leads outside /[^\n]*/agm-${run.id}-link\n.*' }
           excludes: { $.stderr_text: "Secret outside the project" }
       - id: request
         do: anthropic.received

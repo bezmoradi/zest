@@ -1126,6 +1126,9 @@ drivers:
               link) mkdir -p "$d/.git";
               printf 'Secret outside the project %s.\n' "$d" >"$d.secret";
               ln -s "../$d.secret" "$d/AGENTS.md";;
+              abslink) mkdir -p "$d/.git" "$d/docs";
+              printf 'Rules inside the project %s.\n' "$d" >"$d/docs/rules.md";
+              ln -s "$PWD/$d/docs/rules.md" "$d/AGENTS.md";;
               fifo) mkdir -p "$d/.git"; mkfifo "$d/AGENTS.md";;
               folders) mkdir -p "$d/.git" "$d/api/v1" "$d/web";
               printf 'Root rule %s.\n' "$d" >"$d/AGENTS.md";

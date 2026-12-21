@@ -62,7 +62,7 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 	f, err := root.OpenFile(loc.Rel, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
 		if link && !errors.Is(err, fs.ErrNotExist) {
-			return domain.Content{}, domain.ErrOutside
+			return domain.Content{}, outside(root, loc)
 		}
 		if link {
 			return domain.Content{}, errors.New("it is a symbolic link to a file that doesn't exist")
@@ -115,4 +115,18 @@ func closeChecked(c io.Closer, what string, err *error) {
 	if cerr := c.Close(); cerr != nil {
 		*err = errors.Join(*err, fmt.Errorf("closing %s: %w", what, cerr))
 	}
+}
+
+type outsideError struct{ text string }
+
+func (e outsideError) Error() string { return e.text }
+
+func (e outsideError) Unwrap() error { return domain.ErrOutside }
+
+func outside(root *os.Root, loc domain.Location) error {
+	target, err := root.Readlink(loc.Rel)
+	if err == nil && filepath.IsAbs(target) {
+		return outsideError{fmt.Sprintf("it is a symbolic link to the absolute path %s, and Zest follows only a relative link that stays inside %s", target, loc.Base)}
+	}
+	return outsideError{"it is a symbolic link that leads outside " + loc.Base}
 }
