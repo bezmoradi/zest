@@ -102,7 +102,7 @@ type request struct {
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -154,7 +154,7 @@ func serve(line []byte) bool {
 		return false
 	}
 	switch variant {
-	case "spin":
+	case "spin", "spin-slow":
 		for spins >= 0 {
 			spins++
 		}

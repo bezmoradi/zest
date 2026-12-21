@@ -1928,6 +1928,154 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].is_error": true }
+  - id: ext-35
+    name: "Ctrl+C while a slow filter runs on an approved command stops it within a second at 80 columns; the journal records the call once, withheld with the filter cancelled, and the session resumed later sends the same result without running the filter again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'slow%s\\n' ${run.id}" } } } }
+            - { anthropic: { text: "After ${run.id}." } }
+            - { anthropic: { text: "Resumed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-35-${run.id}", slow, "wasm:spin-slow", pin, "output_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-wx, "s-${run.id}", "80", "40", "ext-35-${run.id}", "Run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "slow"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: filtering
+        do: zest.run
+        wait: 2s
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ printf 'slow%s\\n' ${run.id}\n", "Ctrl+C to stop"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 1s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+          contains: { $.stdout_text: ["▶ printf 'slow%s\\n' ${run.id}\n⚑ the filter slow failed: it was cancelled · original:\n", "\n! stopped\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Next for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After ${run.id}." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["Withheld: the call ran, but the filter slow failed (cancelled"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["slow${run.id}"] }
+        save:
+          result: "$.entries[1].body.messages[2].content[0].content"
+          call: "$.entries[1].body.messages[2].content[0].tool_use_id"
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "wx/ext-35-${run.id}/sessions", depth: 1 }
+        expect:
+          equal: { $.exists: true }
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "wx/ext-35-${run.id}/sessions/${journal}", format: jsonl }
+        expect:
+          count:
+            $.jsonl: { where: { type: extension_run, call_id: "${call}" }, is: 1 }
+          any:
+            $.jsonl: [{ type: extension_run, call_id: "${call}", extension.entry: slow, extension.kind: output_filter, extension.status: failed, extension.reason: cancelled }, { type: tool_completed, call_id: "${call}" }]
+      - id: restart
+        do: zest.run
+        with: { command: tmux, args: [start-wx, "s-${run.id}", "80", "40", "ext-35-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed-screen
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After ${run.id}." }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-again
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Resumed ${run.id}." }
+      - id: sent-again
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].content": "${result}"
+            "$.entries[2].body.messages[2].content[0].tool_use_id": "${call}"
+      - id: journal-again
+        do: files.read
+        with: { root: state, path: "wx/ext-35-${run.id}/sessions/${journal}", format: jsonl }
+        expect:
+          count:
+            $.jsonl: { where: { type: extension_run }, is: 1 }
+          any:
+            $.jsonl: [{ type: user_message, text: "Again for ${run.id}" }]
   - id: ext-36-explore-line
     name: an explore helper's filtered read shows the user the same filtered line with the original's path as a top-level call does, and neither the helper's model nor the main one gets that path
     steps:
