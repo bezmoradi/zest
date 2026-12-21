@@ -237,14 +237,14 @@ func MCPURLProblem(address string) string {
 		return "must not hold a fragment (#...)"
 	case u.Scheme == "https":
 		return ""
-	case u.Scheme == "http" && LoopbackHost(u.Hostname()):
+	case u.Scheme == "http" && loopbackHost(u.Hostname()):
 		return ""
 	}
-	return "must be an https address, or http only on this machine (127.0.0.1, [::1] or localhost)"
+	return "must be an https address, or http only on this machine: localhost or a loopback address, such as 127.0.0.1 or [::1]"
 }
 
-func LoopbackHost(host string) bool {
-	if host == "localhost" {
+func loopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	ip := net.ParseIP(host)

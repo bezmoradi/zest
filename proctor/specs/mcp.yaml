@@ -1833,3 +1833,59 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
           excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
+
+tables:
+  - id: mcp-35-http-loopback-hosts
+    name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp35-${row.key}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp35-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.web]\nurl = "${row.url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "web: off: it failed to start: nothing is listening at ${row.url}\n" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "mcp35-${row.key}-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "url = \"${row.url}\"" }
+    columns: [case, key, url]
+    rows:
+      - [mcp-35-upper, upper, "http://LOCALHOST:1/mcp"]
+      - [mcp-35-mapped, mapped, "http://[::ffff:127.0.0.1]:1/mcp"]
+  - id: mcp-36-http-remote-hosts-refused
+    name: a remote server's http address is refused on a name or address that isn't localhost or a loopback address, even one that resolves there, with exit code 2 and a message naming the rule
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp36-${row.key}-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp36-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.web]\nurl = "${row.url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "mcp.servers.web.url must be an https address, or http only on this machine: localhost or a loopback address, such as 127.0.0.1 or [::1]" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "mcp36-${row.key}-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "url = \"${row.url}\"" }
+    columns: [case, key, url]
+    rows:
+      - [mcp-36-remote-name, remote-name, "http://localhost.example.com:1/mcp"]
+      - [mcp-36-any, any, "http://0.0.0.0:1/mcp"]
