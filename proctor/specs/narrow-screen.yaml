@@ -445,3 +445,87 @@ scenarios:
           contains:
             $.stdout_text:
               - "\nAdd a rule…\nA command, such as npm test, or npm * for every npm command · Enter to go on ·\nEsc to go back\n›"
+
+  - id: nw-07-model-lists-stack-below-70-columns
+    name: on a 50-column window the /model picker and the welcome screen's model list put each model's description and whole price on rows of their own under its name, instead of cutting the price
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "50", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/model"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n  Claude Fable 5.2\n    The most capable, at twice Opus's price\n    $8 / $40 per million tokens\n  Claude Haiku 5.5\n    The fastest and cheapest\n    $0.10 / $0.50 per million tokens\n› Claude Opus 5.5\n    Very capable\n    $4 / $20 per million tokens\n  Claude Sonnet 5.5\n    Balanced\n    $2 / $10 per million tokens\n"
+          excludes: { $.stdout_text: ["pe…", "per mi…"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: welcome
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w-${run.id}", "50", "30", "nw07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: [keys, "w-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w-${run.id}", "proctor-narrow-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "w-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n    1 Claude Fable 5.2\n      The most capable, at twice Opus's price\n      $8 / $40 per million tokens\n    2 Claude Haiku 5.5\n      The fastest and cheapest\n      $0.10 / $0.50 per million tokens\n  › 3 Claude Opus 5.5\n      Very capable\n      $4 / $20 per million tokens\n    4 Claude Sonnet 5.5\n      Balanced\n      $2 / $10 per million tokens\n"
+          excludes: { $.stdout_text: ["pe…", "per mi…"] }

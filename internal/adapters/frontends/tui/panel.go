@@ -1087,7 +1087,7 @@ func linesIn(rows [][]string) int {
 
 const minWrappedColumn = 16
 
-func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int) {
+func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int, stacked bool) {
 	for _, c := range choices {
 		for i, col := range c.cols {
 			if i >= len(widths) {
@@ -1102,7 +1102,7 @@ func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int
 	}
 	wrapped = -1
 	if total <= width || len(widths) < 2 {
-		return widths, wrapped
+		return widths, wrapped, false
 	}
 	last := max(len(widths)-2, 1)
 	for i := 1; i <= last; i++ {
@@ -1111,19 +1111,23 @@ func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int
 		}
 	}
 	if widths[wrapped]-(total-width) < minWrappedColumn {
-		return widths, -1
+		return widths, -1, true
 	}
 	widths[wrapped] -= total - width
-	return widths, wrapped
+	return widths, wrapped, false
 }
 
 func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
-	widths, wrapped := choiceWidths(choices, width)
+	widths, wrapped, stacked := choiceWidths(choices, width)
 	rows := make([][]string, 0, len(choices))
 	for i, c := range choices {
 		lead, style := span{"  ", th.plain}, th.plain
 		if i == pick {
 			lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
+		}
+		if stacked {
+			rows = append(rows, stackedChoiceRow(th, c.cols, lead, span{c.cols[0], style}, width))
+			continue
 		}
 		cells := make([][]string, len(c.cols))
 		height := 1
@@ -1159,4 +1163,16 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+const stackedChoiceIndent = "    "
+
+func stackedChoiceRow(th theme, cols []string, lead, name span, width int) []string {
+	row := []string{fit(spans(lead, name), width)}
+	for _, col := range cols[1:] {
+		for _, line := range wrapLines(col, max(width-len(stackedChoiceIndent), 1)) {
+			row = append(row, fit(spans(span{stackedChoiceIndent + line, th.muted}), width))
+		}
+	}
+	return row
 }
