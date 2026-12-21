@@ -81,6 +81,9 @@ func (w *Writer) Start(sessionID string, fields ...any) error {
 	path := FilePath(w.folder, sessionID)
 	f, err := os.OpenFile(path, openFlags, fileMode)
 	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return fmt.Errorf("the trace file %s is a symbolic link, which Zest doesn't follow", path)
+		}
 		return fmt.Errorf("opening the trace file %s: %w", path, err)
 	}
 	if err := f.Chmod(fileMode); err != nil {

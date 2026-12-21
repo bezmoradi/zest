@@ -185,7 +185,8 @@ scenarios:
         with: { command: print-home, args: ["Answer without a log for ${run.id}"], env: { ZEST_HOME: "${state}/cli05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Answered without a log for ${run.id}.\n" }
-          contains: { $.stderr_text: "logging is off" }
+          matches: { $.stderr_text: "(?s)(.*\\n)?zest: can't open the log file, logging is off: /[^\\n]*/cli05-${run.id}/logs/zest\\.log is a symbolic link, which Zest doesn't follow\\n.*" }
+          excludes: { $.stderr_text: "symbolic links" }
       - id: target-untouched
         do: files.read
         with: { root: state, path: "cli05-${run.id}/elsewhere.log" }

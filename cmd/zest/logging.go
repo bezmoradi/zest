@@ -24,7 +24,7 @@ const (
 func rotateLog(path string) (err error) {
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
-		return fmt.Errorf("opening the log's lock file: %w", err)
+		return fmt.Errorf("opening the log's lock file: %w", unfollowed(path+".lock", err))
 	}
 	defer func() {
 		if cerr := lock.Close(); cerr != nil {
@@ -45,6 +45,13 @@ func rotateLog(path string) (err error) {
 		return nil
 	}
 	return os.Rename(path, path+".1")
+}
+
+func unfollowed(path string, err error) error {
+	if errors.Is(err, syscall.ELOOP) {
+		return fmt.Errorf("%s is a symbolic link, which Zest doesn't follow", path)
+	}
+	return err
 }
 
 func lockFile(f *os.File) error {
@@ -72,7 +79,7 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
-		return off("can't open the log file", err)
+		return off("can't open the log file", unfollowed(path, err))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		if cerr := f.Close(); cerr != nil {
