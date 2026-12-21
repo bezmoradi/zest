@@ -57,11 +57,16 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.onRefused(ev.CallID, ev.Action)
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
+			m.showCall(ev.CallID)
 			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])
 		}
 		delete(m.blockedCalls, ev.CallID)
 	case agentdomain.EventActionResult:
 		defer m.commitAfterHooks(ev.CallID)
+		if ev.Outcome.Status == agentdomain.StatusNotRun || ev.Outcome.Status == agentdomain.StatusCancelled {
+			m.showCall(ev.CallID)
+		}
+		delete(m.callLines, ev.CallID)
 		m.noteOutput(m.outputTitle(ev.CallID), ev.Outcome.Content)
 		if change, ok := m.edits[ev.CallID]; ok {
 			delete(m.edits, ev.CallID)
@@ -118,12 +123,14 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], func() { m.commitHook(run) })
 			return nil
 		}
+		m.showCall(ev.Hook.CallID)
 		m.commitHook(ev.Hook)
 	case agentdomain.EventWeb:
 		m.commitWeb(ev)
 	case agentdomain.EventExtensionRun:
 		m.commitExtensionRun(ev.Extension)
 	case agentdomain.EventDoorLine:
+		m.showCall(ev.CallID)
 		m.commitDoorUse(ev.Door)
 	case agentdomain.EventNotice:
 		if _, held := m.afterHooks[ev.CallID]; held && ev.CallID != "" {

@@ -63,7 +63,7 @@ Between the check and the read, Zest makes sure the file is still the one it che
 
 ## Where it shows
 
-- **The session** shows one line per read, such as `read src/main.go, lines 1-200 of 640`, never the content; a read that fails shows its reason once, such as `bin.dat looks binary: it has a NUL byte in its first 8 KiB`. A read refused before it starts, such as one of a missing file, shows its own line first, such as `◇ read notes.txt`, then `rejected:` and the reason. A read that asks is titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't, and the model is told it was denied.
+- **The session** shows one line per read, such as `read src/main.go, lines 1-200 of 640`, never the content, with `◇ read src/main.go` before it when a hook, an extension or a refusal has lines of its own to show for the call; a read that fails shows its reason once, such as `bin.dat looks binary: it has a NUL byte in its first 8 KiB`. A read refused before it starts, such as one of a missing file, shows its own line first, such as `◇ read notes.txt`, then `rejected:` and the reason. A read that asks is titled **Read this file?**: `y` or Enter reads it, `n` or Esc doesn't, and the model is told it was denied.
 - **`--print`** shows `» read <path>` on stderr, then the result, such as `completed: lines 1-200 of 640`.
 - **JSON Lines** gives an `action_requested` record with an action of kind `read` ([JSONL output](jsonl.md)).
 - **The journal** records a `read` action with its path, location, offset and limit ([The session journal](journal.md)).

@@ -122,6 +122,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.skillReads = map[string]permission.SkillRead{}
 	m.notesCalls = map[string]int{}
 	m.toolboxCalls = map[string]permission.ToolboxLookup{}
+	m.callLines = map[string]permission.Action{}
 	m.mcpCalls = nil
 	m.fileReads = map[string]permission.FileRead{}
 	m.searches = map[string]permission.Action{}

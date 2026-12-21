@@ -964,3 +964,50 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "e166-${run.id}/swapped-${run.id}" }
         expect: { equal: { $.exists: false } }
+
+  - id: ext-195
+    name: "at 80 columns a filtered read shows its own line first, then the line of the command its filter ran and the filtered line, then its result"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/e195-${run.id}.txt", "exec {\"argv\":[\"echo\",\"hello-e195\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e195-${run.id}.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "hello-e195" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "e195-${run.id}.txt"} } } }
+            - { anthropic: { text: "Filtered e195 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-195-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "40", "e195-${run.id}", "--config=../zest-home/wx/ext-195-${run.id}/config.toml", "Filter for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◇ read e195-${run.id}\.txt\n⚑ x ran: echo hello-e195 \(exit 0, [0-9.]+ s\)\n⚑ filtered by x: .*\n  ↳ read e195-${run.id}\.txt, lines 1-1 of 1\n.*Filtered e195 ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

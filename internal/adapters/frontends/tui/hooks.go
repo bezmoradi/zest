@@ -82,6 +82,7 @@ func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
 	if !run.Drawn() {
 		return
 	}
+	m.showCall(run.CallID)
 	if run.Status == agentdomain.RunBlocked {
 		m.blockedCalls[run.CallID] = true
 	}

@@ -10,6 +10,9 @@ import (
 const glyphRead = "◇"
 
 func (m *model) onRequested(callID string, a permission.Action) {
+	if shownByResult(a.Kind) {
+		m.callLines[callID] = a
+	}
 	switch a.Kind {
 	case permission.ActionEdit:
 		m.edits[callID] = a.Edit
@@ -42,6 +45,23 @@ func (m *model) onRequested(callID string, a permission.Action) {
 		m.callCommands[callID] = a.Command
 		m.commitCommand(a.Command)
 	}
+}
+
+func shownByResult(kind permission.ActionKind) bool {
+	switch kind {
+	case permission.ActionRead, permission.ActionSearch, permission.ActionSkill, permission.ActionShell, permission.ActionNotes, permission.ActionToolbox:
+		return true
+	}
+	return false
+}
+
+func (m *model) showCall(callID string) {
+	a, ok := m.callLines[callID]
+	if !ok {
+		return
+	}
+	delete(m.callLines, callID)
+	m.commitCallLine(a)
 }
 
 func (m *model) onRefused(callID string, a permission.Action) {

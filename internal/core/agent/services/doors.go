@@ -381,11 +381,11 @@ func (k *doorKeeper) show(scope domain.DoorScope, u domain.DoorUse) error {
 	}
 	r.shown++
 	k.mu.Unlock()
-	return k.emit(domain.DoorLine{Entry: u.Entry, Text: text})
+	return k.emit(scope, domain.DoorLine{Entry: u.Entry, Text: text})
 }
 
-func (k *doorKeeper) emit(line domain.DoorLine) error {
-	if err := k.rn.emit(domain.Event{Kind: domain.EventDoorLine, Door: line}); err != nil {
+func (k *doorKeeper) emit(scope domain.DoorScope, line domain.DoorLine) error {
+	if err := k.rn.emit(domain.Event{Kind: domain.EventDoorLine, CallID: scope.CallID, Door: line}); err != nil {
 		return &outputFailure{err}
 	}
 	return nil
@@ -414,7 +414,7 @@ func (rn *run) doorsEnded(scope domain.DoorScope, entry string) error {
 		if f.count > 1 {
 			text += fmt.Sprintf(" ×%d", f.count)
 		}
-		if err := k.emit(domain.DoorLine{Entry: entry, Text: text, Refused: true}); err != nil {
+		if err := k.emit(scope, domain.DoorLine{Entry: entry, Text: text, Refused: true}); err != nil {
 			return err
 		}
 	}
@@ -425,5 +425,5 @@ func (rn *run) doorsEnded(scope domain.DoorScope, entry string) error {
 	if r.more == 1 {
 		noun = "operation"
 	}
-	return k.emit(domain.DoorLine{Entry: entry, Text: fmt.Sprintf("%s: %d more %s in this request (see the journal)", entry, r.more, noun)})
+	return k.emit(scope, domain.DoorLine{Entry: entry, Text: fmt.Sprintf("%s: %d more %s in this request (see the journal)", entry, r.more, noun)})
 }
