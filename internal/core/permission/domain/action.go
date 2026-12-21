@@ -37,6 +37,7 @@ type EditChange struct {
 	Target   string
 	Location Location
 	Create   bool
+	ReadOnly bool
 	Diff     string
 	OldText  string
 	NewText  string

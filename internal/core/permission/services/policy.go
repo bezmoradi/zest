@@ -248,6 +248,9 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		if domain.SecretName(req.Action.Edit.Path) || domain.SecretName(req.Action.Edit.Target) {
 			return domain.HoldOn(domain.HoldEditSecret, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
+		if req.Action.Edit.ReadOnly {
+			return domain.HoldOn(domain.HoldEditReadOnly, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
+		}
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
 			hold := domain.HoldReadSecret
@@ -670,10 +673,12 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		}
 		return domain.AsksNotAllowlisted
 	case a.Kind == domain.ActionEdit:
-		switch a.Edit.Location {
-		case domain.LocationOutside:
+		switch {
+		case a.Edit.ReadOnly:
+			return domain.AsksReadOnly
+		case a.Edit.Location == domain.LocationOutside:
 			return domain.AsksOutside
-		case domain.LocationProtected:
+		case a.Edit.Location == domain.LocationProtected:
 			return domain.AsksProtected
 		}
 	case a.Kind == domain.ActionMCP:

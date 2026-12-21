@@ -27,6 +27,7 @@ const (
 	Name          = "edit"
 	maxInputBytes = 2 << 20
 	maxFileBytes  = 1 << 20
+	writeBits     = 0o222
 	failedPrefix  = "edit failed, nothing written: "
 	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}},"required":["path","old_text","new_text"],"additionalProperties":false}`
 	description   = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
@@ -133,6 +134,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(failure)}
 	}
 	change.Create = plan.Expect.Kind == execution.FileMissing
+	change.ReadOnly = !change.Create && plan.Expect.Mode.Perm()&writeBits == 0
 	change.Diff = udiff.Unified(loc.Path, loc.Path, string(plan.Expect.Content), string(plan.Content))
 	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 	call.Edit = plan

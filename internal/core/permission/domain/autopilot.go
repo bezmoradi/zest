@@ -29,6 +29,7 @@ const (
 	HoldWriteGit        = autopilotAsks + "it writes a git hook or a repository's git config"
 	HoldEditGit         = autopilotAsks + "an edit of a git hook or a repository's git config"
 	HoldEditSecret      = autopilotAsks + "an edit of a secret-looking file"
+	HoldEditReadOnly    = autopilotAsks + "an edit of " + readOnlyFile
 	HoldWriteOwn        = autopilotAsks + "it writes to Zest's own config or state folder"
 	HoldEditOwn         = autopilotAsks + "an edit in Zest's own config or state folder"
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
@@ -38,6 +39,7 @@ const (
 	HoldSearchSecret    = autopilotAsks + "a search of a secret-looking file"
 	askListFromSettings = " is on your ask list (permissions.ask)"
 	alwaysAsks          = " always asks"
+	readOnlyFile        = "a read-only file, which the edit replaces anyway"
 	maxSubjectRunes     = 80
 	subjectHeadRunes    = 24
 )
@@ -786,7 +788,7 @@ func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldDownloadShell, HoldPublish, HoldDisk,
+		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))

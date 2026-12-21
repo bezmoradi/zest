@@ -13,6 +13,7 @@ const (
 	AsksHardLink       = asks + readHardLinkWhere
 	AsksProtected      = asks + "a protected path"
 	AsksSecret         = asks + "a secret-looking file"
+	AsksReadOnly       = asks + readOnlyFile
 	AsksHomeRoot       = asks + "the session root is your home folder or holds it"
 	AsksAutopilotOff   = asks + "autopilot is off"
 	AsksReviewer       = autopilotAsks + "a /review reviewer's calls always ask"
