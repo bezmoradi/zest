@@ -2,7 +2,7 @@
 
 An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the doors you allowed when you installed it.
 
-This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)). Of the doors, `env`, `clock`, `random`, `exec` and `http` work for filters and checks ([what the doors give](#what-the-doors-give)); the others come in a later release: until then their host functions answer `failed`, and the tools of an extension that holds a door aren't offered.
+This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)), with every door below ([what the doors give](#what-the-doors-give)), for every kind: a tool of an extension that holds a door is offered like any other.
 
 ## Trust
 
