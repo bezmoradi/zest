@@ -12,8 +12,8 @@ import (
 
 func ConnectionFailure(err error) string {
 	host := ""
-	if ue, ok := errors.AsType[*url.Error](err); ok {
-		if u, perr := url.Parse(ue.URL); perr == nil {
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		if u, perr := url.Parse(urlErr.URL); perr == nil {
 			host = u.Host
 		}
 	}
