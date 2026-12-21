@@ -73,7 +73,7 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 
 | Command | What it does |
 |---|---|
-| `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. |
+| `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. An allow rule that covers a command that always asks, such as `'git *'` (which covers `git push`) or `'sudo *'`, is saved, and both commands add a `warning:` line on stderr naming what it lets run without asking, under autopilot too: an approval prompt's `a` key never offers such a rule. |
 | `zest permissions remove <allow\|deny\|ask> <rule\|number>` | Remove a rule, named as `add` takes it or by its number in `zest config show`, as `zest config remove` does. A list other than `allow`, `deny` or `ask` is refused with exit code 2. |
 
 ## `zest mcp`

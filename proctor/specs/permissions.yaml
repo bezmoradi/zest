@@ -536,6 +536,40 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: pm-12-allow-entry-warning
+    name: zest permissions add and zest config add save a permissions.allow entry that covers a command that always asks, such as git * or sudo *, and warn on stderr that it lets that command run without asking, the rule an approval prompt's a key keeps
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-git
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git *"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "Added { prefix = [\"git\"] } to permissions.allow in ${state}/cfg/pm12-${run.id}/config.toml.\n"
+            $.stderr_text: "zest: warning: { prefix = [\"git\"] } lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+      - id: add-sudo
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, "sudo *"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: "zest: warning: { prefix = [\"sudo\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+      - id: add-npm
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm12-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["prefix = [\"git\"]", "prefix = [\"sudo\"]", "\"npm\", \"test\""] }
+
   - id: pm-07-terminal-add-and-remove-rules
     name: zest permissions add and remove change permissions.allow, deny and ask in config.toml as zest config add and remove do, by the rule or its number, and refuse a list other than allow, deny or ask, a rule that isn't there and a rule Zest can't write with exit 2, writing nothing
     steps:

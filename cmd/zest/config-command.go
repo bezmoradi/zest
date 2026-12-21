@@ -43,7 +43,7 @@ func keySourceNames() []string {
 	return []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
 }
 
-func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
+func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Show, locate, check, read or change the config file",
@@ -111,7 +111,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by hand.",
 		Args:  exactArgs(2, "zest config add takes a list key and an entry, such as zest config add permissions.allow 'npm test'"),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return addConfig(stdout, exitCode, sources(), args[0], args[1])
+			return addConfig(stdout, stderr, exitCode, sources(), args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -126,15 +126,20 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	return cmd
 }
 
-func addConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+func addConfig(stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
 	change, err := configs.AddListEntry(src, key, value)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
 	}
-	_, err = fmt.Fprintf(stdout, "Added %s to %s in %s.\n", sanitizer.Reveal(change.Entry), key, sanitizer.Reveal(change.Path))
-	return err
+	if _, err := fmt.Fprintf(stdout, "Added %s to %s in %s.\n", sanitizer.Reveal(change.Entry), key, sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	if change.Warning == "" {
+		return nil
+	}
+	return printNotice(stderr, "warning: "+sanitizer.Reveal(change.Warning))
 }
 
 func removeConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, which string) error {

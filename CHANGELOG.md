@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest permissions add allow` and `zest config add permissions.allow` warn on stderr when the rule covers a command that always asks, such as `git *` or `sudo *`: `zest: warning: { prefix = ["git"] } lets git push run without asking, under autopilot too; …`. The rule is still saved; before, it was saved without a word, though an approval prompt's `a` key never offers it.
 - An approval reason that names a command keeps its shell quoting, such as `autopilot asks: it changes Zest's own config or permissions: zest permissions add allow 'rm *'`; before, the quotes were dropped, so one word read as two ([commands.md](docs/reference/commands.md#why-zest-asks)).
 - A command whose word holds an escaped character, such as the `'it'\''s'` Zest writes for an apostrophe in a [command tool](docs/reference/command-tools.md)'s input, asks with `asks: a quoted word, which your allowlist never matches`; before, it got `not one plain command`, which was untrue.
 - An edit of a file inside the project that nobody has write permission for asks, also under autopilot, and its prompt says so: `autopilot asks: an edit of a read-only file, which the edit replaces anyway`, or `asks: a read-only file, which the edit replaces anyway` with autopilot off; before, the edit tool replaced such a file without a word, where a shell write would have failed ([commands.md](docs/reference/commands.md#autopilot)).

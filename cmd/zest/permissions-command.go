@@ -11,7 +11,7 @@ import (
 
 var permissionLists = []string{"allow", "deny", "ask"}
 
-func newPermissionsCommand(stdout io.Writer, exitCode *int, sources func() configs.Sources) *cobra.Command {
+func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
 		Short: "Add or remove an allow, deny or ask rule in the config file",
@@ -26,7 +26,7 @@ func newPermissionsCommand(stdout io.Writer, exitCode *int, sources func() confi
 		Short: "Add a rule, such as zest permissions add allow 'npm *'",
 		Args:  permissionArgs("zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'"),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return addConfig(stdout, exitCode, sources(), "permissions."+args[0], args[1])
+			return addConfig(stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
