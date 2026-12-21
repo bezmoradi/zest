@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -96,7 +97,7 @@ func (a *Adapter) modelPage(ctx context.Context, key, after string) (_ modelPage
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return modelPage{}, ctxErr
 		}
-		return modelPage{}, fmt.Errorf("the model list request failed: %w", err)
+		return modelPage{}, fmt.Errorf("the model list request failed: %s", wire.ConnectionFailure(err))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {

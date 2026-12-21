@@ -216,7 +216,7 @@ func (a *Adapter) interrupted(ctx, reqCtx context.Context, idle bool, requestID 
 		pe.Message = fmt.Sprintf("the request ran for more than %s", requestTimeout)
 	default:
 		pe.Kind = domain.ErrorTransport
-		pe.Message = cause.Error()
+		pe.Message = wire.ConnectionFailure(cause)
 	}
 	return pe
 }

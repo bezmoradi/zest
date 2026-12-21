@@ -436,6 +436,28 @@ scenarios:
           equal: { $.count: 3, "$.entries[0].status": 400, "$.entries[1].status": 403, "$.entries[2].status": 422 }
           excludes: { "$.entries[0].body.tools": [web_search, web_fetch] }
 
+  - id: err-07-connection-reset-in-plain-words
+    name: when the API's connection is reset before any answer, every time it is sent, the run ends naming the failure in Zest's own words, not Go's Post "<url>" and read tcp text
+    steps:
+      - id: reset
+        do: anthropic.fail
+        as: reset
+        with: { route: messages, reset: true, times: 3 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet a reset for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: run ended: error: connection error: (the connection to 127\.0\.0\.1:[0-9]+ was reset|the connection closed before the response was complete)\n.*' }
+          excludes: { $.stderr_text: ["Post \"", "read tcp", "dial tcp"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, "$.entries[0].status": 0, "$.entries[2].status": 0 }
+
   - id: lg-01-log-rotates-and-names-sessions
     name: a zest.log of 10 MiB or more moves to zest.log.1 as Zest starts and a new zest.log begins; a --print run logs session started, a retried model request names its session and the error, and zest sessions rm logs the session it deleted
     steps:

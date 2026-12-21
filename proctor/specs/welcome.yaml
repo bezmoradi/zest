@@ -686,8 +686,9 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! API key  stored in the key file, not checked\n", "  Zest couldn't check it: the model list request failed", "? Model"] }
-          excludes: { $.stdout_text: ["✓ API key", "works", "proctor-unchecked-key"] }
+          contains: { $.stdout_text: ["! API key  stored in the key file, not checked\n", "? Model"] }
+          matches: { $.stdout_text: '(?s).*\n  Zest couldn.t check it: the model list request failed: (the connection to 127\.0\.0\.1:[0-9]+ was reset|the connection closed before the response was complete)\n.*' }
+          excludes: { $.stdout_text: ["✓ API key", "works", "proctor-unchecked-key", "Get \"", "read tcp"] }
       - id: tried-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: models } }

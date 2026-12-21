@@ -372,7 +372,7 @@ func (s *assembled) estimatedUsage(body []byte) domain.Usage {
 }
 
 func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
-	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: cause.Error()}
+	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
 	case idle:
 		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
