@@ -77,7 +77,7 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		}
 	}
 	for _, hook := range group {
-		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Time: time.Now(), Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
+		start := session.Entry{Type: session.RecordHookStarted, CallID: in.CallID, Hook: session.HookRecord{Event: string(hook.Event), Command: slices.Clone(hook.Command)}}
 		if err := rn.recordSync(start); err != nil {
 			return nil, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
