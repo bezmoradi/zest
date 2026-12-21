@@ -472,7 +472,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: TestX\n", "Filtered by the extension kf ("] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["\u001b", "pass-${run.id}"] }
   - id: ext-29
-    name: filters chain in config order, each reading the one before's replacement, and the filtered line names both
+    name: filters chain in config order, each reading the one before's replacement, the filtered line names both, and only the first one's line names the saved original, since the second reads the first one's replacement
     steps:
       - id: answer
         do: anthropic.respond
@@ -491,7 +491,9 @@ scenarios:
       - id: run
         do: zest.run
         with: { command: wx-print, args: ["ext-29-${run.id}", project, --autopilot, "Chain it for ${run.id}"] }
-        expect: { equal: { $.exit_code: 0 } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: "(?s).*\n⚑ filtered by tag-a: [0-9]+ → [0-9]+ bytes · original: /[^\n]+/originals/[^\n]+\\.txt\n⚑ filtered by tag-b: [0-9]+ → [0-9]+ bytes\n.*" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -194,7 +194,7 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 | `message` | string, optional | a check's warning or reason |
 | `duration_ms` | integer | how long the run took |
 | `in_bytes`, `out_bytes` | integer, optional | for a filter, the bytes of the result before and after it; for a tool, of its input and its result; left out when 0 |
-| `original` | string, optional | for a filter, the file that holds the unfiltered result, for you, never sent to the model |
+| `original` | string, optional | for a filter, the file that holds the call's unfiltered result, before any filter, for you, never sent to the model |
 
 ```json
 {"schema_version":1,"type":"extension_run","action_id":"toolu_01","extension":"go-test-failures","kind":"output_filter","status":"replaced","duration_ms":182,"in_bytes":1310720,"out_bytes":24,"original":"/home/me/.local/state/zest/originals/20261219-101500-1a2b3c4d/toolu_01.txt"}

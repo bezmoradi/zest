@@ -287,12 +287,12 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 				return haltFor(derr)
 			}
 		}
-		run := domain.ExtensionRun{Entry: f.Name, SHA256: f.SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Duration: time.Since(started), InBytes: current.TotalBytes(), Original: path}
+		run := domain.ExtensionRun{Entry: f.Name, SHA256: f.SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Duration: time.Since(started), InBytes: current.TotalBytes(), Original: path, Chained: len(names) > 0}
 		if err != nil {
 			if run, err = failedRun(f, domain.KindOutputFilter, a.id, err); err != nil {
 				return &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running the filter %s on call %s: %v", f.Name, a.id, err)}, rest: domain.NotRunInterrupted}
 			}
-			run.Duration, run.InBytes, run.Original = time.Since(started), current.TotalBytes(), path
+			run.Duration, run.InBytes, run.Original, run.Chained = time.Since(started), current.TotalBytes(), path, len(names) > 0
 			return rn.withhold(out, run)
 		}
 		run.Status = domain.RunKept

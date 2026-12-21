@@ -309,6 +309,7 @@ type ExtensionRun struct {
 	InBytes  int64
 	OutBytes int64
 	Original string
+	Chained  bool
 	InPrompt bool
 }
 
@@ -329,7 +330,7 @@ func (r ExtensionRun) Line() string {
 	switch r.Status {
 	case RunReplaced:
 		line := fmt.Sprintf("filtered by %s: %s → %s", r.Entry, conversation.GroupDigits(r.InBytes), ByteCount(int(r.OutBytes)))
-		if r.Original != "" {
+		if r.Original != "" && !r.Chained {
 			line += " · original: " + r.Original
 		}
 		return line
@@ -339,7 +340,7 @@ func (r ExtensionRun) Line() string {
 		return r.Entry + " blocked it: " + r.Message
 	case RunFailed:
 		line := fmt.Sprintf("the %s %s failed: %s", kindNoun(r.Kind), r.Entry, r.Detail)
-		if r.Original != "" {
+		if r.Original != "" && !r.Chained {
 			line += " · original: " + r.Original
 		}
 		return line

@@ -181,7 +181,7 @@ stderr: empty
 Filtered by the extension go-test-failures (1,310,720 → 24 bytes).
 ```
 
-You see `⚑ filtered by go-test-failures: 1,310,720 → 24 bytes · original: <path>`. Filters on one tool run in config order, each reading the one before's replacement, and the filtered line names every one that replaced.
+You see `⚑ filtered by go-test-failures: 1,310,720 → 24 bytes · original: <path>`. Filters on one tool run in config order, each reading the one before's replacement. Each that replaced shows a line of its own with the bytes it read and answered; only the first one's names the original, since the next ones read a replacement. The model gets one filtered line that names them all, with the sizes of the original and of the last replacement.
 
 **The original is yours, not the model's.** For every call a filter ran on, the unfiltered result is kept in `<state folder>/originals/<session ID>/<call ID>.txt` (folder 0700, file 0600, at most 32 MiB), and deleted with the session; its path shows only where you look (the session, `--print`'s stderr, the journal and `--output jsonl`). Nothing of such a call goes to the session's saved-output folder, and the model gets no saved-output line, even when the output was cut. If the original can't be saved, the call fails with `original_not_saved`, so the model never gets a filtered result you can't compare with its original. `read` and `search` refuse the originals, as they refuse all of Zest's own folders; an edit there asks, and a command that names one always asks, under autopilot and whatever your allowlist holds ([Commands that always ask](commands.md#commands-that-always-ask)); an extension's `exec` door asks for it like any command.
 
