@@ -262,10 +262,66 @@ scenarios:
             "$.stdout_json.records[-1].exit_code": 4
           at_least: { "$.stdout_json.records[5].run_cost_usd": 28 }
           at_most: { "$.stdout_json.records[2].run_cost_usd": 24.01 }
-          contains: { "$.stdout_json.records[-1].message": "it has cost $28.00 so far" }
+          contains: { "$.stdout_json.records[-1].message": "it has cost $28.0004 so far" }
       - id: no-marker
         do: files.read
         with: { root: project, path: "lsum03-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+
+  - id: lsum-12-cost-cap-under-a-cent
+    name: a run stopped at a spending limit under a cent says exactly what it cost, not $0.00
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/lsum12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0.001\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "lsum12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 0.001" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch lsum12-${run.id}" } }
+                usage: { input_tokens: 300, output_tokens: 10 }
+            - anthropic:
+                text: "Summary lsum12 for ${run.id}: nothing ran, the budget ran out."
+                usage: { input_tokens: 100, output_tokens: 5 }
+            - { anthropic: { text: "Never asked for lsum12 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Spend past the budget lsum12 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, action_requested, action_result, usage, assistant_text, run_end]
+            "$.stdout_json.records[4].not_run_reason": limit
+            "$.stdout_json.records[6].text": "Summary lsum12 for ${run.id}: nothing ran, the budget ran out."
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_run_cost_usd
+            "$.stdout_json.records[-1].exit_code": 4
+          contains: { "$.stdout_json.records[-1].message": "the run stopped at its spending limit (max_run_cost_usd = $0.001); it has cost $0.0019 so far" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "lsum12-${run.id}" }
         expect:
           equal: { $.exists: false }
       - id: requests
