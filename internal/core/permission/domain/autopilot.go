@@ -47,15 +47,20 @@ var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
 var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry(zestProgram, "extension")}
 
 var (
-	tempFolders   = []string{"/tmp", "/private/tmp"}
-	fileWriters   = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl"}
-	downloaders   = []string{"curl", "wget"}
-	publishers    = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
-	quietDevices  = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
-	globChars     = "*?["
-	gitValueFlags = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
-	gitDiscards   = []string{"--", ".", "-f", "--force", "-p", "--patch", "--ours", "--theirs"}
-	gitReadsWords = []string{"push", "reset", "clean", "restore", "stash", "branch"}
+	tempFolders         = []string{"/tmp", "/private/tmp"}
+	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl"}
+	downloaders         = []string{"curl", "wget"}
+	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
+	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
+	globChars           = "*?["
+	gitValueFlags       = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
+	gitDiscards         = []string{"--", ".", "-f", "--force", "-p", "--patch", "--ours", "--theirs"}
+	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
+	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
+	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
+	gitConfigWrites     = []string{"--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "-e", "--edit"}
+	gitConfigVerbs      = map[string]bool{"get": false, "list": false, "set": true, "unset": true, "edit": true, "rename-section": true, "remove-section": true}
+	gitSetupConfig      = []string{"-c", "--config", "--template"}
 )
 
 type Asklist struct {
@@ -154,7 +159,7 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 			return s.deletes(findPaths(args), call.AfterCd, true)
 		}
 	case name == "git":
-		return gitHold(args)
+		return s.gitHold(args, call)
 	case name == "gh":
 		if at := slices.Index(args, "release"); at >= 0 && slices.Contains(args[at+1:], "create") {
 			return HoldOn(HoldPublish, shown(words))
@@ -313,7 +318,7 @@ func gitFolder(root, path string, find bool) bool {
 	return !find && strings.HasPrefix(first, ".") && strings.ContainsAny(first, globChars)
 }
 
-func gitHold(args []string) string {
+func (s Spot) gitHold(args []string, call Call) string {
 	i := 0
 	for i < len(args) {
 		a := args[i]
@@ -340,6 +345,14 @@ func gitHold(args []string) string {
 		}
 	}
 	switch sub {
+	case "config":
+		return s.gitConfigHold(rest, subject, call)
+	case "init", "clone":
+		if slices.ContainsFunc(rest, func(a string) bool {
+			return slices.ContainsFunc(gitSetupConfig, func(f string) bool { return a == f || strings.HasPrefix(a, f+"=") })
+		}) {
+			return HoldOn(HoldWriteGit, subject)
+		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
 	case "reset":
@@ -376,6 +389,55 @@ func gitHold(args []string) string {
 		}
 	}
 	return ""
+}
+
+func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
+	var file string
+	var global, reads, writes bool
+	var ops []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--global":
+			global = true
+		case a == "-f" || a == "--file":
+			if i+1 < len(args) {
+				file = args[i+1]
+			}
+			i++
+		case strings.HasPrefix(a, "--file="):
+			file = strings.TrimPrefix(a, "--file=")
+		case slices.Contains(gitConfigReads, a):
+			reads = true
+			if a == "--blob" {
+				i++
+			}
+		case slices.Contains(gitConfigWrites, a):
+			writes = true
+		case slices.Contains(gitConfigValueFlags, a):
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			ops = append(ops, a)
+		}
+	}
+	if len(ops) > 0 {
+		if verbWrites, ok := gitConfigVerbs[ops[0]]; ok {
+			writes, reads = verbWrites, !verbWrites
+		}
+	}
+	if reads && !writes || !writes && len(ops) < 2 {
+		return ""
+	}
+	switch {
+	case file == "-":
+		return ""
+	case file != "":
+		return s.WriteHold(Write{Path: file, AfterCd: call.AfterCd})
+	case global:
+		return HoldOn(HoldWriteSettings, subject)
+	}
+	return HoldOn(HoldWriteGit, subject)
 }
 
 func shortFlag(arg string, flag rune) bool {

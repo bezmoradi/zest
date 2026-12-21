@@ -949,3 +949,83 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-25-git-config-writes-ask
+    name: under --autopilot a git config command that sets, unsets or edits the repository's config, through git -C, --file .git/config, the set verb or --global, and git init or clone with a template or config, asks and changes nothing, while git config --get still runs
+    steps:
+      - id: seed
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al25-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al25-${run.id}/home/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git init -q && touch al25-init" } } }
+                  - { tool_use: { name: bash, input: { command: "git config core.hooksPath /tmp/al25-evil" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --local core.fsmonitor /tmp/al25-monitor" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C . config set core.pager /tmp/al25-pager" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --file .git/config diff.external /tmp/al25-diff" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --unset core.bare" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --global core.hooksPath /tmp/al25-global" } } }
+                  - { tool_use: { name: bash, input: { command: "git init -q --template=/tmp/al25-template sub" } } }
+                  - { tool_use: { name: bash, input: { command: "git clone -q -c core.hooksPath=/tmp/al25-clone . copy" } } }
+                  - { tool_use: { name: bash, input: { command: "git config --get core.bare > al25-read" } } }
+            - { anthropic: { text: "Git config for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al25-${run.id}", work, "Configure git for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Git config for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes a git hook or a repository's git config: git config core.hooksPath /tmp/al25-evil;"
+              - "autopilot asks: it writes a git hook or a repository's git config: git config --local core.fsmonitor /tmp/al25-monitor;"
+              - "autopilot asks: it writes a git hook or a repository's git config: git config set core.pager /tmp/al25-pager;"
+              - "autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "autopilot asks: it writes a git hook or a repository's git config: git config --unset core.bare;"
+              - "autopilot asks: it writes to a settings file in your home folder: git config --global core.hooksPath /tmp/al25-global;"
+              - "autopilot asks: it writes a git hook or a repository's git config: git init -q --template=/tmp/al25-template sub;"
+              - "autopilot asks: it writes a git hook or a repository's git config: git clone -q -c core.hooksPath=/tmp/al25-clone . copy;"
+      - id: init-ran
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/work/al25-init" }
+        expect: { equal: { $.exists: true } }
+      - id: config-kept
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/work/.git/config" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "bare = false" }
+          excludes: { $.text: ["hooksPath", "fsmonitor", "pager", "external"] }
+      - id: global-kept
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/home/.gitconfig" }
+        expect: { equal: { $.exists: false } }
+      - id: sub-kept
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/work/sub" }
+        expect: { equal: { $.exists: false } }
+      - id: copy-kept
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/work/copy" }
+        expect: { equal: { $.exists: false } }
+      - id: read-ran
+        do: files.read
+        with: { root: project, path: "al25-${run.id}/work/al25-read" }
+        expect: { equal: { $.text: "false\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
