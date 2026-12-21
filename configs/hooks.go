@@ -53,8 +53,11 @@ func (d *userDecoder) hook(where string, table map[string]any) (Hook, error) {
 	}
 	hook := Hook{Event: event, Timeout: DefaultHookTimeout}
 	if line, isString := table["command"].(string); isString {
-		if strings.TrimSpace(line) == "" || strings.ContainsRune(line, 0) {
-			return Hook{}, d.err("%s: command as one string must be a shell line, such as \"make check\", with no NUL character", where)
+		if strings.TrimSpace(line) == "" {
+			return Hook{}, d.err("%s: command as one string must be a shell line, such as \"make check\", not an empty or blank one", where)
+		}
+		if strings.ContainsRune(line, 0) {
+			return Hook{}, d.err("%s: command as one string contains a NUL character", where)
 		}
 		hook.ShellLine, hook.Command = line, []string{"sh", "-c", line}
 	} else if hook.Command, err = d.argv(where, table); err != nil {

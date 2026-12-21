@@ -33,7 +33,7 @@ parallel = true
 
 Hooks of the same event run one after another, in the order of the file, except that hooks marked `parallel = true` that follow each other in the file, among that event's hooks, run as one group at the same time; the next hook starts after the whole group has finished. Their results are shown, journaled and sent to the model in file order, whichever finished first. `/hooks` in the session lists the hooks in force, by event, with the config file's path. After a change to them, `/reload` reads the file again and the next session (`/new`) runs the new hooks. Each runs in the session root with the environment a `bash` call gets, `AGENT=zest` and `ZEST=1` among it (see [the environment of the commands Zest runs](commands.md#the-environment-of-the-commands-zest-runs)), stdin holding the event as JSON, and stdout and stderr captured, capped at `shell.max_output_bytes` and sanitized as a command's output is. Zest stops a hook still running at its timeout, as it stops a command.
 
-Strict loading refuses, with exit code 2 before anything is sent, a hooks entry with an unknown key, an event Zest doesn't have, a missing or empty command, a timeout out of range, `tools` on a `turn_end` hook, an empty `tools` list or one that names a tool twice, or a `parallel` that isn't `true` or `false`.
+Strict loading refuses, with exit code 2 before anything is sent, a hooks entry with an unknown key, an event Zest doesn't have, a missing or empty command or one whose program, or shell line, is only spaces, a timeout out of range, `tools` on a `turn_end` hook, an empty `tools` list or one that names a tool twice, or a `parallel` that isn't `true` or `false`.
 
 ## What a hook gets on stdin
 

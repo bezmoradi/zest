@@ -1434,7 +1434,35 @@ scenarios:
         with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-bl" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: config [^\n]*/hk19-${run.id}-bl/config\.toml: hooks entry 1: command as one string must be a shell line, such as "make check", with no NUL character\n' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: config [^\n]*/hk19-${run.id}-bl/config\.toml: hooks entry 1: command as one string must be a shell line, such as "make check", not an empty or blank one\n' }
+      - id: config-blank-program
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-bp/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"  \"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-blank-program
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-bp/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-blank-program
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-bp" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: config [^\n]*/hk19-${run.id}-bp/config\.toml: hooks entry 1: command must start with a program, not an empty or blank string\n' }
+      - id: config-blank-tool
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/hk19-${run.id}-bt/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"blank\"\ndescription = \"A tool with a blank program\"\ncommand = [\" \"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-blank-tool
+        do: files.read
+        with: { root: state, path: "hk19-${run.id}-bt/config.toml" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run-blank-tool
+        do: zest.run
+        with: { command: ext-print, args: ["hk19-${run.id}", "Hi"], env: { ZEST_HOME: "${state}/hk19-${run.id}-bt" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: config [^\n]*/hk19-${run.id}-bt/config\.toml: tools entry 1: command must start with a program, not an empty or blank string\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

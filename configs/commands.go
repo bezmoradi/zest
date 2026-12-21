@@ -64,8 +64,8 @@ func (d *userDecoder) argv(where string, table map[string]any) ([]string, error)
 		}
 		args = append(args, s)
 	}
-	if args[0] == "" {
-		return nil, d.err("%s: command must start with a program, not an empty string", where)
+	if strings.TrimSpace(args[0]) == "" {
+		return nil, d.err("%s: command must start with a program, not an empty or blank string", where)
 	}
 	return args, nil
 }
