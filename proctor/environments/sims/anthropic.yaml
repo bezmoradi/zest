@@ -1,5 +1,11 @@
 version: 1
 routes:
+  - id: reviewer_adversarial_blocked
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash] }, body_paths: { "$.messages[-1].content[0].content": { contains: "Not run (denied): the extension blk blocked this call, so it never ran. Its reason: check-block blocks touch e47-" } } }
+    respond: { anthropic: { text: "Report of the adversarial reviewer, whose command was blocked.\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_adversarial_raw
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash] }, body_paths: { "$.messages[-1].content[0].content": { contains: "ok-ext36-reviewer-raw\n--- FAIL: R\n" } } }
+    respond: { anthropic: { text: "Report of the adversarial reviewer, which read the raw output.\n\n## Findings table\n\nNo findings.\n" } }
   - id: reviewer_adversarial
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the adversarial reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
