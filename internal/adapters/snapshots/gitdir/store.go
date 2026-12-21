@@ -210,16 +210,27 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 
 func (r *Repo) first(ctx context.Context, g *git) (string, error) {
 	if err := r.checkSize(ctx, g); err != nil {
-		return "", err
+		return "", r.dropStopped(ctx, g, err)
 	}
 	id, idx, err := r.take(ctx, g)
 	if err != nil {
-		return "", err
+		return "", r.dropStopped(ctx, g, err)
 	}
 	if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
+	if ctx.Err() == nil {
+		return err
+	}
+	r.stored, r.seen, r.seenModes = nil, nil, nil
+	if rmErr := os.RemoveAll(g.gitDir); rmErr != nil {
+		return fmt.Errorf("the session's first snapshot was stopped before it finished, and deleting what it had copied failed: %w", rmErr)
+	}
+	return err
 }
 
 func (r *Repo) checkIndexed(idx snapshotIndex) error {
@@ -286,6 +297,9 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 		}
 		if rmErr := os.Remove(filepath.Join(g.gitDir, "index.lock")); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 			err = errors.Join(err, fmt.Errorf("removing the lock git left when it was stopped: %w", rmErr))
+		}
+		if rmErr := removePartialPacks(g.gitDir); rmErr != nil {
+			err = errors.Join(err, rmErr)
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
@@ -654,4 +668,18 @@ func folders(ctx context.Context, g *git, tree string) (map[string]bool, error) 
 		}
 	}
 	return names, nil
+}
+
+func removePartialPacks(gitDir string) error {
+	packs, err := filepath.Glob(filepath.Join(gitDir, "objects", "pack", "tmp_*"))
+	if err != nil {
+		return fmt.Errorf("listing the pack git left when it was stopped: %w", err)
+	}
+	var errs []error
+	for _, p := range packs {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("removing the pack git left when it was stopped: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
