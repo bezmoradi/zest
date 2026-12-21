@@ -26,6 +26,7 @@ type RunOptions struct {
 
 type Launch struct {
 	CallID    string
+	ShellID   string
 	PGID      int
 	StartTime time.Time
 }

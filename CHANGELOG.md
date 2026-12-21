@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/undo`'s refusal while a background command still runs names what stops it, such as `stop it with /shells stop bg6`, and every one when several run; before, it said to stop it in `/shells`, which only lists them.
 - A refused or failed call gives its reason once, in the terminal UI and under `--print`: `rejected: missing.txt does not exist; …` instead of `rejected: read refused: missing.txt does not exist; …`, and the same for `edit`, `search`, `skill`, `notes`, the background shell tools and a call to a broken MCP server. The model still gets the full text.
 - When several filters run on one call, only the first `⚑ filtered by` line names the saved original; before, each line did, as if the original were what the later filter had read.
 - In the terminal UI, a call's own line comes before the lines of its hooks, filters and extension doors, and before a denial, for every tool: a read shows `◇ read notes.txt`, then its `⚑` lines, then its result; before, a read, search, skill, notes, background shell or toolbox call showed no line until its result, so those lines seemed to belong to the call before.

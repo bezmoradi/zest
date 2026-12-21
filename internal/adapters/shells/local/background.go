@@ -121,7 +121,11 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	b.shells[s.id] = s
 	b.order = append(b.order, s.id)
 	b.mu.Unlock()
-	gateErr := release(s.pgid, launched, gateWrite, plan.feed, held)
+	named := func(l domain.Launch) error {
+		l.ShellID = s.id
+		return launched(l)
+	}
+	gateErr := release(s.pgid, named, gateWrite, plan.feed, held)
 	go b.wait(cmd, s, out)
 	if gateErr != nil {
 		_, stopErr := b.stop(s, notStarted)

@@ -1155,7 +1155,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Start for ${run.id}",\s+can.t\s+be\s+undone:\s+a\s+command\s+it\s+started\s+is\s+still\s+running\s+in\s+the\s+background;\s+stop\s+it\s+in\s+/shells,\s+or\s+wait\s+for\s+it\s+to\s+end,\s+then\s+run\s+/undo\s+again\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Start for ${run.id}",\s+can.t\s+be\s+undone:\s+a\s+command\s+it\s+started\s+is\s+still\s+running\s+in\s+the\s+background;\s+stop\s+it\s+with\s+/shells\s+stop\s+bg1,\s+or\s+wait\s+for\s+it\s+to\s+end,\s+then\s+run\s+/undo\s+again\n.*' }
       - id: not-yet
         do: files.read
         with: { root: project, path: "un10-${run.id}/bg.txt" }
@@ -3940,3 +3940,186 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
+
+  - id: un-50-every-running-command-named
+    name: "/undo refused while two background commands of the task still run names the /shells stop of each"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un50-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "un50-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "keep" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "sleep 60 # 1", background: true } } }, { tool_use: { name: bash, input: { command: "sleep 60 # 2", background: true } } }] } }
+            - { anthropic: { text: "Started un50 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "s-${run.id}", "160", "50", "un50-${run.id}", "un50-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Start two un50"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Started un50 ${run.id}\..*\n / for commands.*' }
+      - id: undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*2\s+commands\s+it\s+started\s+are\s+still\s+running\s+in\s+the\s+background;\s+stop\s+them\s+with\s+/shells\s+stop\s+bg1\s+and\s+/shells\s+stop\s+bg2,\s+or\s+wait\s+for\s+them\s+to\s+end,\s+then\s+run\s+/undo\s+again\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+  - id: un-51-never-started-command-holds-nothing
+    name: "a background command that could not be started doesn't count as running: /undo takes back the task that asked for it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un51-${run.id}/app/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un51-${run.id}/tools/bash", "#!/bin/sh\nexec /bin/bash \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un51-${run.id}/tools/bash", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "printf 'b\\n' > a.txt" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "sleep 60 # un51", background: true } } }] } }
+            - { anthropic: { text: "Tried both for un51 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["un51-${run.id}/app", "un51-${run.id}/tools", "Change a for un51 ${run.id}"], env: { ZEST_HOME: "${state}/un51-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: "(?s).*Run this command\\?.*printf 'b.*" }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: asked-again
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command in the background\?.*sleep 60 # un51.*' }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "un51-${run.id}/app/a.txt" }
+        expect: { equal: { $.type: file, $.text: "b\n" } }
+      - id: shell-gone
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un51-${run.id}/tools/bash", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: approve-second
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Tried both for un51 ${run.id}.*/ for commands.*' }
+      - id: not-started
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches: { "$.entries[2].body.messages[-1].content[0].content": "(?s)the command could not be started: .*" }
+      - id: undo
+        do: zest.stdin
+        on: zest
+        with: { text: "/undo" }
+        expect: { equal: { $.closed: false } }
+      - id: undo-enter
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: offered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
+      - id: yes
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/undo yes\r" }
+        expect: { equal: { $.closed: false } }
+      - id: restored
+        do: files.read
+        with: { root: project, path: "un51-${run.id}/app/a.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }

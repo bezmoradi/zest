@@ -433,6 +433,11 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)
 	started := time.Now()
 	out, err := a.tool.Execute(ctx, prepared, hooks)
+	if a.background && (err != nil || out.Status != domain.StatusCompleted) {
+		rn.mu.Lock()
+		rn.forgetBackground(rn.id, a.id)
+		rn.mu.Unlock()
+	}
 	if out.Extension != nil {
 		err = errors.Join(err, rn.doorsEnded(hooks.Scope, out.Extension.Entry))
 	}

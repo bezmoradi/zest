@@ -94,6 +94,9 @@ func (rn *run) recordResult(callID string, out domain.Outcome) error {
 
 func (rn *run) recordLaunch(callID string) func(execution.Launch) error {
 	return func(l execution.Launch) error {
+		if l.ShellID != "" {
+			rn.nameBackground(rn.id, callID, l.ShellID)
+		}
 		return rn.recordSync(session.Entry{
 			Type:   session.RecordToolLaunched,
 			CallID: callID,

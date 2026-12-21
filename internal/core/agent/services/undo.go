@@ -1,9 +1,11 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,9 +27,29 @@ var (
 
 const (
 	undoActive    = "undo"
-	stillRunning  = "a command it started is still running in the background; stop it in /shells, or wait for it to end, then run /undo again"
 	refusedNotice = "the undo snapshots leave out %s, which git refuses to store, so /undo can't take back changes there"
 )
+
+func stillRunning(shells map[string]string) string {
+	stops := make([]string, 0, len(shells))
+	ids := slices.SortedFunc(maps.Values(shells), func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) })
+	for _, id := range ids {
+		if id == "" {
+			id = "<id>"
+		}
+		stops = append(stops, "/shells stop "+id)
+	}
+	if len(stops) == 1 {
+		return "a command it started is still running in the background; stop it with " + stops[0] + ", or wait for it to end, then run /undo again"
+	}
+	return fmt.Sprintf("%d commands it started are still running in the background; stop them with %s, or wait for them to end, then run /undo again", len(stops), strings.Join(stops, " and "))
+}
+
+func (r *Runner) stillRunning(taskID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return stillRunning(r.waiting[taskID])
+}
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	target, running, err := r.undoTarget()
@@ -47,7 +69,6 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 }
 
 func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, running session.Undoable) error {
-	still := &session.CantUndoError{Target: running, Reason: stillRunning}
 	now, err := r.deps.Snapshots.Take(ctx)
 	if err != nil {
 		return err
@@ -58,8 +79,7 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	}
 	for _, name := range slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts) {
 		if slices.Contains(changed, name) {
-			still.Reason = stillRunning + ", and it changed " + name + ", which the task before it changed too"
-			return still
+			return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + name + ", which the task before it changed too"}
 		}
 	}
 	return nil
@@ -86,7 +106,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, session.ErrNothingToUndo
 	}
 	if i < 0 {
-		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning}
+		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}
 	}
 	target := r.undoable[i]
 	if reason := target.Missing(); reason != "" {
@@ -101,12 +121,12 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 
 func (r *Runner) undoOffered() (int, int) {
 	last := r.lastUndoable()
-	if last < 0 || r.waiting[r.undoable[last].ID] == 0 {
+	if last < 0 || len(r.waiting[r.undoable[last].ID]) == 0 {
 		return last, -1
 	}
 	for i := last - 1; i >= 0; i-- {
 		if r.offerable(r.undoable[i]) {
-			if r.waiting[r.undoable[i].ID] > 0 {
+			if len(r.waiting[r.undoable[i].ID]) > 0 {
 				return -1, last
 			}
 			return i, last
@@ -196,7 +216,7 @@ func (r *Runner) lastUndoable() int {
 }
 
 func (r *Runner) offerable(u session.Undoable) bool {
-	return u.Changed() || r.waiting[u.ID] > 0
+	return u.Changed() || len(r.waiting[u.ID]) > 0
 }
 
 func (r *Runner) noteSnapshotFailure(err error) bool {
@@ -444,13 +464,31 @@ func (rn *run) refusedNotice() string {
 	return fmt.Sprintf(refusedNotice, strings.Join(fresh, ", "))
 }
 
+func (r *Runner) nameBackground(taskID, callID, shellID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.waiting[taskID][callID]; ok {
+		r.waiting[taskID][callID] = shellID
+	}
+}
+
+func (r *Runner) forgetBackground(taskID, callID string) {
+	delete(r.waiting[taskID], callID)
+	if len(r.waiting[taskID]) == 0 {
+		delete(r.waiting, taskID)
+	}
+}
+
 func (rn *run) backgroundEnded(callID string) func() {
 	r, taskID := rn.Runner, rn.id
 	r.mu.Lock()
 	if r.waiting == nil {
-		r.waiting = map[string]int{}
+		r.waiting = map[string]map[string]string{}
 	}
-	r.waiting[taskID]++
+	if r.waiting[taskID] == nil {
+		r.waiting[taskID] = map[string]string{}
+	}
+	r.waiting[taskID][callID] = ""
 	r.mu.Unlock()
 	return func() {
 		after, err := r.deps.Snapshots.Take(context.WithoutCancel(rn.ctx))
@@ -460,9 +498,7 @@ func (rn *run) backgroundEnded(callID string) func() {
 		recordErr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordBackgroundEnded, RunID: taskID, CallID: callID, Snapshot: after})
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.waiting[taskID]--; r.waiting[taskID] == 0 {
-			delete(r.waiting, taskID)
-		}
+		r.forgetBackground(taskID, callID)
 		for i := range r.undoable {
 			if r.undoable[i].ID == taskID {
 				r.undoable[i].After = after
