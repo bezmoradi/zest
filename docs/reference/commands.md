@@ -319,7 +319,7 @@ Every approval prompt has one muted line under the command or edit that says why
 - `asks: it repeats an action whose outcome is unknown after a crash`;
 - `asks: autopilot is off` for anything else, such as an edit inside the project.
 
-With autopilot on, the line starts with `autopilot asks:` and names what autopilot still asks for, such as `autopilot asks: git push always asks` or `autopilot asks: can't work out the word "$(whoami)"`, with the exact word from the command. The view of several calls together shows each call's own line. The session journal saves the same line as `reason` with each approval, and `--output jsonl` puts it on the `decision`.
+With autopilot on, the line starts with `autopilot asks:` and names what autopilot still asks for, such as `autopilot asks: git push always asks` or `autopilot asks: can't work out the word "$(whoami)"`, with the exact word from the command; a command it names keeps its shell quoting, as in `zest permissions add allow 'rm *'`. The view of several calls together shows each call's own line. The session journal saves the same line as `reason` with each approval, and `--output jsonl` puts it on the `decision`.
 
 ### Fork
 

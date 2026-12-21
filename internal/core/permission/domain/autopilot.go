@@ -91,9 +91,16 @@ func HoldOn(hold, subject string) string {
 func shown(words []string) string {
 	out := make([]string, len(words))
 	for i, w := range words {
-		out[i] = Written(w)
+		out[i] = shellWord(w)
 	}
 	return strings.Join(out, " ")
+}
+
+func shellWord(w string) string {
+	if Unread(w) || PlainWord(w) {
+		return Written(w)
+	}
+	return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
 }
 
 func HoldBuiltin(calls [][]string) string {
