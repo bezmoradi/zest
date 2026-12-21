@@ -166,7 +166,7 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "cleared x: 3.0 MiB deleted\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "Cleared x: 3.0 MiB deleted.\n" }
       - id: target
         do: files.read
         with: { root: state, path: "wx/ext-116-${run.id}/config.toml" }
@@ -192,7 +192,7 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "x has no data\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "x has no data; nothing was deleted.\n" }
       - id: unknown
         do: zest.run
         with: { command: wx, args: ["ext-116-${run.id}", clear, nope] }
@@ -207,7 +207,7 @@ scenarios:
         do: zest.run
         with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "x has no data\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "x has no data; nothing was deleted.\n" }
       - id: remove
         do: zest.run
         with: { command: wx, args: ["ext-116-${run.id}", remove, x] }

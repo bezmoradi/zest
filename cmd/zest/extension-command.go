@@ -505,7 +505,7 @@ func doorWords(d permission.Door) string {
 		return "send HTTP requests to " + d.Target + hostRisk(d.Target)
 	case permission.DoorNetConnect:
 		if d.Target == permission.AnyTarget {
-			return "open network connections to any server, including this computer and your local network"
+			return "open network connections (TCP, UDP, TLS) to any server, including this computer and your local network"
 		}
 		return "open network connections (TCP, UDP, TLS) to " + d.Target + hostRisk(d.Target)
 	case permission.DoorNetListen:
@@ -739,10 +739,10 @@ func (m *extensionManager) clear(name string) error {
 		return m.stateFailed(name, err)
 	}
 	if !found {
-		_, err = fmt.Fprintf(m.stdout, "%s has no data\n", name)
+		_, err = fmt.Fprintf(m.stdout, "%s has no data; nothing was deleted.\n", name)
 		return err
 	}
-	_, err = fmt.Fprintf(m.stdout, "cleared %s: %s deleted\n", name, agentdomain.StateSize(deleted))
+	_, err = fmt.Fprintf(m.stdout, "Cleared %s: %s deleted.\n", name, agentdomain.StateSize(deleted))
 	return err
 }
 

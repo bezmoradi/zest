@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest extension clear` and the panel's Clear data say `Cleared go-tools: 12.4 MiB deleted.` and `go-tools has no data; nothing was deleted.`, written like the messages beside them; the `net.connect:*` door reads `open network connections (TCP, UDP, TLS) to any server, …` as the doors with a host do.
 - `zest extension add` and `pin` without a terminal name every door no `--grant` confirms, with the `--grant` for each, such as `confirm each: --grant 'exec' --grant 'state'`, instead of one door per run, and an unknown door in `--grant` ends with `doors not confirmed; nothing was written` like its neighbors.
 - `/reload` notices an extension whose module file changed since its pin, such as a new build copied over it while Zest runs, and lists `extensions` under what waits for `/new`; `/new` then refuses the changed module as a fresh start does, saying to run `zest extension pin`. Before, `/reload` said nothing changed and later sessions kept running the old build.
 - An extension's door request refused as `bad_request`, such as an `exec` whose `cwd` leaves the session root, is recorded and counted like any other refusal: an `extension_io` record in the journal and the JSONL output, a ⚑ line, and one of the request's 1,000 operations, as [extensions.md](docs/reference/extensions.md) says; before, it went unrecorded and uncounted, so an extension could make any number of them.

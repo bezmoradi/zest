@@ -1101,7 +1101,7 @@ scenarios:
               - "  listen for network connections from other computers (every address)\r"
               - "  send HTTP requests to netfake.test (and to whatever address that name leads to, including this computer and your local network)\r"
               - "Allow all of these? [y/N] "
-          matches: { $.stdout_text: '(?s).*\n  open network connections to any server, including this computer and your local network\r\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  open network connections \(TCP, UDP, TLS\) to any server, including this computer and your local network\r\n.*' }
       - id: answer
         do: zest.stdin
         on: add
