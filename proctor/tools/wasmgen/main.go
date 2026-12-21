@@ -42,6 +42,7 @@ type module struct {
 	nameFuncs    bool
 	nameLocals   bool
 	padTo        int
+	trailing     []byte
 }
 
 func base() module {
@@ -159,6 +160,7 @@ func (m module) build() []byte {
 		}
 		b.Write(section(0, append(label, make([]byte, size-len(label))...)))
 	}
+	b.Write(m.trailing)
 	return b.Bytes()
 }
 
@@ -276,6 +278,7 @@ func variants() map[string]module {
 		m.elemSegs, m.elemEntries, m.dataSegs = 10_000, 10, 100_000-1
 	})
 	set("code-8mib", func(m *module) { m.denseCode = 8 * mib })
+	set("trailing-byte", func(m *module) { m.trailing = []byte{0x00} })
 	return v
 }
 

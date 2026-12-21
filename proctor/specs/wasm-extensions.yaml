@@ -18,6 +18,21 @@ tables:
       - [ext-01-newer, newer, abi2, "is built for Zest extension ABI 2; this Zest supports ABI 1. Upgrade Zest, or use a build of the extension for ABI 1"]
       - [ext-01-older, older, abi0, "is built for Zest extension ABI 0; this Zest needs ABI 1. Rebuild it for ABI 1: see docs/reference/extensions.md and the Breaking section of the CHANGELOG"]
       - [ext-01-two, two, two-markers, "exports zest_abi_1 and zest_abi_2; a module exports exactly one"]
+  - id: ext-188
+    name: zest extension add refuses a module that ends in the middle of a section's header with exit code 2, naming the extension, and writes nothing
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["ext-188-${row.key}-${run.id}", add, "wasm:${row.module}", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension ${row.module}: ${row.message}\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/ext-188-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, module, message]
+    rows:
+      - [ext-188-trailing-byte, trailing, trailing-byte, "the module ends in the middle of a declaration"]
   - id: ext-02
     name: zest extension add refuses an import from another module, an unknown zest function, and a zest import whose door describe doesn't declare, naming each
     steps:

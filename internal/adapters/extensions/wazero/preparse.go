@@ -132,7 +132,7 @@ func refuse(format string, args ...any) error {
 	return &shapeError{problem: fmt.Sprintf(format, args...)}
 }
 
-var errTruncated = errors.New("the module ends in the middle of a declaration")
+var errTruncated error = &shapeError{problem: "the module ends in the middle of a declaration"}
 
 type reader struct {
 	data []byte
