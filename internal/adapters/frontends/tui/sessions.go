@@ -368,10 +368,17 @@ func (m *model) sessionCols(s session.Summary) []string {
 	return cols
 }
 
+const sessionListCols = 3
+
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
 	choices := make([]settingChoice, 0, len(mine))
 	for _, s := range mine {
-		choices = append(choices, settingChoice{value: s.ID, cols: m.sessionCols(s)})
+		cols := m.sessionCols(s)
+		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)]}
+		if len(cols) > sessionListCols {
+			c.note = cols[sessionListCols]
+		}
+		choices = append(choices, c)
 	}
 	return choices
 }

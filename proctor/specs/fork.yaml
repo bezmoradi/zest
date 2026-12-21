@@ -1251,3 +1251,109 @@ scenarios:
         with: { root: state, path: "keys/fork07-${run.id}/sessions/${fork}.jsonl" }
         expect:
           contains: { $.text: '"time":"${first_time}","type":"user_message","run_id":' }
+  - id: fork-08-fork-mark-whole-at-80-columns
+    name: on an 80-column window /sessions and the /resume picker show a forked session's whole fork of mark, the parent's ID and its closing parenthesis, not cut with …
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork07 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: earlier
+        do: zest.run
+        with: { command: print-auto-sh-at, args: ["fork07-${run.id}", "First fork07 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=0" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[0].body.messages[0].content[0].text": "First fork07 ${run.id}" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "fork07-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer fork07 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/fork 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ forked session ", "cursor-row=› First fork07 ${run.id}\n"] }
+      - id: send-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Forked answer fork07 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[0].content[0].text": "First fork07 ${run.id}" }
+      - id: type-sessions
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-sessions
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sessions-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  [^\n]*\(fork(?: of|\n +of)(?: |\n +)[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
+          excludes: { $.stdout_text: "(fork of 2026…" }
+      - id: type-resume
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-resume
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:› |  )[0-9]{8}-[0-9]{6}-[0-9a-f]{8}   [^\n]*\n +\(fork of [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
+          excludes: { $.stdout_text: "(fork of 2026…" }

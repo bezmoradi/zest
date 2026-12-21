@@ -120,6 +120,7 @@ type settingRow struct {
 type settingChoice struct {
 	value    string
 	cols     []string
+	note     string
 	unusable bool
 }
 
@@ -1138,7 +1139,7 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 			lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 		}
 		if stacked {
-			rows = append(rows, stackedChoiceRow(th, c.cols, lead, span{c.cols[0], style}, width))
+			rows = append(rows, stackedChoiceRow(th, append(slices.Clone(c.cols), c.note), lead, span{c.cols[0], style}, width))
 			continue
 		}
 		cells := make([][]string, len(c.cols))
@@ -1172,6 +1173,9 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 			}
 			row = append(row, fit(spans(parts...), width))
 		}
+		if c.note != "" {
+			row = append(row, noteRows(th, c.note, 2+widths[0]+3, width)...)
+		}
 		rows = append(rows, row)
 	}
 	return rows
@@ -1179,9 +1183,22 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 
 const stackedChoiceIndent = "    "
 
+func noteRows(th theme, note string, indent, width int) []string {
+	indent = min(indent, max(width-minWrappedColumn, 0))
+	pad := strings.Repeat(" ", indent)
+	var rows []string
+	for _, line := range wrapLines(note, max(width-indent, 1)) {
+		rows = append(rows, fit(spans(span{pad + line, th.muted}), width))
+	}
+	return rows
+}
+
 func stackedChoiceRow(th theme, cols []string, lead, name span, width int) []string {
 	row := []string{fit(spans(lead, name), width)}
 	for _, col := range cols[1:] {
+		if col == "" {
+			continue
+		}
 		for _, line := range wrapLines(col, max(width-len(stackedChoiceIndent), 1)) {
 			row = append(row, fit(spans(span{stackedChoiceIndent + line, th.muted}), width))
 		}
