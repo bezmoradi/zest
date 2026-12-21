@@ -905,6 +905,13 @@ Whether a `--print` run ends before the session's first snapshot finishes depend
 - Steps: in a fresh `ZEST_HOME`, in a project of about 250,000 small files, run `zest -p "Say hi"` against the simulator or a model that answers at once, then list `snapshots/` in the state folder.
 - Expected: the session either has no snapshot folder or one with an `index`; there is never a folder without an `index`, and no `objects/pack/tmp_*` file.
 
+### HC-288: A search stopped by Ctrl+C says cancelled once
+
+A search that runs long enough to stop needs a project of hundreds of thousands of files, too costly to build in every Proctor run.
+
+- Steps: in a scratch folder with 250,000 small files, start the terminal UI with a simulated model that asks for a `search` of a text no file holds, approve it, and press Ctrl+C about 5 seconds into the search.
+- Expected: the search stops at once and its result line reads `↳ cancelled`, as a stopped `bash` call's does, without `couldn't search` or a second `cancelled`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
