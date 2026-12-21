@@ -16,12 +16,13 @@ const (
 var hookEvents = []string{HookTurnEnd, HookBeforeTool, HookAfterTool}
 
 type Hook struct {
-	Event     string
-	Command   []string
-	ShellLine string
-	Timeout   time.Duration
-	Tools     []string
-	Parallel  bool
+	Event          string
+	Command        []string
+	ShellLine      string
+	Timeout        time.Duration
+	timeoutWritten bool
+	Tools          []string
+	Parallel       bool
 }
 
 func (d *userDecoder) hooks(doc map[string]any) error {
@@ -65,6 +66,7 @@ func (d *userDecoder) hook(where string, table map[string]any) (Hook, error) {
 	}
 	if seconds != 0 {
 		hook.Timeout = time.Duration(seconds) * time.Second
+		hook.timeoutWritten = true
 	}
 	if hook.Tools, err = d.hookTools(where, event, table); err != nil {
 		return Hook{}, err

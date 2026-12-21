@@ -2367,7 +2367,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ added { event = \"turn_end\", command = [\"echo\", \"hk32\"], timeout_seconds = 60 } to hooks\n", "waits for /new: hooks"] }
+          contains: { $.stdout_text: ["✓ added { event = \"turn_end\", command = [\"echo\", \"hk32\"] } to hooks\n", "waits for /new: hooks"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/hk32-${run.id}/config.toml" }
@@ -2388,7 +2388,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a hook…\n  hook          { event = \"turn_end\", command = [\"echo\", \"hk32\"], timeout_seconds = 60 }\n"] }
+          contains: { $.stdout_text: ["› Add a hook…\n  hook          { event = \"turn_end\", command = [\"echo\", \"hk32\"] }\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }
@@ -2403,7 +2403,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ removed { event = \"turn_end\", command = [\"echo\", \"hk32\"], timeout_seconds = 60 } from hooks\n"] }
+          contains: { $.stdout_text: ["✓ removed { event = \"turn_end\", command = [\"echo\", \"hk32\"] } from hooks\n"] }
       - id: gone
         do: files.read
         with: { root: state, path: "keys/hk32-${run.id}/config.toml" }

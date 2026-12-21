@@ -188,7 +188,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 		return "", "", "", err
 	}
 	if u, err := DecodeUser(key, fmt.Appendf(nil, "schema_version = %d\n%s", UserSchemaVersion, block)); err == nil && len(u.Hooks) == 1 {
-		label = hookText(u.Hooks[0])
+		label = hookText(u.Hooks[0], false)
 	}
 	return block, label, "", nil
 }
@@ -369,7 +369,7 @@ func listLabels(key string, u User) []string {
 	case hooksKey:
 		out := make([]string, len(u.Hooks))
 		for i, h := range u.Hooks {
-			out[i] = hookText(h)
+			out[i] = hookText(h, false)
 		}
 		return out
 	}

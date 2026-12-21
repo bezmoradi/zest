@@ -403,7 +403,7 @@ scenarios:
         do: zest.run
         with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["make", "check"]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 } to hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { event = \"turn_end\", command = [\"make\", \"check\"] } to hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: add-tool
         do: zest.run
         with: { command: config-add, args: [tools, '{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
@@ -457,7 +457,7 @@ scenarios:
         do: zest.run
         with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 } from hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { event = \"turn_end\", command = [\"make\", \"check\"] } from hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: remove-tool
         do: zest.run
         with: { command: config-remove, args: [tools, go_test], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
