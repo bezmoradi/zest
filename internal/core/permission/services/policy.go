@@ -490,7 +490,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return cancelled(req.Reason), nil
 	}
 	if p.prompter == nil {
-		return noChannel(req), nil
+		return noChannel(req, p.autopilotWouldRun(req)), nil
 	}
 	if !p.waitTurn(ctx) {
 		return cancelled(req.Reason), nil
@@ -507,7 +507,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
 		return cancelled(req.Reason), nil
 	case errors.Is(err, domain.ErrNoChannel):
-		return noChannel(req), nil
+		return noChannel(req, p.autopilotWouldRun(req)), nil
 	case err != nil:
 		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 	}
@@ -632,12 +632,16 @@ func cancelled(reason string) domain.Decision {
 	return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailCancelled, Reason: reason}
 }
 
-func noChannel(req domain.ApprovalRequest) domain.Decision {
+func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
+	return !req.OutcomeUnknownRepeat && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
+}
+
+func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
 	detail := detailNoChannel
 	switch {
 	case req.OutcomeUnknownRepeat:
 		detail = detailRepeat
-	case req.Autopilot:
+	case req.Autopilot, !autopilotWouldRun:
 		detail = detailNoTerminal
 	case req.Reason == domain.AsksAutopilotOff:
 		detail = detailOffNoAsking
@@ -653,6 +657,9 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 	case req.Asker != "" && p.Autopilot():
 		return domain.AsksReviewer
 	case a.Kind == domain.ActionCommand:
+		if why := p.alwaysAsksWhy(req); why != "" {
+			return domain.AsksBecause(why)
+		}
 		switch {
 		case req.Shell.QuotedWord:
 			return domain.AsksQuotedWord
@@ -660,9 +667,6 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 			return domain.AsksNotPlain
 		case req.Shell.PathTrap != "" && p.onAllowlist(req):
 			return domain.AsksPathTrap
-		}
-		if why := p.alwaysAsksWhy(req); why != "" {
-			return domain.AsksBecause(why)
 		}
 		return domain.AsksNotAllowlisted
 	case a.Kind == domain.ActionEdit:
