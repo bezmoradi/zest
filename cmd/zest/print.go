@@ -47,7 +47,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitUsage, err
 	}
 	if opts.clean {
-		cfg = withoutExtensions(cfg)
+		cfg = cleanConfig(cfg)
 	}
 	opts.isolateOptions = opts.settle(cfg)
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
@@ -271,6 +271,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			}
 			return agentdomain.ExitError, nil
 		}
+		logger.Info(ctx, "session resumed", "session", started.Header.SessionID, "model", started.Info.Model)
 	} else {
 		started, err = sessions.Create(ctx, root, settings)
 		if err != nil {
@@ -353,6 +354,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err := runner.SetModel(ctx, opts.model); err != nil {
 			return agentdomain.ExitError, err
 		}
+		logger.Info(ctx, "session model switched by --model", "session", info.ID, "model", opts.model)
 	}
 	run, err := sentPrompt(ctx, started, prompt.text)
 	if err != nil {
@@ -367,7 +369,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := runner.CanSend(run); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	logger.Info(ctx, "run started", "session", info.ID, "model", cfg.Model, "resumed", resuming, "images", len(run.Images))
+	logger.Info(ctx, "run started", "session", info.ID, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
 	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
