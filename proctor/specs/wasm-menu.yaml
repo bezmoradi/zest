@@ -743,3 +743,65 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/ext-88-${run.id}/config.toml" }
         expect: { equal: { $.text: "${plain}" } }
+  - id: ext-186-menu-counts-data-later
+    name: "/extensions on an extension whose state folder holds 100,000 files prints its list without a data row and opens the panel at once, the entry showing data … until the folder is counted, then its size, which the entries fill to the 256 MiB cap"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-186-${run.id}", "x", "wasm:exec-state", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\", \"state\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: many
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many", "100000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/100000" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ext-186-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counting
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n", "\n  x                   off   file changed since pinned · data …\n"] }
+      - id: counted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  x                   off   file changed since pinned · data 256 MiB (full)\n"] }
+      - id: printed
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    sha256       0000000000"] }
+          excludes: { $.stdout_text: ["\n    data "] }

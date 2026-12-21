@@ -54,7 +54,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case permissionsCommandName:
 		m.permissionsCommand(args)
 	case extensionsCommandName:
-		m.extensionsCommand(args)
+		return m.extensionsCommand(args)
 	case "/model":
 		m.modelCommand(args)
 	case "/compact":

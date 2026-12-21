@@ -744,22 +744,15 @@ type listedExtension struct {
 	copied bool
 	hash   string
 	file   string
-	data   string
-	stored bool
 }
 
-func (m *extensionManager) listed() ([]listedExtension, string, error) {
+func (m *extensionManager) listed() ([]listedExtension, configs.Config, error) {
 	cfg, err := m.config()
 	if err != nil {
-		return nil, "", err
+		return nil, configs.Config{}, err
 	}
 	listed := make([]listedExtension, 0, len(cfg.User.Extensions))
 	for _, e := range cfg.User.Extensions {
-		data, size, err := m.dataSize(cfg, e.Name)
-		if err != nil {
-			*m.exitCode = agentdomain.ExitError
-			return nil, "", err
-		}
 		listed = append(listed, listedExtension{
 			name:   e.Name,
 			on:     e.Enabled,
@@ -769,20 +762,18 @@ func (m *extensionManager) listed() ([]listedExtension, string, error) {
 			copied: zestCopy(cfg, e.Module),
 			hash:   e.SHA256[:shortHashDigits],
 			file:   fileState(e),
-			data:   data,
-			stored: size > 0,
 		})
 	}
-	return listed, cfg.Paths.UserConfig(), nil
+	return listed, cfg, nil
 }
 
 func (m *extensionManager) list() error {
-	listed, file, err := m.listed()
+	listed, cfg, err := m.listed()
 	if err != nil {
 		return err
 	}
 	if len(listed) == 0 {
-		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; zest extension add adds one\n", m.sanitizer.Reveal(file))
+		_, err := fmt.Fprintf(m.stdout, "no extensions in %s; zest extension add adds one\n", m.sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
 	var b strings.Builder
@@ -799,7 +790,12 @@ func (m *extensionManager) list() error {
 		}
 		fmt.Fprintf(&b, "  module  %s\n", module)
 		fmt.Fprintf(&b, "  sha256  %s%s\n", e.hash, e.file)
-		fmt.Fprintf(&b, "  data    %s\n", e.data)
+		data, _, err := m.dataSize(cfg, e.name)
+		if err != nil {
+			*m.exitCode = agentdomain.ExitError
+			return err
+		}
+		fmt.Fprintf(&b, "  data    %s\n", data)
 	}
 	_, err = io.WriteString(m.stdout, b.String())
 	return err

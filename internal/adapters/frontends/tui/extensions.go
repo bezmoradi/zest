@@ -17,6 +17,12 @@ type Extensions interface {
 	Turn(ctx context.Context, name string, on bool) (string, error)
 	Clear(ctx context.Context, name string) (string, error)
 	Remove(ctx context.Context, name string) (string, error)
+	Data(ctx context.Context, name string) (ExtensionData, error)
+}
+
+type ExtensionData struct {
+	Size   string
+	Stored bool
 }
 
 type ExtensionList struct {
@@ -33,8 +39,8 @@ type ExtensionEntry struct {
 	Copy   bool
 	Hash   string
 	File   string
-	Data   string
-	Stored bool
+	Data   ExtensionData
+	Known  bool
 }
 
 type ExtensionModule struct {
@@ -79,6 +85,7 @@ const (
 	extensionNameMax      = 64
 	extensionToolsMax     = 1024
 	extensionWorking      = "working…"
+	extensionDataUnknown  = "…"
 	extensionNoKind       = "check at least one kind"
 	keysExtensionPath     = "The path of the .wasm module · Enter to go on · Esc to go back"
 	keysExtensionPinPath  = "The path of the new build · Enter to go on · Esc to go back"
@@ -110,6 +117,9 @@ type extensionFlow struct {
 	lead    []string
 	busy    bool
 	cancel  context.CancelFunc
+	listing int
+	counted bool
+	stop    context.CancelFunc
 }
 
 type extensionDoneMsg struct {
@@ -117,19 +127,85 @@ type extensionDoneMsg struct {
 	apply func(m *model)
 }
 
-func (m *model) extensionsCommand(args []string) {
+type extensionDataMsg struct {
+	flow    *extensionFlow
+	listing int
+	name    string
+	data    ExtensionData
+	err     error
+}
+
+func (m *model) extensionsCommand(args []string) tea.Cmd {
 	if len(args) > 0 {
 		m.commitUsage("usage: /extensions, with no arguments")
-		return
+		return nil
 	}
 	list, err := m.cfg.Extensions.List(context.Background())
 	if err != nil {
 		m.commitError("couldn't list the extensions: " + m.sanitize(err.Error()))
-		return
+		return nil
 	}
 	m.commitReport(m.extensionsReport(list))
 	m.panel = &settingsPanel{direct: true, editing: true, ext: &extensionFlow{}}
 	m.showExtensions(list.Entries)
+	return m.countExtensionData()
+}
+
+func (m *model) countExtensionData() tea.Cmd {
+	if m.panel == nil || m.panel.ext == nil || m.panel.ext.counted {
+		return nil
+	}
+	f := m.panel.ext
+	f.counted = true
+	f.stopCounting()
+	ctx, stop := context.WithCancel(context.Background())
+	f.stop = stop
+	ext, listing := m.cfg.Extensions, f.listing
+	cmds := make([]tea.Cmd, len(f.entries))
+	for i, e := range f.entries {
+		name := e.Name
+		cmds[i] = func() tea.Msg {
+			data, err := ext.Data(ctx, name)
+			return extensionDataMsg{flow: f, listing: listing, name: name, data: data, err: err}
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+func (f *extensionFlow) stopCounting() {
+	if f.stop != nil {
+		f.stop()
+		f.stop = nil
+	}
+}
+
+func (m *model) extensionDataCounted(msg extensionDataMsg) {
+	f := msg.flow
+	if !m.extensionOpen(f) || msg.listing != f.listing {
+		return
+	}
+	at := slices.IndexFunc(f.entries, func(e ExtensionEntry) bool { return e.Name == msg.name })
+	if at < 0 {
+		return
+	}
+	p := m.panel
+	if msg.err != nil {
+		p.problem = "couldn't count the data of " + m.reveal(msg.name) + ": " + m.sanitize(msg.err.Error())
+		return
+	}
+	f.entries[at].Data, f.entries[at].Known = msg.data, true
+	switch {
+	case p.kind == settingExtensions:
+		p.choices[at+1].cols = m.extensionRow(f.entries[at])
+	case p.kind == settingExtensionActions && f.entry.Name == msg.name:
+		f.entry = f.entries[at]
+		picked := ""
+		if p.pick >= 0 && p.pick < len(p.choices) {
+			picked = p.choices[p.pick].value
+		}
+		p.choices = m.extensionActions()
+		p.pick = max(slices.IndexFunc(p.choices, func(c settingChoice) bool { return c.value == picked }), 0)
+	}
 }
 
 func (m *model) extensionsReport(list ExtensionList) report {
@@ -154,7 +230,6 @@ func (m *model) extensionsReport(list ExtensionList) report {
 			{cols: []span{{"doors", th.muted}}, value: []span{{m.reveal(e.Doors), th.plain}}},
 			{cols: []span{{"module", th.muted}}, value: []span{{shortPath(module, m.home), th.plain}}},
 			{cols: []span{{"sha256", th.muted}}, value: hash},
-			{cols: []span{{"data", th.muted}}, value: []span{{e.Data, th.plain}}},
 		})
 	}
 	return report{heading: extensionsTitle, groups: append(groups, file), closing: extensionsAbout}
@@ -164,20 +239,43 @@ func (m *model) showExtensions(entries []ExtensionEntry) {
 	p := m.panel
 	f := p.ext
 	f.entries, f.lead, f.busy = entries, nil, false
+	f.listing++
+	f.counted = false
 	p.kind, p.title, p.text, p.top, p.pick = settingExtensions, extensionsTitle, false, 0, 0
 	p.choices = []settingChoice{{value: extensionGoOn, cols: []string{extensionAddLabel}}}
 	for i, e := range entries {
-		var about []string
-		if e.Copy {
-			about = append(about, "copy")
-		}
-		if e.File != "" {
-			about = append(about, m.sanitize(e.File))
-		}
-		about = append(about, "data "+e.Data)
-		p.choices = append(p.choices, settingChoice{value: strconv.Itoa(i), cols: []string{m.reveal(e.Name), onOff(e.On), strings.Join(about, separator)}})
+		p.choices = append(p.choices, settingChoice{value: strconv.Itoa(i), cols: m.extensionRow(e)})
 	}
 	p.note = "changes apply from the next session"
+}
+
+func (m *model) extensionRow(e ExtensionEntry) []string {
+	var about []string
+	if e.Copy {
+		about = append(about, "copy")
+	}
+	if e.File != "" {
+		about = append(about, m.sanitize(e.File))
+	}
+	data := extensionDataUnknown
+	if e.Known {
+		data = e.Data.Size
+	}
+	about = append(about, "data "+data)
+	return []string{m.reveal(e.Name), onOff(e.On), strings.Join(about, separator)}
+}
+
+func (m *model) extensionActions() []settingChoice {
+	f := m.panel.ext
+	turn := actionTurnOff
+	if !f.entry.On {
+		turn = actionTurnOn
+	}
+	rows := []settingChoice{{value: turn, cols: []string{turn}}, {value: actionRepin, cols: []string{actionRepin}}}
+	if f.entry.Data.Stored {
+		rows = append(rows, settingChoice{value: actionClear, cols: []string{actionClear}})
+	}
+	return append(rows, settingChoice{value: actionRemove, cols: []string{actionRemove}}, settingChoice{value: actionBack, cols: []string{actionBack}})
 }
 
 func (m *model) relistExtensions() {
@@ -221,6 +319,7 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
 		if p.kind == settingExtensions {
+			f.stopCounting()
 			m.panel = nil
 			return nil
 		}
@@ -313,16 +412,7 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 			return nil
 		}
 		f.entry = f.entries[at]
-		turn := actionTurnOff
-		if !f.entry.On {
-			turn = actionTurnOn
-		}
-		rows := []settingChoice{{value: turn, cols: []string{turn}}, {value: actionRepin, cols: []string{actionRepin}}}
-		if f.entry.Stored {
-			rows = append(rows, settingChoice{value: actionClear, cols: []string{actionClear}})
-		}
-		rows = append(rows, settingChoice{value: actionRemove, cols: []string{actionRemove}}, settingChoice{value: actionBack, cols: []string{actionBack}})
-		p.kind, p.title, p.choices, p.pick, p.top, p.note = settingExtensionActions, m.reveal(f.entry.Name), rows, 0, 0, ""
+		p.kind, p.title, p.choices, p.pick, p.top, p.note = settingExtensionActions, m.reveal(f.entry.Name), m.extensionActions(), 0, 0, ""
 	case settingExtensionActions:
 		name := f.entry.Name
 		switch value {

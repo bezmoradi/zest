@@ -29,15 +29,29 @@ func (e extensionMenu) run(ctx context.Context, act func(*extensionManager) erro
 
 func (e extensionMenu) List(ctx context.Context) (tui.ExtensionList, error) {
 	var out strings.Builder
-	listed, file, err := e.manager(ctx, &out).listed()
+	listed, cfg, err := e.manager(ctx, &out).listed()
 	if err != nil {
 		return tui.ExtensionList{}, err
 	}
-	list := tui.ExtensionList{File: file, Entries: make([]tui.ExtensionEntry, len(listed))}
+	list := tui.ExtensionList{File: cfg.Paths.UserConfig(), Entries: make([]tui.ExtensionEntry, len(listed))}
 	for i, l := range listed {
-		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", "), Data: l.data, Stored: l.stored}
+		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", ")}
 	}
 	return list, nil
+}
+
+func (e extensionMenu) Data(ctx context.Context, name string) (tui.ExtensionData, error) {
+	var out strings.Builder
+	m := e.manager(ctx, &out)
+	cfg, err := m.config()
+	if err != nil {
+		return tui.ExtensionData{}, err
+	}
+	size, n, err := m.dataSize(cfg, name)
+	if err != nil {
+		return tui.ExtensionData{}, err
+	}
+	return tui.ExtensionData{Size: size, Stored: n > 0}, nil
 }
 
 func (e extensionMenu) Inspect(ctx context.Context, path string) (tui.ExtensionModule, error) {

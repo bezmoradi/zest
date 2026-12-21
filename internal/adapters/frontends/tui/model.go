@@ -479,6 +479,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case extensionDoneMsg:
 		m.extensionDone(msg)
+		return m.countExtensionData()
+	case extensionDataMsg:
+		m.extensionDataCounted(msg)
 		return nil
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))

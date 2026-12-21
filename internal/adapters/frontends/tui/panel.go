@@ -455,7 +455,8 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if p.ext != nil {
-		return m.extensionsKey(k)
+		cmd := m.extensionsKey(k)
+		return tea.Batch(cmd, m.countExtensionData())
 	}
 	if m.allSettingsKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
 		return nil
