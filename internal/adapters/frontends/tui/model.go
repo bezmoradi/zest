@@ -181,6 +181,7 @@ type model struct {
 	exitCode     int
 
 	printed    []func() string
+	blankAbove bool
 	folder     folderLabel
 	resizeGen  int
 	focus      focusState
@@ -587,6 +588,10 @@ func (m *model) flush() tea.Cmd {
 	body := m.plain(strings.Join(blocks, "\n"))
 	if m.unstyled {
 		body = ansi.Strip(body)
+	}
+	if m.blankAbove {
+		body = clearAll + body
+		m.blankAbove = false
 	}
 	m.printing = true
 	return tea.Sequence(tea.Println(body), tea.ClearScreen, func() tea.Msg { return printedMsg{} })

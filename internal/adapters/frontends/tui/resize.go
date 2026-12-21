@@ -30,6 +30,7 @@ func (m *model) reprint(gen int) tea.Cmd {
 	if m.unstyled {
 		body = ansi.Strip(body)
 	}
+	m.blankAbove = len(blocks) == 0
 	m.printing = true
 	return tea.Sequence(tea.Println(clearAll+body), tea.ClearScreen, func() tea.Msg { return printedMsg{} })
 }

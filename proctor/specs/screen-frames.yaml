@@ -96,6 +96,98 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› /notes\n"] }
           excludes: { $.stdout_text: ["› /\n", "› /n\n", "› /no\n", "› /not\n", "› /note\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowli…\n"] }
+  - id: scr-052-clear-leaves-no-copy
+    name: after /clear, typing /he one key at a time and Esc leave no frame of the / list in the scrollback, which holds only the screen after the clear
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["› /clear\n"] }
+      - id: type-1
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /\n"] }
+      - id: type-2
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "h"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /h\n"] }
+      - id: type-3
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "e"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /he\n"] }
+      - id: esc
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n› /he\n"] }
+          excludes: { $.stdout_text: ["▸ /help"] }
+      - id: erase
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["› /\n", "› /h\n", "› /he\n", "▸ /help                Show this list\n"] }
   - id: scr-053-short-settings
     name: at 80 by 12, /settings shows its title and its keys with the rows that fit between them, Up moves to the last row and scrolls it into view, and Esc leaves no frame of the panel in the scrollback
     steps:

@@ -18,6 +18,9 @@ func (m *model) View() tea.View {
 		return *m.shownView
 	}
 	v := m.view()
+	if m.blankAbove {
+		v.Content = strings.TrimPrefix(v.Content, "\n")
+	}
 	v.Content = m.plain(v.Content)
 	m.shownView = &v
 	return v
@@ -132,6 +135,9 @@ func (m *model) approvalBottom() []string {
 }
 
 func (m *model) frameRows() int {
+	if m.blankAbove {
+		return m.height
+	}
 	return m.height - 1
 }
 

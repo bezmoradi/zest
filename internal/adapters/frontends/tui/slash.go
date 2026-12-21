@@ -20,6 +20,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	name, args := fields[0], fields[1:]
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
+		m.blankAbove = true
 		return clearScreen()
 	}
 	m.commitUser(line)
@@ -96,7 +97,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 }
 
 func clearScreen() tea.Cmd {
-	return tea.Sequence(tea.Raw(clearAll), tea.ClearScreen)
+	return tea.Sequence(tea.Println(clearAll), tea.ClearScreen)
 }
 
 type slashCommand struct {
