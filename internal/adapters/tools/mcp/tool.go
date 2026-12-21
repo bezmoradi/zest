@@ -214,9 +214,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 
 func (t *Tool) failed(err error) domain.Outcome {
 	text := fmt.Sprintf("the MCP server %s failed the call to %s: %s", t.server.Name, t.remote, plain(err, t.server.URL))
-	ue, overHTTP := requestFailure(err, t.server.URL)
+	post, overHTTP := requestFailure(err, t.server.URL)
 	switch {
-	case overHTTP && unreachable(ue):
+	case overHTTP && unreachable(post):
 		t.link.broken.Store(true)
 		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off for the rest of the session", t.server.Name, t.remote, plain(err, t.server.URL))
 	case overHTTP, errors.Is(err, sdk.ErrConnectionClosed):
