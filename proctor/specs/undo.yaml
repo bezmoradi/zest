@@ -3793,3 +3793,150 @@ scenarios:
         do: files.tree
         with: { root: state, path: "un34-${run.id}/sessions", depth: 1 }
         expect: { equal: { $.exists: true, $.count: 0 } }
+
+  - id: un-35-modes-back
+    name: /undo puts back each file's own mode, not git's 0644 or 0755 - a 0600 file the task edited is 0600 again, a 0600 file it deleted comes back 0600, and a 0444 file the task only made writable is seen as changed and is 0444 again - and a second /undo finds nothing left
+    steps:
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un35-${run.id}/p.txt", "token=abc\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un35-${run.id}/p.txt", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deleted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un35-${run.id}/q.txt", "key=q\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deleted-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un35-${run.id}/q.txt", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un35-${run.id}/r.txt", "r\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/un35-${run.id}/r.txt", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: modes-set
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/r.txt" }
+        expect: { equal: { $.type: file, $.mode: "0444" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: p.txt, old_text: "abc", new_text: "xyz" } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "rm q.txt && chmod 644 r.txt" } } }
+            - { anthropic: { text: "Changed for un35 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "u35-${run.id}", "200", "50", "un35-${run.id}", "un35-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u35-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u35-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: [keys, "u35-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["u35-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Changed for un35 ${run.id}\..*\n / for commands.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+      - id: p-edited
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/p.txt" }
+        expect: { equal: { $.type: file, $.text: "token=xyz\n", $.mode: "0600" } }
+      - id: r-writable
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/r.txt" }
+        expect: { equal: { $.type: file, $.mode: "0644" } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: [type, "u35-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: [keys, "u35-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["u35-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Restore  +p\.txt, r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: [type, "u35-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: [keys, "u35-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["u35-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /undo yes\n✓ undid the task "Change for ${run.id}"\n  back as before: p\.txt, r\.txt, q\.txt\n.*' }
+      - id: p-back
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/p.txt" }
+        expect: { equal: { $.type: file, $.text: "token=abc\n", $.mode: "0600" } }
+      - id: q-back
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/q.txt" }
+        expect: { equal: { $.type: file, $.text: "key=q\n", $.mode: "0600" } }
+      - id: r-back
+        do: files.read
+        with: { root: project, path: "un35-${run.id}/r.txt" }
+        expect: { equal: { $.type: file, $.text: "r\n", $.mode: "0444" } }
+      - id: type-undo2
+        do: zest.run
+        with: { command: tmux, args: [type, "u35-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo2
+        do: zest.run
+        with: { command: tmux, args: [keys, "u35-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["u35-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }

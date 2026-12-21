@@ -67,11 +67,11 @@ func (w *treeWriter) tree(entries []indexEntry, prefix int) ([]byte, error) {
 		body = append(body, entries[i].oid...)
 		i++
 	}
-	return w.store(body)
+	return w.store("tree", body)
 }
 
-func (w *treeWriter) store(body []byte) ([]byte, error) {
-	header := "tree " + strconv.Itoa(len(body)) + "\x00"
+func (w *treeWriter) store(kind string, body []byte) ([]byte, error) {
+	header := kind + " " + strconv.Itoa(len(body)) + "\x00"
 	h := sha1.New()
 	h.Write([]byte(header))
 	h.Write(body)

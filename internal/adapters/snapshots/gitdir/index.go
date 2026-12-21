@@ -29,6 +29,7 @@ type indexEntry struct {
 	name string
 	mode uint32
 	oid  []byte
+	stat []byte
 }
 
 type snapshotIndex struct {
@@ -110,6 +111,7 @@ func readEntry(entry []byte, version uint32) (indexEntry, int, error) {
 		name: string(entry[start:end]),
 		mode: binary.BigEndian.Uint32(entry[modeOffset:]),
 		oid:  entry[oidOffset : oidOffset+oidSize],
+		stat: entry[:oidOffset],
 	}, length, nil
 }
 

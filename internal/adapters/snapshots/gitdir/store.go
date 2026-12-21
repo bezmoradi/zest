@@ -3,6 +3,7 @@ package gitdir
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -82,10 +83,14 @@ type Repo struct {
 	root    string
 	findGit func(root string) (string, error)
 
-	mu      sync.Mutex
-	off     error
-	stored  map[string]bool
-	refused []string
+	mu        sync.Mutex
+	off       error
+	stored    map[string]bool
+	modes     map[string]fileModes
+	seen      []indexEntry
+	seenModes []seenMode
+	seenAt    uint32
+	refused   []string
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -109,7 +114,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		if _, err := g.run(ctx, nil, "init", "-q", "--template="); err != nil {
 			return nil, err
 		}
-		r.stored = nil
+		r.stored, r.seen, r.seenModes = nil, nil, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
 	}
@@ -302,7 +307,28 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 	if err != nil {
 		return "", snapshotIndex{}, err
 	}
+	blob, err := r.storeModes(ctx, &w, index, idx.entries)
+	if err != nil {
+		return "", snapshotIndex{}, err
+	}
+	if blob != "" {
+		id += modesSeparator + blob
+	}
 	return id, idx, nil
+}
+
+func (r *Repo) storeModes(ctx context.Context, w *treeWriter, index string, entries []indexEntry) (string, error) {
+	modes, err := r.readModes(ctx, index, entries)
+	if err != nil || len(modes) == 0 {
+		return "", err
+	}
+	sum, err := w.store("blob", encodeModes(modes))
+	if err != nil {
+		return "", err
+	}
+	blob := hex.EncodeToString(sum)
+	r.remember(blob, modes)
+	return blob, nil
 }
 
 func (r *Repo) addAll(ctx context.Context, g *git) error {
@@ -340,8 +366,16 @@ type change struct {
 	newMode string
 }
 
-func diff(ctx context.Context, g *git, from, to string) (map[string]change, error) {
-	out, err := g.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--raw", from, to)
+func (r *Repo) diff(ctx context.Context, g *git, from, to string) (map[string]change, error) {
+	fromTree, err := treeOf(from)
+	if err != nil {
+		return nil, err
+	}
+	toTree, err := treeOf(to)
+	if err != nil {
+		return nil, err
+	}
+	out, err := g.run(ctx, nil, "diff-tree", "-r", "-z", "--no-renames", "--raw", fromTree, toTree)
 	if err != nil {
 		return nil, err
 	}
@@ -354,10 +388,29 @@ func diff(ctx context.Context, g *git, from, to string) (map[string]change, erro
 		}
 		changes[string(fields[i+1])] = change{oldMode: meta[0], newMode: meta[1]}
 	}
+	fromModes, err := r.modesOf(ctx, g, from)
+	if err != nil {
+		return nil, err
+	}
+	toModes, err := r.modesOf(ctx, g, to)
+	if err != nil {
+		return nil, err
+	}
+	for _, names := range []fileModes{fromModes, toModes} {
+		for name := range names {
+			if _, seen := changes[name]; seen || fromModes.of(name) == toModes.of(name) {
+				continue
+			}
+			changes[name] = change{oldMode: modeChanged, newMode: modeChanged}
+		}
+	}
 	return changes, nil
 }
 
-const absent = "000000"
+const (
+	absent      = "000000"
+	modeChanged = "mode"
+)
 
 const (
 	packEveryFile       = "core.bigFileThreshold=1"
@@ -386,7 +439,7 @@ func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	changes, err := diff(ctx, g, from, to)
+	changes, err := r.diff(ctx, g, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +461,15 @@ func (r *Repo) Diff(ctx context.Context, from, to, path string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	args := []string{"diff-tree", "-r", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", from, to}
+	fromTree, err := treeOf(from)
+	if err != nil {
+		return "", err
+	}
+	toTree, err := treeOf(to)
+	if err != nil {
+		return "", err
+	}
+	args := []string{"diff-tree", "-r", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", fromTree, toTree}
 	if path != "" {
 		args = append(args, "--", path)
 	}
@@ -424,11 +485,11 @@ func (r *Repo) plan(ctx context.Context, g *git, target domain.Undoable) (domain
 	if err != nil {
 		return domain.UndoPlan{}, nil, err
 	}
-	changed, err := diff(ctx, g, target.Before, target.After)
+	changed, err := r.diff(ctx, g, target.Before, target.After)
 	if err != nil {
 		return domain.UndoPlan{}, nil, err
 	}
-	drifted, err := diff(ctx, g, target.After, now)
+	drifted, err := r.diff(ctx, g, target.After, now)
 	if err != nil {
 		return domain.UndoPlan{}, nil, err
 	}
@@ -459,13 +520,22 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	if !p.Same(shown) {
 		return domain.UndoRecord{}, ErrPlanChanged
 	}
+	before, err := treeOf(p.Target.Before)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	modes, err := r.modesOf(ctx, g, p.Target.Before)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
 	restore, remove, left := p.Steps(overwrite, changed)
-	removed, applyErr := r.remove(ctx, g, p.Target.Before, remove)
+	removed, applyErr := r.remove(ctx, g, before, remove)
 	if len(restore) > 0 {
 		list := []byte(strings.Join(restore, "\x00") + "\x00")
-		if _, err := g.run(ctx, list, "restore", "--source="+p.Target.Before, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		if _, err := g.run(ctx, list, "restore", "--source="+before, "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			applyErr = errors.Join(applyErr, err)
 		}
+		applyErr = errors.Join(applyErr, r.putModesBack(restore, modes))
 	}
 	notBack, checkErr := r.notBack(ctx, g, p.Target.Before)
 	rec := domain.UndoRecord{ID: p.Target.ID, Left: left}
@@ -507,7 +577,7 @@ func (r *Repo) notBack(ctx context.Context, g *git, before string) (map[string]b
 	if err != nil {
 		return nil, err
 	}
-	still, err := diff(ctx, g, before, final)
+	still, err := r.diff(ctx, g, before, final)
 	if err != nil {
 		return nil, err
 	}
