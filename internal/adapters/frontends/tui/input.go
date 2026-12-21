@@ -59,10 +59,15 @@ func (m *model) menuItems() []slashCommand {
 
 func (m *model) syncMenu() {
 	typed := m.input.Value()
-	if typed == m.menuFor || len(m.menuItems()) == 0 {
+	if typed == m.menuFor {
 		return
 	}
-	m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
+	switch {
+	case len(m.menuItems()) > 0:
+		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
+	case !strings.HasPrefix(typed, "/theme "):
+		return
+	}
 	err := m.refreshThemeNames()
 	if err == nil {
 		m.themesFailed = ""

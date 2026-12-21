@@ -3423,3 +3423,64 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
           excludes: { $.stdout_text: "▸ /verbosity" }
+
+  - id: ins-42-theme-hint-sees-new-theme-file
+    name: a theme file added while Zest runs shows in the /theme argument hint as soon as /theme and a space are typed, without /help or the picker
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "120", "30", "ins42-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /theme] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /theme\n" }
+      - id: slash-clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/ins42-${run.id}/themes/ocean.json", "{\"schema_version\": 1, \"name\": \"ocean\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "keys/ins42-${run.id}/themes/ocean.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"ocean\"" } }
+      - id: hint-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hint
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /theme [calm|default|high-contrast|ocean]\n" }
