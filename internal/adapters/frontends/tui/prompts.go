@@ -278,7 +278,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		}
 		return
 	}
-	for line := range strings.SplitSeq(strings.TrimSuffix(m.revealDiff(change.Diff, change.Path), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n") {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):

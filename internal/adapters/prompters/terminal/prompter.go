@@ -437,7 +437,7 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 		p.block(&b, "new text", change.NewText)
 		return b.String()
 	}
-	p.shownBlock(&b, "diff", strings.TrimSuffix(p.diff(change.Diff, change.Path), "\n"))
+	p.shownBlock(&b, "diff", strings.TrimSuffix(p.sanitizer.RevealDiff(change.Diff, change.Path), "\n"))
 	return b.String()
 }
 
@@ -512,18 +512,6 @@ func (p *Prompter) exact(text string) string {
 	return p.sanitizer.Reveal(text)
 }
 
-var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
-
 func (p *Prompter) line(text string) string {
-	return lineBreaks.Replace(p.exact(text))
-}
-
-func (p *Prompter) diff(diff, path string) string {
-	header := "--- " + path + "\n+++ " + path + "\n"
-	rest, ok := strings.CutPrefix(diff, header)
-	if !ok {
-		return p.exact(diff)
-	}
-	shown := p.line(path)
-	return "--- " + shown + "\n+++ " + shown + "\n" + p.exact(rest)
+	return p.sanitizer.RevealLine(text)
 }

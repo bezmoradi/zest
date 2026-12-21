@@ -27,20 +27,8 @@ func (m *model) reveal(text string) string {
 	return m.cfg.Sanitizer.Reveal(text)
 }
 
-var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
-
 func (m *model) revealLine(text string) string {
-	return lineBreaks.Replace(m.reveal(text))
-}
-
-func (m *model) revealDiff(diff, path string) string {
-	header := "--- " + path + "\n+++ " + path + "\n"
-	rest, ok := strings.CutPrefix(diff, header)
-	if !ok {
-		return m.reveal(diff)
-	}
-	shown := m.revealLine(path)
-	return "--- " + shown + "\n+++ " + shown + "\n" + m.reveal(rest)
+	return m.cfg.Sanitizer.RevealLine(text)
 }
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {

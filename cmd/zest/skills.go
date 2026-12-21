@@ -79,11 +79,7 @@ func commandClashes(found instructions.Skills) []string {
 		if !s.Typable() || !tui.BuiltIn(s.Name) {
 			continue
 		}
-		why := "; the model can still load it"
-		if s.CommandOnly {
-			why = ", and as a command only, nothing can start it"
-		}
-		clashes = append(clashes, fmt.Sprintf("%s: /%s is Zest's own command, so this skill can't be started with it%s", s.Name, s.Name, why))
+		clashes = append(clashes, agentdomain.SkillClash(s.Name, s.CommandOnly))
 	}
 	return clashes
 }

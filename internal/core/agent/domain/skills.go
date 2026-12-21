@@ -14,6 +14,14 @@ type SkillEntry struct {
 	Command     bool
 }
 
+func SkillClash(name string, commandOnly bool) string {
+	clash := name + ": /" + name + " is Zest's own command, so this skill can't be started with it"
+	if commandOnly {
+		return clash + ", and as a command only, nothing can start it"
+	}
+	return clash + "; the model can still load it"
+}
+
 type Skills struct {
 	List          string
 	Entries       []SkillEntry

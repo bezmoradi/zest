@@ -290,10 +290,8 @@ func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
 }
 
-var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
-
 func (s *Sink) line(text string) string {
-	return lineBreaks.Replace(s.exact(text))
+	return s.cfg.Sanitizer.RevealLine(text)
 }
 
 func (s *Sink) progress(line string) error {

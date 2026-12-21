@@ -88,20 +88,9 @@ func (m *model) slashItems() []slashCommand {
 func (m *model) skillProblems() []string {
 	var problems []string
 	for _, e := range m.session.Skills.Entries {
-		if e.Command {
-			continue
+		if !e.Command && BuiltIn(e.Name) {
+			problems = append(problems, agentdomain.SkillClash(m.reveal(e.Name), e.CommandOnly))
 		}
-		name := m.reveal(e.Name)
-		var why string
-		switch {
-		case !BuiltIn(e.Name):
-			continue
-		case e.CommandOnly:
-			why = "/" + name + " is Zest's own command, so this skill can't be started with it, and as a command only, nothing can start it"
-		default:
-			why = "/" + name + " is Zest's own command, so this skill can't be started with it; the model can still load it"
-		}
-		problems = append(problems, name+": "+why)
 	}
 	return problems
 }
