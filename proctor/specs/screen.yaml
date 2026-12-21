@@ -2099,7 +2099,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: scr-032-too-narrow
-    name: a window narrower than 20 columns shows only a too narrow line instead of clipped rows, and the UI comes back when the window is wide again
+    name: a window narrower than 20 columns shows only a too narrow line, with nothing the terminal reflowed from the wider frame left on screen, and the UI comes back when the window is wide again
     steps:
       - id: server
         do: zest.start
@@ -2119,7 +2119,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: narrow
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "14", "40"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "15", "10"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: narrow-shown
         do: zest.run
@@ -2129,6 +2129,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "too narrow" }
           excludes: { $.stdout_text: ["Ask Zest", "for commands"] }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*too narrow: w[a-z]*…\n\n*' }
       - id: wide
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "100", "40"] }

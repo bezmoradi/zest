@@ -360,6 +360,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			gen := m.resizeGen
 			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
 		}
+		if m.haveSize && !wasNarrow && m.narrowWidth > 0 {
+			redraw = tea.Sequence(tea.Raw(eraseScreen), tea.ClearScreen)
+		}
 		m.width, m.height = width, max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true

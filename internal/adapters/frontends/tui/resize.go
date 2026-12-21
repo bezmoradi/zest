@@ -10,6 +10,7 @@ import (
 
 const (
 	resizeSettle = 200 * time.Millisecond
+	eraseScreen  = ansi.EraseEntireScreen + ansi.CursorHomePosition
 	clearAll     = ansi.EraseEntireScreen + ansi.EraseEntireDisplay + ansi.CursorHomePosition
 )
 
