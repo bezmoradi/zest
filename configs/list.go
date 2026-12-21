@@ -30,9 +30,10 @@ var (
 )
 
 type ListChange struct {
-	Path  string
-	Entry string
-	Wrote bool
+	Path    string
+	Entry   string
+	Wrote   bool
+	Warning string
 }
 
 func ListKeys() []string {
@@ -78,12 +79,14 @@ func AddListEntry(src Sources, key, value string) (ListChange, error) {
 		return ListChange{}, err
 	}
 	change := ListChange{Entry: label}
+	var asked []permission.Entry
 	path, wrote, err := editList(src, key, func(data []byte, old User, blank bool) ([]byte, error) {
 		if slices.Contains(listLabels(key, old), label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
 		return addEntry(data, blank, key, block)
 	}, func(old, updated User) bool {
+		asked = updated.Ask
 		before, after := renderList(key, old), renderList(key, updated)
 		if key == mcpServersKey {
 			return len(after) == len(before)+1 && slices.Contains(entryNames(key, updated), name) && containsAll(after, before)
@@ -91,6 +94,13 @@ func AddListEntry(src Sources, key, value string) (ListChange, error) {
 		return len(after) == len(before)+1 && slices.Equal(after[:len(before)], before)
 	})
 	change.Path, change.Wrote = path, wrote
+	if err == nil && key == allowKey {
+		entry, parseErr := ParsePattern(value)
+		if parseErr != nil {
+			return change, parseErr
+		}
+		change.Warning = permission.AllowEntryWarning(entry, permission.Asklist{Entries: asked})
+	}
 	return change, err
 }
 

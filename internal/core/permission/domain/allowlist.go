@@ -8,7 +8,10 @@ import (
 	"unicode"
 )
 
-const forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
+const (
+	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
+	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
+)
 
 type Entry struct {
 	Words  []string
@@ -103,6 +106,17 @@ func quoteWord(w string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+func AllowEntryWarning(e Entry, ask Asklist) string {
+	covered := e.alwaysAskCovered(ask)
+	if covered == "" && AlwaysAsksWhy([][]string{e.Words}, ask) != "" {
+		covered = shown(e.Words)
+	}
+	if covered == "" {
+		return ""
+	}
+	return fmt.Sprintf(allowEntryWarning, e, covered)
 }
 
 func EntryChoices(words []string, ask Asklist) []Entry {

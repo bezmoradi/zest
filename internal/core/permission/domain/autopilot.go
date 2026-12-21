@@ -124,13 +124,21 @@ func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
 }
 
 func (e Entry) coversAlwaysAsk(ask Asklist) bool {
+	return e.alwaysAskCovered(ask) != ""
+}
+
+func (e Entry) alwaysAskCovered(ask Asklist) string {
 	if e.Prefix && LeavesCommandOpen(e.Words) {
-		return true
+		return "any command"
 	}
 	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
-	return slices.ContainsFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
+	at := slices.IndexFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
 		return folded.Matches(withFoldedProgram(a.Words))
 	})
+	if at < 0 {
+		return ""
+	}
+	return shown(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)[at].Words)
 }
 
 func (a Asklist) Hold(calls [][]string) string {
