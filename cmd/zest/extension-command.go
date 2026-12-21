@@ -29,7 +29,6 @@ import (
 
 const (
 	extensionUsage    = "zest extension takes add, pin, on, off, clear, remove or list"
-	confirmQuestion   = "Allow all of these? [y/N] "
 	maxAnswerBytes    = 64
 	copyFileMode      = 0o600
 	shortHashDigits   = 12
@@ -266,7 +265,7 @@ func (m *extensionManager) add(path string, o addOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, o.grants, len(plan.loaded.Description.Doors) > 0); err != nil {
+	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, o.grants, false); err != nil {
 		return err
 	}
 	return m.finishAdd(plan)
@@ -343,17 +342,34 @@ func (m *extensionManager) installCheck(cfg configs.Config, entry configs.Extens
 	return nil
 }
 
-func (m *extensionManager) confirm(heading string, doors, old []permission.Door, grants []string, ask bool) error {
+type confirmation struct {
+	question string
+	yes      string
+	declined string
+}
+
+func confirmWords(doors []permission.Door, pin bool) confirmation {
+	switch {
+	case len(doors) > 0:
+		return confirmation{question: "Allow all of these?", yes: "yes, allow all of these", declined: doorsNotConfirmed}
+	case pin:
+		return confirmation{question: "Trust this build?", yes: "yes, trust it", declined: "build not trusted; nothing was written"}
+	}
+	return confirmation{question: "Add it?", yes: "yes, add it", declined: "not confirmed; nothing was written"}
+}
+
+func (m *extensionManager) confirm(heading string, doors, old []permission.Door, grants []string, pin bool) error {
 	if !isTerminal(m.stdin) {
 		return m.matchGrants(doors, grants)
 	}
 	if len(grants) > 0 {
 		return m.refuse("--grant is for runs without a terminal; here Zest shows the doors and asks")
 	}
-	if !ask {
+	if !pin && len(doors) == 0 {
 		return nil
 	}
-	if _, err := io.WriteString(m.stdout, m.doorList(heading, doors, old)+confirmQuestion); err != nil {
+	words := confirmWords(doors, pin)
+	if _, err := io.WriteString(m.stdout, m.doorList(heading, doors, old)+words.question+" [y/N] "); err != nil {
 		return err
 	}
 	answer, err := bufio.NewReader(io.LimitReader(m.stdin, maxAnswerBytes)).ReadString('\n')
@@ -361,7 +377,7 @@ func (m *extensionManager) confirm(heading string, doors, old []permission.Door,
 		return err
 	}
 	if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-		return m.refuse(doorsNotConfirmed)
+		return m.refuse("%s", words.declined)
 	}
 	return nil
 }

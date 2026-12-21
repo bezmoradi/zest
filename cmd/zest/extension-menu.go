@@ -106,10 +106,13 @@ func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.E
 	if err != nil {
 		return tui.ExtensionPlan{}, err
 	}
+	words := confirmWords(plan.loaded.Description.Doors, false)
 	return tui.ExtensionPlan{
 		Prompt:   m.doorList(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil),
-		Declined: doorsNotConfirmed,
-		Apply: func() (string, error) {
+		Question: words.question,
+		Yes:      words.yes,
+		Declined: words.declined,
+		Apply: func(context.Context) (string, error) {
 			if err := m.finishAdd(plan); err != nil {
 				return out.String(), err
 			}
@@ -135,10 +138,13 @@ func (e extensionMenu) PlanPin(ctx context.Context, name, path string) (tui.Exte
 	if pinned {
 		return tui.ExtensionPlan{Done: out.String()}, nil
 	}
+	words := confirmWords(plan.loaded.Description.Doors, true)
 	return tui.ExtensionPlan{
 		Prompt:   m.doorList(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants),
-		Declined: doorsNotConfirmed,
-		Apply: func() (string, error) {
+		Question: words.question,
+		Yes:      words.yes,
+		Declined: words.declined,
+		Apply: func(context.Context) (string, error) {
 			if err := m.finishPin(plan); err != nil {
 				return out.String(), err
 			}

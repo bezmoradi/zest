@@ -60,9 +60,11 @@ type ExtensionAdd struct {
 
 type ExtensionPlan struct {
 	Prompt   string
+	Question string
+	Yes      string
 	Done     string
 	Declined string
-	Apply    func() (string, error)
+	Apply    func(context.Context) (string, error)
 }
 
 const (
@@ -422,15 +424,21 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 				return func(m *model) { m.extensionResult(out, err) }
 			})
 		case actionClear:
-			return m.extensionWork(func(ctx context.Context) func(*model) {
-				out, err := ext.Clear(ctx, name)
-				return func(m *model) { m.extensionResult(out, err) }
-			})
+			m.extensionPlanned(ExtensionPlan{
+				Prompt:   "This deletes everything in " + name + "'s state folder.\nThe extension, its pin and whether it is on stay.",
+				Question: "Clear " + name + "'s data?",
+				Yes:      "yes, delete its data",
+				Declined: "nothing was deleted",
+				Apply:    func(ctx context.Context) (string, error) { return ext.Clear(ctx, name) },
+			}, nil)
 		case actionRemove:
-			return m.extensionWork(func(ctx context.Context) func(*model) {
-				out, err := ext.Remove(ctx, name)
-				return func(m *model) { m.extensionResult(out, err) }
-			})
+			m.extensionPlanned(ExtensionPlan{
+				Prompt:   "This deletes " + name + "'s entry, its state folder and Zest's copy of its module,\nif it has one; never your own file.",
+				Question: "Remove " + name + "?",
+				Yes:      "yes, remove it",
+				Declined: "nothing was removed",
+				Apply:    func(ctx context.Context) (string, error) { return ext.Remove(ctx, name) },
+			}, nil)
 		case actionRepin:
 			if f.entry.Copy {
 				m.extensionText(settingExtensionPinPath, actionRepin+" "+m.reveal(name), extensionPathMax, "")
@@ -482,8 +490,8 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 			return nil
 		}
 		apply := f.plan.Apply
-		return m.extensionWork(func(context.Context) func(*model) {
-			out, err := apply()
+		return m.extensionWork(func(ctx context.Context) func(*model) {
+			out, err := apply(ctx)
 			return func(m *model) { m.extensionResult(out, err) }
 		})
 	}
@@ -532,8 +540,8 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 	}
 	p.ext.plan = plan
 	p.ext.lead = strings.Split(strings.TrimSuffix(m.reveal(plan.Prompt), "\n"), "\n")
-	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, "Allow all of these?", false, 0, 0, ""
-	p.choices = []settingChoice{{value: extensionNo, cols: []string{"no, change nothing"}}, {value: extensionYes, cols: []string{"yes, allow all of these"}}}
+	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, plan.Question, false, 0, 0, ""
+	p.choices = []settingChoice{{value: extensionNo, cols: []string{"no, change nothing"}}, {value: extensionYes, cols: []string{plan.Yes}}}
 }
 
 func (m *model) extensionTyped(text string) tea.Cmd {

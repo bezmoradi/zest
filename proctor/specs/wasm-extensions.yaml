@@ -823,6 +823,51 @@ scenarios:
         expect:
           contains: { $.text: "sha256 = \"${pin}\"" }
           excludes: { $.text: "name = \"u\"" }
+  - id: ext-194-pin-no-doors
+    name: zest extension pin in a terminal of a new build that asks for no doors asks whether to trust the build, not to allow all of no doors, and on n says the build isn't trusted and writes nothing
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [check-block, "zest-home/wx-mod-194-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-194-${run.id}", x, "run:zest-home/wx-mod-194-${run.id}/mod.wasm", pin, "grants = []\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [check-warn, "zest-home/wx-mod-194-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.start
+        as: pin
+        with: { command: wx-tty, args: ["ext-194-${run.id}", pin, x] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: pin
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          contains: { $.stdout_text: ["  no doors\r\n", "Trust this build? [y/N] "] }
+          excludes: { $.stdout_text: "Allow all of these?" }
+      - id: answer
+        do: zest.stdin
+        on: pin
+        wait: 300ms
+        with: { text: "n\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: pin
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: "build not trusted; nothing was written" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-194-${run.id}/config.toml" }
+        expect: { contains: { $.text: "command_check" } }
   - id: ext-90
     name: zest extension add in a terminal lists every door in plain words, names with the address risk, and writes grants equal to the doors on y, or nothing on n
     steps:

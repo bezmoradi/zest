@@ -1,6 +1,6 @@
 scenarios:
   - id: ext-77
-    name: "at 80 columns, each /extensions action runs the CLI's code: re-pin of an entry on the user's file, turn off, turn on, clear data and remove leave the config file byte-identical to zest extension pin, off, on, clear and remove on a twin config, show the CLI's messages, and Esc goes back and closes"
+    name: "at 80 columns, each /extensions action runs the CLI's code: re-pin of an entry on the user's file, turn off, turn on, and clear data and remove after a confirmation that defaults to no, leave the config file byte-identical to zest extension pin, off, on, clear and remove on a twin config, show the CLI's messages, and Esc goes back and closes"
     steps:
       - id: wx-cfg-1
         do: zest.run
@@ -180,6 +180,18 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: clear-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nThis deletes everything in x's state folder.\nThe extension, its pin and whether it is on stay.\nClear x's data? · ", "› no, change nothing\n  yes, delete its data\n"] }
+      - id: clear-yes
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: screen-34
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -220,6 +232,18 @@ scenarios:
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remove-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nThis deletes x's entry, its state folder and Zest's copy of its module,\nif it has one; never your own file.\nRemove x? · ", "› no, change nothing\n  yes, remove it\n"] }
+      - id: remove-yes
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: screen-42
         do: zest.run
