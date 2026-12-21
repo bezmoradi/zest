@@ -25,12 +25,13 @@ type Sink struct {
 	final      string
 	afterHooks map[string][]string
 	deniedIDs  map[string]bool
+	blocked    map[string]bool
 }
 
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}}
+	return &Sink{cfg: cfg, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
@@ -61,9 +62,11 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	case domain.EventActionRequested:
 		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
-		if !ev.Decision.Allowed {
+		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
 			s.deniedIDs[ev.CallID] = true
-			return progress(s.denied(ev))
+			line := s.denied(ev)
+			delete(s.blocked, ev.CallID)
+			return progress(line)
 		}
 	case domain.EventActionResult:
 		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && ev.Outcome.NotRun == domain.NotRunDenied {
@@ -80,7 +83,7 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		}
 		return s.flushAfterHooks(ev.CallID, progress)
 	case domain.EventHookRun:
-		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
+		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.line(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
 		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
 			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)
 			return nil
@@ -89,6 +92,9 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	case domain.EventExtensionRun:
 		if !ev.Extension.Drawn() {
 			return nil
+		}
+		if ev.Extension.Status == domain.RunBlocked {
+			s.blocked[ev.CallID] = true
 		}
 		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Extension.Line()))
 	case domain.EventDoorLine:
@@ -129,7 +135,7 @@ func (s *Sink) flushAfterHooks(callID string, progress func(string) error) error
 func (s *Sink) requested(a permission.Action) string {
 	switch a.Kind {
 	case permission.ActionEdit:
-		return "✎ " + s.exact(a.Edit.Path)
+		return "✎ " + s.line(a.Edit.Path)
 	case permission.ActionSkill:
 		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	case permission.ActionMCP:
@@ -137,7 +143,7 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionExtension:
 		return "⚙ extension " + s.exact(a.Extension.Entry) + " · " + s.exact(a.Extension.Tool) + " " + strings.ReplaceAll(s.exact(a.Extension.Input), "\n", " ")
 	case permission.ActionRead:
-		return "» read " + s.exact(a.Read.Shown)
+		return "» read " + s.line(a.Read.Shown)
 	case permission.ActionShell:
 		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
 	case permission.ActionExplore:
@@ -147,13 +153,13 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionBuild:
 		return "⚒ build " + s.firstLine(a.Task)
 	case permission.ActionBuildDiff:
-		return strings.TrimSpace("» build_diff " + s.exact(a.DiffPath))
+		return strings.TrimSpace("» build_diff " + s.line(a.DiffPath))
 	case permission.ActionBuildReport:
 		return "» build_report"
 	case permission.ActionToolbox:
 		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
-		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
+		return "» search " + s.line(a.Search.Describe(a.Read.Shown))
 	}
 	line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
 	if a.Background {
@@ -206,7 +212,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 
 func (s *Sink) denied(ev domain.Event) string {
 	line := "  denied (" + s.cfg.Sanitizer.Sanitize(string(ev.Decision.Source)) + ")"
-	if ev.Decision.Detail != "" && ev.Decision.Source != permission.SourceHook {
+	if ev.Decision.Detail != "" && ev.Decision.Source != permission.SourceHook && !s.blocked[ev.CallID] {
 		line += ": " + s.cfg.Sanitizer.Sanitize(ev.Decision.Detail)
 	}
 	return line
@@ -236,6 +242,9 @@ func (s *Sink) result(o domain.Outcome) string {
 	case domain.StatusRejected:
 		return "rejected: " + s.firstLine(o.Content)
 	case domain.StatusFailed:
+		if o.Summary != "" && strings.HasSuffix(o.Content, o.Summary) {
+			return "failed: " + s.firstLine(o.Summary)
+		}
 		return "failed: " + s.firstLine(o.Content)
 	case domain.StatusTimedOut:
 		return "timed out"
@@ -279,6 +288,12 @@ func (s *Sink) web(ev domain.Event) string {
 
 func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
+}
+
+var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
+
+func (s *Sink) line(text string) string {
+	return lineBreaks.Replace(s.exact(text))
 }
 
 func (s *Sink) progress(line string) error {

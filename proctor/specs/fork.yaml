@@ -96,7 +96,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n[^\n]*2 +[0-9]{2}:[0-9]{2}:[0-9]{2} +Second fork01 ${run.id}\n[^\n]*1 +[0-9]{2}:[0-9]{2}:[0-9]{2} +First fork01 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n[^\n]*2 +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC +Second fork01 ${run.id}\n[^\n]*1 +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC +First fork01 ${run.id}\n.*' }
       - id: close-picker
         do: zest.run
         with: { command: tmux, args: [keys, "fk-${run.id}", Escape] }
@@ -123,7 +123,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Task  +Second fork01 ${run.id} · [0-9]{2}:[0-9]{2}:[0-9]{2}\n    Forking starts a new session.*' }
+          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Task  +Second fork01 ${run.id} · [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n    Forking starts a new session.*' }
       - id: two-still
         do: files.read
         with: { root: project, path: "fork01-${run.id}/two.txt" }
@@ -567,7 +567,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 3 +[0-9:]+ +Q3 fork03 ${run.id}\n  2 +[0-9:]+ +Q2 fork03 ${run.id}\n  1 +[0-9:]+ +Q1 fork03 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 3 +[0-9:]+ UTC +Q3 fork03 ${run.id}\n  2 +[0-9:]+ UTC +Q2 fork03 ${run.id}\n  1 +[0-9:]+ UTC +Q1 fork03 ${run.id}\n.*' }
       - id: choose
         do: zest.run
         wait: 500ms
@@ -704,7 +704,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 1 +[0-9:]+ +Sleep fork04 ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 1 +[0-9:]+ UTC +Sleep fork04 ${run.id}\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

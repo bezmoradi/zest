@@ -281,20 +281,7 @@ func (m *model) statusLine(empty bool) string {
 	if shells != "" {
 		right += cellWidth(separator) + cellWidth(shells)
 	}
-	choices := []statusLeft{
-		{commands: empty, autopilot: true, key: true},
-		{commands: empty, autopilot: true},
-		{autopilot: true},
-		{autopilot: m.autopilotOn},
-	}
-	left := m.statusLeftItems(choices[len(choices)-1])
-	for _, c := range choices {
-		items := m.statusLeftItems(c)
-		if m.width >= leftWidth(items)+right+cellWidth(root) {
-			left = items
-			break
-		}
-	}
+	left := m.statusLeft(empty, right, cellWidth(root))
 	if m.picking && m.approval == nil {
 		left = []span{{reviewPickKeys, th.accentRegular}}
 	}
@@ -324,6 +311,41 @@ func (m *model) statusLine(empty bool) string {
 	pad := max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)
 	line := leftText + strings.Repeat(" ", pad) + rightText
 	return cellTruncate(line, max(m.width, 1), ellipsis)
+}
+
+const shortFolderWidth = 12
+
+func (m *model) statusLeft(empty bool, right, root int) []span {
+	last := statusLeft{autopilot: m.autopilotOn}
+	choices := []statusLeft{
+		{commands: empty, autopilot: true, key: true},
+		{commands: empty, autopilot: true},
+		{autopilot: true},
+	}
+	if m.run != nil {
+		steer := statusLeft{commands: true, autopilot: m.autopilotOn}
+		choices = []statusLeft{choices[0], choices[1], steer}
+		if items, ok := m.firstFit(choices, right+root); ok {
+			return items
+		}
+		if items, ok := m.firstFit([]statusLeft{steer}, right+min(root, shortFolderWidth)); ok {
+			return items
+		}
+		return m.statusLeftItems(last)
+	}
+	if items, ok := m.firstFit(choices, right+root); ok {
+		return items
+	}
+	return m.statusLeftItems(last)
+}
+
+func (m *model) firstFit(choices []statusLeft, rest int) ([]span, bool) {
+	for _, c := range choices {
+		if items := m.statusLeftItems(c); m.width >= leftWidth(items)+rest {
+			return items, true
+		}
+	}
+	return nil, false
 }
 
 func (m *model) statusLeftItems(c statusLeft) []span {

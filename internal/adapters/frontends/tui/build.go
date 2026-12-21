@@ -18,7 +18,7 @@ func (m *model) commitBuildCall(callID string, a permission.Action) {
 	glyph, text := glyphBuild+" ", "build "+m.reveal(strings.TrimSpace(a.Task))
 	switch a.Kind {
 	case permission.ActionBuildDiff:
-		glyph, text = glyphBuildDiff+" ", strings.TrimSpace("build_diff "+m.reveal(a.DiffPath))
+		glyph, text = glyphBuildDiff+" ", strings.TrimSpace("build_diff "+m.revealLine(a.DiffPath))
 	case permission.ActionBuildReport:
 		text = agentdomain.BuildReportTool
 	}

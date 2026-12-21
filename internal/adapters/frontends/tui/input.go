@@ -82,7 +82,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 	case "down":
 		m.menuSel = (m.menuSel + 1) % len(items)
 	case "tab":
-		m.setInput(items[m.menuSel].fill)
+		m.setInput(items[m.menuSel].tabFill())
 	case "esc":
 		m.menuClosed = m.input.Value()
 	case "enter":

@@ -192,7 +192,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${sid}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${sid}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5.*' }
       - id: again-exit
         do: zest.stdin
         on: again
@@ -579,7 +579,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${newer}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-fable-5-2.*session ${newer} used the model claude-opus-5-5; --model switches it to claude-fable-5-2 from the next request.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${newer}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Fable 5\.2.*session ${newer} used the model claude-opus-5-5; --model switches it to claude-fable-5-2 from the next request.*' }
       - id: journaled
         do: files.read
         with: { root: state, path: "sessions/${newer}.jsonl" }
@@ -614,7 +614,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${older}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${older}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5.*' }
       - id: exit
         do: zest.stdin
         on: zest

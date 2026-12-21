@@ -181,7 +181,7 @@ func (m *model) commitFailure(err error, outcome string) {
 	var where string
 	if fe, ok := errors.AsType[*FileError](err); ok {
 		text = m.sanitize(fmt.Sprintf("%s: %s", fe.What, fe.Problem))
-		where = "in " + shortPath(m.reveal(fe.Path), m.home)
+		where = "in " + shortPath(m.revealLine(fe.Path), m.home)
 	}
 	lead := span{glyphError + " ", m.th.danger.Bold(true)}
 	m.commitWrapped(lead, text, m.th.danger)

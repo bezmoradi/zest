@@ -2202,6 +2202,137 @@ scenarios:
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nUse the blue file ${run.id}"
             "$.entries[4].body.messages[-1].content[0].text": "Later task ${run.id}"
+  - id: ins-40-steer-hint-narrow
+    name: "at 80 columns with autopilot off, the line under the input keeps Enter steers · /queue queues during a run, also while the input holds text, and drops autopilot off and shortens the folder instead"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer for ${run.id} arriving word by word over many seconds so the run stays busy", stream: { pause: 1s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "80", "30", "ins40/a-long-project-folder-name"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          matches: { $.stdout_text: '(?s).*\n─{80}\n autopilot off {2,}Opus 5\.5 · ~/ins40/a-long-project-folder-name · \$0\.00\n.*' }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Work slowly ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Ctrl+C to stop" }
+          matches: { $.stdout_text: '(?s).*\n─{80}\n Enter steers · /queue queues {2,}Opus 5\.5 · …[^\n·]+ · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "autopilot off" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "hello"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: holding
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop", "\n› hello\n"] }
+          matches: { $.stdout_text: '(?s).*\n─{80}\n Enter steers · /queue queues {2,}Opus 5\.5 · …[^\n·]+ · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "autopilot off" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Work slowly ${run.id}" }
+  - id: ins-41-tab-adds-space
+    name: "Tab in the / list completes a command that takes arguments with a space after it, so its argument hint shows at once; a command without arguments gets none"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /verb] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /verbosity " }
+      - id: tab
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hinted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor=13,", "\n› /verbosity [minimal|normal|verbose]\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [repeat, "s-${run.id}", "11", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-help
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /he] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n▸ /help " }
+      - id: tab-help
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-filled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor=7,", "cursor-row=› /help\n"] }
   - id: ins-27-verbosity-and-detail
     name: "by default (minimal) a command that succeeds shows no result line; /verbosity verbose adds its result line and the last lines of its output; Ctrl+O shows the last tool output in full, scrolls, and Esc brings the conversation back with the input kept"
     steps:

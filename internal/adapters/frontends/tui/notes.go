@@ -12,7 +12,7 @@ func (m *model) commitNotesResult(o agentdomain.Outcome, chars int) {
 		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {fmt.Sprintf("saved the session notes (%s)", plural(chars, "character", "characters")), m.th.muted}})
 		return
 	}
-	reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+	reason := m.sanitize(strings.TrimRight(o.Content, "\n"))
 	m.commitWrapped(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "couldn't save the session notes: "+reason, m.th.danger)
 }
 

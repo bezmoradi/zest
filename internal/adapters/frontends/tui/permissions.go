@@ -42,7 +42,7 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	if effect.Err != nil {
 		reason = m.sanitize(effect.Err.Error())
 	}
-	text := effect.Describe(m.reveal(effect.Path), reason)
+	text := effect.Describe(m.revealLine(effect.Path), reason)
 	switch effect.Kind {
 	case permission.EffectAllowlistFailed:
 		m.commitWarning(text)
@@ -136,7 +136,7 @@ func (m *model) answerDefaults(add bool) {
 		m.commitInfo([]span{{"nothing added", m.th.muted}})
 		return
 	}
-	path := m.reveal(m.cfg.Allowlist.Path())
+	path := m.revealLine(m.cfg.Allowlist.Path())
 	added, err := m.cfg.Allowlist.Add(entries)
 	switch {
 	case err != nil:
@@ -153,10 +153,10 @@ func (m *model) commitEdit(change permission.EditChange) {
 }
 
 func (m *model) editPath(path string) string {
-	shown := m.reveal(path)
+	shown := m.revealLine(path)
 	if root := m.session.Info.Root; root != "" {
 		if rest, ok := strings.CutPrefix(path, filepath.Clean(root)+string(filepath.Separator)); ok {
-			return m.reveal(rest)
+			return m.revealLine(rest)
 		}
 	}
 	return shortPath(shown, m.home)

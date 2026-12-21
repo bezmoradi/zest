@@ -368,7 +368,7 @@ func (m *model) openSetting(kind settingKind) {
 			return
 		}
 		for _, pt := range slices.Backward(points) {
-			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), pt.Time.Local().Format("15:04:05"), m.sanitize(pt.FirstLine())}})
+			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), clockUTC(pt.Time), m.sanitize(pt.FirstLine())}})
 		}
 		p.title = "Fork from a prompt"
 		p.note = "a new session starts with the conversation before the prompt you choose"

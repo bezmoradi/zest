@@ -200,7 +200,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n┃ Run this command in the background?\n┃ ▶ sleep 30\n┃ note  keeps running after this reply, until it ends, the model stops it with\n┃       shell_stop, or the session ends; /shells stop stops it sooner\n┃ asks: not on your allowlist\n"
+              - "\n┃ Run this command in the background?\n┃ ▶ sleep 30\n┃ note  keeps running after this reply, until it ends, the model stops it with\n┃       shell_stop, or the session ends; /shells stop <id> stops it sooner\n┃ asks: not on your allowlist\n"
           excludes: { $.stdout_text: "↪" }
       - id: deny
         do: zest.run

@@ -27,8 +27,8 @@ func (p *Prompter) AskLine(ctx context.Context, q LineQuestion) (_ string, err e
 			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
 		}
 	}()
-	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
-	if err := l.write(q.Text); err != nil {
+	l := newTTYLine(ctx, tty, p.sanitizer.Width)
+	if err := l.write(l.wrap(q.Text)); err != nil {
 		return "", err
 	}
 	for {
@@ -41,7 +41,7 @@ func (p *Prompter) AskLine(ctx context.Context, q LineQuestion) (_ string, err e
 				return accepted, nil
 			}
 		}
-		if err := l.write(q.Retry); err != nil {
+		if err := l.write(l.wrap(q.Retry)); err != nil {
 			return "", err
 		}
 	}
@@ -55,13 +55,13 @@ func (l ttyLine) line(prompt string, most int) (string, error) {
 	if err := discardInput(l.fd); err != nil {
 		return "", fmt.Errorf("discard input typed before the question: %w", err)
 	}
-	if err := l.write(prompt); err != nil {
+	if err := l.write(l.wrap(prompt)); err != nil {
 		return "", err
 	}
 	text, err := readLine(l.ctx, l.fd, most)
 	switch {
 	case l.ctx.Err() != nil:
-		return "", fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err())
+		return "", errors.Join(fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err()), l.write("\n"))
 	case errors.Is(err, errAnswerTooLong):
 		return invalidAnswer, nil
 	case err != nil:

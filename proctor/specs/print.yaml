@@ -365,6 +365,202 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: prt-20-line-break-in-path
+    name: "a newline in an edited file's name shows as \\u000a on the --print approval prompt, its diff header and its ✎ line, so the name stays on one row"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "p20-${run.id}\nline.txt", old_text: "", new_text: "nl\n" } } } }
+            - { anthropic: { text: "Declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Write it for ${run.id}"], env: { ZEST_HOME: "${state}/p20-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Allow? [y]es once", "p20-${run.id}\\u000aline.txt\r\n"] }
+          matches: { $.stdout_text: '(?s).*\n✎ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n  file: +/[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n +--- /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n +\+\+\+ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*' }
+          excludes: { $.stdout_text: "\nline.txt" }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Declined for ${run.id}.", "zest-exit=0"] }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "p20-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: prt-21-line-prompt-wraps-and-ctrl-c
+    name: "at 80 columns the --print approval prompt wraps its own words between words, and Ctrl+C at it ends the row and prints one not run: cancelled line, not a denial too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch p21-${run.id}-first" } } }
+                  - { tool_use: { name: bash, input: { command: "touch p21-${run.id}-second" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Run two for ${run.id}"], env: { ZEST_HOME: "${state}/p21-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["touch p21-${run.id}-first", "  others:  1 more call in this reply needs approval: answer b to see all 2 and\r\n           allow or deny them together\r\n", "Allow? [y]es once"] }
+      - id: interrupt
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.bytes: 1 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          matches: { $.stdout_text: '(?s).*Enter: (?:\^C)?\r?\n  not run: cancelled\r?\n.*zest: run ended: cancelled.*' }
+          excludes: { $.stdout_text: "denied (cancelled)" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "p21-${run.id}-first" }
+        expect: { equal: { $.exists: false } }
+      - id: no-config
+        do: files.read
+        with: { root: state, path: "p21-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: prt-22-failed-read-reason-once
+    name: "zest --print shows a failed read's reason once, after failed:, without the read tool's own read failed: prefix"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: fixture, args: [format, "project/p22-${run.id}/proj/bin.dat", "a\\000b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "p22-${run.id}/proj/bin.dat" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: bin.dat } } } }
+            - { anthropic: { text: "Binary seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-print, args: ["p22-${run.id}", "Read the binary for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Binary seen for ${run.id}.\n" }
+          contains: { $.stderr_text: "» read bin.dat\n  failed: bin.dat looks binary: it has a NUL byte in its first 8 KiB\n" }
+          excludes: { $.stderr_text: "read failed:" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: prt-23-hook-argument-newline
+    name: "a hook argument that holds a newline shows it as \\u000a on the ⚑ hook line under --print, so the line stays one row"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/p23-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = ["printf", "first\nsecond"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "p23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: 'command = ["printf"' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "p23.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { text: "Hooked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["p23-${run.id}", --autopilot, "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/p23-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Hooked for ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*\\n⚑ hook after_tool: printf '?first\\\\u000asecond'?\\n  .*" }
+          excludes: { $.stderr_text: "\nsecond" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

@@ -27,6 +27,22 @@ func (m *model) reveal(text string) string {
 	return m.cfg.Sanitizer.Reveal(text)
 }
 
+var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
+
+func (m *model) revealLine(text string) string {
+	return lineBreaks.Replace(m.reveal(text))
+}
+
+func (m *model) revealDiff(diff, path string) string {
+	header := "--- " + path + "\n+++ " + path + "\n"
+	rest, ok := strings.CutPrefix(diff, header)
+	if !ok {
+		return m.reveal(diff)
+	}
+	shown := m.revealLine(path)
+	return "--- " + shown + "\n+++ " + shown + "\n" + m.reveal(rest)
+}
+
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 	if m.builderEvent(ev) {
 		return nil
@@ -83,8 +99,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		}
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
-			m.commitDenied(ev.Decision)
+			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])
 		}
+		delete(m.blockedCalls, ev.CallID)
 	case agentdomain.EventActionResult:
 		defer m.commitAfterHooks(ev.CallID)
 		m.noteOutput(m.outputTitle(ev.CallID), ev.Outcome.Content)
@@ -340,9 +357,9 @@ func (m *model) commitAfterHooks(callID string) {
 	delete(m.afterHooks, callID)
 }
 
-func (m *model) commitDenied(d permission.Decision) {
+func (m *model) commitDenied(d permission.Decision, blockShown bool) {
 	text := "denied (" + m.sanitize(string(d.Source)) + ")"
-	if d.Detail != "" && d.Source != permission.SourceHook {
+	if d.Detail != "" && d.Source != permission.SourceHook && !blockShown {
 		text += ": " + m.sanitize(d.Detail)
 	}
 	m.commit(func() string {
@@ -363,6 +380,10 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		o.NotRun = agentdomain.NotRunReason(m.sanitize(string(o.NotRun)))
 	}
 	text, kind := summary(o, firstLine)
+	refused := o.Status == agentdomain.StatusRejected || o.Status == agentdomain.StatusFailed
+	if o.Status == agentdomain.StatusRejected {
+		text = "rejected: " + m.sanitize(strings.TrimRight(o.Content, "\n"))
+	}
 	output := commandOutput(o)
 	for i, line := range output {
 		output[i] = expandTabs(m.sanitize(line))
@@ -394,7 +415,11 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		case "warn":
 			style = th.warning
 		}
-		lines := []string{spans(span{"  " + glyphResult + " ", th.muted}, span{fit(text, m.width-4), style})}
+		lead := span{"  " + glyphResult + " ", th.muted}
+		lines := []string{spans(lead, span{fit(text, m.width-4), style})}
+		if refused {
+			lines = gutter(lead, "    ", wrapLines(text, m.width-4), style)
+		}
 		if earlier > 0 {
 			lines = append(lines, spans(span{"    ", th.plain}, span{ellipsis + " " + plural(earlier, "earlier line", "earlier lines"), th.muted}))
 		}

@@ -191,6 +191,7 @@ type model struct {
 	skillReads    map[string]permission.SkillRead
 	notesCalls    map[string]int
 	toolboxCalls  map[string]permission.ToolboxLookup
+	blockedCalls  map[string]bool
 	mcpCalls      map[string]permission.MCPCall
 	fileReads     map[string]permission.FileRead
 	searches      map[string]permission.Action
@@ -244,6 +245,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		skillReads:   map[string]permission.SkillRead{},
 		notesCalls:   map[string]int{},
 		toolboxCalls: map[string]permission.ToolboxLookup{},
+		blockedCalls: map[string]bool{},
 		callCommands: map[string]string{},
 		fileReads:    map[string]permission.FileRead{},
 		searches:     map[string]permission.Action{},

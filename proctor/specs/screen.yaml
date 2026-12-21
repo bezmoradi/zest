@@ -257,7 +257,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot {11}[A-Z][^\n]+\n  /clear {15}[A-Z][^\n]+\n  /compact {13}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort {14}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export {14}[A-Z][^\n]+\n  /extensions {10}[A-Z][^\n]+\n  /fork {16}[A-Z][^\n]+\n  /help {16}[A-Z][^\n]+\n  /hooks {15}[A-Z][^\n]+\n  /model {15}[A-Z][^\n]+\n  /new {17}[A-Z][^\n]+\n  /notes {15}[A-Z][^\n]+\n  /permissions {9}[A-Z][^\n]+\n  /queue {15}[A-Z][^\n]+\n  /read\-only {11}[A-Z][^\n]+\n  /reload {14}[A-Z][^\n]+\n  /resume {14}[A-Z][^\n]+\n  /retry {15}[A-Z][^\n]+\n  /review {14}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme {15}[A-Z][^\n]+\n  /undo {16}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n  /verbosity {11}[A-Z][^\n]+\n─+\n.*' }
-          contains: { $.stdout_text: ["  /clear               Clear the screen; the session goes on, and /new starts a new one\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot           Run most commands and edits without asking, or ask again\n", "  /compact             Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model               Switch the model for this session or as the default\n", "  /new                 Start a new session\n", "  /permissions         Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools\n", "  /read-only           Offer only the tools that can't change anything, or all again\n", "  /review              Review this branch's change against main with several reviewers at once\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n", "  /fork                Start a new session from an earlier prompt of this one\n", "  /hooks               The hooks your config file sets\n", "  /reload              Read config.toml and the theme again\n", "  /export              Save the conversation as Markdown, by default in Zest's exports/ folder\n", "  /resume              Switch to a saved session, or pick one from this folder's\n", "  /verbosity           How much of each tool call the conversation shows\n", "  /undo                Show what undoing the last task does; /undo yes undoes it\n"] }
+          contains: { $.stdout_text: ["  /clear               Clear the screen; the session goes on, and /new starts a new one\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot           Run most commands and edits without asking, or ask again\n", "  /compact             Summarize the conversation so far to free context\n", "  /exit                Quit\n", "  /help                Show this list\n", "  /model               Switch the model for this session or as the default\n", "  /new                 Start a new session\n", "  /permissions         Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools\n", "  /read-only           Offer only the tools that can't change anything, or all again\n", "  /review              Review this branch's change against main with several reviewers at once\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n", "  /fork                Start a new session from an earlier prompt of this one\n", "  /hooks               The hooks your config file sets\n", "  /reload              Read config.toml and the theme again\n", "  /export              Save the conversation as Markdown, by default in Zest's exports/ folder\n", "  /resume              Switch to a saved session, or pick one from a list\n", "  /verbosity           How much of each tool call the conversation shows\n", "  /undo                Show what undoing the last task does; /undo yes undoes it\n"] }
       - id: filter
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", re] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /read-only {11}Offer only the tools that can''t change anything, or all again\n  /reload {14}Read config\.toml and the theme again\n  /resume {14}Switch to a saved session, or pick one from this folder''s\n  /retry {15}Send the request whose answer was discarded again\n  /review {14}Review this branch''s change against main with several reviewers at once\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /read-only {11}Offer only the tools that can''t change anything, or all again\n  /reload {14}Read config\.toml and the theme again\n  /resume {14}Switch to a saved session, or pick one from a list\n  /retry {15}Send the request whose answer was discarded again\n  /review {14}Review this branch''s change against main with several reviewers at once\n─+\n.*' }
           excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run
@@ -2848,6 +2848,201 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+
+  - id: scr-051-line-break-in-path
+    name: "at 80 columns a newline in an edited file's name shows as \\u000a in the approval prompt and its diff header, so the name stays inside the prompt's frame"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "s51-${run.id}\nline.txt", old_text: "", new_text: "nl\n" } } } }
+            - { anthropic: { text: "Declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Write it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n┃ ✎ ", "s51-${run.id}\\u000aline.txt", "\n┃ --- ", "\n┃ +++ "] }
+          excludes: { $.stdout_text: ["\nline.txt", "\n┃ line.txt"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Declined for ${run.id}.", "s51-${run.id}\\u000aline.txt"] }
+          excludes: { $.stdout_text: "\nline.txt" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: scr-052-refusals-wrap
+    name: "at 80 columns a call refused before approval and a refused notes update show their whole reason, wrapped, with nothing cut"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "s52-${run.id}.txt", old_text: "", new_text: "one\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "s52-${run.id}.txt", old_text: "", new_text: "two\n" } } } }
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Agreed\n- A1: Indent with tabs. User: \"tabs ${run.id}\"\n" } } } }
+            - { anthropic: { tool_use: { name: notes, input: { text: "## Agreed\n" } } } }
+            - { anthropic: { text: "Refused twice for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "50", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Refuse for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Refused twice for ${run.id}.", "\n  ↳ rejected: edit failed, nothing written:"] }
+          matches: { $.stdout_text: '(?s).*already(?:\n    | )exists;(?:\n    | )to(?:\n    | )change(?:\n    | )it,(?:\n    | )give(?:\n    | )old_text(?:\n    | )from(?:\n    | )its(?:\n    | )content\n.*Replaced(?:\n    | )agreements(?:\n    | )as\n    - A1 \(replaced by A.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+
+  - id: scr-053-too-small-says-what-to-do
+    name: "an approval prompt in a window too short for it says what to do first, press n or make the window taller, wrapped instead of cut"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s53-${run.id}" } } } }
+            - { anthropic: { text: "Declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Echo for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "┃ ▶ echo s53-${run.id}\n" }
+      - id: shrink
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "40", "9"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: small
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n┃ press n, or make the window taller to\n┃ see all of it\n" }
+      - id: grow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Declined for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: scr-050-read-only-status-not-bold
     name: on an 80-column window the status line draws read-only in the accent color but not bold, as it draws the model's name

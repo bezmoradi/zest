@@ -44,7 +44,7 @@ func (m *model) hooksCommand(args []string) {
 
 func (m *model) hookRow(h agentdomain.Hook) reportRow {
 	value := []span{
-		{m.reveal(h.Line()), m.th.plain},
+		{m.revealLine(h.Line()), m.th.plain},
 		{separator + "timeout " + agentdomain.FormatDuration(h.Timeout), m.th.muted},
 	}
 	if len(h.Tools) > 0 {
@@ -62,7 +62,7 @@ func (m *model) commitHook(run agentdomain.HookRun) {
 }
 
 func (m *model) hookLines(run agentdomain.HookRun) func() []string {
-	head := "hook " + string(run.Hook.Event) + ": " + m.reveal(run.Hook.Line())
+	head := "hook " + string(run.Hook.Event) + ": " + m.revealLine(run.Hook.Line())
 	status := m.sanitize(run.Summary())
 	return func() []string {
 		th := m.th
@@ -81,6 +81,9 @@ func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 func (m *model) commitExtensionRun(run agentdomain.ExtensionRun) {
 	if !run.Drawn() {
 		return
+	}
+	if run.Status == agentdomain.RunBlocked {
+		m.blockedCalls[run.CallID] = true
 	}
 	text := m.sanitize(run.Line())
 	m.commit(func() string {

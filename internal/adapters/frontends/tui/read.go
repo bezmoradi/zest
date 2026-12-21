@@ -27,11 +27,11 @@ func (a *pendingApproval) isSearch() bool {
 }
 
 func (m *model) commitSearch(o agentdomain.Outcome, action permission.Action) {
-	what := m.reveal(action.Search.Describe(action.Read.Shown))
+	what := m.revealLine(action.Search.Describe(action.Read.Shown))
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "search "+what+", "+m.sanitize(o.Summary), m.th.success)
-	case o.Status == agentdomain.StatusNotRun:
+	case o.Status == agentdomain.StatusNotRun || o.Status == agentdomain.StatusCancelled:
 		m.commitResult(o)
 	default:
 		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
@@ -42,7 +42,7 @@ func (m *model) commitSearch(o agentdomain.Outcome, action permission.Action) {
 func (m *model) addSearch(add func(span, string, lipgloss.Style), action permission.Action) {
 	th := m.th
 	read := action.Read
-	path := m.reveal(read.Shown)
+	path := m.revealLine(read.Shown)
 	where := read.Where()
 	lead := span{glyphRead + " ", th.command.Bold(true)}
 	if cellWidth(path+separator+where) <= m.width-4 {
@@ -52,17 +52,17 @@ func (m *model) addSearch(add func(span, string, lipgloss.Style), action permiss
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
 	}
 	if read.Linked {
-		add(span{"  ", th.plain}, "leads to "+m.reveal(read.Real), th.warning)
+		add(span{"  ", th.plain}, "leads to "+m.revealLine(read.Real), th.warning)
 	}
-	add(span{"  ", th.plain}, m.reveal(action.Search.Describe("")), th.muted)
+	add(span{"  ", th.plain}, m.revealLine(action.Search.Describe("")), th.muted)
 }
 
 func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) {
-	path := m.reveal(read.Shown)
+	path := m.revealLine(read.Shown)
 	switch {
 	case o.Status == agentdomain.StatusCompleted && !o.IsError:
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "read "+path+", "+m.sanitize(o.Summary), m.th.success)
-	case o.Status == agentdomain.StatusNotRun:
+	case o.Status == agentdomain.StatusNotRun || o.Status == agentdomain.StatusCancelled:
 		m.commitResult(o)
 	case o.Summary != "":
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, m.sanitize(o.Summary), m.th.danger)
@@ -74,7 +74,7 @@ func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) 
 
 func (m *model) addRead(add func(span, string, lipgloss.Style), read permission.FileRead) {
 	th := m.th
-	path := m.reveal(read.Shown)
+	path := m.revealLine(read.Shown)
 	where := read.Where()
 	lead := span{glyphRead + " ", th.command.Bold(true)}
 	if cellWidth(path+separator+where) <= m.width-4 {
@@ -84,7 +84,7 @@ func (m *model) addRead(add func(span, string, lipgloss.Style), read permission.
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
 	}
 	if read.Linked {
-		add(span{"  ", th.plain}, "leads to "+m.reveal(read.Real), th.warning)
+		add(span{"  ", th.plain}, "leads to "+m.revealLine(read.Real), th.warning)
 	}
 	add(span{"  ", th.plain}, read.Range(), th.muted)
 }

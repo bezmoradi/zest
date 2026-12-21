@@ -149,7 +149,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.switchProvider(msg.session.Provider)
 		m.keepSessionOnly()
 		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
-			[]span{{"model ", m.th.muted}, {m.reveal(msg.session.Info.Model), m.th.plain}})
+			[]span{{"model ", m.th.muted}, {m.friendlyModel(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
 		m.keepSessionOnly()
 		m.commitResumed(msg.session)
@@ -337,7 +337,7 @@ func (m *model) sessionsCommand(args []string) {
 		}
 		rows = append(rows, row)
 	}
-	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one", oneLine: true})
+	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one"})
 }
 
 func (m *model) folderSessions() ([]session.Summary, error) {
@@ -443,7 +443,7 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
-	model := m.reveal(s.Info.Model)
+	model := m.friendlyModel(s.Info.Model)
 	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web, m.cfg.Display.ResumedMessages)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {

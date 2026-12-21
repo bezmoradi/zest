@@ -122,7 +122,7 @@ func (m *model) approvalBody() []bodyLine {
 		for _, e := range a.defaults {
 			add(span{"", th.plain}, plainEntry(e), th.command)
 		}
-		add(span{"to    ", th.muted}, m.reveal(m.cfg.Allowlist.Path()), th.plain)
+		add(span{"to    ", th.muted}, m.revealLine(m.cfg.Allowlist.Path()), th.plain)
 	case a.kind == promptLeftovers:
 		for _, l := range a.leftovers {
 			add(span{"", th.plain}, l.Command, th.command)
@@ -132,7 +132,7 @@ func (m *model) approvalBody() []bodyLine {
 		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
 		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
-		add(span{"to    ", th.muted}, m.reveal(a.req.Offer.AllowlistPath), th.plain)
+		add(span{"to    ", th.muted}, m.revealLine(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
 	case a.isMCP():
@@ -149,7 +149,7 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"PATH  ", th.warning}, m.reveal(trap), th.warning)
 		}
 		if a.req.Action.Background {
-			prose(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop stops it sooner", th.warning)
+			prose(span{"note  ", th.warning}, permission.BackgroundLifetime+"; /shells stop <id> stops it sooner", th.warning)
 		}
 	}
 	if a.kind == promptApproval && !a.batch && a.always == nil {
@@ -247,7 +247,7 @@ func (m *model) addBatchCall(add, prose func(span, string, lipgloss.Style), call
 
 func (m *model) addEdit(add func(span, string, lipgloss.Style), change permission.EditChange) {
 	th := m.th
-	path := m.reveal(change.Path)
+	path := m.revealLine(change.Path)
 	if path == "" {
 		path = "(no path)"
 	}
@@ -260,7 +260,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
 	}
 	if change.Target != "" {
-		add(span{"  ", th.plain}, "leads to "+m.reveal(change.Target), th.warning)
+		add(span{"  ", th.plain}, "leads to "+m.revealLine(change.Target), th.warning)
 	}
 	none := span{"", th.plain}
 	if change.Change != "" {
@@ -278,7 +278,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		}
 		return
 	}
-	for line := range strings.SplitSeq(strings.TrimSuffix(m.reveal(change.Diff), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(m.revealDiff(change.Diff, change.Path), "\n"), "\n") {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
@@ -439,11 +439,14 @@ func (m *model) approvalLines(room int) []string {
 		case promptQuestion:
 			way = "press Esc"
 		}
-		lines := []string{title, bar + th.warning.Render(fit("the window is too small to show it all: make it taller, or "+way, inner))}
-		if room < len(lines) {
-			lines = lines[len(lines)-max(room, 1):]
+		var rows []string
+		for _, row := range wrapLines(way+", or make the window taller to see all of it", inner) {
+			rows = append(rows, bar+th.warning.Render(row))
 		}
-		return lines
+		if room > len(rows) {
+			return append([]string{title}, rows...)
+		}
+		return rows[:max(room, 1)]
 	}
 	body := m.approvalBody()
 	lines := []string{title}

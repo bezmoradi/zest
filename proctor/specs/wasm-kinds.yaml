@@ -520,7 +520,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-42-${run.id}", project, --autopilot, "Apply it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Blocked ${run.id}.\n" }
-          contains: { $.stderr_text: ["⚑ guard blocked it: terraform apply needs a human", "denied (extension): guard: terraform apply needs a human"] }
+          contains: { $.stderr_text: ["⚑ guard blocked it: terraform apply needs a human", "\n  denied (extension)\n"] }
       - id: not-run
         do: files.read
         with: { root: project, path: "ext42-${run.id}" }

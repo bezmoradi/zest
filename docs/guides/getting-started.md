@@ -100,7 +100,7 @@ With autopilot on, commands and edits run without asking, so Zest can keep worki
 
 Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
 
-The line under the input always shows it: `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color; in your home folder, where it can't be turned on, just `autopilot off`. Turn it on in one of these ways:
+The line under the input shows it: `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color; in your home folder, where it can't be turned on, just `autopilot off`. On a narrow window the part in brackets goes first, and then `autopilot off`; `autopilot on` always stays. Turn it on in one of these ways:
 
 - Shift+Tab, or `/autopilot on`: for this session, until Shift+Tab again or `/autopilot off`. A resumed session starts with it off.
 - `zest --autopilot`: on from the start, in every session of this invocation.

@@ -106,6 +106,13 @@ type slashCommand struct {
 	fill  string
 }
 
+func (c slashCommand) tabFill() string {
+	if strings.Contains(c.key, " ") {
+		return c.fill + " "
+	}
+	return c.fill
+}
+
 func (c slashCommand) name() string {
 	return strings.TrimSuffix(c.fill, " ")
 }
@@ -119,7 +126,7 @@ var slashCommands = []slashCommand{
 	{"/new", "Start a new session", "/new"},
 	{"/clear", "Clear the screen; the session goes on, and /new starts a new one", "/clear"},
 	{"/sessions", "List this folder's saved sessions", "/sessions"},
-	{"/resume [<id>]", "Switch to a saved session, or pick one from this folder's", "/resume"},
+	{"/resume [<id>]", "Switch to a saved session, or pick one from a list", "/resume"},
 	{"/model [<id>]", "Switch the model for this session or as the default", "/model"},
 	{"/effort [<level>]", "Change the effort level for this session or as the default", "/effort"},
 	{"/status", "Session, model, tokens and cost", "/status"},

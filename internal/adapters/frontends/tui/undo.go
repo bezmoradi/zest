@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -88,7 +89,7 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	a := plan.Target
 	head := []reportRow{
 		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
-		m.undoRow("Ran", a.At.Local().Format("15:04:05"), m.th.plain),
+		m.undoRow("Ran", clockUTC(a.At), m.th.plain),
 	}
 	files := []reportRow{}
 	add := func(label string, paths []string, style lipgloss.Style) {
@@ -168,4 +169,8 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	for _, d := range details {
 		m.commitWrapped(span{"  ", m.th.plain}, d.text, d.style)
 	}
+}
+
+func clockUTC(t time.Time) string {
+	return t.UTC().Format("15:04:05") + " UTC"
 }

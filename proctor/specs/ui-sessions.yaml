@@ -143,7 +143,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*resumed session.*model(?:\x1b\[[0-9;:]*m|[ ])+claude-fable-5-2.*Start in print ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*resumed session.*model(?:\x1b\[[0-9;:]*m|[ ])+Fable 5\.2.*Start in print ${run.id}.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -1419,7 +1419,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["resumed session ${older} · model claude-opus-5-5", "Older picker prompt ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["resumed session ${older} · model Opus 5.5", "Older picker prompt ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: Esc to close }
       - id: prompt
         do: zest.run

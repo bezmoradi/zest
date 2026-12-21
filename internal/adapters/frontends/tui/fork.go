@@ -123,7 +123,7 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	rows := []reportRow{m.undoRow("From", strconv.Itoa(point.N)+" · "+m.sanitize(point.FirstLine()), m.th.plain)}
 	var changes []reportRow
 	for _, u := range after {
-		changes = append(changes, m.undoRow("Task", m.reveal(u.Line())+" · "+u.At.Local().Format("15:04:05"), m.th.plain))
+		changes = append(changes, m.undoRow("Task", m.reveal(u.Line())+" · "+clockUTC(u.At), m.th.plain))
 	}
 	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; /fork " + n + " keep leaves the files as they are."
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})

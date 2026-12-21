@@ -159,7 +159,7 @@ func (m *model) instructionRows(files []agentdomain.InstructionFile) []reportRow
 	for _, f := range files {
 		rows = append(rows, reportRow{
 			cols:  []span{{conversation.GroupDigits(int64(f.Bytes)) + " bytes", m.th.muted}},
-			value: []span{{shortPath(m.reveal(f.Path), m.home), m.th.plain}},
+			value: []span{{shortPath(m.revealLine(f.Path), m.home), m.th.plain}},
 		})
 	}
 	return rows
