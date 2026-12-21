@@ -2850,7 +2850,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
-  - id: scr-051-line-break-in-path
+  - id: scr-055-line-break-in-path
     name: "at 80 columns a newline in an edited file's name shows as \\u000a in the approval prompt and its diff header, so the name stays inside the prompt's frame"
     steps:
       - id: answer
@@ -2914,7 +2914,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: scr-052-refusals-wrap
+  - id: scr-056-refusals-wrap
     name: "at 80 columns a call refused before approval and a refused notes update show their whole reason, wrapped, with nothing cut"
     steps:
       - id: answer
@@ -2968,7 +2968,7 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
 
-  - id: scr-053-too-small-says-what-to-do
+  - id: scr-057-too-small-says-what-to-do
     name: "an approval prompt in a window too short for it says what to do first, press n or make the window taller, wrapped instead of cut"
     steps:
       - id: answer
