@@ -23,7 +23,7 @@ package = "The package pattern, such as ./internal/... or ./cmd/zest"
 | `command` | none: required | The program and its arguments as an array of strings; a program that is empty or only spaces is refused. An argument that is exactly `{name}` is replaced by the value of the input `name`; the program itself can't be an input, and an input can't be part of a longer argument, such as `"--pkg={package}"`. A command given as one string is refused: Zest never runs a command tool through a shell |
 | `inputs` | none | A table of input names (1 to 64 lowercase letters, digits and underscores, starting with a letter) and their descriptions. Every input is a required string, and every input must be used in `command` |
 
-Strict loading refuses, with exit code 2 and a message naming the entry, a tools entry with an unknown key, a name that breaks the rules above, an empty description, an input used in the command that isn't declared, an input declared but unused, or a command that is empty or a string.
+Strict loading refuses, with exit code 2 and a message naming the entry, a tools entry with an unknown key, a name that breaks the rules above, an empty description, an input used in the command that isn't declared, an input declared but unused, or a command that is empty or a string. Zest reads the tools when a session starts; after a change to them, `/reload` reads the file again, lists `tools` under what waits for `/new`, and the next session (`/new`) offers the new tools.
 
 ## What the model sees
 

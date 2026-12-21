@@ -16,7 +16,7 @@ So a consumer must ignore record types and fields it doesn't know, and must acce
 
 ## Reading the stream
 
-- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code. A resumed session's `recovery` records, if any, come right after `session`.
+- A run starts with one `session` record and ends with exactly one `run_end` record. Its `exit_code` is the process exit code. A run refused before it starts, such as one with an unknown flag, a prompt too large for the context window or more than 1 MiB on stdin, writes nothing to stdout: it exits with code 2 and says why on stderr. A resumed session's `recovery` records, if any, come right after `session`.
 - Each action the model asks for gets an `action_id`. A shown action has `action_requested`, then `decision`, then `action_result`, all with the same `action_id`. When a run stops before some of a reply's calls start (Ctrl+C at an approval, a limit, a journal error), each of those calls still gets `action_requested` with its action, then, with no `decision`, an `action_result` with status `not_run` and its `not_run_reason`, such as `cancelled`; one whose input is invalid gets only the `action_result`. An action whose input was invalid was never shown for approval, so it has only an `action_result` with status `rejected`. So has a call its tool refuses before approval: an edit inside the project that fails its checks (no match, several matches, a file that exists or doesn't, a link, a large or binary file), whose `output` starts `edit failed, nothing written:` and a space, then the reason; a read or search of a path that doesn't exist, that isn't a file or folder they read, or that Zest never reads, such as its own folders, whose `output` starts `read refused:` or `search refused:`; a `shell_output`, `shell_stop` or `shell_watch` call naming no background shell of the session; and a call to an [MCP server](mcp.md) whose connection broke earlier, whose `output` starts `not sent:`.
 - A `usage` record follows each model reply.
 - In [builder mode](builder.md), the builder's `action_requested`, `decision`, `action_result`, `hook_run`, `usage` and `assistant_text` records come between the `build` call's `decision` and `action_result`, each with `parent_action_id` naming the `build` call. The builder's `assistant_text` is its closing line, not an answer to you, and its report comes as a `build_report` action and as `report` on the `build` call's `action_result`; the run's own answer is the last `assistant_text` without `parent_action_id`.
@@ -135,6 +135,7 @@ Whether the action may run, and who decided.
 | `allowed` | boolean | `true` if the action may run |
 | `source` | string | who or what decided (values below) |
 | `detail` | string, optional | a short explanation, mostly for denials |
+| `reason` | string, optional | why the action needed a decision, as the approval policy gives it, such as `asks: not on your allowlist`; on every denial the policy gave a reason for |
 
 ```json
 {"schema_version":1,"type":"decision","action_id":"toolu_02","allowed":false,"source":"no-approval-channel","detail":"asks: autopilot is off; approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"}
@@ -335,7 +336,7 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 | Value | Meaning |
 |---|---|
 | `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill or a read, it was read, and `output` is what the model got; for an `mcp` call, the server answered, and `output` is its result, which may be the tool's own error |
-| `rejected` | the model's input was invalid or named an unknown tool, an edit inside the project failed its checks before approval, or the read tool refused the path before approval (missing, a special file, outside the project under `--isolate`, or Zest's own folders); nothing ran |
+| `rejected` | the model's input was invalid or named an unknown tool, an edit inside the project failed its checks before approval, the read tool refused the path before approval (missing, a special file, outside the project under `--isolate`, or Zest's own folders), the call went to an [MCP server](mcp.md#results) whose connection broke earlier (its `output` starts `not sent:`), or it named a background shell ID that no shell has; nothing ran |
 | `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill or read tool refused or couldn't read the file, such as a binary file; or the MCP server failed the call, sent a reply that isn't valid MCP, or stopped |
 | `timed_out` | the command ran past its timeout and was stopped; for an `mcp` call, the server didn't answer within `call_timeout_seconds`, and may still carry it out |
 | `cancelled` | the command was stopped because the run was cancelled |
