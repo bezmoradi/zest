@@ -40,7 +40,10 @@ func (m *model) commitReport(reports ...report) {
 
 func (m *model) reportLines(r report) []string {
 	th := m.th
-	out := []string{"", fit(spans(span{reportLead, th.plain}, span{r.heading, th.strong}), m.width)}
+	out := []string{""}
+	for _, line := range wrapSpans([]span{{r.heading, th.strong}}, m.width-len(reportLead)) {
+		out = append(out, reportLead+line)
+	}
 	widths := columnWidths(r.groups, r.keyCap)
 	first := true
 	for _, group := range r.groups {

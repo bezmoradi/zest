@@ -1340,6 +1340,12 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  [^\n]*\(fork(?: of|\n +of)(?: |\n +)[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
           excludes: { $.stdout_text: "(fork of 2026…" }
+      - id: heading-whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  Sessions in [^…\n]+(?:\n  [^…\n]+)*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  .*' }
       - id: type-resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
