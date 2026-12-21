@@ -181,7 +181,7 @@ scenarios:
           length: { "$.entries[0].body.tools": 10, "$.entries[1].body.tools": 10, "$.entries[2].body.input": 2 }
 
   - id: oa-03-explore-and-search
-    name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
+    name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer, and each conversation keeps one prompt_cache_key across its requests, the helper's apart from the main one's, so OpenAI routes each to its own cache
     steps:
       - id: state
         do: zest.run
@@ -261,6 +261,19 @@ scenarios:
           length: { "$.entries[1].body.tools": 2 }
           contains:
             "$.entries[2].body.input[2].output": "src/main.txt:3: gamma"
+          matches:
+            "$.entries[0].body.prompt_cache_key": '[0-9a-f]{32}'
+            "$.entries[1].body.prompt_cache_key": '[0-9a-f]{32}'
+        save: { main_key: "$.entries[0].body.prompt_cache_key", helper_key: "$.entries[1].body.prompt_cache_key" }
+      - id: cache-keys
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.prompt_cache_key": "${main_key}"
+            "$.entries[2].body.prompt_cache_key": "${helper_key}"
+          differs: { "$.entries[1].body.prompt_cache_key": "${main_key}" }
 
   - id: oa-04-key-help
     name: zest key --help names both providers' key variables

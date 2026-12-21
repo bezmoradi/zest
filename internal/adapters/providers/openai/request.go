@@ -2,7 +2,9 @@ package openai
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -18,6 +20,7 @@ const (
 	toolImageLabel   = "From tool call %s:"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
+	cacheKeyBytes    = 16
 )
 
 type inputMessage struct {
@@ -68,6 +71,7 @@ type apiRequest struct {
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
+	PromptCacheKey  string     `json:"prompt_cache_key,omitzero"`
 }
 
 type compactionData struct {
@@ -100,6 +104,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 		MaxOutputTokens: req.MaxOutputTokens,
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
+		PromptCacheKey:  cacheKey(req.Trace),
 	}
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
@@ -121,6 +126,14 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 		}
 	}
 	return json.Marshal(body)
+}
+
+func cacheKey(scope domain.TraceScope) string {
+	if scope.SessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(scope.SessionID + "\x00" + scope.ParentCallID))
+	return hex.EncodeToString(sum[:cacheKeyBytes])
 }
 
 func lastSummary(messages []domain.Message) (int, string) {
