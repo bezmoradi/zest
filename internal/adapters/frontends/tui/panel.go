@@ -283,6 +283,13 @@ func dollarsPerRun(microUSD int64) string {
 	return conversation.FormatDollars(microUSD) + " per run"
 }
 
+func limitChosen(microUSD int64) string {
+	if microUSD == 0 {
+		return "no spending limit"
+	}
+	return "spending limit " + dollarsPerRun(microUSD)
+}
+
 func (m *model) panelKey(k tea.KeyPressMsg) tea.Cmd {
 	p := m.panel
 	stroke := k.Keystroke()
@@ -655,7 +662,7 @@ func (m *model) askScope(kind settingKind, value string) {
 		m.panel = &settingsPanel{direct: true, editing: true, kind: kind}
 	}
 	p := m.panel
-	p.scope = &scopeQuestion{kind: kind, value: value, title: settingLabels[kind] + " " + m.scopeValue(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
+	p.scope = &scopeQuestion{kind: kind, value: value, title: m.scopeTitle(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
 	p.choices = []settingChoice{
 		{value: scopeDefault, cols: []string{"save as the default for new sessions"}},
 		{value: scopeSession, cols: []string{"this session only"}},
@@ -666,18 +673,20 @@ func (m *model) askScope(kind settingKind, value string) {
 	}
 }
 
-func (m *model) scopeValue(kind settingKind, value string) string {
+func (m *model) scopeTitle(kind settingKind, value string) string {
+	label := settingLabels[kind] + " "
 	switch kind {
 	case settingModel:
-		return m.modelName(value)
+		return label + m.modelName(value)
 	case settingEffort:
-		return effortLabel(value)
+		return label + effortLabel(value)
 	case settingLimit:
 		if micro, err := m.cfg.Settings.ParseLimit(value); err == nil {
-			return dollarsPerRun(micro)
+			chosen := limitChosen(micro)
+			return strings.ToUpper(chosen[:1]) + chosen[1:]
 		}
 	}
-	return m.reveal(value)
+	return label + m.reveal(value)
 }
 
 func (m *model) scopeKey(stroke string) {
@@ -803,6 +812,9 @@ func savedLine(when string) string {
 }
 
 func (m *model) enterLimit(text string) {
+	if strings.TrimSpace(text) == "" {
+		text = "0"
+	}
 	if _, err := m.cfg.Settings.ParseLimit(text); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return
@@ -833,7 +845,7 @@ func (m *model) applyLimit(text string, save bool) error {
 	if m.panel != nil {
 		m.panel.limit = limit
 	}
-	shown := "spending limit " + limit
+	shown := limitChosen(micro)
 	if m.session.Limits != nil && m.cfg.Reload != nil {
 		r, err := m.cfg.Reload()
 		if err != nil {
@@ -862,7 +874,7 @@ func (m *model) sessionLimit(text string) error {
 	if m.panel != nil {
 		m.panel.limit = limit
 	}
-	m.commitDone([]span{{"spending limit " + limit, m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
+	m.commitDone([]span{{limitChosen(micro), m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
 	return nil
 }
 
