@@ -538,7 +538,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
-			Web:             rn.cfg.Web && kind == turnRequest,
+			Web:             rn.cfg.Web,
 			Trace:           rn.scope(),
 		}
 		purpose := "turn"

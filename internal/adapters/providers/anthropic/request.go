@@ -182,7 +182,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
-	if req.Web && !opts.summarize && len(body.Tools) > 0 {
+	if req.Web && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
 	}
 	if req.NoToolUse && len(body.Tools) > 0 {

@@ -151,6 +151,7 @@ func (rn *run) compactionRequest() conversation.Request {
 		Tools:           rn.offered,
 		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,
+		Web:             rn.cfg.Web,
 		Trace:           rn.scope(),
 	}
 }

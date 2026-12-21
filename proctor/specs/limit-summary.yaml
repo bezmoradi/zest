@@ -117,7 +117,28 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.tool_choice": { type: none }
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[4].name": explore
+            "$.entries[0].body.tools[5].name": shell_output
+            "$.entries[0].body.tools[6].name": shell_stop
+            "$.entries[0].body.tools[7].name": shell_watch
+            "$.entries[0].body.tools[8].name": notes
+            "$.entries[0].body.tools[9].name": web_search
+            "$.entries[0].body.tools[10].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[1].body.tools[2].name": read
+            "$.entries[1].body.tools[3].name": search
+            "$.entries[1].body.tools[4].name": explore
+            "$.entries[1].body.tools[5].name": shell_output
+            "$.entries[1].body.tools[6].name": shell_stop
+            "$.entries[1].body.tools[7].name": shell_watch
+            "$.entries[1].body.tools[8].name": notes
+            "$.entries[1].body.tools[9].name": web_search
+            "$.entries[1].body.tools[10].name": web_fetch
             "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}" }] }
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].role": user
@@ -125,7 +146,7 @@ scenarios:
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].type": text
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
+          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11, "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
           contains:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
 
@@ -655,13 +676,31 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.tool_choice": none
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[4].name": explore
+            "$.entries[0].body.tools[5].name": shell_output
+            "$.entries[0].body.tools[6].name": shell_stop
+            "$.entries[0].body.tools[7].name": shell_watch
+            "$.entries[0].body.tools[8].name": notes
+            "$.entries[0].body.tools[9].type": web_search
             "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
+            "$.entries[1].body.tools[3].name": search
+            "$.entries[1].body.tools[4].name": explore
+            "$.entries[1].body.tools[5].name": shell_output
+            "$.entries[1].body.tools[6].name": shell_stop
+            "$.entries[1].body.tools[7].name": shell_watch
+            "$.entries[1].body.tools[8].name": notes
+            "$.entries[1].body.tools[9].type": web_search
             "$.entries[1].body.input[0].content": "Stop after one reply lsum11 for ${run.id}"
             "$.entries[1].body.input[1].type": function_call
             "$.entries[1].body.input[2].type": function_call_output
             "$.entries[1].body.input[3].role": user
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[1].body.input": 4 }
+          length: { "$.entries[0].body.tools": 10, "$.entries[1].body.tools": 10, "$.entries[1].body.input": 4 }
           contains:
             "$.entries[1].body.input[3].content": ["reached a limit", "no more tools can run", "short summary"]
