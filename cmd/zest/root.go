@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -147,7 +149,27 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
+	root.SetFlagErrorFunc(flagError)
 	return root, nil
+}
+
+func flagError(_ *cobra.Command, err error) error {
+	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
+		flag := invalid.GetFlag()
+		switch flag.Value.Type() {
+		case "bool":
+			return usageError{fmt.Sprintf("--%s takes true or false, not %q", flag.Name, invalid.GetValue())}
+		case "int", "int64", "uint", "uint64":
+			return usageError{fmt.Sprintf("--%s takes a whole number, not %q", flag.Name, invalid.GetValue())}
+		}
+		return usageError{fmt.Sprintf("--%s can't take %q", flag.Name, invalid.GetValue())}
+	}
+	if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok {
+		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
+			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -%s", short, short)}
+		}
+	}
+	return err
 }
 
 func newHelpCommand() *cobra.Command {

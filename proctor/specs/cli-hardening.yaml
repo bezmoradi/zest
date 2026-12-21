@@ -391,6 +391,23 @@ scenarios:
             "$.entries[0].body.model": claude-opus-5-5
             "$.entries[0].body.messages[0].content[0].text": "Explain what --model claude-haiku-5-5 does ${run.id}"
 tables:
+  - id: cli-15-flag-values-plain
+    name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing
+    steps:
+      - id: run
+        do: zest.run
+        with: { command: "${row.command}", args: ["${row.first}", "${row.second}"], env: { ZEST_HOME: "${instance.dir}/run/zest-home/cli15-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.message}\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "cli15-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, command, first, second, message]
+    rows:
+      - [cli-15-autopilot, autopilot, print-home, "--autopilot=maybe", "Never sent", "--autopilot takes true or false, not \"maybe\""]
+      - [cli-15-read-only, read-only, print-home, "--read-only=2", "Never sent", "--read-only takes true or false, not \"2\""]
+      - [cli-15-negative, negative, config-set, agent.max_run_cost_usd, "-5", "-5 reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -5"]
   - id: cli-14-state-subfolders-made-private
     name: Zest makes its snapshots, exports, reviews, originals and extension-state folders private (mode 0700) at startup when they already exist with wider modes, as it does the sessions and logs folders
     steps:

@@ -374,7 +374,7 @@ func (s *Sink) write(record any) error {
 	}
 	if _, err := s.cfg.Stdout.Write(append(line, '\n')); err != nil {
 		s.stdoutErr = err
-		return fmt.Errorf("jsonl: write record to stdout: %w", err)
+		return fmt.Errorf("write a record to stdout: %w", err)
 	}
 	return nil
 }

@@ -670,10 +670,6 @@ func (m *extensionManager) turn(name string, on bool) error {
 	if err != nil {
 		return err
 	}
-	if entry.Enabled == on {
-		_, err := fmt.Fprintf(m.stdout, "%s is already %s; nothing was written.\n", name, onOff(on))
-		return err
-	}
 	if on {
 		loaded, err := m.loader.Load(m.ctx, name, entry.Module, entry.SHA256)
 		if err != nil {
@@ -686,6 +682,10 @@ func (m *extensionManager) turn(name string, on bool) error {
 		if v := check.verdict(entry, loaded.Description); v.refused != nil {
 			return m.failed(v.refused)
 		}
+	}
+	if entry.Enabled == on {
+		_, err := fmt.Fprintf(m.stdout, "%s is already %s; nothing was written.\n", name, onOff(on))
+		return err
 	}
 	entry.Enabled = on
 	written, err := configs.UpdateExtension(m.sources(), entry, nil)
@@ -759,14 +759,25 @@ func (m *extensionManager) remove(name string) error {
 	if found {
 		fmt.Fprintf(&b, "Deleted its state folder %s (%s).\n", m.sanitizer.Reveal(folder), agentdomain.StateSize(deleted))
 	}
-	if zestCopy(cfg, entry.Module) {
-		if err := os.Remove(entry.Module); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	module := m.sanitizer.Reveal(entry.Module)
+	switch {
+	case zestCopy(cfg, entry.Module):
+		err := os.Remove(entry.Module)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			fmt.Fprintf(&b, "Zest's copy %s was already gone.\n", module)
+		case err != nil:
 			*m.exitCode = agentdomain.ExitError
-			return fmt.Errorf("the entry was removed, but Zest's copy %s wasn't: %w", entry.Module, err)
+			return fmt.Errorf("the entry was removed, but Zest's copy %s wasn't: %w", module, err)
+		default:
+			fmt.Fprintf(&b, "Deleted Zest's copy %s.\n", module)
 		}
-		fmt.Fprintf(&b, "Deleted Zest's copy %s.\n", m.sanitizer.Reveal(entry.Module))
-	} else {
-		fmt.Fprintf(&b, "Kept your module %s.\n", m.sanitizer.Reveal(entry.Module))
+	default:
+		if _, err := os.Lstat(entry.Module); errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(&b, "Your module %s was already gone.\n", module)
+		} else {
+			fmt.Fprintf(&b, "Kept your module %s.\n", module)
+		}
 	}
 	_, err = io.WriteString(m.stdout, b.String())
 	return err

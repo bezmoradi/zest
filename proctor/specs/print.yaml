@@ -368,7 +368,7 @@ scenarios:
         with: { command: print-closed-stdout, args: [jsonl, "Records into a closed pipe ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: run ended: error: writing output: jsonl: write record to stdout: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          contains: { $.stderr_text: "zest: run ended: error: writing output: write a record to stdout: write /dev/stdout: broken pipe\nzest exited 1\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "Records into a closed pipe ${run.id}" }

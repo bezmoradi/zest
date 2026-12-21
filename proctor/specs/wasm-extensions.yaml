@@ -1331,6 +1331,49 @@ scenarios:
         with: { command: wx-config, args: ["ext-189-${run.id}", get, extensions] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: zest config show prints it\n" }
+  - id: ext-190-remove-gone-module
+    name: zest extension remove of an entry whose own module file is gone removes the entry and says the module was already gone, instead of claiming it kept it
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-190-${run.id}", gone, "run:ext-190-${run.id}-missing.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remove
+        do: zest.run
+        with: { command: wx, args: ["ext-190-${run.id}", remove, gone] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "ext-190-${run.id}-missing.wasm was already gone.\n" }
+          excludes: { $.stdout_text: "Kept your module" }
+      - id: entry-gone
+        do: files.read
+        with: { root: state, path: "wx/ext-190-${run.id}/config.toml" }
+        expect:
+          excludes: { $.text: "name = \"gone\"" }
+  - id: ext-191-on-checks-pin-when-on
+    name: zest extension on checks the module against its pin also when the entry is already on, so a changed module is refused with exit code 2 as the next start would refuse it, instead of saying it is already on
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-191-${run.id}", changed, "wasm:filter", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on
+        do: zest.run
+        with: { command: wx, args: ["ext-191-${run.id}", "on", changed] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: extension changed: " }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["ext-191-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "zest: extension changed: " }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-191-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"" }
   - id: ext-08-check-good
     name: zest config check loads an [[extensions]] entry that is fine and passes with exit code 0
     steps:

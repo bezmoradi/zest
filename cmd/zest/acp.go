@@ -82,18 +82,18 @@ var acpTerminalFlags = map[string]string{
 func acpFlagError(_ *cobra.Command, err error) error {
 	unknown, ok := errors.AsType[*pflag.NotExistError](err)
 	if !ok {
-		return err
+		return flagError(nil, err)
 	}
 	name := unknown.GetSpecifiedName()
 	reason, terminal := acpTerminalFlags[name]
 	if !terminal {
-		return err
+		return flagError(nil, err)
 	}
 	shown := "--" + name
 	if len(name) == 1 {
 		shown = "-" + name
 	}
-	return usageError{fmt.Sprintf("zest acp doesn't take %s, which only makes sense in a terminal: %s", shown, reason)}
+	return usageError{fmt.Sprintf("zest acp doesn't take %s: %s", shown, reason)}
 }
 
 func protocolOutput(stdout io.Writer) (io.Writer, func() error, error) {
