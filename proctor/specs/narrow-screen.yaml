@@ -529,3 +529,42 @@ scenarios:
             $.stdout_text:
               - "\n    1 Claude Fable 5.2\n      The most capable, at twice Opus's price\n      $8 / $40 per million tokens\n    2 Claude Haiku 5.5\n      The fastest and cheapest\n      $0.10 / $0.50 per million tokens\n  › 3 Claude Opus 5.5\n      Very capable\n      $4 / $20 per million tokens\n    4 Claude Sonnet 5.5\n      Balanced\n      $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
+
+  - id: nw-08-help-stacks-at-40-columns
+    name: on a 40-column window /help puts each description on rows of its own under its command, instead of wrapping it into a column a few letters wide
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "40", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-shown
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n    /clear\n      Clear the screen; the session goes\n      on, and /new starts a new one\n"
+              - "\n    /status\n      Session, model, tokens and cost\n"

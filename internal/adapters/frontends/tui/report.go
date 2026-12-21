@@ -5,10 +5,12 @@ import (
 )
 
 const (
-	reportLead      = "  "
-	reportIndent    = "    "
-	reportGap       = 2
-	reportWrapFloor = 10
+	reportLead        = "  "
+	reportIndent      = "    "
+	reportGap         = 2
+	reportWrapFloor   = 10
+	reportStackFloor  = 20
+	reportStackIndent = "      "
 )
 
 type reportRow struct {
@@ -69,6 +71,9 @@ func (m *model) rowLines(row reportRow, widths []int, right int, oneLine bool) [
 	}
 	lead := []span{{reportLead, m.th.plain}, mark}
 	start := len(reportIndent)
+	if !oneLine && m.width-columnsEnd(widths) < reportStackFloor {
+		return m.stackedRowLines(lead, row)
+	}
 	if len(row.cols) == 1 && cellWidth(row.cols[0].text) > widths[0] {
 		return m.wideRowLines(lead, row, start+widths[0]+reportGap)
 	}
@@ -89,6 +94,38 @@ func (m *model) rowLines(row reportRow, widths []int, right int, oneLine bool) [
 	indent := strings.Repeat(" ", start)
 	for _, line := range lines[1:] {
 		out = append(out, indent+line)
+	}
+	return out
+}
+
+func columnsEnd(widths []int) int {
+	end := len(reportIndent)
+	for _, w := range widths {
+		end += w + reportGap
+	}
+	return end
+}
+
+func (m *model) stackedRowLines(lead []span, row reportRow) []string {
+	texts := make([]string, 0, len(row.cols))
+	for _, c := range row.cols {
+		texts = append(texts, c.text)
+	}
+	style := m.th.plain
+	if len(row.cols) > 0 {
+		style = row.cols[0].style
+	}
+	var out []string
+	indent := strings.Repeat(" ", len(reportIndent))
+	for i, line := range wrapChoices(strings.Join(texts, " "), m.width-len(reportIndent)) {
+		if i == 0 {
+			out = append(out, spans(append(lead, span{line, style})...))
+			continue
+		}
+		out = append(out, indent+style.Render(line))
+	}
+	for _, line := range wrapLines(spans(row.value...), m.width-len(reportStackIndent)) {
+		out = append(out, reportStackIndent+line)
 	}
 	return out
 }
