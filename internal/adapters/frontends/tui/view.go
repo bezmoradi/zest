@@ -142,10 +142,6 @@ func (m *model) frameRows() int {
 }
 
 func (m *model) approvalRoom() int {
-	return m.height - len(m.approvalBottom()) - 1
-}
-
-func (m *model) panelRoom() int {
 	return m.frameRows() - len(m.approvalBottom()) - 1
 }
 

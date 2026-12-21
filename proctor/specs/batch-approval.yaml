@@ -965,47 +965,40 @@ scenarios:
             - { anthropic: { text: "Tall batch done ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: start
+      - id: server
         do: zest.start
-        as: zest
-        with: { command: ui-short }
+        as: tmux
+        with: { command: tmux-server }
         expect: { equal: { $.started: true } }
-      - id: ready
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
-      - id: prompt
-        do: zest.stdin
-        on: zest
-        with: { text: "Run a tall batch ${run.id}\r" }
-        expect: { equal: { $.closed: false } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "12", "Run a tall batch ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: first-prompt
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b(?:\x1b\[[0-9;:]*m|[ ])+all 2.*' }
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b +all 2.*' }
       - id: batch-key
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "b" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "b"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: batch-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
+          equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*scroll to the end to approve.*read all 2 first.*' }
+          excludes: { $.stdout_text: ["touch ba11-${run.id}-two"] }
       - id: early-y
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "y" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: not-run-before-scrolling
         do: files.read
         with: { root: project, path: "ba11-${run.id}-one" }
@@ -1013,22 +1006,21 @@ scenarios:
         expect:
           equal: { $.exists: false }
       - id: scroll-to-end
-        do: zest.stdin
-        on: zest
-        with: { text: "\x1b[F" }
-        expect: { equal: { $.closed: false } }
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: last-line-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 10s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
+          equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["touch ba11-${run.id}-two"] }
       - id: approve
-        do: zest.stdin
-        on: zest
+        do: zest.run
         wait: 1s
-        with: { text: "y" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: two-ran
         do: files.read
         with: { root: project, path: "ba11-${run.id}-two" }
@@ -1040,30 +1032,30 @@ scenarios:
         with: { root: project, path: "ba11-${run.id}-one" }
         expect:
           equal: { $.exists: true, $.type: file }
-      - id: answer-shown
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
-        expect:
-          contains: { $.stdout_text: ["Tall batch done ${run.id}"] }
       - id: run-ended
-        do: zest.output
-        on: zest
-        eventually: { within: 20s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
         expect:
+          equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Tall batch done ${run.id}.*/ for commands.*' }
-      - id: exit
-        do: zest.stdin
-        on: zest
+      - id: exit-typed
+        do: zest.run
         wait: 1s
-        with: { text: "/exit\r" }
-        expect: { equal: { $.closed: false } }
+        with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: exited
-        do: zest.output
-        on: zest
-        eventually: { within: 15s, every: 100ms }
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
         expect:
-          equal: { $.exited: true, $.exit_code: 0 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
