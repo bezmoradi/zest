@@ -547,7 +547,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 ### HC-150: `--clean` under `--isolate`
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator, and start `zest --isolate --clean`.
-- Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers and command tools are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
+- Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers, command tools and extensions are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
 
 ## Saved full output checks
 

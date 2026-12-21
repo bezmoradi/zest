@@ -81,7 +81,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	if opts.clean {
-		cfg = withoutExtensions(cfg)
+		cfg = cleanConfig(cfg)
 	}
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)

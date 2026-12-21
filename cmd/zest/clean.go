@@ -3,11 +3,11 @@ package main
 import "github.com/bezmoradi/zest/configs"
 
 const (
-	cleanUsage  = "turn off skills, hooks, MCP servers and command tools"
-	cleanNotice = "--clean: skills, hooks, MCP servers and command tools are off for this run"
+	cleanUsage  = "turn off skills, hooks, MCP, command tools, extensions"
+	cleanNotice = "--clean: skills, hooks, MCP servers, command tools and extensions are off for this run"
 )
 
-func withoutExtensions(cfg configs.Config) configs.Config {
+func cleanConfig(cfg configs.Config) configs.Config {
 	cfg.User.Hooks = nil
 	cfg.User.Tools = nil
 	cfg.MCPServers = nil

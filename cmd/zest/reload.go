@@ -174,7 +174,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		return tui.Reloaded{}, err
 	}
 	if r.clean {
-		fresh = withoutExtensions(fresh)
+		fresh = cleanConfig(fresh)
 	}
 	theme, err := r.themes.Load(fresh.Theme)
 	if err != nil {

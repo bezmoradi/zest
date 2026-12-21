@@ -51,7 +51,7 @@ scenarios:
         with: { command: clean-print, args: ["cln01-${run.id}", --clean, "/write-docs the README for ${run.id}"], env: { ZEST_HOME: "${state}/cln01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Clean for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers and command tools are off for this run\n" }
+          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers, command tools and extensions are off for this run\n" }
           excludes: { $.stderr_text: ["MCP server fake", "hook turn_end", "loaded skill"] }
       - id: request
         do: anthropic.received
@@ -208,7 +208,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "--clean: skills, hooks, MCP servers and command tools are off for this run" }
+          contains: { $.stdout_text: "--clean: skills, hooks, MCP servers, command tools and extensions are off for this run" }
       - id: list
         do: zest.stdin
         on: zest
@@ -382,7 +382,7 @@ scenarios:
         with: { command: clean-print, args: ["cln04-${run.id}", --continue, --clean, "Call the tools for ${run.id}"], env: { ZEST_HOME: "${state}/cln04-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Continued clean for ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers and command tools are off for this run\n" }
+          contains: { $.stderr_text: "zest: --clean: skills, hooks, MCP servers, command tools and extensions are off for this run\n" }
           excludes: { $.stderr_text: ["MCP server fake", "hook turn_end"] }
       - id: requests
         do: anthropic.received
@@ -417,7 +417,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "--clean           turn off skills, hooks, MCP servers and command tools\n" }
+          contains: { $.stdout_text: "--clean           turn off skills, hooks, MCP, command tools, extensions\n" }
       - id: subcommand
         do: zest.run
         with: { command: clean-sessions }
