@@ -1680,7 +1680,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model gpt-6.2-sol\n", "provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["model GPT-6.2 Sol\n", "provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: openai-prompt
         do: zest.run
         with: { command: tmux, args: [type, "st7-${run.id}", "Hello on OpenAI ${run.id}"] }
