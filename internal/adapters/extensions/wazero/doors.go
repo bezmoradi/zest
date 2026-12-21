@@ -158,6 +158,15 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 	if d.fatal != nil {
 		return refused(domain.DoorFailed, "an earlier door use couldn't be recorded")
 	}
+	before := d.ops
+	answer := d.dispatch(ctx, name, data)
+	if answer.err != nil && answer.err.Code == domain.DoorBadRequest && d.ops == before {
+		return d.refuse(ctx, domain.DoorUse{Door: requestDoor(name, data), Error: domain.DoorBadRequest, Message: answer.err.Message})
+	}
+	return answer
+}
+
+func (d *doorCall) dispatch(ctx context.Context, name string, data []byte) doorAnswer {
 	switch name {
 	case "exec":
 		return d.exec(ctx, data)
@@ -171,6 +180,19 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 		return d.user(ctx, data)
 	}
 	return refused(domain.DoorFailed, "this Zest doesn't carry out zest.%s yet", name)
+}
+
+func requestDoor(name string, data []byte) permission.DoorKind {
+	if name != "net" {
+		return permission.DoorKind(name)
+	}
+	var req struct {
+		Op string `json:"op"`
+	}
+	if json.Unmarshal(data, &req) == nil && (req.Op == domain.NetOpListen || req.Op == domain.NetOpAccept) {
+		return permission.DoorNetListen
+	}
+	return permission.DoorNetConnect
 }
 
 func (d *doorCall) closed(ctx context.Context, door permission.DoorKind, use domain.DoorUse) (doorAnswer, bool) {

@@ -66,6 +66,41 @@ tables:
     columns: [case]
     rows:
       - [ext-102-jsonl]
+  - id: ext-192-bad-request-recorded
+    name: "an exec request the door refuses as bad_request, a cwd leaving the session root or an unknown field, is a recorded operation like any other refusal: an extension_io record with its error and message in JSONL"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"true\"],\"cwd\":\"../\"}\nexec {\"argv\":[\"true\"],\"nope\":1}\nWX"} } } }
+            - { anthropic: { text: "Bad ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-192-${run.id}", x, "wasm:door-exec", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-192-${run.id}", project, --autopilot, "Bad requests for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, error: bad_request, message: "cwd \"../\" must stay inside the session root" }
+              - { type: extension_io, extension: x, kind: output_filter, door: exec, error: bad_request, message: "unknown member /nope" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"code\":\"bad_request\",\"message\":\"unknown member /nope\"}"] }
+    columns: [case]
+    rows:
+      - [ext-192]
   - id: ext-103
     name: "in read-only mode a filter's exec answers read_only and runs nothing, while the filter itself still runs"
     steps:
