@@ -352,9 +352,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
 	if len(rn.messages) == 0 || rn.resendBlocks {
-		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock())
+		sent = domain.WithBlocks(sent, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(len(rn.messages) > 0))
 	} else if rn.resendNotes {
-		sent = domain.WithBlocks(sent, rn.notesBlock())
+		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)

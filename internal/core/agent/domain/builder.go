@@ -24,9 +24,9 @@ const (
 		"Make the changes the tasks ask for and run the checks they name. When you are done, call build_report once: give every task ID its status, done, not_done or blocked, with its evidence, such as the check you ran and its result, and list your decisions, the problems you found and any changes outside the tasks. Then end your turn with one short line. " +
 		"Keep your own notes with the notes tool, as the notes tool says: gotchas you found, how the project's checks run, the files you changed and what comes next. Zest sends them to you again after each compaction."
 
-	builderFreshNote = "<builder>\nAn earlier builder in this session ran out of context and was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, follow in this message, and the files keep every change it made.\n</builder>"
+	builderFreshNote = "<builder>\nAn earlier builder in this session ran out of context and was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</builder>"
 
-	builderRestartNote = "<builder>\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, follow in this message, and the files keep every change it made.\n</builder>"
+	builderRestartNote = "<builder>\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made.\n</builder>"
 )
 
 type ToolMode struct {
@@ -141,6 +141,9 @@ func (r BuildResult) Failed() bool {
 func (r BuildResult) Summary() string {
 	if r.End.Reason == EndFinished {
 		return fmt.Sprintf("the builder finished after %d tool %s", r.Calls, plural(r.Calls, "call", "calls"))
+	}
+	if why, ok := strings.CutPrefix(r.End.Message, "the run "); ok && r.End.Reason == EndLimit {
+		return "the builder " + why
 	}
 	return "the builder stopped: " + r.End.Reason.String()
 }

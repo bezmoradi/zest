@@ -25,7 +25,7 @@ const (
 	maxDiffBytes  = 256 << 10
 	diffSchema    = `{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`
 	diffAbout     = "Shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
-		"Give path, relative to the project, to see one file or folder. It only reads, and an empty result means nothing changed."
+		"Give path, relative to the project, to see one file or folder. It only reads. When nothing changed it answers no changes in this prompt."
 )
 
 var (

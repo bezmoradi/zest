@@ -363,7 +363,8 @@ scenarios:
         with: { command: ext-print, args: ["bm09-${run.id}", --autopilot, "Write them for ${run.id}"], env: { ZEST_HOME: "${state}/bm09-${run.id}" } }
         expect:
           equal: { $.exit_code: 4 }
-          contains: { $.stderr_text: ["three.txt\n    not run: limit\n  zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools\n", "zest: run ended: limit (max_tool_calls)"] }
+          contains: { $.stderr_text: ["three.txt\n    not run: limit\n  zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools\n", "zest: run ended: limit (max_tool_calls)", "\n  the builder stopped at its limit of tool calls (max_tool_calls = 3)\n"] }
+          excludes: { $.stderr_text: ["the tool reported an error", "the builder stopped: limit"] }
       - id: two
         do: files.read
         with: { root: hostile, path: "bm09-${run.id}/two.txt" }
@@ -478,7 +479,7 @@ scenarios:
             "$.entries[0].body.tools": [{ name: build }, { name: build_diff }, { name: bash }]
 
   - id: bm-16-build-diff-shows-the-builders-work
-    name: build_diff returns the unified diff of what the builder changed in this prompt, and an empty result says no changes
+    name: build_diff returns the unified diff of what the builder changed in this prompt, and with nothing changed it answers no changes in this prompt, as its description says
     steps:
       - id: state
         do: zest.run
@@ -529,8 +530,10 @@ scenarios:
             $.count: 6
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
+            "$.entries[0].body.tools[5].name": build_diff
           contains:
             "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
+            "$.entries[0].body.tools[5].description": "It only reads. When nothing changed it answers no changes in this prompt."
 
   - id: bm-10-resume-brings-back-the-builder
     name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
@@ -2329,7 +2332,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[3].content": "invalid input for build, so nothing ran: \"tasks[0].id\" is \"a b\"; an ID starts with a letter or digit and holds only letters, digits, '.', '_' and '-'"
 
   - id: bm-32-fresh-starts-a-new-builder
-    name: a build with fresh true closes the builder's conversation and starts a new builder, told why, with only its own task; --continue then brings back the new builder's conversation, not the earlier one
+    name: a build with fresh true closes the builder's conversation and starts a new builder, told why, with only its own task and the earlier builder's notes before that note, which never claim they were sent again; --continue then brings back the new builder's conversation, not the earlier one
     steps:
       - id: state
         do: zest.run
@@ -2351,7 +2354,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: build, input: { task: "Earlier work bm32", tasks: [{ id: "1", task: "Look", done_when: "looked" }] } } } }
-            - { anthropic: { content: [{ text: "Earlier builder done for ${run.id}." }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "looked" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { content: [{ text: "Earlier builder done for ${run.id}." }, { tool_use: { name: notes, input: { text: "## Gotchas\nBuilder note bm32 ${run.id}\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "looked" }], decisions: [], found: [], outside_changes: [] } } }] } }
             - { anthropic: { text: "Reported earlier bm32." } }
             - { anthropic: { tool_use: { name: build, input: { task: "Fresh work bm32", tasks: [{ id: "1", task: "Look again", done_when: "looked again" }], fresh: true } } } }
             - { anthropic: { content: [{ text: "Fresh builder done for ${run.id}." }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "looked again" }], decisions: [], found: [], outside_changes: [] } } }] } }
@@ -2373,7 +2376,9 @@ scenarios:
           contains:
             "$.entries[4].body.messages[0].content[0].text": ["The main conversation asked for a new builder for this task, so the earlier builder in this session was closed.", "Fresh work bm32"]
           excludes:
-            "$.entries[4].body.messages[0].content[0].text": "Earlier work bm32"
+            "$.entries[4].body.messages[0].content[0].text": ["Earlier work bm32", "sent again", "follow in this message"]
+          matches:
+            "$.entries[4].body.messages[0].content[0].text": '(?s)^<session-notes>\nThese are your own notes for this session, kept with the notes tool\. They record what you knew when you wrote them: .*\n\n## Gotchas\nBuilder note bm32 ${run.id}\n</session-notes>\n\n<builder>\nThe main conversation asked for a new builder for this task, so the earlier builder in this session was closed\. You are a new builder: its conversation is gone, but its notes, if it kept any, are in the session-notes block above, and the files keep every change it made\.\n</builder>\n\n.*Fresh work bm32.*'
           none:
             "$.entries[4].body.messages": [{ role: assistant }]
       - id: answer-continue

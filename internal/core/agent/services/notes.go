@@ -22,7 +22,7 @@ func (rn *run) keepsNotes() bool {
 	return ok
 }
 
-func (rn *run) notesBlock() string {
+func (rn *run) notesBlock(resent bool) string {
 	if !rn.keepsNotes() {
 		return ""
 	}
@@ -31,7 +31,7 @@ func (rn *run) notesBlock() string {
 		rn.notesWarning = fmt.Sprintf("the session notes couldn't be read, so they weren't sent again: %v", err)
 		return ""
 	}
-	return session.NotesBlock(text)
+	return session.NotesBlock(text, resent)
 }
 
 func (rn *run) warnNotes() error {

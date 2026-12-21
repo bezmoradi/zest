@@ -221,6 +221,8 @@ func (s *Sink) result(o domain.Outcome) string {
 			line = fmt.Sprintf("exit code %d", o.ExitCode)
 		case o.Signal != "":
 			line = "ended by signal " + s.cfg.Sanitizer.Sanitize(o.Signal)
+		case o.IsError && o.Report != nil && o.Summary != "":
+			return s.cfg.Sanitizer.Sanitize(o.Summary)
 		case o.IsError:
 			line = "the tool reported an error: " + s.firstLine(o.Content)
 		}
