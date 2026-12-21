@@ -2310,3 +2310,86 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+  - id: ext-48
+    name: in the terminal UI at 80 columns, allowing three commands together where a command_check blocks the second runs the first and third as the batch allowed, and the second is blocked at its own turn and never runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch e48-${run.id}-one" } } }
+                  - { tool_use: { name: bash, input: { command: "echo terraform apply; touch e48-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch e48-${run.id}-three" } } }
+            - { anthropic: { text: "Batch done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-48-${run.id}", grd, "wasm:guard", pin, "command_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "e48-${run.id}", "--config=../zest-home/wx/ext-48-${run.id}/config.toml", "Make three files for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*Run this command\\?.*touch e48-${run.id}-one.*all 3.*" }
+      - id: batch-key
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: batch-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*Allow these 3 calls\\?.*touch e48-${run.id}-one.*terraform apply; touch e48-${run.id}-two.*touch e48-${run.id}-three.*" }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["⚑ grd blocked it: terraform apply needs a human", "Batch done for ${run.id}."] }
+      - id: one-ran
+        do: files.read
+        with: { root: project, path: "e48-${run.id}-one" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: two-blocked
+        do: files.read
+        with: { root: project, path: "e48-${run.id}-two" }
+        expect: { equal: { $.exists: false } }
+      - id: three-ran
+        do: files.read
+        with: { root: project, path: "e48-${run.id}-three" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[1].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the extension grd blocked this call, so it never ran. Its reason: terraform apply needs a human"
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
