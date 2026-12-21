@@ -124,7 +124,11 @@ func (p Paths) Originals() string { return filepath.Join(p.State, "originals") }
 
 func (p Paths) Snapshots() string { return filepath.Join(p.State, "snapshots") }
 
-func (p Paths) ExtensionState(name string) string { return filepath.Join(p.State, "extensions", name) }
+func (p Paths) ExtensionState(name string) string { return filepath.Join(p.extensionStates(), name) }
+
+func (p Paths) extensionStates() string { return filepath.Join(p.State, "extensions") }
+
+func (p Paths) Exports() string { return filepath.Join(p.State, "exports") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
@@ -436,6 +440,18 @@ func EnsureDir(path string) error {
 		return err
 	}
 	return makePrivate(path)
+}
+
+func MakeStatePrivate(p Paths) error {
+	if err := EnsureDir(p.State); err != nil {
+		return err
+	}
+	for _, folder := range []string{p.Snapshots(), p.Exports(), p.Reviews(), p.Originals(), p.extensionStates()} {
+		if err := MakePrivateIfPresent(folder); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func MakePrivateIfPresent(path string) error {

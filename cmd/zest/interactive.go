@@ -8,7 +8,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -93,8 +92,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	fileModel := cfg.Model
 	opts.isolateOptions = opts.settle(cfg)
-	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	if err := configs.MakeStatePrivate(cfg.Paths); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("preparing the state folder: %w", err)
 	}
 	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
@@ -254,7 +253,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		RootHoldsHome: rootHoldsHome(root),
 		Clean:         opts.clean,
 		ConfigFile:    cfg.Paths.UserConfig(),
-		ExportFolder:  filepath.Join(cfg.Paths.State, "exports"),
+		ExportFolder:  cfg.Paths.Exports(),
 		Notices:       notices,
 		Prompt:        prompt,
 		Kill:          kills.fire,

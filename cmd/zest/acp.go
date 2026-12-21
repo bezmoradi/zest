@@ -147,8 +147,8 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	}
 	opts.isolateOptions = opts.settle(cfg)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
-	if err := configs.EnsureDir(cfg.Paths.State); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("creating the state folder: %w", err)
+	if err := configs.MakeStatePrivate(cfg.Paths); err != nil {
+		return agentdomain.ExitError, fmt.Errorf("preparing the state folder: %w", err)
 	}
 	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)

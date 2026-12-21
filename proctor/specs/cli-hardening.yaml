@@ -391,6 +391,56 @@ scenarios:
             "$.entries[0].body.model": claude-opus-5-5
             "$.entries[0].body.messages[0].content[0].text": "Explain what --model claude-haiku-5-5 does ${run.id}"
 tables:
+  - id: cli-14-state-subfolders-made-private
+    name: Zest makes its snapshots, exports, reviews, originals and extension-state folders private (mode 0700) at startup when they already exist with wider modes, as it does the sessions and logs folders
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folders
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/cli14-${row.folder}-${run.id}/${row.folder}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cli14-${row.folder}-${run.id}/${row.folder}", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "cli14-${row.folder}-${run.id}/${row.folder}" }
+        expect: { equal: { $.type: folder, $.mode: "0755" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Private ${row.folder} for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Make ${row.folder} private for ${run.id}"], env: { ZEST_HOME: "${state}/cli14-${row.folder}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Private ${row.folder} for ${run.id}.\n" }
+      - id: after
+        do: files.read
+        with: { root: state, path: "cli14-${row.folder}-${run.id}/${row.folder}" }
+        expect: { equal: { $.type: folder, $.mode: "0700" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+    columns: [case, folder]
+    rows:
+      - [cli-14-snapshots, snapshots]
+      - [cli-14-exports, exports]
+      - [cli-14-reviews, reviews]
+      - [cli-14-originals, originals]
+      - [cli-14-extensions, extensions]
+
   - id: cli-01-prompt-not-utf8
     name: a prompt that isn't valid UTF-8, given as an argument or on stdin, is refused as a usage error with exit 2 before any session or request exists
     steps:
