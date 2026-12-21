@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -53,38 +52,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitAssistant(text, "", skip)
 		m.commitHidden(hidden)
 	case agentdomain.EventActionRequested:
-		switch ev.Action.Kind {
-		case permission.ActionEdit:
-			m.edits[ev.CallID] = ev.Action.Edit
-			m.commitEdit(ev.Action.Edit)
-		case permission.ActionSkill:
-			m.skillReads[ev.CallID] = ev.Action.Skill
-		case permission.ActionMCP:
-			m.commitMCPCall(ev.CallID, ev.Action.MCP)
-		case permission.ActionExtension:
-			x := ev.Action.Extension
-			m.commitMCPCall(ev.CallID, permission.MCPCall{Server: "extension " + x.Entry, Tool: x.Tool, Arguments: x.Input})
-		case permission.ActionRead:
-			m.fileReads[ev.CallID] = ev.Action.Read
-		case permission.ActionSearch:
-			m.searches[ev.CallID] = ev.Action
-		case permission.ActionExplore:
-			m.commitExploreCall(ev.CallID, ev.Action)
-		case permission.ActionBuild, permission.ActionBuildDiff, permission.ActionBuildReport:
-			m.commitBuildCall(ev.CallID, ev.Action)
-		case permission.ActionShell:
-			m.shellCalls[ev.CallID] = ev.Action
-		case permission.ActionNotes:
-			m.notesCalls[ev.CallID] = utf8.RuneCountInString(ev.Action.Notes)
-		case permission.ActionToolbox:
-			m.toolboxCalls[ev.CallID] = ev.Action.Toolbox
-		default:
-			if ev.Action.Background {
-				m.shellCalls[ev.CallID] = ev.Action
-			}
-			m.callCommands[ev.CallID] = ev.Action.Command
-			m.commitCommand(ev.Action.Command)
-		}
+		m.onRequested(ev.CallID, ev.Action)
+	case agentdomain.EventActionRefused:
+		m.onRefused(ev.CallID, ev.Action)
 	case agentdomain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
 			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])

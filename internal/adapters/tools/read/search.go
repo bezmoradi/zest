@@ -88,47 +88,47 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if !filepath.IsAbs(folder) {
 		folder = filepath.Join(cfg.SessionRoot, folder)
 	}
-	read := permission.FileRead{Path: filepath.Clean(folder)}
+	read := permission.FileRead{Path: filepath.Clean(folder), Shown: filepath.Clean(folder)}
 	realRoot, err := filepath.EvalSymlinks(cfg.SessionRoot)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err))
 	}
 	read.Shown = shownPath(cfg.SessionRoot, realRoot, read.Path)
 	real, exists, err := resolve(read.Path)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
 	if s.read.guarded(read.Path, real) {
-		return domain.PreparedCall{}, s.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
 	}
 	if ownProcess(read.Path, real) {
-		return domain.PreparedCall{}, s.refused(read.Shown + ownProcessRefusal + ", so the search tool never searches it")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+ownProcessRefusal+", so the search tool never searches it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, s.refused(read.Shown + " does not exist")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" does not exist")
 	}
 	read.Real, read.Linked = real, linked(cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := contain.Rel(realRoot, real)
 	if !inside && cfg.InsideOnly != "" {
-		return domain.PreparedCall{}, s.refused(read.Shown + " is outside the project, and " + cfg.InsideOnly)
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is outside the project, and "+cfg.InsideOnly)
 	}
 	info, err := os.Lstat(real)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("%s can't be checked: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("%s can't be checked: %v", read.Shown, unwrapPath(err)))
 	}
 	if problem := kindProblem(info.Mode()); problem != "" {
-		return domain.PreparedCall{}, s.refused(read.Shown + problem)
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+problem)
 	}
 	read.Dir = info.IsDir()
 	if inside && hardLinked(info) {
 		if cfg.InsideOnly != "" {
-			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)
+			return domain.PreparedCall{}, s.refused(read, query, read.Shown+hardLinkedOutside+", and "+cfg.InsideOnly)
 		}
 		inside, read.HardLinked = false, true
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
-		return domain.PreparedCall{}, s.refused(read.Shown + " has a secret-looking name, and " + cfg.NeverAsks + ", so it can't search it")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" has a secret-looking name, and "+cfg.NeverAsks+", so it can't search it")
 	}
 	return domain.PreparedCall{
 		CallID: callID,
@@ -409,8 +409,11 @@ func closeRoot(root *os.Root) string {
 	return "nothing was searched"
 }
 
-func (s *Search) refused(text string) error {
-	return &domain.RejectedError{Text: s.read.cfg.Sanitizer.Sanitize(searchRefusedPrefix + text)}
+func (s *Search) refused(read permission.FileRead, query permission.SearchQuery, text string) error {
+	return &domain.RejectedError{
+		Text:   s.read.cfg.Sanitizer.Sanitize(searchRefusedPrefix + text),
+		Action: permission.Action{Kind: permission.ActionSearch, Tool: SearchName, Read: read, Search: query},
+	}
 }
 
 func (s *Search) failure(text string) domain.Outcome {

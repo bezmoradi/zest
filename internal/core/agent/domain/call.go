@@ -45,7 +45,8 @@ type DoorHooks struct {
 }
 
 type RejectedError struct {
-	Text string
+	Text   string
+	Action permission.Action
 }
 
 func (e *RejectedError) Error() string {

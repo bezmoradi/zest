@@ -139,14 +139,11 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, errors.New(`"command" contains a NUL character`)
 	}
 	background := in.Background != nil && *in.Background
+	action := permission.Action{Kind: permission.ActionCommand, Tool: Name, Command: command, Background: background}
 	if background && t.cfg.Background == nil {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: backgroundRefused}
+		return domain.PreparedCall{}, &domain.RejectedError{Text: backgroundRefused, Action: action}
 	}
-	return domain.PreparedCall{
-		CallID: callID,
-		Tool:   Name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: Name, Command: command, Background: background},
-	}, nil
+	return domain.PreparedCall{CallID: callID, Tool: Name, Action: action}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {

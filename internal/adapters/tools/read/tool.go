@@ -94,38 +94,39 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		read.Path = filepath.Join(t.cfg.SessionRoot, read.Path)
 	}
 	read.Path = filepath.Clean(read.Path)
+	read.Shown = read.Path
 	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
 	if err != nil {
-		return domain.PreparedCall{}, t.refused(fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err))
+		return domain.PreparedCall{}, t.refused(read, fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err))
 	}
 	read.Shown = shownPath(t.cfg.SessionRoot, realRoot, read.Path)
 	real, exists, err := resolve(read.Path)
 	if err != nil {
-		return domain.PreparedCall{}, t.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, t.refused(read, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
 	saved := t.savedOutput(real)
 	if !saved && t.guarded(read.Path, real) {
-		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
 	}
 	if ownProcess(read.Path, real) {
-		return domain.PreparedCall{}, t.refused(read.Shown + ownProcessRefusal + ", so the read tool never reads it")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+ownProcessRefusal+", so the read tool never reads it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + "; search with name finds a file by name")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" does not exist"+"; search with name finds a file by name")
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := contain.Rel(realRoot, real)
 	if !inside && !saved && t.cfg.InsideOnly != "" {
-		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" is outside the project, and "+t.cfg.InsideOnly)
 	}
 	if inside {
 		info, problem := statInside(realRoot, real)
 		if problem != "" {
-			return domain.PreparedCall{}, t.refused(read.Shown + problem)
+			return domain.PreparedCall{}, t.refused(read, read.Shown+problem)
 		}
 		if hardLinked(info) {
 			if t.cfg.InsideOnly != "" && !saved {
-				return domain.PreparedCall{}, t.refused(read.Shown + hardLinkedOutside + ", and " + t.cfg.InsideOnly)
+				return domain.PreparedCall{}, t.refused(read, read.Shown+hardLinkedOutside+", and "+t.cfg.InsideOnly)
 			}
 			inside, read.HardLinked = false, true
 		}
@@ -133,7 +134,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
-		return domain.PreparedCall{}, t.refused(read.Shown + " has a secret-looking name, and " + t.cfg.NeverAsks + ", so it can't read it")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" has a secret-looking name, and "+t.cfg.NeverAsks+", so it can't read it")
 	}
 	return domain.PreparedCall{
 		CallID: callID,
@@ -405,8 +406,11 @@ func unwrapPath(err error) error {
 	return err
 }
 
-func (t *Tool) refused(text string) error {
-	return &domain.RejectedError{Text: t.cfg.Sanitizer.Sanitize(refusedPrefix + text)}
+func (t *Tool) refused(read permission.FileRead, text string) error {
+	return &domain.RejectedError{
+		Text:   t.cfg.Sanitizer.Sanitize(refusedPrefix + text),
+		Action: permission.Action{Kind: permission.ActionRead, Tool: Name, Read: read},
+	}
 }
 
 func (t *Tool) failure(text string) domain.Outcome {

@@ -64,8 +64,20 @@ func cancelledCall() (domain.Outcome, *halt) {
 	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 }
 
-func rejected(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusRejected, Content: text, IsError: true}
+func unnamedAction(call conversation.ToolCall) permission.Action {
+	return permission.Action{Tool: call.Name}
+}
+
+func (rn *run) refuse(call conversation.ToolCall, action permission.Action, text string) (*admittedCall, domain.Outcome, *halt) {
+	if err := rn.showRefused(call, action); err != nil {
+		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+	}
+	return nil, domain.Outcome{Status: domain.StatusRejected, Content: text, IsError: true}, nil
+}
+
+func (rn *run) showRefused(call conversation.ToolCall, action permission.Action) error {
+	rn.shown[call.ID] = true
+	return rn.emit(domain.Event{Kind: domain.EventActionRefused, CallID: call.ID, Action: action})
 }
 
 func notRunResults(calls []conversation.ToolCall, reason domain.NotRunReason) []conversation.ToolResult {
@@ -262,14 +274,14 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok || !rn.mode().Offers(tool.Spec()) {
-		return nil, rejected(domain.UnknownToolRefusal(call.Name, rn.toolNames())), nil
+		return rn.refuse(call, unnamedAction(call), domain.UnknownToolRefusal(call.Name, rn.toolNames()))
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
 		if refused, ok := errors.AsType[*domain.RejectedError](err); ok {
-			return nil, rejected(refused.Text), nil
+			return rn.refuse(call, refused.Action, refused.Text)
 		}
-		return nil, rejected(fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)), nil
+		return rn.refuse(call, unnamedAction(call), fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err))
 	}
 	if prepared.Action.Kind == permission.ActionExplore && prepared.Action.HelperOp == permission.HelperAsk {
 		prepared.Action.Helper = rn.helpers.newID()
@@ -278,7 +290,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 		prepared.Action.Extension.ReadOnly = rn.readOnlyRun
 	}
 	if rn.readOnlyRun && !domain.ReadOnlyAction(prepared.Action) {
-		return nil, rejected(domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames())), nil
+		return rn.refuse(call, prepared.Action, domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames()))
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
 	if err := rn.record(requested); err != nil {
@@ -381,14 +393,17 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 func (rn *run) showUnrun(call conversation.ToolCall) error {
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok {
-		return nil
+		return rn.showRefused(call, unnamedAction(call))
 	}
 	prepared, err := tool.Prepare(context.WithoutCancel(rn.ctx), call.ID, call.Input)
-	if err == nil {
-		rn.shown[call.ID] = true
-		return rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action})
+	if refused, ok := errors.AsType[*domain.RejectedError](err); ok {
+		return rn.showRefused(call, refused.Action)
 	}
-	return nil
+	if err != nil {
+		return rn.showRefused(call, unnamedAction(call))
+	}
+	rn.shown[call.ID] = true
+	return rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action})
 }
 
 func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {

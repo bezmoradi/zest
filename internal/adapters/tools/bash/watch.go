@@ -214,18 +214,15 @@ func (t *WatchTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 		return domain.PreparedCall{}, errors.New(`"watch" is missing or null`)
 	}
 	id := *in.ID
-	if !shellID.MatchString(id) || !t.watcher.shells.Has(id) {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.watcher.sanitize(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", ShellWatchName, id))}
-	}
 	op := permission.ShellUnwatch
 	if *in.Watch {
 		op = permission.ShellWatch
 	}
-	return domain.PreparedCall{
-		CallID: callID,
-		Tool:   ShellWatchName,
-		Action: permission.Action{Kind: permission.ActionShell, Tool: ShellWatchName, Shell: permission.ShellOp{Operation: op, ID: id}},
-	}, nil
+	action := permission.Action{Kind: permission.ActionShell, Tool: ShellWatchName, Shell: permission.ShellOp{Operation: op, ID: id}}
+	if !shellID.MatchString(id) || !t.watcher.shells.Has(id) {
+		return domain.PreparedCall{}, &domain.RejectedError{Action: action, Text: t.watcher.sanitize(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", ShellWatchName, id))}
+	}
+	return domain.PreparedCall{CallID: callID, Tool: ShellWatchName, Action: action}, nil
 }
 
 func (t *WatchTool) Execute(_ context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {

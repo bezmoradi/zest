@@ -154,18 +154,15 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if members == nil {
 		return domain.PreparedCall{}, fmt.Errorf("%s input is not valid: it must be a JSON object", t.name)
 	}
-	if t.link.broken.Load() {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.notSent()}
+	action := permission.Action{
+		Kind: permission.ActionMCP,
+		Tool: t.name,
+		MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
 	}
-	return domain.PreparedCall{
-		CallID: callID,
-		Tool:   t.name,
-		Action: permission.Action{
-			Kind: permission.ActionMCP,
-			Tool: t.name,
-			MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
-		},
-	}, nil
+	if t.link.broken.Load() {
+		return domain.PreparedCall{}, &domain.RejectedError{Text: t.notSent(), Action: action}
+	}
+	return domain.PreparedCall{CallID: callID, Tool: t.name, Action: action}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {

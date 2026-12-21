@@ -600,6 +600,43 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: prt-10-refused-calls-keep-their-line
+    name: "under --print a call refused before approval shows its own line on stderr before its rejected line, as every other call does: an edit, a read, a search, a call with invalid input and one of an unknown tool"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/prt10-${run.id}/dup.txt", "dup\ndup\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "prt10-${run.id}/dup.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "dup" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: {"path": "dup.txt", "old_text": "dup", "new_text": "one"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "missing.txt"} } } }
+            - { anthropic: { tool_use: { name: search, input: {"pattern": "x", "path": "nofolder"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": ""} } } }
+            - { anthropic: { tool_use: { name: nosuch, input: {} } } }
+            - { anthropic: { text: "Five refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: ["prt10-${run.id}", "Refuse five ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Five refused for ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?✎ /[^\n]*/dup\.txt\n  rejected: [^\n]*\n» read missing\.txt\n  rejected: [^\n]*\n» search "x" under nofolder\n  rejected: [^\n]*\n» read\n  rejected: invalid input for read, [^\n]*\n» nosuch\n  rejected: unknown tool "nosuch", [^\n]*\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

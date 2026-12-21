@@ -1834,6 +1834,45 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
           excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
 
+  - id: mcp-37-broken-server-call-keeps-its-line
+    name: "once a program server's connection broke, a later call refused because of it shows its own line, the server, the tool and its arguments, before its rejected line, so it doesn't read as a second result of the call before"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/mcp37-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--crash-on\", \"echo\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp37-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "crash-on" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: {"action": "call", "tool": "fake__echo", "arguments": {"text": "crash mcp37"}} } } }
+            - { anthropic: { tool_use: { name: toolbox, input: {"action": "call", "tool": "fake__fail", "arguments": {"after": "mcp37"}} } } }
+            - { anthropic: { text: "Server gone for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Call the server for ${run.id}"], env: { ZEST_HOME: "${state}/mcp37-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: '(?s).*\n  failed: [^\n]*broke during the call to echo[^\n]*\n⚙ fake · fail \{[^\n]*mcp37[^\n]*\}\n  rejected: [^\n]*\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

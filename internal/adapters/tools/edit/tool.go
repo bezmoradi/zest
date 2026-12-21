@@ -89,11 +89,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(t.cfg.SessionRoot, path)
 	}
-	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, filepath.Clean(path))
+	path = filepath.Clean(path)
+	change := permission.EditChange{Path: path, Create: oldText == "", OldText: oldText, NewText: newText}
+	loc, err := t.cfg.Files.Locate(t.cfg.SessionRoot, path)
 	if err != nil {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s is: %v", path, err))}
+		return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check where %s is: %v", path, err))
 	}
-	change := permission.EditChange{Path: loc.Path, Create: oldText == "", OldText: oldText, NewText: newText}
+	change.Path = loc.Path
 	call := domain.PreparedCall{CallID: callID, Tool: Name, Edit: execution.EditPlan{Location: loc}}
 	if !loc.Inside {
 		change.Location = permission.LocationOutside
@@ -104,7 +106,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	change.Location = permission.LocationInside
 	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
 	if err != nil {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check where %s leads: %v", path, err))}
+		return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check where %s leads: %v", path, err))
 	}
 	resolved := filepath.Join(realRoot, loc.Resolved)
 	protected, err := t.protected(loc)
@@ -116,7 +118,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		own, err = t.inAny(loc, t.cfg.ZestFolders)
 	}
 	if err != nil {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(fmt.Sprintf("couldn't check whether %s is protected: %v", path, err))}
+		return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check whether %s is protected: %v", path, err))
 	}
 	unread := own || permission.SecretName(loc.Path) || permission.SecretName(resolved)
 	if protected || unread {
@@ -131,7 +133,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	plan, failure := t.plan(loc, oldText, newText)
 	if failure != "" {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.failed(failure)}
+		return domain.PreparedCall{}, t.refused(change, failure)
 	}
 	change.Create = plan.Expect.Kind == execution.FileMissing
 	change.ReadOnly = !change.Create && plan.Expect.Mode.Perm()&writeBits == 0
@@ -273,6 +275,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 
 func (t *Tool) failed(text string) string {
 	return t.cfg.Sanitizer.Sanitize(failedPrefix + text)
+}
+
+func (t *Tool) refused(change permission.EditChange, text string) error {
+	return &domain.RejectedError{
+		Text:   t.failed(text),
+		Action: permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change},
+	}
 }
 
 func (t *Tool) failure(text string) domain.Outcome {

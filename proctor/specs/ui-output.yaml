@@ -236,3 +236,67 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: uo-004-refused-calls-keep-their-line
+    name: "at 80 columns a call refused before approval, an edit whose old_text matches twice, a read and a search of a missing path, a shell_output of no shell, a call with invalid input and one of an unknown tool, each shows its own line first and its rejected line under it"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uo04-${run.id}/dup.txt", "dup\ndup\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "uo04-${run.id}/dup.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "dup" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: {"path": "dup.txt", "old_text": "dup", "new_text": "one"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "missing.txt"} } } }
+            - { anthropic: { tool_use: { name: search, input: {"pattern": "x", "path": "nofolder"} } } }
+            - { anthropic: { tool_use: { name: shell_output, input: {"id": "bg9"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": ""} } } }
+            - { anthropic: { tool_use: { name: nosuch, input: {} } } }
+            - { anthropic: { text: "Six refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "50", "uo04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Refuse six uo04"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✎ dup\.txt\n  ↳ rejected: .*\n◇ read missing\.txt\n  ↳ rejected: .*\n◇ search "x" under nofolder\n  ↳ rejected: .*\n◇ shell_output bg9\n  ↳ rejected: .*\n◇ read\n  ↳ rejected: invalid input for read, .*\n◇ nosuch\n  ↳ rejected: unknown tool "nosuch", .*\n◆ Six refused for ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }

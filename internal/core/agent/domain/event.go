@@ -29,6 +29,7 @@ const (
 	EventHookStarted
 	EventDoorLine
 	EventExtensionIO
+	EventActionRefused
 )
 
 type RecoveryStatus int

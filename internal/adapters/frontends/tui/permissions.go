@@ -164,11 +164,15 @@ func (m *model) editPath(path string) string {
 
 func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditChange) {
 	if o.Status == agentdomain.StatusFailed || o.Status == agentdomain.StatusRejected {
+		what := "failed: "
+		if o.Status == agentdomain.StatusRejected {
+			what = "rejected: "
+		}
 		line, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
 		if path := m.sanitize(change.Path); path != "" {
 			line = strings.Replace(line, path, "the file", 1)
 		}
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "failed: "+line, m.th.danger)
+		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, what+line, m.th.danger)
 		return
 	}
 	if o.Status != agentdomain.StatusCompleted || o.IsError {

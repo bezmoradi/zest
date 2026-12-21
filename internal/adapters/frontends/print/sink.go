@@ -59,7 +59,7 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
-	case domain.EventActionRequested:
+	case domain.EventActionRequested, domain.EventActionRefused:
 		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
@@ -145,7 +145,7 @@ func (s *Sink) requested(a permission.Action) string {
 	case permission.ActionRead:
 		return "» read " + s.line(a.Read.Shown)
 	case permission.ActionShell:
-		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
+		return "» " + a.Tool + " " + s.line(a.Shell.ID)
 	case permission.ActionExplore:
 		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
@@ -160,12 +160,14 @@ func (s *Sink) requested(a permission.Action) string {
 		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
 		return "» search " + s.line(a.Search.Describe(a.Read.Shown))
+	case permission.ActionCommand:
+		line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+		if a.Background {
+			line += "\n  (in the background)"
+		}
+		return line
 	}
-	line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
-	if a.Background {
-		line += "\n  (in the background)"
-	}
-	return line
+	return "» " + s.line(a.Tool)
 }
 
 func (s *Sink) end(end domain.RunEnd) error {

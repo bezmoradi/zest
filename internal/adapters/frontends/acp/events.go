@@ -43,7 +43,7 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.delta(ev.Text, ev.Discard)
 	case agentdomain.EventAssistantText:
 		s.assistantText(ev.Text)
-	case agentdomain.EventActionRequested:
+	case agentdomain.EventActionRequested, agentdomain.EventActionRefused:
 		s.toolRequested(ev.CallID, ev.ParentCallID, ev.Action)
 	case agentdomain.EventDecision:
 		s.toolDecided(ev.CallID, ev.ParentCallID, ev.Decision)
@@ -207,6 +207,8 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 	case permission.ActionBuildDiff:
 		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
 		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}
+	default:
+		u.Kind, u.Title = "other", firstLine(reveal(action.Tool))
 	}
 	return u
 }

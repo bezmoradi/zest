@@ -9,8 +9,6 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const glyphRead = "◇"
-
 func (a *pendingApproval) isRead() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionRead
 }
