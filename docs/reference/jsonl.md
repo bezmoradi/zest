@@ -57,7 +57,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` record of an `explore` helper's call, the `explore` call |
+| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -201,7 +201,7 @@ One run of an [extension](extensions.md) on a call: a check before the call's `d
 
 ### `extension_io`
 
-One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`; for the `files` doors, one record per run listing the files it read and changed, and one for each change that was refused. Strings the extension chose are cut to 1 KiB, a record stays within 8 KiB (an `argv` that would pass it ends with `… (<n> more arguments)`, and paths that would pass it are counted in `more`), and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
+One use of a door by an extension's run ([what the doors give](extensions.md#what-the-doors-give)), as it happens, so before that run's `extension_run`; on a call an `explore` helper made, it comes with that run's `extension_run` before the `explore` call's `action_result`, with that call's ID in `parent_action_id`; for the `files` doors, one record per run listing the files it read and changed, and one for each change that was refused. Strings the extension chose are cut to 1 KiB, a record stays within 8 KiB (an `argv` that would pass it ends with `… (<n> more arguments)`, and paths that would pass it are counted in `more`), and a granted `env` value of 8 bytes or more shows as `[env:<NAME>]`.
 
 | Field | Type | Meaning |
 |---|---|---|

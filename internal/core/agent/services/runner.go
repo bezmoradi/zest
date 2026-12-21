@@ -248,7 +248,7 @@ type run struct {
 	notesWarning    string
 	usageMu         sync.Mutex
 	stopHelpers     context.CancelCauseFunc
-	helperRuns      map[string][]domain.ExtensionRun
+	helperEvents    map[string][]domain.Event
 	replies         int
 	shown           map[string]bool
 	reply           string

@@ -126,7 +126,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	h.sink.start()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
 	sink := h.sink
-	rn.keepHelperRuns(callID, sink.runs)
+	rn.keepHelperEvents(callID, sink.events)
 	switch {
 	case sink.journalErr != nil:
 		end = journalEnd(sink.journalErr)
@@ -142,34 +142,35 @@ type exploreSink struct {
 	outer      *run
 	answer     string
 	calls      []string
-	runs       []domain.ExtensionRun
+	events     []domain.Event
 	err        error
 	journalErr error
 }
 
 func (s *exploreSink) start() {
-	s.answer, s.calls, s.runs, s.err, s.journalErr = "", nil, nil, nil, nil
+	s.answer, s.calls, s.events, s.err, s.journalErr = "", nil, nil, nil, nil
 }
 
-func (rn *run) keepHelperRuns(callID string, runs []domain.ExtensionRun) {
-	if len(runs) == 0 {
+func (rn *run) keepHelperEvents(callID string, events []domain.Event) {
+	if len(events) == 0 {
 		return
 	}
 	rn.usageMu.Lock()
 	defer rn.usageMu.Unlock()
-	if rn.helperRuns == nil {
-		rn.helperRuns = map[string][]domain.ExtensionRun{}
+	if rn.helperEvents == nil {
+		rn.helperEvents = map[string][]domain.Event{}
 	}
-	rn.helperRuns[callID] = append(rn.helperRuns[callID], runs...)
+	rn.helperEvents[callID] = append(rn.helperEvents[callID], events...)
 }
 
-func (rn *run) emitHelperRuns(callID string) error {
+func (rn *run) emitHelperEvents(callID string) error {
 	rn.usageMu.Lock()
-	runs := rn.helperRuns[callID]
-	delete(rn.helperRuns, callID)
+	events := rn.helperEvents[callID]
+	delete(rn.helperEvents, callID)
 	rn.usageMu.Unlock()
-	for _, run := range runs {
-		if err := rn.emit(domain.Event{Kind: domain.EventExtensionRun, CallID: run.CallID, ParentCallID: callID, Extension: run}); err != nil {
+	for _, ev := range events {
+		ev.ParentCallID = callID
+		if err := rn.emit(ev); err != nil {
 			return &outputFailure{err}
 		}
 	}
@@ -184,8 +185,8 @@ func (s *exploreSink) Emit(ev domain.Event) error {
 		s.calls = append(s.calls, exploreCall(ev.Action))
 	case domain.EventAssistantText:
 		s.answer = ev.Text
-	case domain.EventExtensionRun:
-		s.runs = append(s.runs, ev.Extension)
+	case domain.EventExtensionRun, domain.EventExtensionIO, domain.EventDoorLine:
+		s.events = append(s.events, ev)
 	}
 	return nil
 }

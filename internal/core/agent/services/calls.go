@@ -428,7 +428,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started),
 		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
-	if err := rn.emitHelperRuns(a.id); err != nil {
+	if err := rn.emitHelperEvents(a.id); err != nil {
 		return out, haltFor(err)
 	}
 	if len(r.filters) > 0 {
