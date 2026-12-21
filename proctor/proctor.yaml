@@ -3481,6 +3481,27 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
             WX_HOMES: "${instance.dir}/run/zest-home/wx"
+        wx-config:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              exec zest config "$@"
+            - zest-wx-config
+          kind: observe
+          targets: [extensions]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
         wx-copy:
           program: /bin/sh
           args:

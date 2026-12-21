@@ -55,6 +55,7 @@ func (c Config) Settings() []Setting {
 		{Key: "web.enabled", Value: strconv.FormatBool(c.Web)},
 		{Key: toolsKey, Value: toolsValue(c)},
 		{Key: hooksKey, Value: hooksValue(c)},
+		extensionsSetting(c),
 		{Key: "ui.theme", Value: Quote(c.Theme)},
 		{Key: "ui.notify", Value: Quote(c.Notify)},
 		{Key: "ui.settings_scope", Value: Quote(c.SettingsScope)},
@@ -157,6 +158,17 @@ func mcpSetting(c Config) Setting {
 		names[i] = server.Name
 	}
 	return Setting{Key: mcpServersKey, Value: quotedArray(names), Note: "zest mcp list shows each server and its tools"}
+}
+
+func extensionsSetting(c Config) Setting {
+	if len(c.User.Extensions) == 0 {
+		return Setting{Key: extensionsKey, Note: "unset: no extensions"}
+	}
+	names := make([]string, len(c.User.Extensions))
+	for i, e := range c.User.Extensions {
+		names[i] = e.Name
+	}
+	return Setting{Key: extensionsKey, Value: quotedArray(names), Note: "zest extension list shows each one and whether it is on"}
 }
 
 func FormatUSD(micro int64) string {

@@ -385,7 +385,7 @@ scenarios:
               - "shell.runner = \"local\"\n"
               - "context.compaction = \"auto\"\n"
               - "updates.check = true\n"
-              - "\nweb.enabled = true\ntools = []\nhooks = []\nui.theme = \"default\"\nui.notify = \"auto\"\n"
+              - "\nweb.enabled = true\ntools = []\nhooks = []\nextensions = (unset: no extensions)\nui.theme = \"default\"\nui.notify = \"auto\"\n"
               - "permissions.allow = [{ prefix = [\"ls\"] }, [\"git\", \"status\", \"--porcelain\"]]\n"
               - "API key: from $ANTHROPIC_API_KEY (key source env)\n"
           matches: { $.stdout_text: '(?s)(?:.*\n)?provider\.anthropic\.base_url = "(?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443)" \(from ANTHROPIC_BASE_URL[^\n]*\)\n.*' }

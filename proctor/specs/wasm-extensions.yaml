@@ -1313,6 +1313,24 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "exit code: 0"
             "$.entries[3].body.messages[2].content[0].content": "exit code: 0"
+  - id: ext-189-config-show-lists-extensions
+    name: zest config show prints the extensions key with the name of each [[extensions]] entry, and zest config get extensions points at it
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-189-${run.id}", shown, "wasm:filter", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: show
+        do: zest.run
+        with: { command: wx-config, args: ["ext-189-${run.id}", show] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nhooks = []\nextensions = [\"shown\"] (zest extension list shows each one and whether it is on)\nui.theme" }
+      - id: get
+        do: zest.run
+        with: { command: wx-config, args: ["ext-189-${run.id}", get, extensions] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extensions is a list of tables: zest config show prints it\n" }
   - id: ext-08-check-good
     name: zest config check loads an [[extensions]] entry that is fine and passes with exit code 0
     steps:
