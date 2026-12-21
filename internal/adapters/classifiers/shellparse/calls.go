@@ -10,7 +10,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-const homeVariable = "HOME"
+const (
+	homeVariable = "HOME"
+	maxFolders   = 64
+)
 
 var folderChanges = []string{"cd", "pushd", "popd"}
 
@@ -24,6 +27,8 @@ type walker struct {
 	calls     []domain.Call
 	writes    []domain.Write
 	folders   []string
+
+	tooManyFolders bool
 }
 
 func (w *walker) stmts(list []*syntax.Stmt, pipe int, stdin bool) {
@@ -165,7 +170,12 @@ func (w *walker) changesFolder(words []string) {
 	case filepath.IsAbs(target):
 		w.folders = append(w.folders, filepath.Clean(target))
 	default:
-		w.folders = append(w.folders, filepath.Join(w.root, target))
+		for _, base := range append([]string{w.root}, w.folders...) {
+			if folder := filepath.Join(base, target); !slices.Contains(w.folders, folder) {
+				w.folders = append(w.folders, folder)
+			}
+		}
+		w.tooManyFolders = w.tooManyFolders || len(w.folders) > maxFolders
 	}
 }
 
@@ -202,6 +212,13 @@ func (w *walker) value(word *syntax.Word) string {
 				}
 				text = w.home + rest
 			}
+			if i == 0 {
+				expanded, ok := w.assignmentTildes(p.Value, text, len(word.Parts) == 1)
+				if !ok {
+					return w.unread(word)
+				}
+				text = expanded
+			}
 			b.WriteString(text)
 		case *syntax.SglQuoted:
 			if p.Dollar {
@@ -212,12 +229,12 @@ func (w *walker) value(word *syntax.Word) string {
 			if p.Dollar {
 				return w.unread(word)
 			}
-			for j, inner := range p.Parts {
+			for _, inner := range p.Parts {
 				switch q := inner.(type) {
 				case *syntax.Lit:
 					b.WriteString(unescape(q.Value, true))
 				case *syntax.ParamExp:
-					if i != 0 || j != 0 || !w.homeParam(q) {
+					if !w.homeParam(q) {
 						return w.unread(word)
 					}
 					b.WriteString(w.home)
@@ -226,7 +243,7 @@ func (w *walker) value(word *syntax.Word) string {
 				}
 			}
 		case *syntax.ParamExp:
-			if i != 0 || !w.homeParam(p) {
+			if !w.homeParam(p) {
 				return w.unread(word)
 			}
 			b.WriteString(w.home)
@@ -235,6 +252,41 @@ func (w *walker) value(word *syntax.Word) string {
 		}
 	}
 	return b.String()
+}
+
+func (w *walker) assignmentTildes(raw, text string, whole bool) (string, bool) {
+	name, value, ok := strings.Cut(raw, "=")
+	if !ok || !shellName(name) || !strings.Contains(value, "~") {
+		return text, true
+	}
+	if strings.Contains(raw, `\`) {
+		return "", false
+	}
+	segments := strings.Split(value, ":")
+	for k, segment := range segments {
+		prefix, rest, slash := strings.Cut(segment, "/")
+		if !strings.HasPrefix(prefix, "~") {
+			continue
+		}
+		last := k == len(segments)-1
+		if prefix != "~" || !w.homeKnown || last && !slash && !whole {
+			return "", false
+		}
+		segments[k] = w.home
+		if slash {
+			segments[k] += "/" + rest
+		}
+	}
+	return name + "=" + strings.Join(segments, ":"), true
+}
+
+func shellName(name string) bool {
+	if name == "" || name[0] >= '0' && name[0] <= '9' {
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool {
+		return r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	})
 }
 
 func (w *walker) homeParam(p *syntax.ParamExp) bool {

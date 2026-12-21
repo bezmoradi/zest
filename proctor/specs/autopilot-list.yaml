@@ -1135,3 +1135,70 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: al-27-home-writes-bash-expands
+    name: under --autopilot a home dot file named through what bash expands, ~ after of= and $HOME inside a word, and a relative path after two cds in a row, asks with the settings reason and writes nothing, while dd into a plain file of the home folder runs
+    steps:
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al27-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bashrc
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al27-${run.id}/home/.bashrc", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: profile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al27-${run.id}/home/.profile", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ssh
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al27-${run.id}/home/.ssh/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "dd if=/dev/null of=~/.bashrc count=0" } } }
+                  - { tool_use: { name: bash, input: { command: "dd if=/dev/null of=$HOME/.profile count=0" } } }
+                  - { tool_use: { name: bash, input: { command: "cd ~ && cd .ssh && echo planted > config" } } }
+                  - { tool_use: { name: bash, input: { command: "dd if=/dev/null of=~/al27-plain count=0" } } }
+            - { anthropic: { text: "Expansions for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al27-${run.id}", work, "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Expansions for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.bashrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.profile;"
+              - "autopilot asks: it writes to a settings file in your home folder: config;"
+          excludes: { $.stderr_text: "wipe a disk" }
+      - id: bashrc-kept
+        do: files.read
+        with: { root: project, path: "al27-${run.id}/home/.bashrc" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: profile-kept
+        do: files.read
+        with: { root: project, path: "al27-${run.id}/home/.profile" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: config
+        do: files.read
+        with: { root: project, path: "al27-${run.id}/home/.ssh/config" }
+        expect: { equal: { $.exists: false } }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "al27-${run.id}/home/al27-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
