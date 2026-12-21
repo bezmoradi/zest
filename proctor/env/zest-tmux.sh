@@ -107,7 +107,7 @@ start-in-home)
 	shift 4
 	mkdir -p "$home"
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
 	;;
 start-own-folders | start-below-own-home)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"

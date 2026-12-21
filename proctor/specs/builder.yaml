@@ -1501,13 +1501,13 @@ scenarios:
             "$.entries[0].body.tools[5].name": build_diff
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
-            "$.entries[3].body.input[2].type": function_call_output
-            "$.entries[3].body.input[2].call_id": call_bm21_build
+            "$.entries[3].body.input[3].type": function_call_output
+            "$.entries[3].body.input[3].call_id": call_bm21_build
           contains:
-            "$.entries[0].body.instructions": "This session is in builder mode"
-            "$.entries[1].body.instructions": "You are the builder."
-            "$.entries[1].body.input[0].content": "Create bm21 file"
-            "$.entries[3].body.input[2].output": ["The builder's report: complete\n\n[1] done: file written\n", "[the builder finished after 1 tool call;"]
+            "$.entries[0].body.input[0].content": "This session is in builder mode"
+            "$.entries[1].body.input[0].content": "You are the builder."
+            "$.entries[1].body.input[1].content": "Create bm21 file"
+            "$.entries[3].body.input[3].output": ["The builder's report: complete\n\n[1] done: file written\n", "[the builder finished after 1 tool call;"]
           none:
             "$.entries[0].body.tools": [{ name: bash }, { name: edit }]
             "$.entries[1].body.tools": [{ name: build }, { name: explore }]

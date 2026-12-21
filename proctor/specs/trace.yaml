@@ -390,8 +390,8 @@ scenarios:
           contains:
             $.text: ['"tools":"sha256:']
 
-  - id: tr-14-openai-instructions-and-input-once
-    name: with OpenAI, the trace writes the instructions, the tool list and each input item once per file, and each request names them by hash, as it does for Anthropic's system prompt and messages
+  - id: tr-14-openai-input-once
+    name: with OpenAI, the trace writes the tool list and each input item, the system prompt's developer message first, once per file, and each request names them by hash, as it does for Anthropic's system prompt and messages
     steps:
       - id: state
         do: zest.run
@@ -452,9 +452,10 @@ scenarios:
         with: { root: state, path: "tr14-${run.id}/logs/trace-${sid}.jsonl" }
         expect:
           matches:
-            $.text: '(?s).*"kind":"request"[^\n]*"instructions":"sha256:[0-9a-f]{64}"[^\n]*"input":\["sha256:[0-9a-f]{64}"[^\n]*.*'
+            $.text: '(?s).*"kind":"request"[^\n]*"input":\["sha256:[0-9a-f]{64}","sha256:[0-9a-f]{64}"[^\n]*.*'
           contains:
             $.text: ['"tools":"sha256:']
+          excludes: { $.text: '"instructions":' }
 
   - id: tr-07-resume-writes-messages-once
     name: resuming a traced session appends to its file without writing again the messages the file already holds

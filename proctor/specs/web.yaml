@@ -209,7 +209,7 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[0].body.tools[?@.type=='web_search'].type": web_search
-            "$.entries[1].body.input[1]": { type: web_search_call, id: ws_w04, status: completed, action: { type: search, query: "w04 query ${run.id}" } }
+            "$.entries[1].body.input[2]": { type: web_search_call, id: ws_w04, status: completed, action: { type: search, query: "w04 query ${run.id}" } }
           excludes: { "$.entries[0].body.tools": web_fetch }
 
   - id: web-05-screen-line

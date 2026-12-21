@@ -13,7 +13,7 @@ import (
 const hashPrefix = "sha256:"
 
 var (
-	hashedParts = map[string]bool{"system": true, "instructions": true, "tools": true}
+	hashedParts = map[string]bool{"system": true, "tools": true}
 	hashedLists = map[string]bool{"messages": true, "input": true}
 )
 

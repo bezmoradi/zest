@@ -57,8 +57,17 @@ routes:
   - id: responses_wrong_key
     match: { method: POST, path: /v1/responses, headers: { authorization: "Bearer proctor-anthropic-file-key-not-a-secret" } }
     respond: { status: 401, json: { error: { message: "Zest sent the Anthropic key file's key to OpenAI.", type: invalid_request_error, code: invalid_api_key } } }
+  - id: responses_reviewer_adversarial
+    match: { method: POST, path: /v1/responses, openai_responses: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash] } }
+    record: { body_kept: 1048576, sha256: ["$.input[*]"] }
+    respond: { openai_responses: { text: "Report of the adversarial reviewer, which found nothing.\n\n## Findings table\n\nNo findings.\n" } }
+  - id: responses_reviewer_security
+    match: { method: POST, path: /v1/responses, openai_responses: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*", tools_exactly: [read, search, bash] } }
+    record: { body_kept: 1048576, sha256: ["$.input[*]"] }
+    respond: { openai_responses: { text: "Report of the security reviewer, which found nothing.\n\n## Findings table\n\nNo findings.\n" } }
   - id: responses
     match: { method: POST, path: /v1/responses }
+    record: { sha256: ["$.input[*]"] }
     respond:
       headers: { Content-Type: text/event-stream }
       text: |+

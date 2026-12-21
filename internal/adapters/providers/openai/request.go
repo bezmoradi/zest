@@ -2,9 +2,7 @@ package openai
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -20,7 +18,6 @@ const (
 	toolImageLabel   = "From tool call %s:"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
-	cacheKeyBytes    = 16
 )
 
 type inputMessage struct {
@@ -62,7 +59,6 @@ type reasoning struct {
 
 type apiRequest struct {
 	Model           string     `json:"model"`
-	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
 	ToolChoice      string     `json:"tool_choice,omitzero"`
@@ -71,7 +67,6 @@ type apiRequest struct {
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
-	PromptCacheKey  string     `json:"prompt_cache_key,omitzero"`
 }
 
 type compactionData struct {
@@ -90,7 +85,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	input, err := convert(req.Messages, len(extra))
+	input, err := convert(req.System, req.Messages, len(extra))
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +94,10 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 	}
 	body := apiRequest{
 		Model:           req.Model,
-		Instructions:    req.System,
 		Input:           input,
 		MaxOutputTokens: req.MaxOutputTokens,
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
-		PromptCacheKey:  cacheKey(req.Trace),
 	}
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
@@ -126,14 +119,6 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 		}
 	}
 	return json.Marshal(body)
-}
-
-func cacheKey(scope domain.TraceScope) string {
-	if scope.SessionID == "" {
-		return ""
-	}
-	sum := sha256.Sum256([]byte(scope.SessionID + "\x00" + scope.ParentCallID))
-	return hex.EncodeToString(sum[:cacheKeyBytes])
 }
 
 func lastSummary(messages []domain.Message) (int, string) {
@@ -158,10 +143,13 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(messages []domain.Message, extra int) ([]any, error) {
+func convert(system string, messages []domain.Message, extra int) ([]any, error) {
 	start, summary := lastSummary(messages)
 	messages = messages[start+1:]
-	out := make([]any, 0, len(messages)+1+extra)
+	out := make([]any, 0, len(messages)+2+extra)
+	if system != "" {
+		out = append(out, inputMessage{Role: "developer", Content: system})
+	}
 	if start >= 0 {
 		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
 	}

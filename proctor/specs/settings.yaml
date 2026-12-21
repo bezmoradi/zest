@@ -1700,7 +1700,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": gpt-6.2-sol, "$.entries[0].body.input[0].content": "Hello on OpenAI ${run.id}" }
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": gpt-6.2-sol, "$.entries[0].body.input[1].content": "Hello on OpenAI ${run.id}" }
       - id: run-ended-2
         do: zest.run
         with: { command: tmux-screen, args: ["st7-${run.id}"] }
