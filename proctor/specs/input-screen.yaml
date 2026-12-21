@@ -1519,7 +1519,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  model claude-opus-5-5 is already in use, and is saved for new sessions\n" }
+          contains: { $.stdout_text: "\n  model Opus 5.5 is already in use, and is saved for new sessions\n" }
           excludes: { $.stdout_text: "from the next request" }
       - id: model-saved
         do: files.read

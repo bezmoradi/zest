@@ -84,7 +84,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
           excludes: { $.stdout_text: [takes effect with /new, "→"] }
       - id: journaled
         do: files.read
@@ -311,7 +311,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
       - id: help
         do: zest.stdin
         on: zest
@@ -454,7 +454,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -699,7 +699,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, and saved for new sessions.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Haiku 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, and saved for new sessions.*' }
       - id: file
         do: files.read
         with: { root: state, path: "cfg/ms06-${run.id}/config.toml" }
@@ -795,7 +795,7 @@ scenarios:
         on: zest
         eventually: { within: 15s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, but it couldn.t be saved: .*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Haiku 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, but it couldn.t be saved: .*' }
       - id: unchanged
         do: files.read
         with: { root: state, path: "cfg/ms07-${run.id}/config.toml" }

@@ -69,7 +69,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model claude-sonnet-5-5 from the next request, and saved for new sessions", "› Model            Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
+          contains: { $.stdout_text: ["model Sonnet 5.5 from the next request, and saved for new sessions", "› Model            Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Up, Enter] }
@@ -530,7 +530,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, and saved for new sessions\n", " Sonnet 5.5 · ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, and saved for new sessions\n", " Sonnet 5.5 · ", "cursor-row=› Ask Zest to do something\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", "Hello after the pickers ${run.id}"] }
@@ -708,7 +708,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "✓ model claude-haiku-5-5 from the next request, and saved for new sessions\n" }
+          contains: { $.stdout_text: "✓ model Haiku 5.5 from the next request, and saved for new sessions\n" }
       - id: effort
         do: zest.run
         with: { command: tmux, args: [type, "st4-${run.id}", /effort high] }
@@ -1042,7 +1042,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, this session only\n", "› Model            Claude Sonnet 5.5\n"] }
+          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, this session only\n", "› Model            Claude Sonnet 5.5\n"] }
           excludes: { $.stdout_text: "default for new sessions" }
       - id: model-not-saved
         do: files.read
@@ -1388,7 +1388,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model claude-sonnet-5-5 from the next request, this session only\n"] }
+          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, this session only\n"] }
       - id: limit-open
         do: zest.run
         with: { command: tmux, args: [keys, "st8-${run.id}", Down, Down, Down, Down, Enter] }
@@ -1460,7 +1460,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model claude-sonnet-5-5 is already in use\n"] }
+          contains: { $.stdout_text: ["model Sonnet 5.5 is already in use\n"] }
       - id: not-saved
         do: files.read
         with: { root: state, path: "keys/st08-${run.id}/config.toml" }
@@ -1808,7 +1808,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "model claude-haiku-5-5 from the next request, but it couldn't be saved: provider.name is now OpenAI, from the next /new, so a model of Anthropic isn't saved as model.id\n" }
+          contains: { $.stdout_text: "model Haiku 5.5 from the next request, but it couldn't be saved: provider.name is now OpenAI, from the next /new, so a model of Anthropic isn't saved as model.id\n" }
       - id: file
         do: files.read
         with: { root: state, path: "keys/st09-${run.id}/config.toml" }

@@ -759,14 +759,14 @@ func (m *model) applyModel(id string, save bool) error {
 	m.session.Info.Model = id
 	m.next = ""
 	if !save {
-		m.commitChoice(when, span{"model ", m.th.muted}, span{m.reveal(id), m.th.plain}, span{sessionLine(when), m.th.muted})
+		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
 	if err := m.cfg.SaveModel(id); err != nil {
-		m.commitWarning("model " + m.reveal(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
+		m.commitWarning("model " + m.friendlyModel(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
-	m.commitChoice(when, span{"model ", m.th.muted}, span{m.reveal(id), m.th.plain}, span{savedLine(when), m.th.muted})
+	m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{savedLine(when), m.th.muted})
 	return nil
 }
 
