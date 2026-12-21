@@ -347,7 +347,7 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	text, kind := summary(o, firstLine)
 	refused := o.Status == agentdomain.StatusRejected || o.Status == agentdomain.StatusFailed
 	if o.Status == agentdomain.StatusRejected {
-		text = "rejected: " + m.sanitize(strings.TrimRight(o.Content, "\n"))
+		text = "rejected: " + m.sanitize(strings.TrimRight(o.Reason(), "\n"))
 	}
 	output := commandOutput(o)
 	for i, line := range output {

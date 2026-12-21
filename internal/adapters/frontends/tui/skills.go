@@ -20,7 +20,7 @@ func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead
 		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {name, m.th.plain}})
 		return
 	}
-	reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+	reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 	m.commitWrapped(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "couldn't load skill "+name+": "+reason, m.th.danger)
 }
 

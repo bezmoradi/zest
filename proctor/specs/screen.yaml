@@ -2960,7 +2960,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Refused twice for ${run.id}.", "\n  ↳ rejected: edit failed, nothing written:"] }
+          contains: { $.stdout_text: ["Refused twice for ${run.id}.", "\n  ↳ rejected: the file already exists;"] }
           matches: { $.stdout_text: '(?s).*already(?:\n    | )exists;(?:\n    | )to(?:\n    | )change(?:\n    | )it,(?:\n    | )give(?:\n    | )old_text(?:\n    | )from(?:\n    | )its(?:\n    | )content\n.*Replaced(?:\n    | )agreements(?:\n    | )as\n    - A1 \(replaced by A.*' }
       - id: requests
         do: anthropic.received

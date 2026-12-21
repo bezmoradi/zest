@@ -168,7 +168,7 @@ func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditCh
 		if o.Status == agentdomain.StatusRejected {
 			what = "rejected: "
 		}
-		line, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		line, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 		if path := m.sanitize(change.Path); path != "" {
 			line = strings.Replace(line, path, "the file", 1)
 		}

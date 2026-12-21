@@ -140,9 +140,14 @@ func (t *ShellTool) Prepare(_ context.Context, callID string, raw []byte) (domai
 	id := *in.ID
 	action := permission.Action{Kind: permission.ActionShell, Tool: t.name, Shell: permission.ShellOp{Operation: t.operation(), ID: id, Wait: wait}}
 	if !shellID.MatchString(id) || !t.shells.Has(id) {
-		return domain.PreparedCall{}, &domain.RejectedError{Action: action, Text: t.sanitizer(fmt.Sprintf("%s refused: no background shell %s in this session; bash with background true starts one and gives its ID", t.name, id))}
+		return domain.PreparedCall{}, noShell(t.name, id, action, t.sanitizer)
 	}
 	return domain.PreparedCall{CallID: callID, Tool: t.name, Action: action}, nil
+}
+
+func noShell(tool, id string, action permission.Action, sanitize func(string) string) error {
+	reason := sanitize("no background shell " + id + " in this session; bash with background true starts one and gives its ID")
+	return &domain.RejectedError{Text: tool + " refused: " + reason, Reason: reason, Action: action}
 }
 
 func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
@@ -174,7 +179,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks
 		}
 	}
 	if err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer(t.name + " failed: " + err.Error()), Summary: t.sanitizer(err.Error()), IsError: true}, nil
 	}
 	lead := head + "\n\n"
 	if out.Dropped > 0 {

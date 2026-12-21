@@ -409,6 +409,7 @@ func unwrapPath(err error) error {
 func (t *Tool) refused(read permission.FileRead, text string) error {
 	return &domain.RejectedError{
 		Text:   t.cfg.Sanitizer.Sanitize(refusedPrefix + text),
+		Reason: t.cfg.Sanitizer.Sanitize(text),
 		Action: permission.Action{Kind: permission.ActionRead, Tool: Name, Read: read},
 	}
 }

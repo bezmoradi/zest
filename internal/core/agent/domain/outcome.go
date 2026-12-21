@@ -48,6 +48,13 @@ type Outcome struct {
 	Report       *HandoffReport
 }
 
+func (o Outcome) Reason() string {
+	if o.Summary != "" && strings.Contains(o.Content, o.Summary) {
+		return o.Summary
+	}
+	return o.Content
+}
+
 func (o Outcome) WithoutKeys(keys []string) Outcome {
 	for _, key := range keys {
 		if key == "" {

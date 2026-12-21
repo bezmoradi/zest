@@ -412,10 +412,11 @@ func closeRoot(root *os.Root) string {
 func (s *Search) refused(read permission.FileRead, query permission.SearchQuery, text string) error {
 	return &domain.RejectedError{
 		Text:   s.read.cfg.Sanitizer.Sanitize(searchRefusedPrefix + text),
+		Reason: s.read.cfg.Sanitizer.Sanitize(text),
 		Action: permission.Action{Kind: permission.ActionSearch, Tool: SearchName, Read: read, Search: query},
 	}
 }
 
 func (s *Search) failure(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusFailed, Content: s.read.cfg.Sanitizer.Sanitize(searchFailedPrefix + text), IsError: true}
+	return domain.Outcome{Status: domain.StatusFailed, Content: s.read.cfg.Sanitizer.Sanitize(searchFailedPrefix + text), Summary: s.read.cfg.Sanitizer.Sanitize(text), IsError: true}
 }

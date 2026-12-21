@@ -33,9 +33,9 @@ func summary(o agentdomain.Outcome, firstLine func(string) string) (string, stri
 	case agentdomain.StatusNotRun:
 		return "not run (" + string(o.NotRun) + ")", "warn"
 	case agentdomain.StatusRejected:
-		return "rejected: " + firstLine(o.Content), "bad"
+		return "rejected: " + firstLine(o.Reason()), "bad"
 	case agentdomain.StatusFailed:
-		return "failed: " + firstLine(o.Content), "bad"
+		return "failed: " + firstLine(o.Reason()), "bad"
 	}
 	return fmt.Sprintf("unknown result %d", o.Status), "bad"
 }

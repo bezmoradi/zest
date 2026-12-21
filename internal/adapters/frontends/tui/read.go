@@ -32,7 +32,7 @@ func (m *model) commitSearch(o agentdomain.Outcome, action permission.Action) {
 	case o.Status == agentdomain.StatusNotRun || o.Status == agentdomain.StatusCancelled:
 		m.commitResult(o)
 	default:
-		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't search "+what+": "+reason, m.th.danger)
 	}
 }
@@ -65,7 +65,7 @@ func (m *model) commitFileRead(o agentdomain.Outcome, read permission.FileRead) 
 	case o.Summary != "":
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, m.sanitize(o.Summary), m.th.danger)
 	default:
-		reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "couldn't read "+path+": "+reason, m.th.danger)
 	}
 }

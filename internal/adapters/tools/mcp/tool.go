@@ -25,6 +25,7 @@ const (
 	maxInputBytes       = 1 << 20
 	maxDescriptionBytes = 8 << 10
 	maxSchemaBytes      = 64 << 10
+	notSentPrefix       = "not sent: "
 )
 
 type Tool struct {
@@ -160,7 +161,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
 	}
 	if t.link.broken.Load() {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: t.notSent(), Action: action}
+		return domain.PreparedCall{}, &domain.RejectedError{Text: notSentPrefix + t.notSent(), Reason: t.notSent(), Action: action}
 	}
 	return domain.PreparedCall{CallID: callID, Tool: t.name, Action: action}, nil
 }
@@ -171,7 +172,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("mcp tool %s: call %s is not a call of this tool", t.name, call.CallID)
 	}
 	if t.link.broken.Load() {
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.notSent(), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: notSentPrefix + t.notSent(), Summary: t.notSent(), IsError: true}, nil
 	}
 	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
 	defer cancel()
@@ -224,7 +225,7 @@ func (t *Tool) failed(err error) domain.Outcome {
 }
 
 func (t *Tool) notSent() string {
-	return fmt.Sprintf("not sent: the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
+	return fmt.Sprintf("the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
 }
 
 func render(res *sdk.CallToolResult) []domain.MCPBlock {

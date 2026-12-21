@@ -46,6 +46,7 @@ type DoorHooks struct {
 
 type RejectedError struct {
 	Text   string
+	Reason string
 	Action permission.Action
 }
 

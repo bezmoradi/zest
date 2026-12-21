@@ -280,12 +280,13 @@ func (t *Tool) failed(text string) string {
 func (t *Tool) refused(change permission.EditChange, text string) error {
 	return &domain.RejectedError{
 		Text:   t.failed(text),
+		Reason: t.cfg.Sanitizer.Sanitize(text),
 		Action: permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change},
 	}
 }
 
 func (t *Tool) failure(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusFailed, Content: t.failed(text), IsError: true}
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.failed(text), Summary: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func linkTarget(path string) string {

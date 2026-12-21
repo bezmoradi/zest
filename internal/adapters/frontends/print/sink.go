@@ -242,12 +242,9 @@ func (s *Sink) result(o domain.Outcome) string {
 		}
 		return line
 	case domain.StatusRejected:
-		return "rejected: " + s.firstLine(o.Content)
+		return "rejected: " + s.firstLine(o.Reason())
 	case domain.StatusFailed:
-		if o.Summary != "" && strings.HasSuffix(o.Content, o.Summary) {
-			return "failed: " + s.firstLine(o.Summary)
-		}
-		return "failed: " + s.firstLine(o.Content)
+		return "failed: " + s.firstLine(o.Reason())
 	case domain.StatusTimedOut:
 		return "timed out"
 	case domain.StatusCancelled:

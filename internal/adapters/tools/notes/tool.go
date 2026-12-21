@@ -91,13 +91,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 	}
 	previous, err := t.store.Notes(t.sessionID())
 	if err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: the saved notes couldn't be read to check their agreed entries: " + err.Error(), IsError: true}, nil
+		return notSaved("the saved notes couldn't be read to check their agreed entries: " + err.Error()), nil
 	}
 	if err := keepsAgreements(previous, call.Action.Notes); err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: err.Error(), IsError: true}, nil
 	}
 	if err := t.store.SetNotes(t.sessionID(), call.Action.Notes); err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: " + err.Error(), IsError: true}, nil
+		return notSaved(err.Error()), nil
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: fmt.Sprintf("Saved the session notes (%d characters).", utf8.RuneCountInString(call.Action.Notes))}, nil
 }
@@ -112,4 +112,8 @@ func keepsAgreements(previous, next string) error {
 		return err
 	}
 	return domain.CheckAgreementsKept(before, after)
+}
+
+func notSaved(reason string) domain.Outcome {
+	return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: " + reason, Summary: reason, IsError: true}
 }

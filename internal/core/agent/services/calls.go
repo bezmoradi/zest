@@ -68,11 +68,15 @@ func unnamedAction(call conversation.ToolCall) permission.Action {
 	return permission.Action{Tool: call.Name}
 }
 
-func (rn *run) refuse(call conversation.ToolCall, action permission.Action, text string) (*admittedCall, domain.Outcome, *halt) {
-	if err := rn.showRefused(call, action); err != nil {
+func unnamed(call conversation.ToolCall, text string) domain.RejectedError {
+	return domain.RejectedError{Text: text, Action: unnamedAction(call)}
+}
+
+func (rn *run) refuse(call conversation.ToolCall, refused domain.RejectedError) (*admittedCall, domain.Outcome, *halt) {
+	if err := rn.showRefused(call, refused.Action); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
-	return nil, domain.Outcome{Status: domain.StatusRejected, Content: text, IsError: true}, nil
+	return nil, domain.Outcome{Status: domain.StatusRejected, Content: refused.Text, Summary: refused.Reason, IsError: true}, nil
 }
 
 func (rn *run) showRefused(call conversation.ToolCall, action permission.Action) error {
@@ -274,14 +278,14 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
 	if !ok || !rn.mode().Offers(tool.Spec()) {
-		return rn.refuse(call, unnamedAction(call), domain.UnknownToolRefusal(call.Name, rn.toolNames()))
+		return rn.refuse(call, unnamed(call, domain.UnknownToolRefusal(call.Name, rn.toolNames())))
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {
 		if refused, ok := errors.AsType[*domain.RejectedError](err); ok {
-			return rn.refuse(call, refused.Action, refused.Text)
+			return rn.refuse(call, *refused)
 		}
-		return rn.refuse(call, unnamedAction(call), fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err))
+		return rn.refuse(call, unnamed(call, fmt.Sprintf("invalid input for %s, so nothing ran: %v", call.Name, err)))
 	}
 	if prepared.Action.Kind == permission.ActionExplore && prepared.Action.HelperOp == permission.HelperAsk {
 		prepared.Action.Helper = rn.helpers.newID()
@@ -290,7 +294,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 		prepared.Action.Extension.ReadOnly = rn.readOnlyRun
 	}
 	if rn.readOnlyRun && !domain.ReadOnlyAction(prepared.Action) {
-		return rn.refuse(call, prepared.Action, domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames()))
+		return rn.refuse(call, domain.RejectedError{Text: domain.ReadOnlyRefusal(call.Name, prepared.Action, rn.toolNames()), Action: prepared.Action})
 	}
 	requested := session.Entry{Type: session.RecordToolRequested, CallID: call.ID, Tool: prepared.Tool, Action: actionRecord(prepared.Action)}
 	if err := rn.record(requested); err != nil {

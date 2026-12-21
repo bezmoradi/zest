@@ -107,6 +107,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{
 			Status:  domain.StatusFailed,
 			Content: t.cfg.Sanitizer.Sanitize("skill " + call.Action.Skill.Name + ": " + err.Error()),
+			Summary: t.cfg.Sanitizer.Sanitize(err.Error()),
 			IsError: true,
 		}, nil
 	}
