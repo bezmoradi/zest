@@ -327,10 +327,22 @@ func outside(target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !contain.Within(root, clean)
+		return root == "" || !inside(root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !contain.Within(root, filepath.Join(root, target))
+	return !inside(root, filepath.Join(root, target))
+}
+
+func inside(root, path string) bool {
+	reached := path
+	if real, ok := contain.RealPath(path); ok {
+		reached = real
+	}
+	roots := []string{root}
+	if real, ok := contain.RealPath(root); ok {
+		roots = append(roots, real)
+	}
+	return slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, reached) })
 }

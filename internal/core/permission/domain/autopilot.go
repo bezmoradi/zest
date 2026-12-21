@@ -254,17 +254,37 @@ func (s Spot) deletes(paths []string, afterCd, find bool) string {
 			}
 			abs = filepath.Join(s.Root, p)
 		}
-		root, inside := s.projectOf(abs)
-		switch {
-		case inside && gitFolder(root, abs, find):
-			return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
-		case inside:
-		case slices.ContainsFunc(tempFolders, func(t string) bool { return within(abs, t) && !same(abs, t) }):
-		default:
+		reached := s.deleted(abs, p)
+		for _, path := range []string{abs, reached} {
+			if root, inside := s.projectOf(path); inside && gitFolder(root, path, find) {
+				return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
+			}
+		}
+		if _, inside := s.projectOf(reached); inside {
+			continue
+		}
+		if !slices.ContainsFunc(tempFolders, func(t string) bool { return within(reached, t) && !same(reached, t) }) {
 			return HoldOn(HoldDeleteOutside, Tilde(p, s.Places.Home))
 		}
 	}
 	return ""
+}
+
+func (s Spot) deleted(abs, written string) string {
+	if s.RealPath == nil {
+		return abs
+	}
+	if strings.HasSuffix(filepath.ToSlash(written), "/") {
+		if real, ok := s.RealPath(abs); ok {
+			return real
+		}
+		return abs
+	}
+	parent, ok := s.RealPath(filepath.Dir(abs))
+	if !ok {
+		return abs
+	}
+	return filepath.Join(parent, filepath.Base(abs))
 }
 
 func ShownEditPath(path, root, home string) string {
@@ -656,13 +676,31 @@ func (s Spot) WriteHold(w Write) string {
 	if slices.ContainsFunc(candidates, GitRunsFile) {
 		return HoldOn(HoldWriteGit, Tilde(w.Path, s.Places.Home))
 	}
-	if slices.ContainsFunc(candidates, func(path string) bool { return HomeSettings(path, s.Places.Home) }) {
+	homes := s.spellings(s.Places.Home)
+	if slices.ContainsFunc(candidates, func(path string) bool {
+		return slices.ContainsFunc(homes, func(home string) bool { return HomeSettings(path, home) })
+	}) {
 		return HoldOn(HoldWriteSettings, Tilde(w.Path, s.Places.Home))
 	}
-	if slices.ContainsFunc(candidates, s.Places.OwnFolder) {
+	var own Places
+	for _, dir := range s.Places.Own {
+		own.Own = append(own.Own, s.spellings(dir)...)
+	}
+	if slices.ContainsFunc(candidates, own.OwnFolder) {
 		return HoldOn(HoldWriteOwn, Tilde(w.Path, s.Places.Home))
 	}
 	return ""
+}
+
+func (s Spot) spellings(path string) []string {
+	out := []string{path}
+	if path == "" || s.RealPath == nil {
+		return out
+	}
+	if real, ok := s.RealPath(path); ok && real != path {
+		out = append(out, real)
+	}
+	return out
 }
 
 func GitRunsFile(path string) bool {

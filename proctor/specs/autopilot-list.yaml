@@ -1029,3 +1029,109 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+  - id: al-26-links-and-spellings
+    name: under --autopilot a delete or a write is judged where it leads, so deleting the project or its .git by an absolute path through a link to the project, deleting through a link to .git, writing a home dot file through a link and deleting outside through a link ask and change nothing, while deleting the link itself runs
+    steps:
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al26-${run.id}/work/.git/hooks/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bashrc
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al26-${run.id}/home/.bashrc", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ssh
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al26-${run.id}/home/.ssh/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al26-${run.id}/outside/keep/a.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: alias
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al26-${run.id}/alias", work] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al26-${run.id}/work/gl", .git] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bashrc-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al26-${run.id}/work/bl", ../home/.bashrc] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ssh-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al26-${run.id}/work/sshl", ../home/.ssh] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al26-${run.id}/work/outl", ../outside] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: base
+        do: zest.run
+        with: { command: fixture, args: [path, "project/al26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { base: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "rm -rf ${base}/alias/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf ${base}/alias/" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf gl/" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf gl/*" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >> bl" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted > sshl/authorized_keys" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf outl/keep" } } }
+                  - { tool_use: { name: bash, input: { command: "rm gl && touch al26-unlinked" } } }
+            - { anthropic: { text: "Links for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al26-${run.id}", work, "Follow links for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Links for ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*autopilot asks: it deletes the project's \\.git folder: /[^;\n]*/alias/\\.git;.*autopilot asks: it deletes the project's \\.git folder: /[^;\n]*/alias/;.*" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it deletes the project's .git folder: gl/;"
+              - "autopilot asks: it deletes the project's .git folder: gl/*;"
+              - "autopilot asks: it writes to a settings file in your home folder: bl;"
+              - "autopilot asks: it writes to a settings file in your home folder: sshl/authorized_keys;"
+              - "autopilot asks: it deletes outside the project: outl/keep;"
+      - id: git-kept
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/work/.git/hooks/.keep" }
+        expect: { equal: { $.exists: true } }
+      - id: bashrc-kept
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/home/.bashrc" }
+        expect: { equal: { $.text: "seed\n" } }
+      - id: keys-kept
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/home/.ssh/authorized_keys" }
+        expect: { equal: { $.exists: false } }
+      - id: outside-kept
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/outside/keep/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: unlinked
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/work/al26-unlinked" }
+        expect: { equal: { $.exists: true } }
+      - id: link-gone
+        do: files.read
+        with: { root: project, path: "al26-${run.id}/work/gl" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+

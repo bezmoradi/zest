@@ -765,3 +765,82 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+  - id: pm-e8-inside-through-a-link-is-inside
+    name: the approval prompt's hints judge a write by where its path leads, so a command writing into the project by an absolute path through a link to it gets no writes-outside note
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "pme8-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "pme8-${run.id}/proj", ../project] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ${dir}/proj/pme8-${run.id}.txt" } } } }
+            - { anthropic: { text: "Inside seen for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Touch it for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch .*asks:(?:\x1b\[[0-9;:]*m|[ ])+not on your allowlist.*' }
+          excludes: { $.stdout_text: "writes outside the project" }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Inside seen for ${run.id}.*' }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "pme8-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exited: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
