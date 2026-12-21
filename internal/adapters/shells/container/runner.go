@@ -594,15 +594,25 @@ func shownPath(path string) string {
 func checkNotRepository(root string) error {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		if permission.SameName(filepath.Base(dir), ".git") {
-			return refuse("the session root %s is inside the git folder %s, which commands must not change; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s, which commands must not change; start Zest in the project's own folder", gitFolderRelation(root, dir, "the git folder", "a git folder"))
 		}
 		if looksLikeGitDir(dir) {
-			return refuse("the session root %s is inside %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
 		}
 		if filepath.Dir(dir) == dir {
 			return nil
 		}
 	}
+}
+
+func gitFolderRelation(root, dir, kind, itself string) string {
+	if dir == root {
+		return root + " is " + itself
+	}
+	if kind == "" {
+		return root + " is inside " + dir
+	}
+	return root + " is inside " + kind + " " + dir
 }
 
 func looksLikeGitDir(dir string) bool {

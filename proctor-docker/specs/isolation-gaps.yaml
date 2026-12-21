@@ -577,6 +577,6 @@ tables:
       - [isg-04-root-is-tmpdir, tmpdir, "a temporary or runtime folder"]
       - [isg-04-root-is-runtime-dir, runtime, "a temporary or runtime folder"]
       - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
-      - [isg-04-root-in-git-folder, in-git, "inside the git folder"]
-      - [isg-04-root-is-bare-repository, bare, "git treats as a repository folder"]
+      - [isg-04-root-in-git-folder, in-git, "in-git-${run.id}/.git is a git folder, which commands must not change"]
+      - [isg-04-root-is-bare-repository, bare, "bare-${run.id} is a folder, which git treats as a repository folder"]
 
