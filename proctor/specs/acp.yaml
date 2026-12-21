@@ -3378,3 +3378,57 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: acp-43-read-only-notice-before-prompt
+    name: a session that starts read-only says why in a notice right after session/new, before any prompt, as commands.md says
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a43-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a43-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { equal: { $.unmatched: 0 } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a43-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.title": "read-only mode is on, as --read-only says: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."}, "after": "new", "as": "reason"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a43-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a43-${run.id}/script.json", acp, --read-only], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.reason.params.update.severity: info
+            $.stderr_text: ""
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
