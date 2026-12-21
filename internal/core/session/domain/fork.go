@@ -38,12 +38,34 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 	return out
 }
 
-func ForkEntries(entries []Entry, at int64) []Entry {
+func ForkEntries(entries []Entry, at int64, undone string) []Entry {
 	var out []Entry
+	runs := map[string]bool{}
+	pending, later := "", ""
 	for _, e := range entries {
-		if e.Seq < at && e.Type != RecordForked && e.Type != RecordPolicyChanged {
-			out = append(out, e)
+		if e.Seq >= at {
+			if e.Type == RecordUndo && runs[e.Undo.ID] {
+				later = JoinNotices(later, e.Text)
+			}
+			continue
 		}
+		switch e.Type {
+		case RecordForked:
+			pending = e.Text
+			continue
+		case RecordPolicyChanged:
+			continue
+		case RecordUserMessage:
+			if e.ParentCallID == "" {
+				pending = ""
+			}
+		case RecordUndo:
+			pending = JoinNotices(pending, e.Text)
+		}
+		if e.RunID != "" {
+			runs[e.RunID] = true
+		}
+		out = append(out, e)
 	}
-	return out
+	return append(out, Entry{Type: RecordForked, Text: JoinNotices(JoinNotices(pending, later), undone)})
 }

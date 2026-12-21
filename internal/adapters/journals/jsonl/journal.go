@@ -50,10 +50,14 @@ func (j *Journal) append(e domain.Entry, sync bool) error {
 		j.broken = true
 		return err
 	}
+	e.Time = time.Now().UTC()
+	return j.write(e, sync)
+}
+
+func (j *Journal) write(e domain.Entry, sync bool) error {
 	e.Seq = j.seq + 1
 	e.ID = newRecordID()
 	e.ParentID = j.lastID
-	e.Time = time.Now().UTC()
 	line, err := encodeEntry(e)
 	if err != nil {
 		return fmt.Errorf("encode %s record: %w", e.Type, err)

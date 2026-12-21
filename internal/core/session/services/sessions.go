@@ -71,13 +71,12 @@ func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Ope
 	if err != nil {
 		return ports.Opened{}, err
 	}
-	now := time.Now().UTC()
 	loaded := make([]domain.Entry, len(entries))
 	for i, e := range entries {
-		e.Seq, e.ID, e.ParentID, e.Time = int64(i+1), "", "", now
+		e.Seq, e.ID, e.ParentID = int64(i+1), "", ""
 		loaded[i] = e
 	}
-	journal := &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, first: entries}
+	journal := &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, copied: entries}
 	return ports.Opened{Loaded: domain.Loaded{Header: header, Entries: loaded}, Journal: journal}, nil
 }
 

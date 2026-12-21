@@ -14,6 +14,7 @@ type lazyJournal struct {
 	store    ports.JournalStore
 	reserved ports.Reservation
 	header   domain.Header
+	copied   []domain.Entry
 	first    []domain.Entry
 	waiting  []domain.Entry
 	journal  ports.Journal
@@ -30,7 +31,7 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	if j.journal != nil {
 		return j.journal, nil
 	}
-	journal, err := j.reserved.Create(j.header)
+	journal, err := j.reserved.Create(j.header, j.copied)
 	if err != nil {
 		return nil, fmt.Errorf("creating the session journal: %w", err)
 	}

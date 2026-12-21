@@ -1012,3 +1012,242 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: fork-07-fork-after-undo
+    name: a fork from a prompt whose earlier task an /undo after that prompt took back tells the model so, with the files /fork <n> undo took back, so the copied history doesn't claim a file that is gone; a fork of that fork at the prompt that carried the note tells the model the same
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'one\\n' > one.txt" } } }
+            - { anthropic: { text: "Did one fork07 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'two\\n' > two.txt" } } }
+            - { anthropic: { text: "Did two fork07 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'three\\n' > three.txt" } } }
+            - { anthropic: { text: "Did three fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked again fork07 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork07-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "f7-${run.id}", "200", "50", "fork07-${run.id}", "fork07-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "First fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did one fork07 ${run.id}\..*\n / for commands.*' }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "Second fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did two fork07 ${run.id}\..*\n / for commands.*' }
+      - id: type-plan-two
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Task  +Second fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-two
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undid-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"Second fork07 ${run.id}\"\n  back as before: two.txt\n" }
+      - id: type-plan-one
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Task  +First fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-one
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undid-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"First fork07 ${run.id}\"\n  back as before: one.txt\n" }
+      - id: one-gone
+        do: files.read
+        with: { root: project, path: "fork07-${run.id}/one.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: type-third
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "Third fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-third
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-three
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Did three fork07 ${run.id}\..*\n / for commands.*' }
+      - id: journal-before
+        do: files.tree
+        with: { root: state, path: "keys/fork07-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: original-time
+        do: files.read
+        with: { root: state, path: "keys/fork07-${run.id}/sessions/${original}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"time":"[^"]+","type":"user_message","run_id":"[^"]+","text":"First fork07 ${run.id}".*' }
+        save: { first_time: { from: $.text, capture: '"time":"([^"]+)","type":"user_message","run_id":"[^"]+","text":"First fork07 ' } }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Second fork07 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 2 of ${original}\n  undid the file changes after it: three\.txt\n.*' }
+        save: { fork: { from: $.stdout_text, capture: '✓ forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) from' } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Forked answer fork07 ${run.id}\..*\n / for commands.*' }
+      - id: type-refork
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-refork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reforked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Second fork07 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+2\s+of\s+[^\n]*\n.*' }
+      - id: resend
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Forked again fork07 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            $.unmatched: 0
+            "$.entries[6].body.messages[0].content[0].text": "First fork07 ${run.id}"
+            "$.entries[6].body.messages[3].content[0].text": "Did one fork07 ${run.id}."
+            "$.entries[7].body.messages[3].content[0].text": "Did one fork07 ${run.id}."
+          length: { "$.entries[6].body.messages": 5, "$.entries[7].body.messages": 5 }
+          contains:
+            "$.entries[6].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\", so its file changes are gone. These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+            "$.entries[7].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\", so its file changes are gone. These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+      - id: fork-keeps-times
+        do: files.read
+        with: { root: state, path: "keys/fork07-${run.id}/sessions/${fork}.jsonl" }
+        expect:
+          contains: { $.text: '"time":"${first_time}","type":"user_message","run_id":' }

@@ -133,7 +133,7 @@ type Reservation struct {
 
 var _ ports.Reservation = (*Reservation)(nil)
 
-func (r *Reservation) Create(h domain.Header) (ports.Journal, error) {
+func (r *Reservation) Create(h domain.Header, copied []domain.Entry) (ports.Journal, error) {
 	if r.created || r.released {
 		return nil, fmt.Errorf("session %s is already created or released", r.id)
 	}
@@ -166,11 +166,22 @@ func (r *Reservation) Create(h domain.Header) (ports.Journal, error) {
 	if err := f.Sync(); err != nil {
 		return fail(fmt.Errorf("sync the session header: %w", err))
 	}
+	j := &Journal{file: f, lock: r.lock, id: r.id}
+	for _, e := range copied {
+		if err := j.write(e, false); err != nil {
+			return fail(fmt.Errorf("copy the forked records: %w", err))
+		}
+	}
+	if len(copied) > 0 {
+		if err := f.Sync(); err != nil {
+			return fail(fmt.Errorf("sync the forked records: %w", err))
+		}
+	}
 	if err := syncDir(r.store.dir); err != nil {
 		return fail(fmt.Errorf("sync the sessions folder: %w", err))
 	}
 	r.created = true
-	return &Journal{file: f, lock: r.lock, id: r.id}, nil
+	return j, nil
 }
 
 func (r *Reservation) Release() error {
