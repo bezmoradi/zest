@@ -474,16 +474,21 @@ func (m *model) pastLines(t pastText) func() []string {
 		return func() []string { return m.noticeLines(text) }
 	}
 	text := m.prose(t.text)
-	return func() []string {
-		th := m.th
-		lead := span{glyphAssistant + " ", th.assistant}
-		if t.kind == pastUser {
-			lead = span{glyphUser + " ", th.user}
+	if t.kind == pastAssistant {
+		blocks := parseBlocks(strings.Split(expandTabs(strings.Trim(text, "\n")), "\n"))
+		return func() []string {
+			lines := renderBlocks(blocks, m.th, max(m.width-2, 1), true)
+			if len(lines) > resumedLines {
+				lines = append(lines[:resumedLines], spans(span{ellipsis, m.th.muted}))
+			}
+			return m.answerGutter(true, lines)
 		}
+	}
+	return func() []string {
 		lines := wrapLines(text, m.width-2)
 		if len(lines) > resumedLines {
 			lines = append(lines[:resumedLines], ellipsis)
 		}
-		return gutter(lead, "  ", lines, th.muted)
+		return gutter(span{glyphUser + " ", m.th.user}, "  ", lines, m.th.muted)
 	}
 }

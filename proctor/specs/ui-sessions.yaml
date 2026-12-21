@@ -1537,3 +1537,44 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Small prompt uis18\n" }
           excludes: { $.stdout_text: "Huge prompt uis18" }
+
+  - id: uis-19-resumed-answer-markdown
+    name: a resumed session draws the Markdown of an earlier answer as it was drawn live, inline code without its backticks and strong text without its asterisks
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "I ran `ls -la` for ${run.id} and **it worked**." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: earlier
+        do: zest.run
+        with: { command: print-auto-sh-at, args: ["uis19-${run.id}", "List the files for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-exit=0" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "100", "30", "uis19-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n◆ I ran ls -la for ${run.id} and it worked.\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["`ls -la`", "**it worked**"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[0].content[0].text": "List the files for ${run.id}" }
