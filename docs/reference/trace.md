@@ -13,7 +13,7 @@ The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest 
 
 ## What a line holds
 
-Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call that started it, so the helper's work sits under that call. A record from inside a [`/review`](review.md) has `parent_call_id` too, though no call has that ID: `review-<n>` for the reviewer or adjudicator on row `<n>` of the review's panel, counting from 1, and `review-merge` for the merge. A message several of them send, such as a reviewer brief, is written once, under the first that sent it.
+Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call it answers (a follow-up's own call), so the helper's work sits under that call. A record from inside a [`/review`](review.md) has `parent_call_id` too, though no call has that ID: `review-<n>` for the reviewer or adjudicator on row `<n>` of the review's panel, counting from 1, and `review-merge` for the merge. A message several of them send, such as a reviewer brief, is written once, under the first that sent it.
 
 | `kind` | Written | Fields |
 |---|---|---|

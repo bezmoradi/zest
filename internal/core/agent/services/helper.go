@@ -60,7 +60,7 @@ func (rn *run) helper(h helperRun) *Runner {
 	}
 	cfg.LeftReadOnly = rn.readOnlyRun
 	if h.toolRecords && rn.deps.Journal != nil {
-		deps.Journal = toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
+		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
 	}
 	if h.filters {
 		deps.Outputs = rn.deps.Outputs
@@ -69,4 +69,13 @@ func (rn *run) helper(h helperRun) *Runner {
 		deps.Outputs, cfg.SavedOutput = rn.deps.Outputs, rn.cfg.SavedOutput
 	}
 	return NewRunner(deps, cfg)
+}
+
+func (r *Runner) nestUnder(callID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cfg.ParentCallID = callID
+	if j, ok := r.deps.Journal.(*toolJournal); ok {
+		j.parentCall = callID
+	}
 }

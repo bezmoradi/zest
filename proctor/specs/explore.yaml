@@ -1,6 +1,6 @@
 scenarios:
   - id: ex-01-answers
-    name: the explore tool answers one question in a fresh conversation of its own that offers only read and search, with no instructions block, using the session's model; the main conversation gets only the answer; the JSON Lines output and the journal hold the explore call and its answer but not the helper's reads; the helper's usage counts toward the run's cost
+    name: the explore tool answers one question in a fresh conversation of its own that offers only read and search, with no instructions block, using the session's model; the main conversation gets only the answer; the JSON Lines output holds the explore call and its answer but not the helper's reads, and the journal holds those reads only under the explore call; the helper's usage counts toward the run's cost
     steps:
       - id: fixture
         do: zest.run
@@ -72,7 +72,17 @@ scenarios:
           equal: { $.exists: true }
           matches:
             $.text: '(?s).*"type":"tool_requested"[^\n]*"tool":"explore","action":\{"kind":"explore","question":"Where is beta written for ${run.id}\?","helper":"explore-1"\}.*"type":"approval_resolved"[^\n]*"allowed":true,"source":"read-only".*beta is on line 2 of src/main\.txt for ${run.id}\..*'
-          excludes: { $.text: ['"tool":"search"', '"tool":"read"'] }
+        save:
+          ecid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","tool":"explore"' }
+          hcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"search"' }
+          rcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"read"' }
+      - id: journal-nested
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"tool_requested","run_id":"[^"]+","call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_requested","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}","tool":"search",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${ecid}",.*' }
+          contains: { $.text: '"call_id":"${rcid}","parent_call_id":"${ecid}","tool":"read"' }
+          excludes: { $.text: ['"call_id":"${hcid}","tool":"search"', '"call_id":"${rcid}","tool":"read"'] }
 
   - id: ex-02-read-only
     name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --autopilot; the helper still answers

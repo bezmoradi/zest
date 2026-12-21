@@ -155,6 +155,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			restartedAt = len(builder)
 		}
 		if e.ParentCallID != "" {
+			if err := checkParentCall(open, actions, e); err != nil {
+				return Resumed{}, err
+			}
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
 			}
@@ -405,6 +408,24 @@ func (n *nestedCalls) apply(e Entry) error {
 	}
 	if _, done := p.apply(e); done {
 		n.ended[key] = true
+	}
+	return nil
+}
+
+func checkParentCall(open *turn, requested map[string]Action, e Entry) error {
+	if open != nil {
+		if p, ok := open.state[e.ParentCallID]; ok {
+			if !p.HasAction {
+				return fmt.Errorf("%w: record %d (%s) names parent call %s before its tool_requested record", ErrDamaged, e.Seq, e.Type, e.ParentCallID)
+			}
+			if _, done := open.results[e.ParentCallID]; done {
+				return fmt.Errorf("%w: record %d (%s) comes after its parent call %s already has a result", ErrDamaged, e.Seq, e.Type, e.ParentCallID)
+			}
+			return nil
+		}
+	}
+	if _, ok := requested[e.ParentCallID]; ok {
+		return fmt.Errorf("%w: record %d (%s) comes after its parent call %s already has a result", ErrDamaged, e.Seq, e.Type, e.ParentCallID)
 	}
 	return nil
 }

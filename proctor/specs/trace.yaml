@@ -171,6 +171,59 @@ scenarios:
         expect:
           equal: { $.count: 4 }
 
+  - id: tr-03-explore-follow-up
+    name: in the trace, an explore follow-up's requests and tool calls carry the follow-up call's ID as their parent, not the ID of the call that opened the helper
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/tr03f-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Look around for ${run.id}" } } } }
+            - { anthropic: { text: "Nothing yet for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { helper: explore-1, question: "Search for ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "tr03f-${run.id}-none" } } } }
+            - { anthropic: { text: "Nothing found for ${run.id}." } }
+            - { anthropic: { text: "Followed up with a trace for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Explore twice with a trace for ${run.id}"], env: { ZEST_HOME: "${state}/tr03f-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save:
+          sid: "$.stdout_json.records[0].session_id"
+      - id: calls
+        do: files.read
+        with: { root: state, path: "tr03f-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"kind":"tool"[^\n]*"call_id":"[^"]+"[^\n]*"tool":"explore".*"kind":"tool"[^\n]*"call_id":"[^"]+"[^\n]*"tool":"explore".*' }
+        save:
+          first: { from: $.text, capture: '"kind":"tool"[^\n]*"call_id":"([^"]+)"[^\n]*"tool":"explore"' }
+          follow: { from: $.text, capture: '(?s)"kind":"tool"[^\n]*"tool":"explore".*"kind":"tool"[^\n]*"call_id":"([^"]+)"[^\n]*"tool":"explore"' }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "tr03f-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          matches:
+            $.text: '(?s).*"kind":"tool"[^\n]*"call_id":"${first}"[^\n]*"tool":"explore".*"kind":"request"[^\n]*"parent_call_id":"${follow}".*"kind":"tool"[^\n]*"parent_call_id":"${follow}"[^\n]*"tool":"search".*"kind":"tool"[^\n]*"call_id":"${follow}"[^\n]*"tool":"explore".*'
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
+
   - id: tr-04-resume-after-torn-line-and-rm
     name: resuming a traced session whose trace file ends in a torn line starts the new records on a line of their own, and zest sessions rm deletes the session's trace file with the session
     steps:

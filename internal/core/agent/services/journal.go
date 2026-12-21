@@ -55,7 +55,7 @@ type toolJournal struct {
 	parentCall string
 }
 
-func (j toolJournal) Append(e session.Entry) error {
+func (j *toolJournal) Append(e session.Entry) error {
 	if !e.Type.NestedCallRecord() {
 		return nil
 	}
@@ -63,7 +63,7 @@ func (j toolJournal) Append(e session.Entry) error {
 	return j.inner.Append(e)
 }
 
-func (j toolJournal) AppendSync(e session.Entry) error {
+func (j *toolJournal) AppendSync(e session.Entry) error {
 	if !e.Type.NestedCallRecord() {
 		return nil
 	}
@@ -71,7 +71,7 @@ func (j toolJournal) AppendSync(e session.Entry) error {
 	return j.inner.AppendSync(e)
 }
 
-func (toolJournal) Close() error {
+func (*toolJournal) Close() error {
 	return nil
 }
 

@@ -111,6 +111,7 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 		neverAsks:    domain.ExploreNeverAsks,
 		instructions: rn.deps.Instructions,
 		filters:      true,
+		toolRecords:  true,
 	})
 	rn.helpers.add(h)
 	return rn.ask(ctx, callID, h, a)
@@ -123,6 +124,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	limits := rn.budget.HelperLimits()
 	rn.usageMu.Unlock()
 	h.runner.SetLimits(rn.maxOutputTokens, limits)
+	h.runner.nestUnder(callID)
 	h.sink.start()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
 	sink := h.sink
