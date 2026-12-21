@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
@@ -34,7 +35,7 @@ func findSkills(ctx context.Context, root string, rules instructionRules) instru
 
 func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
 	found := findSkills(ctx, root, newInstructionRules(paths))
-	for _, notice := range found.Notices {
+	for _, notice := range append(slices.Clone(found.Notices), commandClashes(found)...) {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
 			return agentdomain.Skills{}, nil, fmt.Errorf("writing output: %w", err)
 		}
@@ -70,6 +71,21 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 		return agentdomain.Skills{}, nil, err
 	}
 	return out, commands, nil
+}
+
+func commandClashes(found instructions.Skills) []string {
+	var clashes []string
+	for _, s := range found.List {
+		if !s.Typable() || !tui.BuiltIn(s.Name) {
+			continue
+		}
+		why := "; the model can still load it"
+		if s.CommandOnly {
+			why = ", and as a command only, nothing can start it"
+		}
+		clashes = append(clashes, fmt.Sprintf("%s: /%s is Zest's own command, so this skill can't be started with it%s", s.Name, s.Name, why))
+	}
+	return clashes
 }
 
 type skillCommands struct {

@@ -76,6 +76,40 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": ["$ARGUMENTS", "Deploys for", "ARGUMENTS:"]
             "$.entries[3].body.messages[0].content[0].text": "Help skill body"
 
+  - id: skc-05-print-clash-notice
+    name: zest --print says on stderr, at start, that a skill named like a Zest command, such as help, can't be started with its name, as skills.md says notices appear at start and with --print, not only in /skills
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-clash"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: skill-file
+        do: files.read
+        with: { root: hostile, path: "skc-${run.id}-clash/home/.agents/skills/help/SKILL.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "name: help" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Clash noted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-clash", "Say something for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Clash noted for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: help: /help is Zest's own command, so this skill can't be started with it; the model can still load it\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
   - id: skc-02-journal
     name: the journal keeps the typed line beside the text sent, so --output jsonl and the journal show the typed line and a resumed session sends the same first message again
     steps:
