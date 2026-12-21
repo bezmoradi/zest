@@ -430,6 +430,10 @@ func (t RecordType) CallRecord() bool {
 	return false
 }
 
+func (t RecordType) NestedCallRecord() bool {
+	return t.CallRecord() || t == RecordExtensionRun || t == RecordExtensionIO
+}
+
 func (e Entry) ResultRecord() bool {
 	switch e.Type {
 	case RecordToolRejected, RecordNotRun, RecordToolCompleted:

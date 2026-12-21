@@ -379,8 +379,8 @@ type nestedCalls struct {
 }
 
 func (n *nestedCalls) apply(e Entry) error {
-	if !e.Type.CallRecord() {
-		return fmt.Errorf("%w: record %d (%s) names a parent call, which only a tool call's records may", ErrDamaged, e.Seq, e.Type)
+	if !e.Type.NestedCallRecord() {
+		return fmt.Errorf("%w: record %d (%s) names a parent call, which only the records of a tool call and of its extensions' runs may", ErrDamaged, e.Seq, e.Type)
 	}
 	key := e.ParentCallID + "\x00" + e.CallID
 	p, seen := n.calls[key]
@@ -391,6 +391,9 @@ func (n *nestedCalls) apply(e Entry) error {
 		return fmt.Errorf("%w: record %d requests call %s of %s a second time", ErrDamaged, e.Seq, e.CallID, e.ParentCallID)
 	case n.ended[key]:
 		return fmt.Errorf("%w: record %d (%s) comes after call %s of %s already has a result", ErrDamaged, e.Seq, e.Type, e.CallID, e.ParentCallID)
+	}
+	if !e.Type.CallRecord() {
+		return nil
 	}
 	if !seen {
 		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}

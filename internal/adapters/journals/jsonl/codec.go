@@ -304,7 +304,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 
 func encodeEntry(e domain.Entry) ([]byte, error) {
 	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
-	if e.Type.CallRecord() || e.Agent != "" {
+	if e.Type.NestedCallRecord() || e.Agent != "" {
 		w.ParentCall = e.ParentCallID
 	}
 	w.Agent = e.Agent
@@ -796,7 +796,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 	}
 	switch w.Agent {
 	case "":
-		if w.ParentCall != "" && !e.Type.CallRecord() {
+		if w.ParentCall != "" && !e.Type.NestedCallRecord() {
 			return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
 		}
 	case domain.AgentBuilder:

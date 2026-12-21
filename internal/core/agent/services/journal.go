@@ -56,7 +56,7 @@ type toolJournal struct {
 }
 
 func (j toolJournal) Append(e session.Entry) error {
-	if !e.Type.CallRecord() {
+	if !e.Type.NestedCallRecord() {
 		return nil
 	}
 	e.ParentCallID = j.parentCall
@@ -64,7 +64,7 @@ func (j toolJournal) Append(e session.Entry) error {
 }
 
 func (j toolJournal) AppendSync(e session.Entry) error {
-	if !e.Type.CallRecord() {
+	if !e.Type.NestedCallRecord() {
 		return nil
 	}
 	e.ParentCallID = j.parentCall
