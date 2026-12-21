@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -200,6 +201,10 @@ const (
 	ResultNotRun         ResultStatus = "not_run"
 	ResultOutcomeUnknown ResultStatus = "outcome_unknown"
 )
+
+func (s ResultStatus) Words() string {
+	return strings.ReplaceAll(string(s), "_", " ")
+}
 
 type Result struct {
 	Status       ResultStatus

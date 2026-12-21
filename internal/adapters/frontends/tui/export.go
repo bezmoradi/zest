@@ -299,7 +299,7 @@ func readRange(a session.Action) string {
 }
 
 func writeResult(b *strings.Builder, r session.Result, s contracts.Sanitizer) {
-	status := string(r.Status)
+	status := r.Status.Words()
 	if r.HasExitCode {
 		status += fmt.Sprintf(", exit %d", r.ExitCode)
 	}

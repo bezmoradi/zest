@@ -609,3 +609,85 @@ scenarios:
         with: { root: project, path: "e5-locked-${run.id}" }
         expect:
           equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+
+  - id: exp-006-results-in-words
+    name: /export writes each call's result in words, as for a call the tool-call limit kept from running, not the journal's raw status
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/exp06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/exp06-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo first-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo second-${run.id}" } } }
+            - { anthropic: { text: "Summary exp06 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "e6-${run.id}", "200", "50", "exp06-${run.id}", "exp06-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "e6-${run.id}", "Run two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "e6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Summary exp06 ${run.id}\..*\n / for commands.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "e6-${run.id}", "/export results.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "e6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exported the conversation to results.md" }
+      - id: file
+        do: files.read
+        with: { root: project, path: "exp06-${run.id}/results.md" }
+        expect:
+          contains: { $.text: ["\nResult: completed, exit 0\n", "\nResult: not run ("] }
+          excludes: { $.text: "not_run" }
