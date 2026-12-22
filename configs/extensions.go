@@ -165,10 +165,8 @@ func (d *userDecoder) extensionUse(where string, table map[string]any) (Extensio
 	if use.CheckTools, use.Check, err = d.kindTools(where, table, KindCommandCheck); err != nil {
 		return use, err
 	}
-	for _, name := range use.CheckTools {
-		if name != bashTool && !slices.ContainsFunc(d.user.Tools, func(t Tool) bool { return t.Name == name }) {
-			return use, d.err("%s: command_check tools names %q, which is neither bash nor a command tool of [[tools]]", where, name)
-		}
+	if err := use.CheckNames(d.user.Tools); err != nil {
+		return use, d.err("%s: %v", where, err)
 	}
 	for _, kind := range []struct {
 		name string
@@ -187,6 +185,25 @@ func (d *userDecoder) extensionUse(where string, table map[string]any) (Extensio
 		return use, d.err("%s: name at least one kind it is used for: output_filter = { tools = [...] }, command_check = { tools = [...] }, edit_check = {} or tool = {}", where)
 	}
 	return use, nil
+}
+
+func (u ExtensionUse) CheckNames(commandTools []Tool) error {
+	for _, kind := range []struct {
+		name  string
+		tools []string
+	}{{KindOutputFilter, u.FilterTools}, {KindCommandCheck, u.CheckTools}} {
+		for i, name := range kind.tools {
+			if slices.Contains(kind.tools[:i], name) {
+				return fmt.Errorf("%s.tools names %s twice", kind.name, Quote(name))
+			}
+		}
+	}
+	for _, name := range u.CheckTools {
+		if name != bashTool && !slices.ContainsFunc(commandTools, func(t Tool) bool { return t.Name == name }) {
+			return fmt.Errorf("command_check tools names %q, which is neither bash nor a command tool of [[tools]]", name)
+		}
+	}
+	return nil
 }
 
 func (d *userDecoder) kindTools(where string, table map[string]any, kind string) ([]string, bool, error) {
@@ -210,9 +227,6 @@ func (d *userDecoder) kindTools(where string, table map[string]any, kind string)
 		name, ok := item.(string)
 		if !ok || name == "" || !PrintableASCII(name) {
 			return nil, false, d.err("%s: %s.tools item %d must be a tool's exact name, such as \"bash\", got %s", where, kind, i+1, show(item))
-		}
-		if slices.Contains(tools, name) {
-			return nil, false, d.err("%s: %s.tools names %s twice", where, kind, Quote(name))
 		}
 		tools = append(tools, name)
 	}

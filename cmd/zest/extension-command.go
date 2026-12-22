@@ -292,6 +292,9 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 	if err != nil {
 		return addPlan{}, err
 	}
+	if err := use.CheckNames(cfg.User.Tools); err != nil {
+		return addPlan{}, m.refuse("%v", err)
+	}
 	if slices.ContainsFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name }) {
 		return addPlan{}, m.refuse("there is already an extension named %s; %s, or remove it first", name, m.words.otherName)
 	}

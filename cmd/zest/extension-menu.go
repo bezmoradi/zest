@@ -86,7 +86,7 @@ func (e extensionMenu) Inspect(ctx context.Context, path string) (tui.ExtensionM
 	return tui.ExtensionModule{Path: abs, Name: name, Kinds: kinds}, nil
 }
 
-func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.ExtensionPlan, error) {
+func addOptionsOf(add tui.ExtensionAdd) addOptions {
 	o := addOptions{name: add.Name, copy: add.Copy}
 	for _, k := range add.Kinds {
 		switch k {
@@ -100,9 +100,26 @@ func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.E
 			o.tool = true
 		}
 	}
+	return o
+}
+
+func (e extensionMenu) CheckTools(ctx context.Context, add tui.ExtensionAdd) error {
+	var out strings.Builder
+	cfg, err := e.manager(ctx, &out).config()
+	if err != nil {
+		return err
+	}
+	use, err := addOptionsOf(add).use()
+	if err != nil {
+		return err
+	}
+	return use.CheckNames(cfg.User.Tools)
+}
+
+func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.ExtensionPlan, error) {
 	var out strings.Builder
 	m := e.manager(ctx, &out)
-	plan, err := m.planAdd(add.Path, o)
+	plan, err := m.planAdd(add.Path, addOptionsOf(add))
 	if err != nil {
 		return tui.ExtensionPlan{}, err
 	}

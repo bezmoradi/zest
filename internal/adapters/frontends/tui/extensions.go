@@ -12,6 +12,7 @@ import (
 type Extensions interface {
 	List(ctx context.Context) (ExtensionList, error)
 	Inspect(ctx context.Context, path string) (ExtensionModule, error)
+	CheckTools(ctx context.Context, add ExtensionAdd) error
 	PlanAdd(ctx context.Context, add ExtensionAdd) (ExtensionPlan, error)
 	PlanPin(ctx context.Context, name, path string) (ExtensionPlan, error)
 	Turn(ctx context.Context, name string, on bool) (string, error)
@@ -92,7 +93,6 @@ const (
 	keysExtensionPath     = "The path of the .wasm module · Enter to go on · Esc to go back"
 	keysExtensionPinPath  = "The path of the new build · Enter to go on · Esc to go back"
 	keysExtensionName     = "The extension's name: lowercase letters, digits and hyphens · Enter to go on · Esc to go back"
-	keysExtensionTools    = "Tool names separated by commas, such as bash,read · Enter to go on · Esc to go back"
 	keysExtensionChecks   = "↑↓ to move · Enter to check or uncheck · Esc to go back"
 	keysExtensionList     = "↑↓ to move · Enter to choose · Esc to close"
 )
@@ -102,6 +102,11 @@ var kindLabels = map[string]string{
 	"command_check": "command_check: checks commands before they run",
 	"edit_check":    "edit_check: checks every edit before it is written",
 	"tool":          "tool: offers its tools to the model",
+}
+
+var toolsKeys = map[string]string{
+	"output_filter": "Tool names separated by commas, such as bash,read · Enter to go on · Esc to go back",
+	"command_check": "bash or the names of your command tools, separated by commas, such as bash · Enter to go on · Esc to go back",
 }
 
 var toolsTitles = map[string]string{
@@ -114,6 +119,7 @@ type extensionFlow struct {
 	entry   ExtensionEntry
 	module  ExtensionModule
 	add     ExtensionAdd
+	asked   string
 	tools   []string
 	plan    ExtensionPlan
 	lead    []string
@@ -513,7 +519,8 @@ func (m *model) nextTools() tea.Cmd {
 			}
 		})
 	}
-	m.extensionText(settingExtensionTools, toolsTitles[f.tools[0]], extensionToolsMax, "")
+	f.asked, f.tools = f.tools[0], f.tools[1:]
+	m.extensionText(settingExtensionTools, toolsTitles[f.asked], extensionToolsMax, "")
 	return nil
 }
 
@@ -595,12 +602,17 @@ func (m *model) extensionTyped(text string) tea.Cmd {
 		if len(tools) == 0 {
 			return nil
 		}
-		if f.tools[0] == "output_filter" {
-			f.add.FilterTools = tools
+		add := f.add
+		if f.asked == "output_filter" {
+			add.FilterTools = tools
 		} else {
-			f.add.CheckTools = tools
+			add.CheckTools = tools
 		}
-		f.tools = f.tools[1:]
+		if err := ext.CheckTools(m.parent, add); err != nil {
+			p.problem = m.sanitize(err.Error())
+			return nil
+		}
+		f.add = add
 		return m.nextTools()
 	}
 	return nil
@@ -619,7 +631,7 @@ func (m *model) extensionLines() []string {
 		case settingExtensionName:
 			keys = keysExtensionName
 		case settingExtensionTools:
-			keys = keysExtensionTools
+			keys = toolsKeys[f.asked]
 		}
 		lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
 		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
