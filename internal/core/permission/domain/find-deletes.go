@@ -52,6 +52,8 @@ var (
 		"post-update", "pre-applypatch", "pre-auto-gc", "pre-commit", "pre-merge-commit", "pre-push", "pre-rebase", "pre-receive", "prepare-commit-msg",
 		"push-to-checkout", "reference-transaction", "sendemail-validate", "update",
 	}
+	foldedGitNames = foldNames(gitOwnNames)
+
 	gitProbes = []string{
 		"", "/HEAD", "/config", "/index", "/packed-refs", "/hooks/pre-commit", "/objects/3f/9c1d2e", "/objects/pack/x.pack", "/refs/heads/main", "/logs/HEAD",
 	}
@@ -276,8 +278,9 @@ func removedBy(effort *Effort, words []string) (removal, bool) {
 }
 
 func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) bool {
+	names := map[string]bool{}
 	walk := func(at string, isStart, isFolder bool) findWalk {
-		w := findWalk{effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
+		w := findWalk{names: names, effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
 		w.either(surely)
 		if w.next < len(w.words) {
 			w.deletes = true
@@ -311,6 +314,7 @@ func startIsFound(expr []string) bool {
 }
 
 type findWalk struct {
+	names    map[string]bool
 	effort   *Effort
 	runs     map[int]findRun
 	words    []string
@@ -439,10 +443,19 @@ func (w *findWalk) matches(test, pattern string) verdict {
 		return maybe
 	case strings.Contains(pattern, `\`):
 		return maybe
-	case w.isStart, w.depth == 1, byName && !nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
+	case w.isStart, w.depth == 1, byName && !w.nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
 		return never
 	}
 	return maybe
+}
+
+func (w *findWalk) nameInGit(pattern string) bool {
+	inside, known := w.names[pattern]
+	if !known {
+		inside = !w.effort.Spend(len(foldedGitNames)) || nameInGit(pattern)
+		w.names[pattern] = inside
+	}
+	return inside
 }
 
 func gitFoldersFrom(start string) []string {
@@ -476,10 +489,18 @@ func replaceClasses(pattern string, with func(class string) string) string {
 	return b.String() + pattern
 }
 
+func foldNames(names []string) []string {
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = FoldName(name)
+	}
+	return out
+}
+
 func nameInGit(pattern string) bool {
 	folded := FoldName(pattern)
 	pattern = widened(folded)
-	if slices.ContainsFunc(gitOwnNames, func(name string) bool { return globMatches(pattern, FoldName(name)) }) {
+	if slices.ContainsFunc(foldedGitNames, func(name string) bool { return globMatches(pattern, name) }) {
 		return true
 	}
 	if strings.HasPrefix(folded, coreDumps) {

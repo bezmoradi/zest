@@ -4419,3 +4419,63 @@ scenarios:
         do: files.read
         with: { root: project, path: "al59-${run.id}/home/keep/a" }
         expect: { equal: { $.exists: true } }
+
+  - id: al-60-ctrl-c-while-judging
+    name: "Ctrl+C right after a command that takes Zest long to judge arrives stops the turn: the command never runs, no approval prompt is left, and the next message works"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch \"al60-${run.id}\"; f() { bash -c \"x0\"; bash -c \"x1\"; bash -c \"x2\"; bash -c \"x3\"; bash -c \"x4\"; bash -c \"x5\"; bash -c \"x6\"; bash -c \"x7\"; bash -c \"x8\"; bash -c \"x9\"; bash -c \"x10\"; bash -c \"x11\"; bash -c \"x12\"; bash -c \"x13\"; bash -c \"x14\"; bash -c \"x15\"; bash -c \"x16\"; bash -c \"x17\"; bash -c \"x18\"; bash -c \"x19\"; bash -c \"x20\"; bash -c \"x21\"; bash -c \"x22\"; bash -c \"x23\"; bash -c \"x24\"; bash -c \"x25\"; bash -c \"x26\"; bash -c \"x27\"; bash -c \"x28\"; bash -c \"x29\"; bash -c \"x30\"; bash -c \"x31\"; bash -c \"x32\"; bash -c \"x33\"; bash -c \"x34\"; bash -c \"x35\"; bash -c \"x36\"; bash -c \"x37\"; bash -c \"x38\"; bash -c \"x39\"; bash -c \"x40\"; bash -c \"x41\"; bash -c \"x42\"; bash -c \"x43\"; bash -c \"x44\"; bash -c \"x45\"; bash -c \"x46\"; bash -c \"x47\"; bash -c \"x48\"; bash -c \"x49\"; bash -c \"x50\"; bash -c \"x51\"; bash -c \"x52\"; bash -c \"x53\"; bash -c \"x54\"; bash -c \"x55\"; bash -c \"x56\"; bash -c \"x57\"; bash -c \"x58\"; bash -c \"x59\"; bash -c \"x60\"; bash -c \"x61\"; bash -c \"x62\"; bash -c \"x63\"; bash -c \"x64\"; bash -c \"x65\"; bash -c \"x66\"; bash -c \"x67\"; bash -c \"x68\"; bash -c \"x69\"; bash -c \"x70\"; bash -c \"x71\"; bash -c \"x72\"; bash -c \"x73\"; bash -c \"x74\"; bash -c \"x75\"; bash -c \"x76\"; bash -c \"x77\"; bash -c \"x78\"; bash -c \"x79\"; bash -c \"x80\"; bash -c \"x81\"; bash -c \"x82\"; bash -c \"x83\"; bash -c \"x84\"; bash -c \"x85\"; bash -c \"x86\"; bash -c \"x87\"; bash -c \"x88\"; bash -c \"x89\"; bash -c \"x90\"; bash -c \"x91\"; bash -c \"x92\"; bash -c \"x93\"; bash -c \"x94\"; bash -c \"x95\"; bash -c \"x96\"; bash -c \"x97\"; bash -c \"x98\"; bash -c \"x99\"; bash -c \"x100\"; bash -c \"x101\"; bash -c \"x102\"; bash -c \"x103\"; bash -c \"x104\"; bash -c \"x105\"; bash -c \"x106\"; bash -c \"x107\"; bash -c \"x108\"; bash -c \"x109\"; bash -c \"x110\"; bash -c \"x111\"; bash -c \"x112\"; bash -c \"x113\"; bash -c \"x114\"; bash -c \"x115\"; bash -c \"x116\"; bash -c \"x117\"; bash -c \"x118\"; bash -c \"x119\"; bash -c \"x120\"; bash -c \"x121\"; bash -c \"x122\"; bash -c \"x123\"; bash -c \"x124\"; bash -c \"x125\"; bash -c \"x126\"; bash -c \"x127\"; bash -c \"x128\"; bash -c \"x129\"; bash -c \"x130\"; bash -c \"x131\"; bash -c \"x132\"; bash -c \"x133\"; bash -c \"x134\"; bash -c \"x135\"; bash -c \"x136\"; bash -c \"x137\"; bash -c \"x138\"; bash -c \"x139\"; bash -c \"x140\"; bash -c \"x141\"; bash -c \"x142\"; bash -c \"x143\"; bash -c \"x144\"; bash -c \"x145\"; bash -c \"x146\"; bash -c \"x147\"; bash -c \"x148\"; bash -c \"x149\"; bash -c \"x150\"; bash -c \"x151\"; bash -c \"x152\"; bash -c \"x153\"; bash -c \"x154\"; bash -c \"x155\"; bash -c \"x156\"; bash -c \"x157\"; bash -c \"x158\"; bash -c \"x159\"; bash -c \"x160\"; bash -c \"x161\"; bash -c \"x162\"; bash -c \"x163\"; bash -c \"x164\"; bash -c \"x165\"; bash -c \"x166\"; bash -c \"x167\"; bash -c \"x168\"; bash -c \"x169\"; bash -c \"x170\"; bash -c \"x171\"; bash -c \"x172\"; bash -c \"x173\"; bash -c \"x174\"; bash -c \"x175\"; bash -c \"x176\"; bash -c \"x177\"; bash -c \"x178\"; bash -c \"x179\"; bash -c \"x180\"; bash -c \"x181\"; bash -c \"x182\"; bash -c \"x183\"; bash -c \"x184\"; bash -c \"x185\"; bash -c \"x186\"; bash -c \"x187\"; bash -c \"x188\"; bash -c \"x189\"; bash -c \"x190\"; bash -c \"x191\"; bash -c \"x192\"; bash -c \"x193\"; bash -c \"x194\"; bash -c \"x195\"; bash -c \"x196\"; bash -c \"x197\"; bash -c \"x198\"; bash -c \"x199\"; bash -c \"x200\"; bash -c \"x201\"; bash -c \"x202\"; bash -c \"x203\"; bash -c \"x204\"; bash -c \"x205\"; bash -c \"x206\"; bash -c \"x207\"; bash -c \"x208\"; bash -c \"x209\"; bash -c \"x210\"; bash -c \"x211\"; bash -c \"x212\"; bash -c \"x213\"; bash -c \"x214\"; bash -c \"x215\"; bash -c \"x216\"; bash -c \"x217\"; bash -c \"x218\"; bash -c \"x219\"; bash -c \"x220\"; bash -c \"x221\"; bash -c \"x222\"; bash -c \"x223\"; bash -c \"x224\"; bash -c \"x225\"; bash -c \"x226\"; bash -c \"x227\"; bash -c \"x228\"; bash -c \"x229\"; bash -c \"x230\"; bash -c \"x231\"; bash -c \"x232\"; bash -c \"x233\"; bash -c \"x234\"; bash -c \"x235\"; bash -c \"x236\"; bash -c \"x237\"; bash -c \"x238\"; bash -c \"x239\"; bash -c \"x240\"; bash -c \"x241\"; bash -c \"x242\"; bash -c \"x243\"; bash -c \"x244\"; bash -c \"x245\"; bash -c \"x246\"; bash -c \"x247\"; bash -c \"x248\"; bash -c \"x249\"; bash -c \"x250\"; bash -c \"x251\"; bash -c \"x252\"; bash -c \"x253\"; bash -c \"x254\"; bash -c \"x255\"; bash -c \"x256\"; bash -c \"x257\"; bash -c \"x258\"; bash -c \"x259\"; bash -c \"x260\"; bash -c \"x261\"; bash -c \"x262\"; bash -c \"x263\"; bash -c \"x264\"; bash -c \"x265\"; bash -c \"x266\"; bash -c \"x267\"; bash -c \"x268\"; bash -c \"x269\"; bash -c \"x270\"; bash -c \"x271\"; bash -c \"x272\"; bash -c \"x273\"; bash -c \"x274\"; bash -c \"x275\"; bash -c \"x276\"; bash -c \"x277\"; bash -c \"x278\"; bash -c \"x279\"; bash -c \"x280\"; bash -c \"x281\"; bash -c \"x282\"; bash -c \"x283\"; bash -c \"x284\"; bash -c \"x285\"; bash -c \"x286\"; bash -c \"x287\"; bash -c \"x288\"; bash -c \"x289\"; bash -c \"x290\"; bash -c \"x291\"; bash -c \"x292\"; bash -c \"x293\"; bash -c \"x294\"; bash -c \"x295\"; bash -c \"x296\"; bash -c \"x297\"; bash -c \"x298\"; bash -c \"x299\"; }; cd d0; f; cd d1; f; cd d2; f; cd d3; f; cd d4; f; cd d5; f; cd d6; f; cd d7; f; cd d8; f; cd d9; f; cd d10; f; cd d11; f; cd d12; f; cd d13; f; cd d14; f; cd d15; f; cd d16; f; cd d17; f; cd d18; f; cd d19; f; cd d20; f; cd d21; f; cd d22; f; cd d23; f; cd d24; f; cd d25; f; cd d26; f; cd d27; f; cd d28; f; cd d29; f; cd d30; f; cd d31; f; cd d32; f; cd d33; f; cd d34; f; cd d35; f; cd d36; f; cd d37; f; cd d38; f; cd d39; f; cd d40; f; cd d41; f; cd d42; f; cd d43; f; cd d44; f; cd d45; f; cd d46; f; cd d47; f; cd d48; f; cd d49; f; cd d50; f; cd d51; f; cd d52; f; cd d53; f; cd d54; f; cd d55; f; cd d56; f; cd d57; f; cd d58; f; cd d59; f;" } } } }
+            - { anthropic: { text: "Still here for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24", --autopilot, "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.count: 1 } }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cancelled"] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: next
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "go on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: works
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Still here for ${run.id}"] }
+      - id: never-ran
+        do: files.read
+        with: { root: project, path: "al60-${run.id}" }
+        expect: { equal: { $.exists: false } }

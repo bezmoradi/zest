@@ -183,7 +183,11 @@ func (s Spot) CallHold(commands []Call) string {
 		if Unread(call.Words[0]) {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
-		if hold := s.commandHold(ProgramKey(call.Words[0]), call); hold != "" {
+		hold := s.commandHold(ProgramKey(call.Words[0]), call)
+		if s.Effort.Spent() {
+			return HoldExhausted
+		}
+		if hold != "" {
 			return hold
 		}
 	}
