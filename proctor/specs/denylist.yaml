@@ -1362,6 +1362,63 @@ scenarios:
             "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
 
+  - id: dn-22-unread-words-names-and-length
+    name: "permissions.deny also refuses a denied command written beside a variable in eval or bash -c, in mapfile -C however it is spelled, behind an alias and under any Homebrew g-name, but not gunzip for unzip"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn22-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }, { prefix = [\"chmod\"] }, { prefix = [\"unzip\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn22-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rm" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "eval rm dn22-${run.id} $NOTHING" } } }
+                  - { tool_use: { name: bash, input: { command: "eval \"rm dn22-${run.id} $NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c \"rm \\\"$NOTHING\\\" dn22-${run.id}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "mapfile -tC 'rm dn22-${run.id}' -c1 x < /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "alias r=rm; r dn22-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "uv --directory run run rm dn22-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "gchmod 700 dn22-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "gunzip dn22-${run.id}.gz" } } }
+            - { anthropic: { text: "Spellings checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the spellings for ${run.id}"], env: { ZEST_HOME: "${state}/dn22-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Spellings checked for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"chmod\"] } in permissions.deny refused this command, so it never ran."
+          contains:
+            "$.entries[1].body.messages[2].content[7].content": "no-approval-channel"
+
   - id: dn-23-too-long-to-check
     name: permissions.deny refuses at once a command too long or too nested for Zest to check, and tells the model to split it
     steps:

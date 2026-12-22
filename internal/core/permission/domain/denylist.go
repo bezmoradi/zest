@@ -12,6 +12,8 @@ var DenyNestingDetail = "more than " + strconv.Itoa(MaxShellDepth) + " nested sh
 
 const DenyEffortDetail = "a command too long or too nested to check"
 
+var ownPrograms = []string{"gcc", "gunzip", "gzip"}
+
 var gnuTools = []string{
 	"cp", "dd", "env", "find", "install", "ln", "mv", "nice", "nohup", "rm", "rmdir", "sed", "shred", "tee", "time", "timeout", "truncate", "unlink", "xargs",
 }
@@ -31,11 +33,22 @@ func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 	}
 	for _, words := range calls {
 		named := withFoldedProgram(words)
-		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) }); at >= 0 {
+		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) || e.Matches(withoutHomebrewName(named)) }); at >= 0 {
 			return entries[at], true
 		}
 	}
 	return Entry{}, false
+}
+
+func withoutHomebrewName(words []string) []string {
+	if len(words) == 0 || slices.Contains(ownPrograms, words[0]) {
+		return words
+	}
+	tool, ok := strings.CutPrefix(words[0], "g")
+	if !ok || tool == "" {
+		return words
+	}
+	return append([]string{tool}, words[1:]...)
 }
 
 func withFoldedProgram(words []string) []string {
