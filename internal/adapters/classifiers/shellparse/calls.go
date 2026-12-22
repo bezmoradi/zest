@@ -1,6 +1,7 @@
 package shellparse
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -255,7 +256,7 @@ func (w *walker) redirected(r *syntax.Redirect, stdin domain.Origin) (domain.Ori
 		if fromProcess(r.Word) {
 			return domain.Origin{Kind: w.origin(r.Word).Kind}, true
 		}
-		if number, ok := strings.CutPrefix(w.value(r.Word), "/dev/fd/"); ok {
+		if number, ok := strings.CutPrefix(path.Clean(w.value(r.Word)), "/dev/fd/"); ok {
 			return w.openFile(number, stdin), true
 		}
 	case syntax.DplIn:

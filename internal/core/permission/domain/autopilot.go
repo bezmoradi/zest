@@ -239,11 +239,11 @@ func (s Spot) commandHold(name string, call Call) string {
 		}
 		return s.writesHold(writeTargets(name, args), call)
 	case slices.Contains(shells, name):
-		script, ok := shellScript(args)
-		if ok && (Unread(script) || openFile(script)) || slices.Contains(foreignShells, name) && takesShellText(args) {
+		run := readShell(name, args)
+		if Unread(run.script) || openFile(run.script) || slices.Contains(foreignShells, name) && (run.command || len(run.texts) > 0) {
 			return HoldOn(HoldUnreadCommand, shown(words))
 		}
-		if (call.Stdin.Kind != InputNone || fed) && shellReadsInput(args) {
+		if (call.Stdin.Kind != InputNone || fed) && run.readsInput() {
 			return HoldOn(HoldStdinScript, shown(words))
 		}
 	}
@@ -273,13 +273,6 @@ func operands(args []string) []string {
 
 func deletesOnly(name string, args []string) bool {
 	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
-}
-
-func takesShellText(args []string) bool {
-	return slices.ContainsFunc(args, func(a string) bool {
-		option, _, _ := strings.Cut(a, "=")
-		return slices.Contains(shellLongTexts, option) || shortFlag(a, 'c') || shortFlag(a, 'C')
-	})
 }
 
 func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
@@ -582,38 +575,6 @@ func ddTargets(args []string) []string {
 	return out
 }
 
-func shellScript(args []string) (string, bool) {
-	for _, a := range args {
-		switch {
-		case a == "-c" || a == "-s" || shortFlag(a, 'c') || shortFlag(a, 's'):
-			return "", false
-		case a == "--":
-			continue
-		case strings.HasPrefix(Written(a), "-") || strings.HasPrefix(Written(a), "+"):
-			continue
-		}
-		return a, true
-	}
-	return "", false
-}
-
-func shellReadsInput(args []string) bool {
-	for _, a := range args {
-		switch {
-		case a == "-s":
-			return true
-		case shortFlag(a, 'c'):
-			return false
-		case a == "--" || slices.Contains(stdinNames, a):
-			return true
-		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+"):
-			continue
-		}
-		return false
-	}
-	return true
-}
-
 func (s Spot) WriteHold(w Write) string {
 	if Unread(w.Path) {
 		return ""
@@ -701,10 +662,10 @@ func PipeHold(steps []Step) string {
 			if command.runByUV() {
 				name = "uv"
 			}
-			if slices.Contains(shells, name) {
+			if run := readShell(name, command.Words[1:]); slices.Contains(shells, name) && (run.command && command.Args.Kind == InputDownload || run.readsInput() && !Unread(run.script)) {
 				return HoldOn(HoldDownloadShell, from.By+" | "+name)
 			}
-			if p, ok := command.program(); ok && p.fromInput {
+			if p, ok := command.program(); ok && p.fromInput && !Unread(p.script) {
 				return HoldOn(HoldDownloadProgram, from.By+" | "+name)
 			}
 		}

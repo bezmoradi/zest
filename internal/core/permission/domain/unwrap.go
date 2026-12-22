@@ -354,57 +354,81 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	return open
 }
 
-func (u *unwrapper) shell(name string, call Call) {
-	words := call.Words
-	command := false
-	call.KeepsTraps = call.KeepsTraps || KeepsTraps(words)
-	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(words, lastStageOption)
-	i := 1
-	for ; i < len(words); i++ {
-		word := words[i]
+type shellRun struct {
+	texts   []string
+	script  string
+	at      int
+	command bool
+	input   bool
+}
+
+func (r shellRun) readsInput() bool {
+	return !r.command && (r.input || !NamesFile(r.script))
+}
+
+func readShell(name string, args []string) shellRun {
+	var r shellRun
+	for ; r.at < len(args); r.at++ {
+		word := args[r.at]
 		if word == "--" || word == "-" {
-			i++
+			r.at++
 			break
 		}
 		if strings.HasPrefix(word, "--") {
 			option, text, attached := strings.Cut(word, "=")
 			switch {
 			case slices.Contains(shellLongTexts, option) && attached:
-				u.script(call.script(text))
+				r.texts = append(r.texts, text)
 			case slices.Contains(shellLongTexts, option):
-				i++
-				u.script(call.script(wordAt(words, i)))
+				r.at++
+				r.texts = append(r.texts, wordAt(args, r.at))
 			case slices.Contains(shellLongValues, word):
-				i++
+				r.at++
 			}
 			continue
 		}
-		if len(word) < 2 || (word[0] != '-' && word[0] != '+') {
+		if len(word) < 2 || word[0] != '-' && word[0] != '+' {
 			break
 		}
 		for _, letter := range word[1:] {
 			switch letter {
 			case 'c':
-				command = true
+				r.command = true
+			case 's':
+				r.input = true
 			case 'o', 'O':
-				i++
+				r.at++
 			case 'C':
 				if name == "fish" {
-					i++
-					u.script(call.script(wordAt(words, i)))
+					r.at++
+					r.texts = append(r.texts, wordAt(args, r.at))
 				}
 			}
 		}
 	}
-	if !command {
+	if !r.command {
+		r.script = wordAt(args, r.at)
+	}
+	return r
+}
+
+func (u *unwrapper) shell(name string, call Call) {
+	args := call.Words[1:]
+	call.KeepsTraps = call.KeepsTraps || KeepsTraps(args)
+	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(args, lastStageOption)
+	run := readShell(name, args)
+	for _, text := range run.texts {
+		u.script(call.script(text))
+	}
+	if !run.command {
 		return
 	}
-	if i >= len(words) {
+	if run.at >= len(args) {
 		u.out.Commands[len(u.out.Commands)-1].Open = true
 		return
 	}
-	call.Context = call.Holding(PositionalValues, call.origin(words[i+1:]))
-	u.script(call.script(words[i]))
+	call.Context = call.Holding(PositionalValues, call.origin(args[run.at+1:]))
+	u.script(call.script(args[run.at]))
 }
 
 func (c Call) origin(words []string) Origin {

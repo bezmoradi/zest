@@ -27,7 +27,7 @@ func (w *walker) stmtReads(s *syntax.Stmt) bool {
 		return len(s.Redirs) > 0 && !hasOwn
 	}
 	if call, ok := s.Cmd.(*syntax.CallExpr); ok {
-		return w.substitutionReads(call) || !hasOwn && w.callReads(call)
+		return w.substitutionReads(call) || !hasOwn && (len(call.Assigns) > 0 && len(call.Args) > 0 || w.callReads(call))
 	}
 	return !hasOwn && w.commandReads(s.Cmd)
 }
@@ -40,7 +40,7 @@ func (w *walker) givesInput(r *syntax.Redirect) bool {
 	case syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
 		return true
 	case syntax.RdrIn:
-		return fromProcess(r.Word) || !domain.NamesInput(w.value(r.Word))
+		return fromProcess(r.Word) || domain.NamesFile(w.value(r.Word))
 	}
 	return false
 }

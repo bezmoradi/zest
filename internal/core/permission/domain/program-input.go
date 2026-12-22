@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"path"
 	"slices"
 	"strings"
 )
@@ -56,9 +57,7 @@ var (
 		"pipx":      {exact: true, long: table(map[option][]string{optCode: {"spec"}, optValue: {"python", "pip-args", "index-url", "with", "backend"}}), runs: []string{"run"}},
 		"osascript": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ls")})},
 	}
-	openFileFolders = []string{"/dev/fd/", "/proc/self/fd/"}
-
-	stdinNames = []string{"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
+	openFileFolders = []string{"/dev/fd", "/proc/self/fd"}
 )
 
 func programHold(name string, call Call) string {
@@ -77,7 +76,7 @@ func programHold(name string, call Call) string {
 	switch {
 	case slices.ContainsFunc(p.code, downloaded), slices.ContainsFunc(p.code, isWebAddress), isWebAddress(p.script):
 		return HoldOn(HoldDownloadProgram, shown(words))
-	case openFile(p.script), Unread(p.script) && (spellsInput(p.script) && call.Stdin.Kind >= InputHidden || strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
+	case openFile(p.script), Unread(p.script) && (p.fromInput && call.Stdin.Kind >= InputHidden || strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
 		return HoldOn(HoldUnreadCommand, shown(words))
 	case call.Stdin.Kind >= InputHidden && p.fromInput:
 		return HoldOn(HoldStdinProgram, shown(words))
@@ -95,14 +94,15 @@ func sourceHold(call Call) string {
 		return ""
 	case Unread(args[0]), openFile(args[0]):
 		return HoldOn(HoldUnreadCommand, shown(call.Words))
-	case call.Stdin.Kind != InputNone && slices.Contains(stdinNames, args[0]):
+	case call.Stdin.Kind != InputNone && !NamesFile(args[0]):
 		return HoldOn(HoldStdinScript, shown(call.Words))
 	}
 	return ""
 }
 
 func openFile(name string) bool {
-	return !slices.Contains(stdinNames, name) && slices.ContainsFunc(openFileFolders, func(folder string) bool { return strings.HasPrefix(name, folder) })
+	folder, number := path.Split(path.Clean(FoldName(name)))
+	return number != "0" && slices.Contains(openFileFolders, path.Clean(folder))
 }
 
 func (c Call) program() (program, bool) {
@@ -117,7 +117,7 @@ func (c Call) program() (program, bool) {
 }
 
 func (c Call) runByUV() bool {
-	return len(c.Wrapper) > 0 && ProgramKey(c.Wrapper[0]) == "uv" && (slices.Contains(stdinNames, c.Words[0]) || isWebAddress(c.Words[0]))
+	return len(c.Wrapper) > 0 && ProgramKey(c.Wrapper[0]) == "uv" && (!NamesFile(c.Words[0]) || isWebAddress(c.Words[0]))
 }
 
 func isWebAddress(word string) bool {
@@ -160,7 +160,7 @@ func (in interpreter) reads(args []string) program {
 				return p
 			}
 			p.script = args[i]
-			p.fromInput = slices.Contains(stdinNames, word)
+			p.fromInput = !NamesFile(args[i])
 			return p
 		}
 		found, width := in.read(words, i)
