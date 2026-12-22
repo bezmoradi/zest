@@ -306,10 +306,9 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	u := rn.dueUpdate()
-	blocks := u.text
+	u := rn.dueUpdate(time.Now())
+	blocks := domain.Blocks(domain.DateNote(u.date), u.text)
 	if rn.resendBlocks {
-		u.date = rn.dueDate(time.Now())
 		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), domain.DateNote(u.date), u.text, session.RequestBlock(rn.asked))
 	}
 	if blocks != "" {

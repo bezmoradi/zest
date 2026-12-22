@@ -344,6 +344,13 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: with a real key, ask a question that makes the model think. Then `/read-only on` and ask it to run `ls`; `/read-only off` and ask again; turn the Builder row of `/settings` on and ask for a small change. Quit, run `zest config set web.enabled false`, then `zest --continue` and ask it to search the web, then ask once more; set it back to `true`, continue again and ask for the search. Then set it to `false` once more, continue, send a prompt, run `/compact` and ask for a search; look at the `raw` of the session file's last `compaction` record. Quit, set it to `true`, continue and ask for the search, then run `/compact` again and send one more prompt. Last, in the session file's header change one word of `system`, and `zest --continue` with one more prompt.
 - Expected: no request fails. In read-only mode nothing runs and the answer says why. With web access off no search line shows, and the answer says it can't search; once back on, a search runs. The same holds after `/compact`: no request fails, web access stays off until it is turned on, and then a search runs. The first `compaction` record's `raw` has a `tool_changes` list with a `tool_removal` for `web_search` and for `web_fetch`; if it has none, note that. After the edited header a notice says that the API refused the conversation's earlier thinking and that Zest sends it again without it, the answer comes, and the next prompt gives no such notice.
 
+### HC-304: A watched command that ends after midnight
+
+`apo-56` in `proctor/specs/append-only.yaml` checks `/retry` in a session from an earlier day. A run that a watched command starts takes the same way, but it needs a session open over midnight.
+
+- Steps: shortly before midnight, with `--trace` on, ask Zest to start `sleep 900; exit 3` in the background and to watch it, and send nothing more. Wait until after midnight for the command to end.
+- Expected: Zest says that the command ended and the model answers. In the trace, the request of that run ends with the news of the command and, after it, `Zest note: today is <the new date>.`; the screen shows no such line, and the next prompt's request says no date again.
+
 ## Update checks
 
 `proctor/specs/update.yaml` runs `zest update` against the GitHub simulator over http, which serves stand-in archives and answers each asset download with a redirect to its own host. GitHub's real asset host, its TLS and a real Zest binary are covered only here.

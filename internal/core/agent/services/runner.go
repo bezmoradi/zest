@@ -371,9 +371,8 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
-	update := rn.dueUpdate()
 	now := time.Now()
-	update.date = rn.dueDate(now)
+	update := rn.dueUpdate(now)
 	dated := cmp.Or(rn.reopenedNote(now), domain.DateNote(update.date))
 	var notes []string
 	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote()} {

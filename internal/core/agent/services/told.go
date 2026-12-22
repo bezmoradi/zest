@@ -35,8 +35,8 @@ func (rn *run) webNow() bool {
 	return conversation.WebNow(rn.messages, rn.cfg.WebDeclared)
 }
 
-func (rn *run) dueUpdate() update {
-	var u update
+func (rn *run) dueUpdate(now time.Time) update {
+	u := update{date: rn.dueDate(now)}
 	var modeText, webText string
 	told := rn.told()
 	web := rn.webNow()
