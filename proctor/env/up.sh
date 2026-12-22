@@ -29,9 +29,10 @@ for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-pr
 done
 
 printf 'loopback\n' >"$home/topology"
-mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/bin"
+mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/docs" "$home/run/bin"
 cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$home/bin/"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
+cp "$checkout/docs/guides/install.md" "$home/run/docs/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 rm -rf "$home/run/wasm"

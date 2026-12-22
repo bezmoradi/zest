@@ -66,8 +66,9 @@ if [ -n "${ZEST_VM_SHARE:-}" ]; then
 	printf '%s\n' "$root" >"$home/vm-root"
 fi
 run="$root/run"
-mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
+mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/docs" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
+cp "$checkout/docs/guides/install.md" "$run/docs/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"

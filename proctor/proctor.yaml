@@ -372,12 +372,16 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $2 in '' | *[!A-Za-z0-9._-]*) echo "scratch-home: not a plain name: $2" >&2; exit 64;; esac;
-              HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "scratch-home: not a plain name: $2" >&2; exit 64;; esac;
+              guide="$PWD/../docs/install.md"; HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
               z="$HOME/.local/bin/zest"; config="$HOME/.config/zest"; if [ "$(uname -s)" = Darwin ]; then config="$HOME/.zest"; fi;
               case $1 in
               use) cp "$(command -v zest)" "$z"; chmod 700 "$z"; mkdir -p "$config"; echo proctor-dummy-key-not-a-secret >"$config/api-key"; exec "$z" --print --autopilot "$3";;
-              uninstall) "$z" config path; rm ~/.local/bin/zest; if [ "$(uname -s)" = Darwin ]; then rm -r ~/.zest; else rm -r ~/.config/zest ~/.local/state/zest; fi;;
+              list) find "$HOME" -type f;;
+              uninstall) os=3; if [ "$(uname -s)" = Darwin ]; then os=2; fi;
+              steps=$(awk -v os="$os" '/^## /{on=($0=="## Uninstall")} !on{next} /^```sh$/{n++; code=1; next} /^```$/{code=0; next} code && (n==1 || n==os)' "$guide");
+              case $steps in *"rm ~/.local/bin/zest"*"rm -r ~/"*) ;; *) echo "scratch-home: the guide's Uninstall section doesn't hold the commands: $steps" >&2; exit 65;; esac;
+              PATH="$HOME/.local/bin:$PATH" sh -euc "$steps";;
               *) echo "scratch-home: unknown operation $1" >&2; exit 64;;
               esac
             - scratch-home

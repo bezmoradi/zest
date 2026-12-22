@@ -311,7 +311,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest, "$.entries[2].path": /repos/bezmoradi/zest/releases/latest }
 
   - id: rel-08-uninstall-leaves-nothing
-    name: "after a run with a key file, a session, a command's edit and the undo snapshots, the commands of the uninstall guide leave nothing of Zest in the home folder: only the skills folder the guide names and the user's own project"
+    name: "after a run with a key file, a session, a command's edit and the undo snapshots, the commands of the uninstall guide, read from the guide itself, leave nothing of Zest in the home folder: only the skills folder the guide names and the user's own project"
     steps:
       - id: skill
         do: zest.run
@@ -338,9 +338,12 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
       - id: in-place
-        do: files.tree
-        with: { root: state, path: "rel08-${run.id}" }
-        expect: { at_least: { $.count: 6 } }
+        do: zest.run
+        with: { command: scratch-home, args: [list, "rel08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/.local/bin/zest\n", "zest/api-key\n", "zest/snapshots/"] }
+          matches: { $.stdout_text: '(?s).*zest/sessions/[^/\n]+\.jsonl\n.*' }
       - id: uninstall
         do: zest.run
         with: { command: scratch-home, args: [uninstall, "rel08-${run.id}", "-"] }
