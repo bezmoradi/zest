@@ -175,6 +175,19 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-stopped-when-full:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-at-home:
           program: /bin/sh
           args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]

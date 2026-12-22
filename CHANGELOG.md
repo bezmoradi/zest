@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With `--print`, a run stopped with Ctrl+C whose records can't be saved ends with `zest: run ended: cancelled:` and the reason; before, it said `cancelled: cancelled`.
 - An error that names a session ID, an MCP name or an extension name with a hidden character shows the character's escape once, such as `\u202e`; before, it was escaped twice.
 - An `/undo` that puts files back but can't be saved says that the model won't know of it.
 - In an editor over ACP, a cancelled run whose records can't be saved says why in a warning, and `logs/zest.log` has the reason for every run that couldn't be saved.
