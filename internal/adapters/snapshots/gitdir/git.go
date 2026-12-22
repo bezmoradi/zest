@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -52,6 +53,8 @@ type git struct {
 	gitDir  string
 	root    string
 	environ []string
+
+	foldsCase bool
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {
@@ -86,10 +89,11 @@ func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, er
 }
 
 func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
-	full := make([]string, 0, 2*len(fixedSettings)+len(args))
+	full := make([]string, 0, 2*len(fixedSettings)+2+len(args))
 	for _, s := range fixedSettings {
 		full = append(full, "-c", s)
 	}
+	full = append(full, "-c", "core.ignoreCase="+strconv.FormatBool(g.foldsCase))
 	full = append(full, args...)
 	cmd := exec.CommandContext(ctx, g.path, full...)
 	cmd.Dir = g.root

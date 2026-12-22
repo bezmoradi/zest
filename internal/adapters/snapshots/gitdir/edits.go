@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -15,7 +16,7 @@ import (
 func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, changed map[string]domain.PathChange) (map[string]bool, []string, error) {
 	byKey := map[string][]string{}
 	for name := range changed {
-		byKey[name] = append(byKey[name], name)
+		byKey[g.key(name)] = append(byKey[g.key(name)], name)
 	}
 	edited := map[string]bool{}
 	notCovered := map[string]string{}
@@ -24,7 +25,7 @@ func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, ch
 		if !inside {
 			name = file
 		}
-		if names := byKey[name]; inside && len(names) > 0 {
+		if names := byKey[g.key(name)]; inside && len(names) > 0 {
 			for _, name := range names {
 				edited[name] = true
 			}
@@ -49,7 +50,7 @@ func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, ch
 	}
 	var names []string
 	for name, file := range notCovered {
-		if covered[name] {
+		if covered[g.key(name)] {
 			continue
 		}
 		if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
@@ -100,6 +101,13 @@ func resolved(file string) string {
 	}
 }
 
+func (g *git) key(name string) string {
+	if g.foldsCase {
+		return strings.ToLower(name)
+	}
+	return name
+}
+
 func (g *git) filesOf(ctx context.Context, trees ...string) (map[string]bool, error) {
 	files := map[string]bool{}
 	for _, tree := range trees {
@@ -108,7 +116,7 @@ func (g *git) filesOf(ctx context.Context, trees ...string) (map[string]bool, er
 			return nil, err
 		}
 		for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
-			files[string(name)] = true
+			files[g.key(string(name))] = true
 		}
 	}
 	return files, nil

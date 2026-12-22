@@ -993,3 +993,101 @@ scenarios:
         do: files.read
         with: { root: project, path: "up08-${run.id}/calc.go" }
         expect: { equal: { $.type: file, $.text: "one\n" } }
+
+  - id: up-09-letter-case-rename
+    name: "a rename that changes only the letter case of a file or a folder is in the plan and goes back, also on a disk that takes both spellings for one name"
+    steps:
+      - id: write-readmemd
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up09-${run.id}/readme.md", "read\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-guidemd
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up09-${run.id}/docs/guide.md", "guide\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: {"command": "mv readme.md Readme.md && mv docs Docs"} } }
+            - { anthropic: { text: "Renamed for up09 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up09-${run.id}", "100", "50", "up09-${run.id}", "up09-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up09-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up09 ${run.id}.", "› Ask Zest to do something"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: renamed
+        do: files.tree
+        with: { root: project, path: "up09-${run.id}", depth: 2 }
+        expect: { equal: { "$.entries[0].path": "Docs", "$.entries[1].path": "Docs/guide.md", "$.entries[2].path": "Readme.md" }, length: { $.entries: 3 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up09-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/guide\.md, Readme\.md\n    Bring back  +docs/guide\.md, readme\.md\n.*' }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up09-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  back as before: docs/guide.md, readme.md, Docs/guide.md, Readme.md\n" }
+      - id: back
+        do: files.tree
+        with: { root: project, path: "up09-${run.id}", depth: 2 }
+        expect: { equal: { "$.entries[0].path": "docs", "$.entries[1].path": "docs/guide.md", "$.entries[2].path": "readme.md" }, length: { $.entries: 3 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
