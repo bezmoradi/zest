@@ -322,6 +322,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
 		HiddenKeys:  secrets,
+		WaysOn:      agentdomain.TerminalWays,
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()

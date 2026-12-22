@@ -250,6 +250,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
+		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ShareBudget = true

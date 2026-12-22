@@ -26,8 +26,6 @@ const (
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
 	notFound       = 404
-	refusedImage   = "; the image stays in this conversation and goes out with every prompt: /fork goes back to before it, /new starts over"
-	missingModel   = "; /model or --model picks another"
 )
 
 type Deps struct {
@@ -90,7 +88,8 @@ type Config struct {
 	LeftReadOnly          bool
 	LastEnd               string
 	ContextUsed           int64
-	Reopened              time.Time
+	LastActivity          time.Time
+	Forked                bool
 	ContextFrom           int
 	ParentCallID          string
 	NeverAsks             string
@@ -100,6 +99,7 @@ type Config struct {
 	Undone                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
+	WaysOn                domain.WaysOn
 	Builder               bool
 	LeftBuilder           bool
 	BuilderState          *session.Resumed
@@ -123,7 +123,7 @@ type Runner struct {
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
-	reopened         time.Time
+	lastActivity     time.Time
 	entered          map[string]bool
 	sentFolders      []domain.InstructionsSent
 	instructionBytes int
@@ -208,7 +208,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		recordedReadOnly: cfg.LeftReadOnly,
 		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
 		lastEnd:          cfg.LastEnd,
-		reopened:         cfg.Reopened,
+		lastActivity:     cfg.LastActivity,
 		resendBlocks:     cfg.ResendBlocks,
 		resendNotes:      cfg.ResendNotes,
 		maxOutputTokens:  cfg.MaxOutputTokens,
@@ -385,12 +385,12 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 }
 
 func (rn *run) takeReopenedNote() string {
-	at := rn.reopened
-	rn.reopened = time.Time{}
-	if at.IsZero() {
+	last := rn.lastActivity
+	rn.lastActivity = time.Time{}
+	if last.IsZero() {
 		return ""
 	}
-	return domain.ReopenedNote(at)
+	return domain.ReopenedNote(last, time.Now(), rn.cfg.Forked)
 }
 
 func (rn *run) turns() domain.RunEnd {
@@ -599,11 +599,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 			continue
 		}
-		return conversation.Response{}, providerEnd(err, perr, resent, req), false
+		return conversation.Response{}, rn.providerEnd(err, perr, resent, req), false
 	}
 }
 
-func providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
+func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
@@ -617,9 +617,9 @@ func providerEnd(err error, perr *conversation.ProviderError, resent bool, req c
 	switch {
 	case perr == nil:
 	case perr.About("model", notFound):
-		msg += missingModel
+		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
-		msg += refusedImage
+		msg += rn.cfg.WaysOn.RefusedImage
 	case req.Web && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}

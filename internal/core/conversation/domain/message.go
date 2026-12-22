@@ -93,5 +93,7 @@ func (m Message) Images() []Image {
 }
 
 func HasImages(messages []Message) bool {
-	return slices.ContainsFunc(messages, func(m Message) bool { return len(m.Images()) > 0 })
+	return slices.ContainsFunc(messages, func(m Message) bool {
+		return slices.ContainsFunc(m.Blocks, func(b Block) bool { return b.Kind == BlockImage || len(b.ToolResult.Images) > 0 })
+	})
 }

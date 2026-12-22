@@ -87,6 +87,10 @@ func (l Loaded) LastActivity() time.Time {
 	return l.Header.Created
 }
 
+func (l Loaded) JustForked() bool {
+	return len(l.Entries) > 0 && l.Entries[len(l.Entries)-1].Type == RecordForked
+}
+
 func (l Loaded) Model() string {
 	for _, e := range slices.Backward(l.Entries) {
 		if e.Type == RecordModelChanged {

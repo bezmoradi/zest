@@ -426,7 +426,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 

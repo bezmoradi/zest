@@ -234,6 +234,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Skills:                rn.cfg.Skills,
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		WaysOn:                rn.cfg.WaysOn,
 		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {
