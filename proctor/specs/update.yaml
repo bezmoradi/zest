@@ -686,9 +686,299 @@ scenarios:
         with: { root: state, path: "update/u14-${run.id}" }
         expect: { equal: { $.count: 1, "$.entries[0].path": zest } }
 
+  - id: upd-15-archive-cut-off
+    name: "an archive whose download breaks off partway is never installed: zest update says so and exits with 1, the zest it runs as is unchanged and still runs, and no temporary file is left"
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u15-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u15-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: start
+        do: zest.start
+        as: update
+        with: { command: update-broken, args: ["u15-${run.id}", cut] }
+        expect: { equal: { $.started: true } }
+      - id: failed
+        do: zest.output
+        on: update
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest-split-proxy: sent [1-9][0-9]* bytes of the archive, half of it\n.*zest: [^\n]*zest-999\.0\.0-(?:linux|darwin)-(?:amd64|arm64)\.tar\.gz of v999\.0\.0: the connection closed before the response was complete; [^\n]*/zest wasn''t changed\n' }
+          excludes: { $.stderr_text: "SHA-256" }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 5, $.unmatched: 0, "$.entries[2].route": asset_sums } }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u15-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+      - id: old-version
+        do: zest.run
+        with: { command: update-version, args: ["u15-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\n' }
+          excludes: { $.stdout_text: v999 }
 
+  - id: upd-16-stalled-download-stopped
+    name: Ctrl+C while an archive's download hangs stops zest update with exit code 130, and the zest it runs as is unchanged, still runs, and has no temporary file beside it
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u16-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u16-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: start
+        do: zest.start
+        as: update
+        with: { command: update-broken, args: ["u16-${run.id}", stall] }
+        expect: { equal: { $.started: true } }
+      - id: halfway
+        do: zest.output
+        on: update
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stderr_text: '(?s).*zest-split-proxy: sent [1-9][0-9]* bytes of the archive, half of it\n' }
+      - id: interrupt
+        do: zest.signal
+        on: update
+        wait: 2s
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: update
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 5, $.unmatched: 0, "$.entries[2].route": asset_sums } }
+      - id: unchanged
+        do: files.tree
+        with: { root: state, path: "update/u16-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+      - id: old-version
+        do: zest.run
+        with: { command: update-version, args: ["u16-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\n' }
+          excludes: { $.stdout_text: v999 }
 
+  - id: upd-17-other-session-goes-on
+    name: a session that is open while another terminal runs zest update goes on in the old version, quits as usual, and --continue opens it from the replaced file with the whole conversation
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk
+        do: anthropic.respond
+        as: talk
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo after-update-${run.id}" } } } }
+            - { anthropic: { text: "Second answer ${run.id}." } }
+            - { anthropic: { text: "Third answer ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { model_mark: $.last_seq }
+      - id: copy
+        do: zest.run
+        with: { command: update-copy, args: ["u17-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.start
+        as: zest
+        with: { command: update-ui, args: ["u17-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "Zest v999.0.0 is available" } }
+      - id: first
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "First ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "First answer ${run.id}." } }
+      - id: update
+        do: zest.run
+        with: { command: update, args: ["u17-${run.id}", writable] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "to v999.0.0; the new version runs from the next start." }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 6, $.unmatched: 0, "$.entries[3].route": asset_sums } }
+      - id: replaced
+        do: zest.run
+        with: { command: update-version, args: ["u17-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest v999.0.0\n" }
+      - id: second
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "Run this command?" } }
+      - id: allow
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: allow-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "Second answer ${run.id}." } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect: { equal: { $.exited: true, $.exit_code: 0 } }
+      - id: next-version
+        do: zest.run
+        with: { command: update-copy, args: ["u17-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next-version-runs
+        do: zest.run
+        with: { command: update-version, args: ["u17-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\n' }
+          excludes: { $.stdout_text: v999 }
+      - id: continued
+        do: zest.run
+        with: { command: update-continue, args: ["u17-${run.id}", "Third ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Third answer ${run.id}.\n" }
+      - id: whole-conversation
+        do: anthropic.received
+        with: { after: "${model_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[0].content[0].text": "First ${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "First answer ${run.id}."
+            "$.entries[3].body.messages[2].content[0].text": "Second ${run.id}"
+            "$.entries[3].body.messages[4].content[0].content": "after-update-${run.id}"
+            "$.entries[3].body.messages[-1].content[0].text": "Third ${run.id}"
 
+  - id: upd-18-first-on-path-replaced
+    name: with two zest files on PATH, zest update replaces the one that runs, the first, and leaves the second as it was
+    steps:
+      - id: newer
+        do: github.respond
+        as: newer
+        with:
+          route: latest
+          answers: [{ json: { tag_name: v999.0.0, draft: false, prerelease: false } }]
+          then: keep
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: update-copy, args: ["u18a-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: update-copy, args: ["u18b-${run.id}", plain] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.tree
+        with: { root: state, path: "update/u18b-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest }
+        save: { old: "$.entries[0].sha256" }
+      - id: update
+        do: zest.run
+        with: { command: update-on-path, args: ["u18a-${run.id}", "u18b-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "to v999.0.0; the new version runs from the next start." }
+      - id: downloaded
+        do: github.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 5, $.unmatched: 0, "$.entries[2].route": asset_sums } }
+      - id: first-new
+        do: zest.run
+        with: { command: update-version, args: ["u18a-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest v999.0.0\n" }
+      - id: second-unchanged
+        do: files.tree
+        with: { root: state, path: "update/u18b-${run.id}", sha256: true }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": zest, "$.entries[0].mode": "0700", "$.entries[0].sha256": "${old}" }
+      - id: second-old
+        do: zest.run
+        with: { command: update-version, args: ["u18b-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: 'zest v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]*\n' }
+          excludes: { $.stdout_text: v999 }
 
 tables:
   - id: upd-08-refused-in-ci

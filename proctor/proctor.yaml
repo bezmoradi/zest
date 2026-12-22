@@ -369,6 +369,75 @@ drivers:
           fixed_env:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        update-broken:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-broken: not a plain name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              exec zest-split-proxy --archive "$2" -- "$UPDATE_DIRS/$1/zest" update
+            - update-broken
+          kind: act
+          targets: [releases]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-on-path:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $1" >&2; exit 64;; esac;
+              case $2 in '' | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $2" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              PATH="$UPDATE_DIRS/$1:$UPDATE_DIRS/$2:$PATH"; export PATH; exec zest update
+            - update-on-path
+          kind: act
+          targets: [releases]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-continue:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-continue: not a plain name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              exec "$UPDATE_DIRS/$1/zest" --print --continue "$2"
+            - update-continue
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         print-auto:
           program: zest
           args: [--print, --autopilot]
