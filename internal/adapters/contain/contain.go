@@ -8,6 +8,8 @@ import (
 	"sync"
 )
 
+const maxLinks = 40
+
 func Rel(dir, path string) (string, bool) {
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || rel != "." && !filepath.IsLocal(rel) {
@@ -98,6 +100,9 @@ func (r *Resolver) RealPath(path string) (string, bool) {
 		end := at + length
 		next := r.follow(path[:end], here.path, path[at:end])
 		if !next.exists {
+			if next.path != "" {
+				return filepath.Join(next.path, path[end:]), true
+			}
 			return filepath.Join(here.path, path[at:]), true
 		}
 		if end == len(path) {
@@ -124,9 +129,33 @@ func lookUp(path string) reached {
 	if info.Mode()&fs.ModeSymlink == 0 {
 		return reached{path: path, exists: true}
 	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return reached{}
+	return leadsTo(path)
+}
+
+func leadsTo(link string) reached {
+	separator := string(filepath.Separator)
+	at, exists := filepath.Dir(link), true
+	links := 0
+	for left := []string{filepath.Base(link)}; len(left) > 0; {
+		part := left[0]
+		left = left[1:]
+		next := filepath.Join(at, part)
+		info, err := os.Lstat(next)
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			at, exists = next, err == nil
+			continue
+		}
+		if links++; links > maxLinks {
+			return reached{}
+		}
+		target, err := os.Readlink(next)
+		if err != nil {
+			return reached{}
+		}
+		if filepath.IsAbs(target) {
+			at = separator
+		}
+		left = append(strings.Split(target, separator), left...)
 	}
-	return reached{path: real, exists: true}
+	return reached{path: at, exists: exists}
 }

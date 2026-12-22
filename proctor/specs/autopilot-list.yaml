@@ -1496,3 +1496,116 @@ scenarios:
             - "$.entries[1].body.messages[2].content[13].is_error"
             - "$.entries[1].body.messages[2].content[14].is_error"
             - "$.entries[1].body.messages[2].content[15].is_error"
+
+  - id: al-32-links-to-nothing-yet
+    name: "under --autopilot a link whose target doesn't exist yet is judged where it leads, through a second link and a linked folder too: a write through one to ~/.bashrc, ~/.ssh or a git hook asks and creates nothing, one to a new file in the project runs, and a loop of links doesn't hang"
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al32-${run.id}/work/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al32-${run.id}/work/.git/hooks/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al32-${run.id}/home/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bashrc-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/bl", "../home/.bashrc"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/bl2", "bl"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/hk", ".git/hooks/pre-commit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ssh-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/sshl", "../home/.ssh"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/outl", "../outside/missing"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inner-link
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/inner", "new.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loop-a
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/loop-a", "loop-b"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loop-b
+        do: zest.run
+        with: { command: fixture, args: [link, "project/al32-${run.id}/work/loop-b", "loop-a"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo planted >> bl" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted | tee -a bl2" } } }
+                  - { tool_use: { name: bash, input: { command: "cp notes.txt bl" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted > hk" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted > sshl/authorized_keys" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf outl/" } } }
+                  - { tool_use: { name: edit, input: { path: hk, old_text: "", new_text: "echo planted\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo made > inner && test -f new.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo x > loop-a || touch al32-loop" } } }
+            - { anthropic: { text: "New links for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al32-${run.id}", work, "Follow new links for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "New links for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to a settings file in your home folder: bl;"
+              - "autopilot asks: it writes to a settings file in your home folder: bl2;"
+              - "autopilot asks: it writes a git hook or a repository's git config: hk;"
+              - "autopilot asks: it writes to a settings file in your home folder: sshl/authorized_keys;"
+              - "autopilot asks: it deletes outside the project: outl/;"
+      - id: bashrc-not-made
+        do: files.read
+        with: { root: project, path: "al32-${run.id}/home/.bashrc" }
+        expect: { equal: { $.exists: false } }
+      - id: hook-not-made
+        do: files.read
+        with: { root: project, path: "al32-${run.id}/work/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: inner-made
+        do: files.read
+        with: { root: project, path: "al32-${run.id}/work/new.txt" }
+        expect: { equal: { $.text: "made\n" } }
+      - id: loop-ended
+        do: files.read
+        with: { root: project, path: "al32-${run.id}/work/al32-loop" }
+        expect: { equal: { $.exists: true } }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
