@@ -23,6 +23,7 @@ const (
 type spelling struct {
 	changed time.Time
 	names   map[string]bool
+	byFold  map[string]string
 }
 
 func folded(name string) string {
@@ -213,11 +214,8 @@ func (r *Repo) spell(respelled map[string]string, name string) string {
 	}
 	names := r.spelled[listed].names
 	if len(names) > 0 && !names[base] {
-		for other := range names {
-			if strings.EqualFold(other, base) {
-				base = other
-				break
-			}
+		if other, ok := r.spelled[listed].byFold[folded(base)]; ok {
+			base = other
 		}
 	}
 	return respelled[folder] + base
@@ -241,9 +239,10 @@ func (r *Repo) spellingIn(folder string) (spelling, error) {
 	if err != nil {
 		return spelling{}, fmt.Errorf("listing the folder %s: %w", folder, err)
 	}
-	names := make(map[string]bool, len(listed))
+	found := spelling{changed: info.ModTime(), names: make(map[string]bool, len(listed)), byFold: make(map[string]string, len(listed))}
 	for _, e := range listed {
-		names[e.Name()] = true
+		found.names[e.Name()] = true
+		found.byFold[folded(e.Name())] = e.Name()
 	}
-	return spelling{changed: info.ModTime(), names: names}, nil
+	return found, nil
 }
