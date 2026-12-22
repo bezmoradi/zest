@@ -76,6 +76,7 @@ type Config struct {
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
+	ChangedTools          []string
 	Instructions          domain.Instructions
 	SentInstructions      []domain.InstructionsSent
 	Skills                string

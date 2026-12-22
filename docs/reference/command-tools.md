@@ -29,7 +29,7 @@ Strict loading refuses, with exit code 2 and a message naming the entry, a tools
 
 Each command tool is a tool with your name and description, followed by a note that it asks for approval as a `bash` call does and runs without a shell, so each input is one whole argument, and with the output cap and timeout a `bash` call has. Its input schema is an object whose properties are your inputs, each a string with its description, all required, and no others.
 
-Zest records the tool list in the session when the session is created, so a resumed session sends the same tools. A tool removed from the config since then is still in the list, and a call to it is rejected as an unknown tool.
+Zest records the tool list in the session when the session is created, so a resumed session sends the same tools. When a tool's command, description or inputs changed in the config since then, a notice says so when the session opens, and its first call asks you, also under autopilot, `--isolate` or an allowlist entry, since the model still has the old description; once you allowed it, later calls in that session follow the usual rules. A tool removed since then is still in the list, and a call to it is rejected as an unknown tool; one notice names every tool that is gone, those of extensions, MCP servers and skills included.
 
 ## Running a call
 

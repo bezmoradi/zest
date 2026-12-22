@@ -82,7 +82,19 @@ func (c *Command) Spec() conversation.ToolSpec {
 		Name:        c.spec.Name,
 		Description: c.description(),
 		InputSchema: c.schema,
+		Runs:        c.template(),
 	}
+}
+
+func (c *Command) template() string {
+	args := make([]string, len(c.spec.Args))
+	for i, a := range c.spec.Args {
+		args[i] = a.Text
+		if a.Input != "" {
+			args[i] = "{" + a.Input + "}"
+		}
+	}
+	return execution.CommandLine(args)
 }
 
 func (c *Command) description() string {

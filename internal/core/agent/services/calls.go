@@ -515,6 +515,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
+		ToolChanged:          rn.toolChanged(prepared.Tool),
 		Autopilot:            autopilot,
 		Warnings:             warnings,
 		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
@@ -522,6 +523,9 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {
 	case err == nil:
+		if req.ToolChanged && decision.Allowed {
+			rn.toolReviewed(prepared.Tool)
+		}
 		return decision, nil
 	case errors.Is(err, permission.ErrNoChannel):
 		return permission.Decision{Source: permission.SourceNoChannel, Detail: err.Error()}, nil

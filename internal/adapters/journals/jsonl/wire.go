@@ -23,6 +23,7 @@ type wireTool struct {
 	Description string `json:"description"`
 	InputSchema string `json:"input_schema"`
 	Native      string `json:"native,omitzero"`
+	Runs        string `json:"runs,omitzero"`
 }
 
 type wireEnvelope struct {

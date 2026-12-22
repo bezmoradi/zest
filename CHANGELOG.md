@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A resumed session whose command tool changed since it started, in its command, description or inputs, says so, and the tool's next call asks, also under autopilot; before, the model started a new command by its old description without a word. Tools that are gone since are named in one notice.
 - A skill's file named `skill.md` is skipped with a notice on macOS too, where it worked by accident and then failed on Linux, and a `SKILL.md` over 64 KiB is named at the start, since the model gets only its first 64 KiB. When yours and the project's skill share a name, the `loaded skill` line says that yours ran; `/skills` shows the project's folder by its full path; and without `bash`, as in read-only mode, the model is told to leave a skill's scripts to you.
 - An `AGENTS.md` or skill file you have no permission to read is reported in plain words.
 - Under `--isolate`, `/status` says that commands run without asking in a container, the `Continue:` line at the end holds `--isolate` and works as printed, the first start's notice no longer recommends the mode you are in, and a start that has to download the image says so before it waits. The model is told that every `.git` is read-only; a linked git worktree, where git can't work in the container, is named at the start; and when Zest moved a `.git` aside, the message says how to put back one you made yourself ([isolation.md](docs/reference/isolation.md)).

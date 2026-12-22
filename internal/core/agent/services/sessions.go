@@ -152,6 +152,12 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
+	changed, notices := toolsSince(sess.Header.Tools, sess.workspace.Tools.Specs())
+	for _, notice := range notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
 	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
 	if err != nil {
 		return nil, err
@@ -202,6 +208,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
+		ChangedTools:          changed,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,

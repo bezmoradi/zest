@@ -169,7 +169,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if p.cfg.NeverAsks != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(req.Notice, p.cfg.NeverAsks)}, nil
 	}
-	if !req.OutcomeUnknownRepeat {
+	if !req.MustAsk() {
 		if d, ok := p.automatic(ctx, &req); ok {
 			return d, nil
 		}
@@ -597,7 +597,7 @@ func (p *Policy) allowedMeanwhile(ctx context.Context, req domain.ApprovalReques
 			return d, true
 		}
 	}
-	if req.OutcomeUnknownRepeat {
+	if req.MustAsk() {
 		return domain.Decision{}, false
 	}
 	return p.automatic(ctx, &req)
@@ -650,7 +650,7 @@ func cancelled(reason string) domain.Decision {
 }
 
 func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
-	return !req.OutcomeUnknownRepeat && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
+	return !req.MustAsk() && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
 }
 
 func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
@@ -671,6 +671,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 	switch {
 	case req.OutcomeUnknownRepeat:
 		return domain.AsksRepeat
+	case req.ToolChanged:
+		return domain.AsksToolChanged(req.Action.Tool)
 	case req.Asker != "" && p.Autopilot():
 		return domain.AsksReviewer
 	case a.Kind == domain.ActionCommand:
