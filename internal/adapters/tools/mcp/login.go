@@ -153,12 +153,12 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: handler, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, shownError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
 	if err := errors.Join(listErr, closeErr); err != nil {
-		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, shownError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
 	}
 	mu.Lock()
 	source := saved
