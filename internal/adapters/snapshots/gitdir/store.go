@@ -46,7 +46,8 @@ func (s *Store) Remove(sessionID string) error {
 	if err := checkSessionID(sessionID); err != nil {
 		return err
 	}
-	if _, err := finishStopped(filepath.Join(s.dir, sessionID), finishing{}); err != nil {
+	left, err := finishStopped(filepath.Join(s.dir, sessionID), finishing{})
+	if err := errors.Join(notClearedError(left), err); err != nil {
 		s.left(sessionID, err)
 	}
 	if err := os.RemoveAll(filepath.Join(s.dir, sessionID)); err != nil {
@@ -110,7 +111,7 @@ type Repo struct {
 	written   int
 	cleared   bool
 
-	notCleared []string
+	notCleared []leftover
 
 	asking     sync.Mutex
 	unanswered error
@@ -171,7 +172,7 @@ func (r *Repo) finishStoppedUndos() {
 	for _, id := range ids {
 		left, err := finishStopped(filepath.Join(r.store, id), finishing{here: here, own: id == r.id})
 		r.notCleared = append(r.notCleared, left...)
-		if err != nil {
+		if err := errors.Join(notClearedError(left), err); err != nil {
 			r.left(id, err)
 		}
 	}

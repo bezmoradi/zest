@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -288,22 +289,13 @@ func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
 }
 
 func (k *folderKeeper) settle(taken []*takenFile) error {
-	if err := k.kept.flush(taken); err != nil {
-		return err
-	}
-	var copied []string
-	for _, t := range taken {
-		if t.copied {
-			copied = append(copied, t.name)
-		}
-	}
-	if len(copied) == 0 {
+	if !slices.ContainsFunc(taken, func(t *takenFile) bool { return t.copied }) {
 		return nil
 	}
-	if err := k.record.copied(copied); err != nil {
-		return err
+	if err := handToDisk(k.record.file); err != nil {
+		return leftAlone(err)
 	}
-	return k.kept.placeCopies(taken)
+	return k.kept.flush(taken)
 }
 
 func (k *folderKeeper) makeRoom(f *putBack) error {
@@ -332,15 +324,12 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 		for range mostTries {
 			err := putInto(dir, k.record.part(f.at), base)
 			if err == nil {
-				return f.taken.drop(dir)
+				return k.kept.drop(k.project, dir, &f.taken)
 			}
 			if !errors.Is(err, fs.ErrExist) {
 				return errors.Join(err, k.kept.giveBack(k.project, dir, &f.taken, base))
 			}
-			if err := f.taken.drop(dir); err != nil {
-				return err
-			}
-			if err := k.record.again(f.name); err != nil {
+			if err := k.kept.drop(k.project, dir, &f.taken); err != nil {
 				return err
 			}
 			f.taken = k.record.taking(f.name)

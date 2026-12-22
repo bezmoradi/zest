@@ -150,6 +150,7 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	}
 	if len(done.NotCleared) > 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, undoLeftovers+m.pathList(done.NotCleared), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, undoOldNames, m.th.muted)
 	}
 	for _, kept := range done.Kept {
 		m.commitWrapped(span{"  ", m.th.plain}, m.reveal(kept.Line()), m.th.muted)
@@ -185,6 +186,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	if len(f.leftovers) > 0 {
 		m.commitInfo([]span{{undoLeftovers + m.pathList(f.leftovers), m.th.warning}})
+		m.commitInfo([]span{{undoOldNames, m.th.muted}})
 	}
 	for _, kept := range f.kept {
 		m.commitInfo([]span{{m.reveal(kept.Line()), m.th.muted}})

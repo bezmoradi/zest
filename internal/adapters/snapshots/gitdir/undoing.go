@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -21,11 +22,13 @@ const (
 	asideSuffix   = "-old"
 	tagChars      = 8
 	fileMark      = "f"
-	copiedMark    = "c"
-	againMark     = "a"
+	takenMark     = "t"
+	settledMark   = "d"
+	toldMark      = "n"
 	openedMark    = "o"
 	madeMark      = "m"
 	emptiedMark   = "e"
+	foldersMark   = "s"
 	recordFields  = 5
 )
 
@@ -59,6 +62,10 @@ type undoing struct {
 	project *project
 	file    *os.File
 	at      map[string]int
+
+	mu       sync.Mutex
+	unnoted  []int
+	markErrs []error
 }
 
 func startUndoing(gitDir string, p *project, number int, task string, files []string) (*undoing, error) {
@@ -78,14 +85,14 @@ func startUndoing(gitDir string, p *project, number int, task string, files []st
 		u.at[name] = i
 		fields = append(fields, fileMark+name)
 	}
-	if err := u.write(fields...); err != nil {
-		return nil, errors.Join(err, u.file.Close(), os.Remove(u.file.Name()))
+	if err := errors.Join(u.write(fields...), u.file.Sync(), withFile(gitDir, handToDisk)); err != nil {
+		return nil, errors.Join(fmt.Errorf("recording the undo: %w", err), u.file.Close(), os.Remove(u.file.Name()))
 	}
 	return u, nil
 }
 
 func holdNewFile(path string) (*os.File, bool, error) {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND, undoingMode)
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL|os.O_APPEND, undoingMode)
 	if err != nil {
 		return nil, false, err
 	}
@@ -112,8 +119,18 @@ func stillNamed(file *os.File) (bool, error) {
 }
 
 func (u *undoing) write(fields ...string) error {
-	if _, err := io.WriteString(u.file, record(fields...)); err != nil {
-		return fmt.Errorf("recording the undo: %w", err)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return appendTo(u.file, fields...)
+}
+
+func appendTo(file *os.File, fields ...string) error {
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("reading the size of an undo's record: %w", err)
+	}
+	if _, err := io.WriteString(file, record(fields...)); err != nil {
+		return errors.Join(fmt.Errorf("writing an undo's record: %w", err), file.Truncate(info.Size()))
 	}
 	return nil
 }
@@ -137,7 +154,14 @@ func (u *undoing) changesMode(mark, folder, known string, now, final fs.FileMode
 func (u *undoing) empties(folders []string) error {
 	fields := make([]string, 0, len(folders))
 	for _, folder := range folders {
-		fields = append(fields, emptiedMark+folder)
+		info, err := u.project.root.Lstat(localPath(folder))
+		if isGone(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("recording the undo: %w", err)
+		}
+		fields = append(fields, emptiedMark+strconv.FormatUint(inodeOf(info), 10)+" "+folder)
 	}
 	if len(fields) == 0 {
 		return nil
@@ -154,20 +178,20 @@ func inodeOf(info fs.FileInfo) uint64 {
 	return id.inode
 }
 
-func (u *undoing) copied(names []string) error {
-	fields := make([]string, 0, len(names))
-	for _, name := range names {
-		fields = append(fields, copiedMark+strconv.Itoa(u.at[name]))
-	}
-	return u.write(fields...)
-}
-
 func (u *undoing) taking(name string) takenFile {
-	return takenFile{name: name, aside: u.aside(u.at[name])}
+	return takenFile{name: name, aside: u.aside(u.at[name]), record: u}
 }
 
-func (u *undoing) again(name string) error {
-	return u.write(againMark + strconv.Itoa(u.at[name]))
+func (u *undoing) takes(name string, folder fs.FileInfo) error {
+	return u.write(takenMark + strconv.Itoa(u.at[name]) + " " + strconv.FormatUint(inodeOf(folder), 10))
+}
+
+func (u *undoing) settles(name string) {
+	if err := u.write(settledMark + strconv.Itoa(u.at[name])); err != nil {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.unnoted, u.markErrs = append(u.unnoted, u.at[name]), append(u.markErrs, err)
+	}
 }
 
 func (h undoHeader) part(at int) string {
@@ -178,13 +202,14 @@ func (h undoHeader) aside(at int) string {
 	return h.part(at) + asideSuffix
 }
 
-func (u *undoing) end(gitDir string) ([]string, error) {
-	if err := u.file.Close(); err != nil {
-		return nil, fmt.Errorf("closing the record of the undo: %w", err)
-	}
+func (u *undoing) end(gitDir string) ([]leftover, error) {
 	here, err := placeOf(u.project.dir)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, u.file.Close())
 	}
-	return finishUndoing(u.file.Name(), gitDir, finishing{here: here, own: true, ended: true})
+	left, err := finishRecord(u.file, gitDir, finishing{here: here, own: true, ended: true, settled: u.unnoted})
+	if len(left) > 0 {
+		err = errors.Join(err, fewErrors(u.markErrs))
+	}
+	return left, errors.Join(err, u.file.Close())
 }

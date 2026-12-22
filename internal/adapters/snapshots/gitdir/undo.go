@@ -668,9 +668,6 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		number = next
 	}
 	kept := newKeptFolder(g.gitDir, number)
-	if kept.files, err = kept.count(); err != nil {
-		return domain.UndoRecord{}, err
-	}
 	record, err := startUndoing(g.gitDir, p, number, shown.Target.ID, slices.Concat(s.restore, s.remove))
 	if err != nil {
 		return domain.UndoRecord{}, err
@@ -681,10 +678,11 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		}
 	}
 	rec, err := r.apply(ctx, g, p, w, s, newFolderKeeper(p, w, kept, record, s.folders), tell)
-	rec.Kept = kept.kept()
 	left, endErr := record.end(g.gitDir)
-	rec.NotCleared = slices.Concat(r.notCleared, left)
-	return rec, errors.Join(err, endErr)
+	var keptErr error
+	rec.Kept, keptErr = kept.kept()
+	rec.NotCleared = r.tell(slices.Concat(r.notCleared, left))
+	return rec, errors.Join(err, endErr, keptErr)
 }
 
 func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s undoSteps, keeper *folderKeeper, tell domain.UndoProgress) (domain.UndoRecord, error) {
@@ -865,7 +863,7 @@ func (k *folderKeeper) takeAway(ctx context.Context, names []string) []removal {
 			if flushErr != nil {
 				return errors.Join(flushErr, k.kept.giveBack(k.project, dir, &f.taken, base))
 			}
-			return f.taken.drop(dir)
+			return k.kept.drop(k.project, dir, &f.taken)
 		})
 	})
 	return files

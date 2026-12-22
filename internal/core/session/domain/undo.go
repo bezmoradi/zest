@@ -251,7 +251,7 @@ func (u *UndoneSince) Add(r UndoRecord) {
 	u.Left = append(u.Left, r.Left...)
 	u.Failed = append(u.Failed, r.Failed...)
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
-	u.AddNotCovered(r.NotCovered)
+	u.NotCovered = withNew(u.NotCovered, r.NotCovered)
 	u.NotCleared = r.NotCleared
 	if r.Kept.Count > 0 {
 		u.Kept = append(u.Kept, r.Kept)
@@ -259,11 +259,16 @@ func (u *UndoneSince) Add(r UndoRecord) {
 }
 
 func (u *UndoneSince) AddNotCovered(names []string) {
-	for _, name := range names {
-		if !slices.Contains(u.NotCovered, name) {
-			u.NotCovered = append(u.NotCovered, name)
+	u.NotCovered = withNew(u.NotCovered, names)
+}
+
+func withNew(names, more []string) []string {
+	for _, name := range more {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
+	return names
 }
 
 func (u UndoneSince) ForkNotice() string {

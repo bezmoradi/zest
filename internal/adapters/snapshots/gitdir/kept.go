@@ -9,10 +9,10 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -35,16 +35,22 @@ var (
 type keptFolder struct {
 	gitDir string
 	path   string
-
-	mu    sync.Mutex
-	files int
+	mu     sync.Mutex
 }
 
 type takenFile struct {
 	name   string
 	aside  string
+	record *undoing
 	moved  string
 	copied bool
+	asRead fs.FileInfo
+}
+
+func (t *takenFile) settled() {
+	if t.record != nil {
+		t.record.settles(t.name)
+	}
 }
 
 func newKeptFolder(gitDir string, number int) *keptFolder {
@@ -90,11 +96,12 @@ func (k *keptFolder) count() (int, error) {
 	return files, nil
 }
 
-func (k *keptFolder) kept() domain.KeptFiles {
-	if k.files == 0 {
-		return domain.KeptFiles{}
+func (k *keptFolder) kept() (domain.KeptFiles, error) {
+	files, err := k.count()
+	if err != nil || files == 0 {
+		return domain.KeptFiles{}, err
 	}
-	return domain.KeptFiles{Count: k.files, Folder: k.path}
+	return domain.KeptFiles{Count: files, Folder: k.path}, nil
 }
 
 func holdsContent(mode fs.FileMode) bool {
@@ -110,13 +117,28 @@ func (k *keptFolder) take(p *project, t *takenFile) error {
 		}
 		reached = true
 		if info.IsDir() {
-			return keepingFailed(dir.Remove(base))
+			return leftAlone(dir.Remove(base))
+		}
+		folder, err := dir.Lstat(".")
+		if err != nil {
+			return leftAlone(err)
+		}
+		if err := t.record.takes(t.name, folder); err != nil {
+			return leftAlone(err)
 		}
 		if err := dir.Rename(base, t.aside); err != nil {
-			return keepingFailed(err)
+			t.settled()
+			return leftAlone(err)
 		}
 		if err := k.move(p, dir, t); err != nil {
-			return errors.Join(keepingFailed(err), putInto(dir, t.aside, base))
+			if backErr := putInto(dir, t.aside, base); backErr != nil {
+				return fmt.Errorf("keeping a copy of it failed: %w; giving it its name back failed too: %w", cause(err), cause(backErr))
+			}
+			t.settled()
+			return leftAlone(err)
+		}
+		if !t.copied {
+			t.settled()
 		}
 		return nil
 	})
@@ -126,19 +148,24 @@ func (k *keptFolder) take(p *project, t *takenFile) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	}
-	return keepingFailed(err)
+	return leftAlone(err)
 }
 
-func keepingFailed(err error) error {
+func cause(err error) error {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err
+	}
+	if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
+		return linkErr.Err
+	}
+	return err
+}
+
+func leftAlone(err error) error {
 	if err == nil {
 		return nil
 	}
-	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		err = pathErr.Err
-	} else if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
-		err = linkErr.Err
-	}
-	return fmt.Errorf("it was left alone, since keeping a copy of it failed: %w", err)
+	return fmt.Errorf("it was left alone, since keeping a copy of it failed: %w", cause(err))
 }
 
 func (k *keptFolder) move(p *project, dir *os.Root, t *takenFile) error {
@@ -149,31 +176,24 @@ func (k *keptFolder) move(p *project, dir *os.Root, t *takenFile) error {
 	if !holdsContent(info.Mode()) {
 		return dir.Remove(t.aside)
 	}
+	t.copied = false
 	err = k.moveTo(t, p.pathBeside(t.name, t.aside))
 	if !errors.Is(err, syscall.EXDEV) {
 		return err
 	}
-	if err := copyOut(dir, t.aside, k.copyOf(t), info); err != nil {
-		return errors.Join(err, removeIfThere(k.copyOf(t)))
+	copied := k.copyOf(t)
+	if t.asRead, err = copyOut(dir, t.aside, copied, info); err == nil {
+		err = k.moveTo(t, copied)
+	}
+	if err != nil {
+		return errors.Join(err, removeIfThere(copied))
 	}
 	t.copied = true
 	return nil
 }
 
 func (k *keptFolder) copyOf(t *takenFile) string {
-	return filepath.Join(k.path, localPath(path.Dir(t.name)), t.aside)
-}
-
-func (k *keptFolder) placeCopies(files []*takenFile) error {
-	for _, t := range files {
-		if !t.copied {
-			continue
-		}
-		if err := k.moveTo(t, k.copyOf(t)); err != nil {
-			return keepingFailed(err)
-		}
-	}
-	return nil
+	return filepath.Join(k.path, t.aside)
 }
 
 func (k *keptFolder) moveTo(t *takenFile, from string) error {
@@ -187,25 +207,60 @@ func (k *keptFolder) moveTo(t *takenFile, from string) error {
 		return err
 	}
 	t.moved = to
-	k.files++
 	return nil
 }
 
-func (k *keptFolder) freePlace(name string) (string, error) {
-	first := filepath.Join(k.path, localPath(name))
-	if err := os.MkdirAll(filepath.Dir(first), privateFolder); err != nil {
-		return "", err
+func numbered(path string, n int) string {
+	if n == 1 {
+		return path
 	}
-	to := first
-	for n := 2; ; n++ {
-		_, err := os.Lstat(to)
+	return path + "~" + strconv.Itoa(n)
+}
+
+func (k *keptFolder) freePlace(name string) (string, error) {
+	folder := k.path
+	parts := strings.Split(strings.TrimSuffix(name, "/"), "/")
+	for i, part := range parts {
+		last := i == len(parts)-1
+		for n := 1; ; n++ {
+			to := numbered(filepath.Join(folder, part), n)
+			info, err := os.Lstat(to)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+			if err != nil || !last && info.IsDir() {
+				folder = to
+				break
+			}
+		}
+	}
+	return folder, os.MkdirAll(filepath.Dir(folder), privateFolder)
+}
+
+func (k *keptFolder) holds(name string, wanted func(path string, info fs.FileInfo) (bool, error)) (bool, error) {
+	return holdsBelow(k.path, strings.Split(name, "/"), wanted)
+}
+
+func holdsBelow(folder string, parts []string, wanted func(path string, info fs.FileInfo) (bool, error)) (bool, error) {
+	for n := 1; ; n++ {
+		at := numbered(filepath.Join(folder, parts[0]), n)
+		info, err := os.Lstat(at)
 		if errors.Is(err, fs.ErrNotExist) {
-			return to, nil
+			return false, nil
 		}
 		if err != nil {
-			return "", err
+			return false, err
 		}
-		to = first + "~" + strconv.Itoa(n)
+		found := false
+		switch {
+		case len(parts) == 1 && !info.IsDir():
+			found, err = wanted(at, info)
+		case len(parts) > 1 && info.IsDir():
+			found, err = holdsBelow(at, parts[1:], wanted)
+		}
+		if found || err != nil {
+			return found, err
+		}
 	}
 }
 
@@ -215,7 +270,7 @@ func (k *keptFolder) flush(files []*takenFile) error {
 		if !t.copied {
 			continue
 		}
-		for folder := filepath.Dir(k.copyOf(t)); folder != k.gitDir && !folders[folder]; folder = filepath.Dir(folder) {
+		for folder := filepath.Dir(t.moved); folder != k.gitDir && !folders[folder]; folder = filepath.Dir(folder) {
 			folders[folder] = true
 		}
 	}
@@ -224,13 +279,10 @@ func (k *keptFolder) flush(files []*takenFile) error {
 	}
 	for folder := range maps.Keys(folders) {
 		if err := withFile(folder, handToDisk); err != nil {
-			return keepingFailed(err)
+			return leftAlone(err)
 		}
 	}
-	if err := withFile(k.gitDir, (*os.File).Sync); err != nil {
-		return keepingFailed(err)
-	}
-	return nil
+	return leftAlone(withFile(k.gitDir, (*os.File).Sync))
 }
 
 func withFile(path string, work func(*os.File) error) error {
@@ -250,51 +302,82 @@ func handToDisk(file *os.File) error {
 }
 
 func (k *keptFolder) giveBack(p *project, dir *os.Root, t *takenFile, base string) error {
-	if t.copied {
-		return k.dropCopy(dir, t, base)
-	}
 	if t.moved == "" {
 		return nil
 	}
-	if there, err := isThere(dir, base); err != nil || there {
-		return err
+	if !t.copied {
+		if there, err := isThere(dir, base); err != nil || there {
+			return err
+		}
+		if err := p.stillLeadsTo(dir, t.name); err != nil {
+			return fmt.Errorf("its old content stays in %s: %w", t.moved, cause(err))
+		}
+		if err := os.Rename(t.moved, p.pathBeside(t.name, t.aside)); err != nil {
+			return fmt.Errorf("its old content stays in %s: %w", t.moved, cause(err))
+		}
 	}
-	if err := os.Rename(t.moved, p.pathBeside(t.name, t.aside)); err != nil {
-		return fmt.Errorf("moving %s back from %s: %w", t.name, t.moved, err)
+	if err := putInto(dir, t.aside, base); errors.Is(err, fs.ErrExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("giving it its name back failed: %w", cause(err))
 	}
-	k.countOut()
-	return putInto(dir, t.aside, base)
-}
-
-func (k *keptFolder) dropCopy(dir *os.Root, t *takenFile, base string) error {
-	if err := putInto(dir, t.aside, base); err != nil {
-		return err
-	}
-	if t.moved == "" {
-		return removeIfThere(k.copyOf(t))
+	t.settled()
+	if !t.copied {
+		return nil
 	}
 	if err := os.Remove(t.moved); err != nil {
 		return fmt.Errorf("removing the copy of %s that isn't needed: %w", t.name, err)
 	}
-	k.countOut()
 	return nil
 }
 
-func (k *keptFolder) countOut() {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.files--
+func (p *project) stillLeadsTo(dir *os.Root, name string) error {
+	return p.within(name, func(now *os.Root, _ string) error {
+		there, err := now.Lstat(".")
+		if err != nil {
+			return err
+		}
+		opened, err := dir.Lstat(".")
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(there, opened) {
+			return fmt.Errorf("its folder %w", errFolderReplaced)
+		}
+		return nil
+	})
 }
 
-func (t *takenFile) drop(dir *os.Root) error {
+func (k *keptFolder) drop(p *project, dir *os.Root, t *takenFile) error {
 	if !t.copied {
 		return nil
 	}
-	t.copied = false
-	if err := dir.Remove(t.aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for range mostTries {
+		now, err := dir.Lstat(t.aside)
+		if err == nil && !unchanged(t.asRead, now) {
+			if err := k.move(p, dir, t); err != nil {
+				return err
+			}
+			if err := k.flush([]*takenFile{t}); err != nil {
+				return err
+			}
+			continue
+		}
+		if err == nil {
+			err = dir.Remove(t.aside)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		t.copied = false
+		t.settled()
+		return nil
 	}
-	return nil
+	return errKeepsChanging
+}
+
+func unchanged(before, after fs.FileInfo) bool {
+	return after.Size() == before.Size() && after.ModTime().Equal(before.ModTime()) && changedAt(after) == changedAt(before)
 }
 
 func putInto(dir *os.Root, from, to string) error {
@@ -311,18 +394,18 @@ func putInto(dir *os.Root, from, to string) error {
 	return dir.Rename(from, to)
 }
 
-func copyOut(dir *os.Root, name, to string, info fs.FileInfo) error {
+func copyOut(dir *os.Root, name, to string, info fs.FileInfo) (fs.FileInfo, error) {
 	if info.Mode()&fs.ModeSymlink != 0 {
 		target, err := dir.Readlink(name)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return os.Symlink(target, to)
+		return info, os.Symlink(target, to)
 	}
 	for range mostTries {
 		from, err := openToCopy(dir, name, info)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		before, err := from.Stat()
 		if err == nil {
@@ -330,16 +413,58 @@ func copyOut(dir *os.Root, name, to string, info fs.FileInfo) error {
 		}
 		after, statErr := from.Stat()
 		if err := errors.Join(err, statErr, from.Close()); err != nil {
-			return err
+			return nil, err
 		}
-		if fingerprint(after) == fingerprint(before) && after.Size() == before.Size() {
-			return nil
+		if unchanged(before, after) {
+			return after, nil
 		}
 		if err := os.Remove(to); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return errKeepsChanging
+	return nil, errKeepsChanging
+}
+
+func sameContent(dir *os.Root, name, kept string, there, copied fs.FileInfo) (same bool, err error) {
+	if there.Mode().Type() != copied.Mode().Type() || there.Size() != copied.Size() {
+		return false, nil
+	}
+	if there.Mode()&fs.ModeSymlink != 0 {
+		target, err := dir.Readlink(name)
+		if err != nil {
+			return false, err
+		}
+		keptTarget, err := os.Readlink(kept)
+		return target == keptTarget, err
+	}
+	copyFile, err := os.Open(kept)
+	if errors.Is(err, fs.ErrPermission) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, copyFile.Close()) }()
+	file, err := openToCopy(dir, name, there)
+	if errors.Is(err, fs.ErrPermission) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	sum, err := digest(file)
+	if err != nil {
+		return false, err
+	}
+	keptSum, err := digest(copyFile)
+	return bytes.Equal(sum, keptSum), err
+}
+
+func digest(from io.Reader) ([]byte, error) {
+	sum := sha256.New()
+	_, err := io.Copy(sum, from)
+	return sum.Sum(nil), err
 }
 
 func openToCopy(dir *os.Root, name string, info fs.FileInfo) (*os.File, error) {
@@ -364,17 +489,18 @@ func copyFile(from *os.File, to string, info fs.FileInfo) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, out.Close()) }()
-	read, written := sha256.New(), sha256.New()
+	read := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(out, read), from); err != nil {
 		return err
 	}
 	if _, err := out.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if _, err := io.Copy(written, out); err != nil {
+	written, err := digest(out)
+	if err != nil {
 		return err
 	}
-	if !bytes.Equal(read.Sum(nil), written.Sum(nil)) {
+	if !bytes.Equal(read.Sum(nil), written) {
 		return errCopyDiffers
 	}
 	if err := out.Chmod(info.Mode().Perm()); err != nil {

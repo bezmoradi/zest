@@ -1402,6 +1402,10 @@ drivers:
               case $op in
               write) mk "$p"; printf '%s' "$v" >"$p";;
               format) mk "$p"; printf "$v" >"$p";;
+              record) mk "$p"; while at=$(printf '%s' "$v" | sed -n 's/.*{inode \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              number=$(ls -di "$at" | awk '{ print $1 }'); [ -n "$number" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
