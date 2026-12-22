@@ -368,6 +368,7 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         jsonl:
           program: zest-jsonl-check
           args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
