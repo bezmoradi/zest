@@ -213,7 +213,7 @@ zest config add permissions.allow 'npm *'
 zest config add permissions.deny 'rm -rf'
 zest config add hooks '{event = "turn_end", command = ["make", "check"]}'
 zest config add tools '{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}'
-zest config add mcp.servers '{name = "files", command = "mcp-files", args = ["--root", "."]}'
+zest config add mcp.servers '{name = "files", command = "mcp-files", args = ["--root", "/work/notes"]}'
 zest config remove permissions.allow 'npm *'
 zest config remove hooks 1
 zest config remove mcp.servers files

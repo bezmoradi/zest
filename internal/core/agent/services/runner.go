@@ -113,6 +113,7 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	overheadChecked  bool
+	timedOut         []session.Action
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool

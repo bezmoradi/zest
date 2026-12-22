@@ -4,6 +4,11 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An MCP server that prints a line of its own on standard output is said to have done that, not to have closed the connection, and a slow one names `start_timeout_seconds`; a server that never answers no longer holds up the start 5 seconds past its limit. A server whose connection broke says it is off until you start Zest again; before, it said only for the session, though `/new` doesn't start it ([mcp.md](docs/reference/mcp.md)).
+- Under autopilot, an MCP call that timed out asks when the model sends it again unchanged, since the server may have carried it out.
+- `zest mcp login` stops at the first failed sign-in and says why; before, it opened the browser a second time.
+- `zest config check` warns about an MCP server argument that starts with `~` or `$`, or is relative with no `cwd`, and about a `command` that holds a space; `env` and `headers` are refused with where a token goes instead.
+- A search through the MCP tools leaves out words of one or two letters, which matched nearly every tool.
 - A `before_tool` or `after_tool` hook gets `action.real_path`, where a path leads once every symbolic link is followed, for `read`, `search`, `edit` and `build_diff`; before, a guard saw only the link's own path, so a link let a forbidden file through. [hooks.md](docs/reference/hooks.md) lists the field names that differ from Claude Code's.
 - A hook that can't start says why: its program isn't there, isn't executable, or names an interpreter that doesn't exist, as with Windows line ends; before, the last two said only that the program couldn't start. The start of a session and `zest config check` warn about a hook program that isn't there or isn't executable and about a tool name in other capital letters, such as `Bash`; a hook past its timeout names `timeout_seconds`; and a `before_tool` hook that prints a denial as JSON but exits 0 gets a warning, since only the exit code counts.
 - A Zest that a hook starts runs no hooks of its own and says so; before, a `turn_end` hook that ran `zest --print` started Zest inside Zest until its timeout, each time with a paid request.

@@ -97,6 +97,11 @@ func (d *userDecoder) mcp(doc map[string]any) error {
 }
 
 func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServer, error) {
+	for _, key := range []string{"env", "headers"} {
+		if _, ok := t[key]; ok {
+			return MCPServer{}, d.err("unknown key %[2]q in [%[1]s]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login", prefix, key)
+		}
+	}
 	if err := d.keys(prefix, t, "command", "args", "cwd", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
 		return MCPServer{}, err
 	}

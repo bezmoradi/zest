@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -83,6 +84,24 @@ func Lint(cfg Config, repositoryTop func(string) (string, error), homeOf func(st
 	}
 	if len(cfg.User.Allow) > 0 {
 		warnings = append(warnings, pathWarnings(os.Getenv("PATH"), repositoryTop, homeOf)...)
+	}
+	return append(warnings, serverWarnings(cfg.MCPServers)...)
+}
+
+func serverWarnings(servers []MCPServer) []string {
+	var warnings []string
+	for _, s := range servers {
+		if strings.ContainsAny(s.Command, " \t") && !strings.Contains(s.Command, "/") {
+			warnings = append(warnings, fmt.Sprintf("mcp server %s: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args", s.Name))
+		}
+		for _, arg := range s.Args {
+			switch {
+			case strings.HasPrefix(arg, "~"), strings.HasPrefix(arg, "$"):
+				warnings = append(warnings, fmt.Sprintf("mcp server %s: the argument %s reaches the server as written, since no shell reads it: write the whole path", s.Name, Quote(arg)))
+			case s.Dir == "" && (arg == "." || arg == ".." || strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../")):
+				warnings = append(warnings, fmt.Sprintf("mcp server %s: the argument %s is read from your home folder, where the server starts: write an absolute path, or set cwd", s.Name, Quote(arg)))
+			}
+		}
 	}
 	return warnings
 }
