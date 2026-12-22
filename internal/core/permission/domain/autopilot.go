@@ -10,6 +10,9 @@ const (
 	detailSeparator     = "; "
 	autopilotAsks       = "autopilot asks: "
 	HoldUnreadable      = autopilotAsks + "can't read this command clearly"
+	ExhaustedAsks       = "it's too long or too nested for Zest to check"
+	HoldExhausted       = autopilotAsks + ExhaustedAsks
+	HoldFolders         = autopilotAsks + "it changes folder too many times to follow"
 	HoldUnreadCommand   = autopilotAsks + "it runs a command Zest can't read"
 	HoldStdinScript     = autopilotAsks + "a shell runs a script from its input, which Zest can't see"
 	HoldDeleteOutside   = autopilotAsks + "it deletes outside the project"
@@ -45,6 +48,8 @@ const (
 	alwaysAsks          = " always asks"
 	readOnlyFile        = "a read-only file, which the edit replaces anyway"
 	gitFolderFlag       = "-C"
+	pathSteps           = 40
+	deleteSteps         = 100
 	maxSubjectRunes     = 80
 	subjectHeadRunes    = 24
 )
@@ -78,9 +83,20 @@ type Spot struct {
 	Root     string
 	RealRoot string
 	Places   Places
-	Folders  []string
+	Effort   *Effort
 	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
+
+	unnamed map[placedWord]bool
+}
+
+type placedWord struct {
+	word  string
+	place string
+}
+
+func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -172,9 +188,9 @@ func (s Spot) CallHold(commands []Call) string {
 
 func (s Script) Hold() string {
 	switch {
-	case strings.Contains(s.Text, unreadMark):
-		return HoldOn(HoldUnreadCommand, s.Text)
-	case s.HoldsReplaced(s.Text) && s.Values[ReplacedValues].Kind == InputDownload:
+	case s.Unread:
+		return HoldOn(HoldUnreadCommand, s.Written)
+	case s.HoldsReplaced(s.Text) && s.Values.Of(ReplacedValues).Kind == InputDownload:
 		return HoldOn(HoldDownloadShell, s.Text)
 	}
 	return ""
@@ -187,6 +203,8 @@ func (s Spot) commandHold(name string, call Call) string {
 	words, args := call.Words, call.Words[1:]
 	fed := call.Args.Kind != InputNone
 	switch {
+	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
+		return call.script(call.ownText()...).Hold()
 	case fed && call.Open:
 		return HoldOn(HoldUnreadCommand, shown(words))
 	case deletesOnly(name, args):
@@ -232,6 +250,13 @@ func (s Spot) commandHold(name string, call Call) string {
 	return ""
 }
 
+func (c Call) ownText() []string {
+	if ProgramKey(c.Words[0]) == "trap" {
+		return []string{TrapText(c.Words)}
+	}
+	return c.Words[1:]
+}
+
 func operands(args []string) []string {
 	var out []string
 	for i, a := range args {
@@ -259,6 +284,9 @@ func takesShellText(args []string) bool {
 
 func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
 	for _, p := range paths {
+		if !s.Effort.Spend(deleteSteps) {
+			return HoldExhausted
+		}
 		if Unread(p) {
 			return HoldOn(HoldDeleteUnread, p)
 		}
@@ -364,7 +392,9 @@ func (s Spot) gitHold(args []string, call Call) string {
 		case Unread(a):
 			return HoldOn(HoldGitUnread, a)
 		case slices.Contains(gitValueFlags, a):
-			call.AfterCd = call.AfterCd || a == gitFolderFlag
+			if a == gitFolderFlag {
+				call.Place = call.Enter(wordAt(args, i+1))
+			}
 			i += 2
 			continue
 		case strings.HasPrefix(a, "-"):
@@ -430,19 +460,6 @@ func (s Spot) gitHold(args []string, call Call) string {
 	return ""
 }
 
-func gitFolders(args []string) []string {
-	var out []string
-	for i := 0; i+1 < len(args) && strings.HasPrefix(args[i], "-"); i++ {
-		if args[i] == gitFolderFlag {
-			out = append(out, args[i+1])
-		}
-		if slices.Contains(gitValueFlags, args[i]) {
-			i++
-		}
-	}
-	return out
-}
-
 func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 	var file string
 	var global, reads, writes bool
@@ -485,7 +502,7 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 	case file == "-":
 		return ""
 	case file != "":
-		return s.WriteHold(Write{Path: file, AfterCd: call.AfterCd})
+		return s.WriteHold(Write{Path: file, Place: call.Place})
 	case global:
 		return HoldOn(HoldWriteSettings, subject)
 	}
@@ -522,7 +539,7 @@ func ddHold(words []string) string {
 
 func (s Spot) writesHold(paths []string, call Call) string {
 	for _, path := range paths {
-		if hold := s.WriteHold(Write{Path: path, AfterCd: call.AfterCd}); hold != "" {
+		if hold := s.WriteHold(Write{Path: path, Place: call.Place}); hold != "" {
 			return hold
 		}
 	}
@@ -535,121 +552,11 @@ func shredRemoves(args []string) bool {
 	})
 }
 
-func inPlace(name string, args []string) bool {
-	return slices.ContainsFunc(args, func(a string) bool {
-		return shortFlag(a, 'i') || name == "sed" && (a == "--in-place" || strings.HasPrefix(a, "--in-place="))
-	})
-}
-
 func ddTargets(args []string) []string {
 	var out []string
 	for _, a := range args {
 		if value, ok := strings.CutPrefix(Written(a), "of="); ok && !Unread(a) {
 			out = append(out, value)
-		}
-	}
-	return out
-}
-
-func deletedBy(name string, args []string) ([]string, bool) {
-	switch name {
-	case "mv":
-		return moveSources(args), true
-	case "rsync":
-		ops := operands(args)
-		sources := slices.Contains(args, "--remove-source-files")
-		extras := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--delete") })
-		if len(ops) < 2 {
-			return nil, sources || extras
-		}
-		var out []string
-		if sources {
-			out = append(out, ops[:len(ops)-1]...)
-		}
-		if extras {
-			out = append(out, ops[len(ops)-1])
-		}
-		return out, sources || extras
-	}
-	return nil, false
-}
-
-func moveSources(args []string) []string {
-	ops := operands(args)
-	if slices.ContainsFunc(args, func(a string) bool { return a == "-t" || strings.HasPrefix(a, "--target-directory=") }) {
-		_, sources := targetFolder(args, ops)
-		return sources
-	}
-	if len(ops) < 2 {
-		return nil
-	}
-	return ops[:len(ops)-1]
-}
-
-func targetFolder(args, ops []string) (string, []string) {
-	folder := ""
-	for i, a := range args {
-		switch {
-		case a == "-t" && i+1 < len(args):
-			folder = args[i+1]
-		case strings.HasPrefix(a, "--target-directory="):
-			folder = strings.TrimPrefix(a, "--target-directory=")
-		}
-	}
-	if folder == "" {
-		if len(ops) < 2 {
-			return "", nil
-		}
-		return ops[len(ops)-1], ops[:len(ops)-1]
-	}
-	return folder, slices.DeleteFunc(slices.Clone(ops), func(a string) bool { return a == folder })
-}
-
-func writeTargets(name string, args []string) []string {
-	ops := operands(args)
-	switch name {
-	case "tee":
-		return ops
-	case "truncate":
-		return valueOperands(args, "-s", "-r")
-	case "sed", "perl":
-		if inPlace(name, args) {
-			return ops
-		}
-		return nil
-	case "install":
-		if slices.ContainsFunc(args, func(a string) bool { return a == "--directory" || shortFlag(a, 'd') }) {
-			return ops
-		}
-	}
-	folder, sources := targetFolder(args, ops)
-	if folder == "" {
-		return nil
-	}
-	targets := []string{folder}
-	if Unread(folder) {
-		return targets
-	}
-	for _, src := range sources {
-		if !Unread(src) {
-			targets = append(targets, filepath.Join(folder, filepath.Base(src)))
-		}
-	}
-	return targets
-}
-
-func valueOperands(args []string, valueFlags ...string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--":
-			return append(out, args[i+1:]...)
-		case slices.Contains(valueFlags, a):
-			i++
-		case len(a) > 1 && a[0] == '-':
-		default:
-			out = append(out, a)
 		}
 	}
 	return out
@@ -691,15 +598,10 @@ func (s Spot) WriteHold(w Write) string {
 	if Unread(w.Path) {
 		return ""
 	}
-	candidates := []string{filepath.Clean(w.Path)}
-	if !filepath.IsAbs(w.Path) {
-		candidates = []string{filepath.Join(s.Root, w.Path)}
-		if w.AfterCd {
-			for _, folder := range s.Folders {
-				candidates = append(candidates, filepath.Join(folder, w.Path))
-			}
-		}
+	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
+		return HoldExhausted
 	}
+	candidates := w.paths(s.Root, w.Path)
 	if s.RealPath != nil {
 		for _, path := range candidates {
 			if real, ok := s.RealPath(path); ok && real != path {
@@ -722,6 +624,9 @@ func (s Spot) WriteHold(w Write) string {
 	}
 	if slices.ContainsFunc(candidates, own.OwnFolder) {
 		return HoldOn(HoldWriteOwn, Tilde(w.Path, s.Places.Home))
+	}
+	if w.Lost && !filepath.IsAbs(w.Path) {
+		return HoldOn(HoldFolders, Tilde(w.Path, s.Places.Home))
 	}
 	return ""
 }
@@ -765,9 +670,9 @@ func HomeSettings(path, home string) bool {
 	return err == nil && rel != "." && strings.HasPrefix(rel, ".")
 }
 
-func PipeHold(calls []Call) string {
-	for _, call := range calls {
-		for _, command := range Reach(call).Commands {
+func PipeHold(steps []Step) string {
+	for _, step := range steps {
+		for _, command := range step.Commands {
 			from := command.Stdin.Or(command.Args)
 			if from.Kind != InputDownload || from.By == "" {
 				continue
@@ -826,7 +731,7 @@ func autopilotHolds() []string {
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldDisk,
-		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
+		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))
 	for _, e := range builtinAsk {

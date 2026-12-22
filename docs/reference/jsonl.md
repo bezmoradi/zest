@@ -327,7 +327,7 @@ These are the values version 1 writes. Expect new ones.
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `extension` | an extension's [`command_check` or `edit_check`](extensions.md#command_check-and-edit_check) blocked the call or failed; `detail` names the extension and its reason |
 | `extension-tool` | a call of an extension's tool, whose extension holds no door, so it never asks |
-| `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks |
+| `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks, or `a command too long or too nested to check` |
 
 A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.
 

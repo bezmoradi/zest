@@ -3472,3 +3472,245 @@ scenarios:
         do: files.read
         with: { root: project, path: "al49-${run.id}/work/ran.log" }
         expect: { equal: { $.text: "python3 -\n" } }
+
+  - id: al-50-judging-has-a-bound
+    name: "under --autopilot a find nested 40 deep is judged at once and runs, eval nested past 4 asks at once, and a command too long or too nested for Zest to check asks and says so"
+    steps:
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al50-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al50-${run.id}/work/a", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval eval ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec echo {} \\;" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec find . -exec echo {} \\; || true" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al50-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "it has more than 4 nested shell strings"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: it's too long or too nested for Zest to check, and nobody could approve it in this non-interactive run, so it never ran."
+          absent:
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al50-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }
+
+  - id: al-51-a-folder-belongs-to-its-command
+    name: "under --autopilot a folder given to one command, or entered in (…), $(…) or a pipeline's stage, says nothing about the commands after it, while one a loop, a function or lastpipe carries over still asks, and so does a relative write after more folder changes than Zest can follow"
+    steps:
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al51-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al51-${run.id}/work/web/.env.example", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al51-${run.id}/work/web/cache/x", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al51-${run.id}/work/out/x", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al51-${run.id}/work/bin/git", "#!/bin/sh\necho \"git\" >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al51-${run.id}/work/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; env -C ~ sh -c 'echo x > .zz'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; env -C ~ env rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; f() { cd ~; }; for i in 1 2; do rm -f keep/a; f; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; shopt -s lastpipe; true | cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; zsh -c 'true | cd ~; rm -f keep/a'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; (trap 'rm -f keep/a' EXIT; cd ~)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; f() { cd ~; }; (f); f; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; cd a; cd b; cd c; cd d; cd e; cd f; cd g; echo x > .zz" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git -C a pull; ./bin/git -C b pull; ./bin/git -C c pull; ./bin/git -C d pull; ./bin/git -C e pull; ./bin/git -C f pull; ./bin/git -C g pull" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git -C ~ log -1 && cd web && cp .env.example .env" } } }
+                  - { tool_use: { name: bash, input: { command: "env -C ~ ls && cd web && cp .env.example .env" } } }
+                  - { tool_use: { name: bash, input: { command: "(cd web && true); (cd web && true); (cd web && true); (cd web && true); (cd web && true); (cd web && true); (cd web && true)" } } }
+                  - { tool_use: { name: bash, input: { command: "(cd web && true) && rm -rf web/cache" } } }
+                  - { tool_use: { name: bash, input: { command: "X=\"$(cd web && pwd)\"; rm -rf out" } } }
+                  - { tool_use: { name: bash, input: { command: "cd web | cat; rm -f asked-0" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p a/b/c/d/e/f/g; cd a; cd b; cd c; cd d; cd e; cd f; cd g; ls" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al51-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "it writes to a settings file in your home folder: .zz"
+              - "it deletes a relative path after changing folder: keep/a"
+              - "it changes folder too many times to follow: .zz"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al51-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }
+
+  - id: al-54-facts-that-travel
+    name: "under --autopilot a function is judged by each body it had, env NAME=value hands its value on, functions reach an inner shell, declare -n joins two names and an alias runs its text, so a download or a delete behind any of them asks, and eval's words show as you wrote them"
+    steps:
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al54-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al54-${run.id}/work/pay", "true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: curl-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al54-${run.id}/work/bin/curl", "#!/bin/sh\necho download\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: curl-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al54-${run.id}/work/bin/curl", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: python3-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al54-${run.id}/work/bin/python3", "#!/bin/sh\necho \"python3\" >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: python3-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al54-${run.id}/work/bin/python3", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; f() { :; }; ./bin/curl -s x | f; f() { bash; }; ./bin/curl -s x | f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; if true; then f() { bash; }; else f() { :; }; fi; ./bin/curl -s x | f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; f() { echo 1; }; a=$(f); f() { ./bin/curl -s x; }; ./bin/python3 -c \"$(f)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; env y=\"$(./bin/curl -s x)\" bash -c './bin/python3 -c \"$y\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; f() { ./bin/curl -s x; }; export -f f; bash -c './bin/python3 -c \"$(f)\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; f() { rm -f keep/a; }; export -f f; cd ~; bash -c f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; declare -n r=code; r=$(./bin/curl -s x); ./bin/python3 -c \"$code\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; alias g='cd ~'; g; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; if false; then cd() { :; }; fi; cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; alias r='rm -f'; r ~/keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; eval rm -f \"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { cd ~; }; rm -f nothing" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { ./bin/curl -s x; }; f() { echo 1; }; ./bin/python3 -c \"$(f)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "alias ls='ls -a'; ls" } } }
+                  - { tool_use: { name: bash, input: { command: "env y=1 bash -c './bin/python3 -c \"$y\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "eval ls; eval 'cd bin && ls'" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al54-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "it pipes a download into a shell: curl | bash"
+              - "it runs a command Zest can't read: rm -f \"$NOTHING\""
+              - "it deletes outside the project: ~/keep/a"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al54-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }

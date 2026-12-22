@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -15,30 +14,16 @@ type Reached struct {
 type Script struct {
 	Context
 
-	Text string
+	Text    string
+	Written string
+	Unread  bool
 }
 
-const (
-	replaceLetter = 'i'
-	callbackFlag  = "-C"
-)
-
-type option int
-
-const (
-	optUnknown option = iota
-	optFlag
-	optValue
-	optAttached
-	optSplit
-	optLookup
-	optFolder
-	optReplace
-)
+const lastStageOption = "lastpipe"
 
 type wrapper struct {
-	short    map[byte]option
-	long     map[string]option
+	options
+
 	assigns  bool
 	operands int
 	verb     string
@@ -48,8 +33,10 @@ var (
 	lineReaders     = []string{"mapfile", "readarray"}
 	shells          = []string{"bash", "sh", "zsh", "dash", "ksh", "fish", "csh", "tcsh"}
 	foreignShells   = []string{"fish", "csh", "tcsh"}
+	lastStageStays  = []string{"zsh", "ksh"}
 	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
 	shellLongTexts  = []string{"--command", "--init-command"}
+	lineOptions     = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}
 	findRunsCommand = []string{"-exec", "-execdir", "-ok", "-okdir"}
 
 	findRunsInFolder = []string{"-execdir", "-okdir"}
@@ -94,6 +81,7 @@ var (
 		},
 		"uv": {
 			verb:  "run",
+			exact: true,
 			short: table(map[option][]byte{optFlag: []byte("Uqsv"), optValue: []byte("Ccfipw")}),
 			long: table(map[option][]string{
 				optFlag:   {"active", "all-extras", "all-groups", "all-packages", "exact", "frozen", "gui-script", "isolated", "locked", "managed-python", "no-config", "no-dev", "no-env-file", "no-project", "no-sync", "offline", "only-dev", "quiet", "refresh", "reinstall", "script", "upgrade", "verbose"},
@@ -103,6 +91,7 @@ var (
 		},
 		"poetry": {
 			verb:  "run",
+			exact: true,
 			short: table(map[option][]byte{optFlag: []byte("nqv"), optValue: []byte("P"), optFolder: []byte("C")}),
 			long: table(map[option][]string{
 				optFlag:   {"ansi", "no-ansi", "no-cache", "no-interaction", "no-plugins", "quiet", "verbose"},
@@ -121,18 +110,8 @@ var (
 	}
 )
 
-func table[K comparable](kinds map[option][]K) map[K]option {
-	out := map[K]option{}
-	for kind, keys := range kinds {
-		for _, k := range keys {
-			out[k] = kind
-		}
-	}
-	return out
-}
-
-func Reach(call Call) Reached {
-	u := unwrapper{seen: map[span]bool{}}
+func Reach(effort *Effort, call Call) Reached {
+	u := unwrapper{effort: effort, seen: map[span]bool{}}
 	u.command(call, 0)
 	return u.out
 }
@@ -147,17 +126,19 @@ func (r Reached) Words() [][]string {
 
 type span struct {
 	wrapper  string
+	awaits   bool
 	start    int
 	end      int
-	afterCd  bool
+	place    string
 	fed      bool
 	replaced string
 }
 
 type unwrapper struct {
-	seen map[span]bool
-	out  Reached
-	open bool
+	effort *Effort
+	seen   map[span]bool
+	out    Reached
+	open   bool
 }
 
 func LeavesCommandOpen(words []string) bool {
@@ -166,10 +147,13 @@ func LeavesCommandOpen(words []string) bool {
 	return u.open
 }
 
-func (u *unwrapper) first(wrapper string, call Call, start, i int) bool {
+func (u *unwrapper) first(wrapper string, awaits bool, call Call, start, i int) bool {
+	if !u.effort.Spend(1 + len(call.Folders) + len(call.Replaced)) {
+		return false
+	}
 	s := span{
-		wrapper: wrapper, start: start + i, end: start + len(call.Words),
-		afterCd: call.AfterCd, fed: call.Args.Kind != InputNone, replaced: strings.Join(call.Replaced, "\n"),
+		wrapper: wrapper, awaits: awaits, start: start + i, end: start + len(call.Words),
+		place: call.Key(), fed: call.Args.Kind != InputNone, replaced: strings.Join(call.Replaced, "\n"),
 	}
 	if u.seen[s] {
 		return false
@@ -183,8 +167,16 @@ func (c Call) from(i int) Call {
 	return c
 }
 
-func (c Call) script(text string) Script {
-	return Script{Text: text, Context: c.Context}
+func (c Call) script(words ...string) Script {
+	s := Script{Context: c.Context}
+	s.Depth++
+	texts, written := make([]string, len(words)), make([]string, len(words))
+	for i, word := range words {
+		texts[i], written[i] = Spelled(word), Written(word)
+		s.Unread = s.Unread || Unread(word)
+	}
+	s.Text, s.Written = strings.Join(texts, " "), strings.Join(written, " ")
+	return s
 }
 
 func (c Call) replaces(text string) Call {
@@ -195,8 +187,8 @@ func (c Call) replaces(text string) Call {
 	return c
 }
 
-func (c Call) marked() Call {
-	if len(c.Replaced) == 0 {
+func (c Call) marked(effort *Effort) Call {
+	if len(c.Replaced) == 0 || !effort.Spend(len(c.Words)*len(c.Replaced)) {
 		return c
 	}
 	c.Words = slices.Clone(c.Words)
@@ -204,7 +196,7 @@ func (c Call) marked() Call {
 		if Unread(word) || !c.HoldsReplaced(word) {
 			continue
 		}
-		c.Words[i] = UnreadWord(word)
+		c.Words[i] = AddedWord(word)
 		if c.Args.Kind == InputDownload {
 			c.Downloaded = append(slices.Clone(c.Downloaded), c.Words[i])
 		}
@@ -213,25 +205,27 @@ func (c Call) marked() Call {
 }
 
 func (u *unwrapper) command(call Call, start int) {
-	if len(call.Words) == 0 || !u.first("", call, start, 0) {
+	if len(call.Words) == 0 || !u.first("", false, call, start, 0) {
 		return
 	}
 	at := len(u.out.Commands)
-	u.out.Commands = append(u.out.Commands, call.marked())
+	u.out.Commands = append(u.out.Commands, call.marked(u.effort))
 	name := ProgramKey(call.Words[0])
 	inner := call
 	inner.Wrapper = call.Words
 	switch {
 	case name == "eval":
 		u.open = true
-		u.script(inner.script(strings.Join(call.Words[1:], " ")))
+		if !call.Read {
+			u.script(inner.script(call.Words[1:]...))
+		}
 	case name == "trap":
 		u.open = true
-		u.script(inner.script(TrapText(call.Words)))
-	case slices.Contains(lineReaders, name):
-		if at := slices.Index(call.Words, callbackFlag); at > 0 {
-			u.script(inner.script(wordAt(call.Words, at+1)))
+		if !call.Read {
+			u.script(inner.script(TrapText(call.Words)))
 		}
+	case slices.Contains(lineReaders, name):
+		u.script(inner.script(lineOptions.arguments(call.Words[1:]).last(optScript)))
 	case name == "find":
 		u.open = true
 		u.find(inner, start)
@@ -243,58 +237,11 @@ func (u *unwrapper) command(call Call, start int) {
 		if !ok {
 			return
 		}
-		i := 1
-		if w.verb != "" {
-			verb := slices.Index(call.Words, w.verb)
-			if verb < 0 {
-				return
-			}
-			inner.AfterCd = inner.AfterCd || w.changesFolder(call.Words[1:verb])
-			i = verb + 1
-		}
 		if name == "xargs" {
 			inner.Args, inner.Stdin = call.Stdin.Or(Origin{Kind: InputHidden}), Origin{}
 		}
-		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, i)
+		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
 	}
-}
-
-func (w wrapper) changesFolder(words []string) bool {
-	return len(w.folders(words)) > 0
-}
-
-func (w wrapper) folders(words []string) []string {
-	var out []string
-	for i := range words {
-		if len(words[i]) < 2 || words[i][0] != '-' {
-			continue
-		}
-		if kind, _, value := w.option(words, i); kind == optFolder {
-			out = append(out, value)
-		}
-	}
-	return out
-}
-
-func FoldersEntered(call Call) []string {
-	var out []string
-	for _, command := range Reach(call).Commands {
-		name := ProgramKey(command.Words[0])
-		switch w, wraps := commandWrappers[name]; {
-		case wraps:
-			out = append(out, w.folders(command.Words[1:])...)
-		case name == "git":
-			out = append(out, gitFolders(command.Words[1:])...)
-		case name == "find" && slices.ContainsFunc(command.Words, func(a string) bool { return slices.Contains(findRunsInFolder, a) }):
-			for _, start := range readFind(command.Words[1:]).starts {
-				out = append(out, start)
-				if !Unread(start) {
-					out = append(out, path.Dir(start))
-				}
-			}
-		}
-	}
-	return out
 }
 
 func TrapText(words []string) string {
@@ -308,45 +255,79 @@ func TrapText(words []string) string {
 	return args[0]
 }
 
+func StaysInShell(words []string) bool {
+	return words[0] == "shopt" && slices.Contains(words, lastStageOption)
+}
+
 func (u *unwrapper) script(s Script) {
 	if strings.TrimSpace(s.Text) != "" {
 		u.out.Scripts = append(u.out.Scripts, s)
 	}
 }
 
-func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int) bool {
+func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awaitsVerb bool) bool {
 	words := call.Words
-	if !u.first(name, call, start, i) {
+	if !u.first(name, awaitsVerb, call, start, i) {
 		return false
 	}
 	for i < len(words) {
 		word := words[i]
+		if len(word) < 2 || word[0] != '-' {
+			if !awaitsVerb {
+				break
+			}
+			if word != w.verb {
+				return false
+			}
+			awaitsVerb = false
+			i++
+			continue
+		}
 		if word == "--" {
 			i++
 			break
 		}
-		if len(word) < 2 || word[0] != '-' {
-			break
+		if !u.effort.Spend(1) {
+			return false
 		}
-		kind, width, value := w.option(words, i)
-		switch kind {
-		case optLookup:
-			return false
-		case optSplit:
-			u.open = true
-			u.script(call.script(strings.Join(append([]string{name, value}, words[min(i+width, len(words)):]...), " ")))
-			return false
-		case optFolder:
-			call.AfterCd = true
-		case optReplace:
-			call = call.replaces(value)
-		case optUnknown:
-			u.wrapped(name, w, call, start, i+2)
+		found, width := w.read(words, i)
+		before, guesses := call, false
+		for _, option := range found {
+			switch option.kind {
+			case optLookup:
+				return false
+			case optSplit:
+				u.open = true
+				u.script(call.script(append([]string{name, option.value}, words[min(i+width, len(words)):]...)...))
+				return false
+			case optFolder:
+				call.Place = call.Enter(option.value)
+			case optReplace:
+				call = call.replaces(option.value)
+			case optUnknown:
+				guesses = true
+			}
+		}
+		if guesses {
+			if width == 1 {
+				before = call
+			}
+			alone := u.wrapped(name, w, before, start, i+1, awaitsVerb)
+			next := u.wrapped(name, w, call, start, i+2, awaitsVerb)
+			return alone || next
 		}
 		i += width
 	}
-	for w.assigns && i < len(words) && strings.IndexByte(words[i], '=') > 0 {
-		i++
+	if awaitsVerb {
+		return false
+	}
+	if w.assigns {
+		values := call.Values.Over()
+		for ; i < len(words) && strings.IndexByte(words[i], '=') > 0; i++ {
+			name, _, _ := strings.Cut(Written(words[i]), "=")
+			values.Hold(name, call.origin(words[i:i+1]))
+		}
+		call.Values = values
 	}
 	open := i+w.operands >= len(words) && w.verb == ""
 	u.open = u.open || open
@@ -354,55 +335,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int) boo
 	return open
 }
 
-func (w wrapper) option(words []string, i int) (option, int, string) {
-	word := words[i]
-	if name, ok := strings.CutPrefix(word, "--"); ok {
-		name, value, attached := strings.Cut(name, "=")
-		kind := w.long[name]
-		switch {
-		case kind == optReplace && value == "":
-			return kind, 1, foundPath
-		case attached && kind == optUnknown:
-			return optFlag, 1, ""
-		case attached:
-			return kind, 1, value
-		case kind == optValue || kind == optSplit || kind == optFolder:
-			return kind, 2, wordAt(words, i+1)
-		}
-		return kind, 1, ""
-	}
-	for j := 1; j < len(word); j++ {
-		rest := word[j+1:]
-		switch kind := w.short[word[j]]; kind {
-		case optFlag:
-			continue
-		case optAttached:
-			if word[j] == replaceLetter {
-				return optReplace, 1, cmp.Or(rest, foundPath)
-			}
-			return optFlag, 1, ""
-		case optValue, optSplit, optFolder, optReplace:
-			if rest != "" {
-				return kind, 1, rest
-			}
-			return kind, 2, wordAt(words, i+1)
-		default:
-			return kind, 1, ""
-		}
-	}
-	return optFlag, 1, ""
-}
-
-func wordAt(words []string, i int) string {
-	if i < len(words) {
-		return words[i]
-	}
-	return ""
-}
-
 func (u *unwrapper) shell(name string, call Call) {
 	words := call.Words
 	command := false
+	call.LastStaysIn = slices.Contains(lastStageStays, name) || slices.Contains(words, lastStageOption)
 	i := 1
 	for ; i < len(words); i++ {
 		word := words[i]
@@ -466,18 +402,31 @@ func (c Call) origin(words []string) Origin {
 
 func (u *unwrapper) find(call Call, start int) {
 	words := call.Words
-	for i := 1; i < len(words); i++ {
+	for i := 1; i < len(words) && u.effort.Spend(1); i++ {
 		if !slices.Contains(findRunsCommand, words[i]) {
 			continue
 		}
 		inner := call
 		inner.Found = true
-		inner.AfterCd = call.AfterCd || slices.Contains(findRunsInFolder, words[i])
+		if slices.Contains(findRunsInFolder, words[i]) {
+			inner.Place = call.Enter(startFolders(words[1:])...)
+		}
 		from := i + 1
 		i = execEnd(words, from)
 		inner.Words = words[from:i]
 		u.command(inner, start+from)
 	}
+}
+
+func startFolders(args []string) []string {
+	var out []string
+	for _, start := range readFind(args).starts {
+		out = append(out, start)
+		if !Unread(start) {
+			out = append(out, path.Dir(start))
+		}
+	}
+	return out
 }
 
 func execCloses(words []string, start, i int) bool {

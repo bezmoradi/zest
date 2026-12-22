@@ -16,16 +16,25 @@ func (s Spot) NamesOriginal(commands []Call) bool {
 		return false
 	}
 	for _, command := range commands {
+		place := command.Key()
 		for _, word := range command.Words {
-			if s.wordNamesOriginal(word, command.AfterCd) {
+			known := placedWord{word: word, place: place}
+			if s.unnamed[known] && s.Effort.Spend(1) {
+				continue
+			}
+			if !s.Effort.Spend(pathSteps * (1 + len(command.Folders))) {
+				return false
+			}
+			if s.wordNamesOriginal(word, command.Place) {
 				return true
 			}
+			s.unnamed[known] = true
 		}
 	}
 	return false
 }
 
-func (s Spot) wordNamesOriginal(word string, afterCd bool) bool {
+func (s Spot) wordNamesOriginal(word string, place Place) bool {
 	parts := []string{word}
 	if _, value, ok := strings.Cut(word, "="); ok {
 		parts = append(parts, value)
@@ -34,27 +43,20 @@ func (s Spot) wordNamesOriginal(word string, afterCd bool) bool {
 		if part == "" || Unread(part) {
 			continue
 		}
-		if slices.ContainsFunc(s.originalCandidates(part, afterCd), s.reachesOriginal) {
+		if slices.ContainsFunc(s.originalCandidates(part, place), s.reachesOriginal) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s Spot) originalCandidates(word string, afterCd bool) []string {
+func (s Spot) originalCandidates(word string, place Place) []string {
 	var candidates []string
 	switch {
 	case word == "~" || strings.HasPrefix(word, "~/"):
 		candidates = []string{filepath.Join(s.Places.Home, word[1:])}
-	case filepath.IsAbs(word):
-		candidates = []string{filepath.Clean(word)}
 	default:
-		candidates = []string{filepath.Join(s.Root, word)}
-		if afterCd {
-			for _, folder := range s.Folders {
-				candidates = append(candidates, filepath.Join(folder, word))
-			}
-		}
+		candidates = place.paths(s.Root, word)
 	}
 	if s.RealPath != nil {
 		for _, path := range candidates {

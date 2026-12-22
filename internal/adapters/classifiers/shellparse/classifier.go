@@ -36,8 +36,11 @@ func ForEnv(environ []string) Classifier {
 	return Classifier{env: env}
 }
 
-func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Classification {
+func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
 	command := script.Text
+	if !effort.Spend(1 + len(command)/bytesPerStep) {
+		return domain.Classification{Unreadable: true}
+	}
 	file, err := parse(command)
 	if err != nil {
 		return domain.Classification{Unreadable: true}
@@ -45,9 +48,10 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	links := contain.NewResolver()
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
 	home, homeSet := c.home()
-	w := newWalker(script, sessionRoot, home, homeSet)
-	out.Unreadable = !w.walk(file)
-	out.Calls, out.Writes, out.Folders = w.calls, w.writes, w.folders
+	w := newWalker(effort, script, home, homeSet)
+	w.walk(file)
+	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
+	out.Calls, out.Writes = w.calls, w.writes
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}

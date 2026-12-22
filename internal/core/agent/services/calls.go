@@ -52,6 +52,10 @@ func refusedByRule(detail string) domain.Outcome {
 		out.Content = fmt.Sprintf("Not run (denied): the command nests more than %d shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran.", permission.MaxShellDepth)
 		return out
 	}
+	if detail == permission.DenyEffortDetail {
+		out.Content = "Not run (denied): the command is too long or too nested for permissions.deny to check, so it never ran. Split it into shorter commands."
+		return out
+	}
 	out.Content = "Not run (denied): the user's rule " + detail + " in permissions.deny refused this command, so it never ran."
 	return out
 }

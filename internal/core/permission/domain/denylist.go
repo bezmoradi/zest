@@ -10,6 +10,8 @@ const MaxShellDepth = 4
 
 var DenyNestingDetail = "more than " + strconv.Itoa(MaxShellDepth) + " nested shell strings"
 
+const DenyEffortDetail = "a command too long or too nested to check"
+
 var gnuTools = []string{
 	"cp", "dd", "env", "find", "install", "ln", "mv", "nice", "nohup", "rm", "rmdir", "sed", "shred", "tee", "time", "timeout", "truncate", "unlink", "xargs",
 }
@@ -23,12 +25,14 @@ func (d Denylist) Match(calls [][]string) (Entry, bool) {
 }
 
 func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
+	folded := make([]Entry, len(entries))
+	for i, e := range entries {
+		folded[i] = Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
+	}
 	for _, words := range calls {
 		named := withFoldedProgram(words)
-		for _, e := range entries {
-			if (Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}).Matches(named) {
-				return e, true
-			}
+		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) }); at >= 0 {
+			return entries[at], true
 		}
 	}
 	return Entry{}, false

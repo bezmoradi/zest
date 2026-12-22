@@ -1361,3 +1361,44 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+
+  - id: dn-23-too-long-to-check
+    name: permissions.deny refuses at once a command too long or too nested for Zest to check, and tells the model to split it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn23-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rm" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic: { content: [{ tool_use: { name: bash, input: { command: "xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% xargs -I% echo % < /dev/null" } } }] }
+            - { anthropic: { text: "Length checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run it for ${run.id}"], env: { ZEST_HOME: "${state}/dn23-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Length checked for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule): a command too long or too nested to check" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the command is too long or too nested for permissions.deny to check, so it never ran. Split it into shorter commands."

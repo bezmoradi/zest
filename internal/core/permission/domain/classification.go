@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"maps"
 	"slices"
 	"strings"
 )
@@ -30,12 +29,15 @@ type Origin struct {
 }
 
 type Context struct {
-	AfterCd  bool
-	Folders  []string
-	Found    bool
-	Stdin    Origin
-	Values   map[string]Origin
-	Replaced []string
+	Place
+
+	Found       bool
+	Stdin       Origin
+	Values      *Values
+	Replaced    []string
+	Functions   *Functions
+	Depth       int
+	LastStaysIn bool
 }
 
 type Call struct {
@@ -46,11 +48,13 @@ type Call struct {
 	Args       Origin
 	Wrapper    []string
 	Open       bool
+	Read       bool
 }
 
 type Write struct {
-	Path    string
-	AfterCd bool
+	Place
+
+	Path string
 }
 
 type Classification struct {
@@ -61,8 +65,8 @@ type Classification struct {
 	PathTrap   string
 	Unreadable bool
 	Calls      []Call
+	TooDeep    bool
 	Writes     []Write
-	Folders    []string
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
@@ -81,21 +85,9 @@ func (s Origin) Or(other Origin) Origin {
 	return s
 }
 
-func OpenFile(number string) string {
-	return openFileValue + number
-}
-
-func IsOpenFile(name string) bool {
-	return strings.HasPrefix(name, openFileValue)
-}
-
 func (c Context) Holding(name string, value Origin) Context {
-	values := maps.Clone(c.Values)
-	if values == nil {
-		values = map[string]Origin{}
-	}
-	values[name] = value
-	c.Values = values
+	c.Values = c.Values.Over()
+	c.Values.Hold(name, value)
 	return c
 }
 
@@ -103,16 +95,51 @@ func (c Context) HoldsReplaced(text string) bool {
 	return slices.ContainsFunc(c.Replaced, func(r string) bool { return strings.Contains(text, r) })
 }
 
-const unreadMark = "\x00"
+const (
+	unreadMark = "\x00"
+	addedMark  = unreadMark + "\x01"
+
+	escapedInQuotes = "$`\"\\"
+)
 
 func UnreadWord(written string) string {
 	return unreadMark + written
+}
+
+func AddedWord(written string) string {
+	return addedMark + written
 }
 
 func Unread(word string) bool {
 	return strings.HasPrefix(word, unreadMark)
 }
 
+func added(word string) bool {
+	return strings.HasPrefix(word, addedMark)
+}
+
 func Written(word string) string {
+	if added(word) {
+		return word[len(addedMark):]
+	}
 	return strings.TrimPrefix(word, unreadMark)
+}
+
+func Spelled(word string) string {
+	written := Written(word)
+	if !Unread(word) || len(written) < 2 || written[0] != '"' || written[len(written)-1] != '"' {
+		return written
+	}
+	var b strings.Builder
+	inner := written[1 : len(written)-1]
+	for i := 0; i < len(inner); i++ {
+		switch {
+		case inner[i] == '"':
+			return written
+		case inner[i] == '\\' && i+1 < len(inner) && strings.IndexByte(escapedInQuotes, inner[i+1]) >= 0:
+			i++
+		}
+		b.WriteByte(inner[i])
+	}
+	return b.String()
 }

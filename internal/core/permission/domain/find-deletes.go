@@ -36,6 +36,7 @@ var (
 		"-ilname", "-inum", "-iregex", "-links", "-lname", "-mmin", "-mtime", "-newer", "-perm", "-printf", "-samefile", "-size",
 		"-uid", "-used", "-user", "-xattrname", "-xtype", "-Bmin", "-Btime", "-Bnewer",
 	}
+	findNameTests  = []string{"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-type", "-regex"}
 	findSettings   = []string{findDepth, "-mindepth", "-regextype", "-files0-from"}
 	findDepthFirst = []string{findDeletes, "-depth", "-d"}
 	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync", findDeletes}
@@ -63,6 +64,12 @@ type findCommand struct {
 	depthFirst bool
 	links      bool
 	fromFile   bool
+	runs       map[int]findRun
+}
+
+type findRun struct {
+	removal removal
+	removes bool
 }
 
 func readFind(args []string) findCommand {
@@ -126,9 +133,10 @@ func findOption(word string) (letters, value string, ok bool) {
 
 func (s Spot) findHold(call Call) string {
 	f := readFind(call.Words[1:])
+	f.readRuns(s.Effort)
 	removals := f.removals()
 	switch {
-	case f.fromFile && slices.ContainsFunc(f.expr, func(a string) bool { return slices.Contains(findRunsCommand, a) }) && len(removals) == 0:
+	case f.fromFile && len(f.runs) > 0 && len(removals) == 0:
 		return HoldOn(HoldUnreadCommand, shown(call.Words))
 	case len(removals) == 0:
 		return ""
@@ -145,7 +153,7 @@ func (s Spot) findHold(call Call) string {
 			}
 		}
 	}
-	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(start, s.gitIsFolder(start)) }); hold != "" {
+	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(s.Effort, start, s.gitIsFolder(start)) }); hold != "" {
 		return hold
 	}
 	for _, r := range removals {
@@ -154,6 +162,9 @@ func (s Spot) findHold(call Call) string {
 				continue
 			}
 			for _, start := range f.starts {
+				if !s.Effort.Spend(len(target)) {
+					return HoldExhausted
+				}
 				if hold := s.deletes([]string{strings.ReplaceAll(target, foundPath, start)}, call, nil); hold != "" {
 					return hold
 				}
@@ -178,19 +189,50 @@ type removal struct {
 	folders bool
 }
 
+func (f *findCommand) readRuns(effort *Effort) {
+	f.runs = map[int]findRun{}
+	for i := 0; i < len(f.expr); i = testEnd(f.expr, i) {
+		if slices.Contains(findRunsCommand, f.expr[i]) {
+			run := findRun{}
+			run.removal, run.removes = removedBy(effort, f.expr[i+1:execEnd(f.expr, i+1)])
+			f.runs[i] = run
+		}
+	}
+}
+
+func testEnd(expr []string, i int) int {
+	word := Written(expr[i])
+	switch {
+	case slices.Contains(findRunsCommand, word):
+		return execEnd(expr, i+1) + 1
+	case word == "-fprintf":
+		return i + 3
+	case slices.Contains(findNameTests, word), slices.Contains(findSettings, word), slices.Contains(findValueTests, word), strings.HasPrefix(word, "-newer"):
+		return i + 2
+	}
+	return i + 1
+}
+
 func (f findCommand) removals() []removal {
 	var out []removal
-	for i, word := range f.expr {
-		if word == findDeletes {
+	for i := 0; i < len(f.expr); i = testEnd(f.expr, i) {
+		if f.expr[i] == findDeletes {
 			out = append(out, removal{})
 		}
-		if slices.Contains(findRunsCommand, word) {
-			if r, removes := removedBy(f.expr[i+1 : execEnd(f.expr, i+1)]); removes {
-				out = append(out, r)
-			}
+		if run := f.runs[i]; run.removes {
+			out = append(out, run.removal)
 		}
 	}
 	return out
+}
+
+func (f findCommand) deletesItself() bool {
+	for i := 0; i < len(f.expr); i = testEnd(f.expr, i) {
+		if f.expr[i] == findDeletes {
+			return true
+		}
+	}
+	return false
 }
 
 func execEnd(words []string, start int) int {
@@ -201,8 +243,8 @@ func execEnd(words []string, start int) int {
 	return end
 }
 
-func removedBy(words []string) (removal, bool) {
-	reached := Reach(Call{Words: words})
+func removedBy(effort *Effort, words []string) (removal, bool) {
+	reached := Reach(effort, Call{Words: words})
 	for _, script := range reached.Scripts {
 		if strings.Contains(script.Text, foundPath) && slices.ContainsFunc(strings.FieldsFunc(script.Text, splitsShellWords), func(word string) bool {
 			return slices.Contains(removers, ProgramKey(word))
@@ -211,6 +253,9 @@ func removedBy(words []string) (removal, bool) {
 		}
 	}
 	for _, command := range reached.Commands {
+		if !effort.Spend(len(command.Words)) {
+			break
+		}
 		name, args := ProgramKey(command.Words[0]), command.Words[1:]
 		if deletesOnly(name, args) {
 			recursive := name == "rm" && slices.ContainsFunc(args, func(a string) bool {
@@ -219,7 +264,7 @@ func removedBy(words []string) (removal, bool) {
 			return removal{targets: operands(args), folders: recursive}, true
 		}
 		if name == "find" {
-			if inner := readFind(args); len(inner.removals()) > 0 {
+			if inner := readFind(args); inner.deletesItself() {
 				return removal{targets: inner.starts, folders: true}, true
 			}
 		}
@@ -230,9 +275,9 @@ func removedBy(words []string) (removal, bool) {
 	return removal{}, false
 }
 
-func (f findCommand) sparesGit(start string, gitIsFolder bool) bool {
+func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) bool {
 	walk := func(at string, isStart, isFolder bool) findWalk {
-		w := findWalk{words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
+		w := findWalk{effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
 		w.either(surely)
 		if w.next < len(w.words) {
 			w.deletes = true
@@ -266,6 +311,8 @@ func startIsFound(expr []string) bool {
 }
 
 type findWalk struct {
+	effort   *Effort
+	runs     map[int]findRun
 	words    []string
 	next     int
 	start    string
@@ -302,7 +349,7 @@ func (w *findWalk) either(reach verdict) verdict {
 
 func (w *findWalk) both(reach verdict) verdict {
 	value := surely
-	for w.next < len(w.words) {
+	for w.next < len(w.words) && w.effort.Spend(1) {
 		switch w.peek() {
 		case "-o", "-or", ",", ")":
 			return value
@@ -350,25 +397,19 @@ func (w *findWalk) one(reach verdict) verdict {
 		}
 		return maybe
 	}
+	at := w.next - 1
+	w.next = testEnd(w.words, at)
 	switch {
 	case word == findDepth:
-		if depth, err := strconv.Atoi(w.value()); err == nil {
+		if depth, err := strconv.Atoi(wordAt(w.words, at+1)); err == nil {
 			w.depth = max(w.depth, depth)
 		}
 		return surely
 	case slices.Contains(findSettings, word):
-		w.next++
 		return surely
-	case word == "-fprintf":
-		w.next += 2
-	case slices.Contains(findValueTests, word) || strings.HasPrefix(word, "-newer"):
-		w.next++
-	case slices.Contains(findRunsCommand, word):
-		end := execEnd(w.words, w.next)
-		if r, removes := removedBy(w.words[w.next:end]); removes {
-			w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder || r.folders)
-		}
-		w.next = end + 1
+	}
+	if run := w.runs[at]; run.removes {
+		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder || run.removal.folders)
 	}
 	return maybe
 }

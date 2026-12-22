@@ -1,8 +1,6 @@
 package shellparse
 
 import (
-	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -13,23 +11,23 @@ import (
 
 const (
 	homeVariable = "HOME"
-	maxFolders   = 64
-	maxPasses    = 8
 	anyOpenFile  = "{"
 	standardIn   = "0"
+	bytesPerStep = 8
+	trapsPerStep = 32
 )
 
 var folderChanges = []string{"cd", "pushd", "popd"}
 
-type function struct {
-	text string
-	body *syntax.Stmt
+type visit struct {
+	text  string
+	stdin domain.Origin
+	place string
 }
 
-type visit struct {
-	name    string
-	stdin   domain.Input
-	afterCd bool
+type departure struct {
+	place domain.Place
+	traps []string
 }
 
 type statement struct {
@@ -37,88 +35,148 @@ type statement struct {
 	stdin domain.Origin
 }
 
+type printing struct {
+	node  syntax.Node
+	stdin domain.Origin
+}
+
 type walker struct {
+	effort    *domain.Effort
 	script    domain.Script
 	text      string
-	root      string
 	home      string
 	homeSet   bool
 	homeKnown bool
-	afterCd   bool
 	calls     []domain.Call
 	writes    []domain.Write
-	folders   []string
 	traps     []string
 	current   statement
-	nesting   int
+	depth     int
+	tooDeep   bool
+	garbled   bool
 
-	values    map[string]domain.Origin
+	place       domain.Place
+	settled     bool
+	branches    int
+	lastStaysIn bool
+
+	values    *domain.Values
 	learned   bool
-	functions map[string]function
-	visited   map[visit]bool
-	printed   map[string]domain.Origin
+	nameRefs  map[string][]string
+	functions *domain.Functions
+	aliases   map[string]string
 
-	tooManyFolders bool
+	files     map[string]*syntax.File
+	visited   map[visit]departure
+	printed   map[printing]domain.Origin
+	bodies    map[visit]domain.Origin
+	expanding map[string]bool
 }
 
-func newWalker(script domain.Script, root, home string, homeSet bool) *walker {
-	w := &walker{script: script, root: root, home: home, homeSet: homeSet, values: map[string]domain.Origin{}, functions: map[string]function{}}
-	maps.Copy(w.values, script.Values)
-	return w
+func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
+	return &walker{effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), nameRefs: map[string][]string{}, files: map[string]*syntax.File{}}
 }
 
-func (w *walker) walk(file *syntax.File) bool {
-	for range maxPasses {
+func (w *walker) walk(file *syntax.File) {
+	for w.learned = true; w.learned && !w.effort.Spent(); {
 		w.learned = false
 		w.pass(file)
-		if w.tooManyFolders {
-			break
-		}
-		if !w.learned {
-			return true
-		}
 	}
-	return false
 }
 
 func (w *walker) pass(file *syntax.File) {
-	w.text, w.homeKnown, w.afterCd, w.folders = w.script.Text, w.homeSet, w.script.AfterCd, slices.Clone(w.script.Folders)
-	w.calls, w.writes, w.traps = nil, nil, nil
-	w.visited, w.printed = map[visit]bool{}, map[string]domain.Origin{}
-	w.stmts(file.Stmts, w.script.Stdin)
+	w.text, w.homeKnown, w.place, w.depth, w.lastStaysIn = w.script.Text, w.homeSet, w.script.Place, w.script.Depth, w.script.LastStaysIn
+	w.calls, w.writes, w.aliases = nil, nil, map[string]string{}
+	w.functions = w.script.Functions
+	w.visited, w.expanding = map[visit]departure{}, map[string]bool{}
+	w.forgetOutput()
+	w.apart(func() { w.stmts(file.Stmts, w.script.Stdin) })
+}
+
+func (w *walker) forgetOutput() {
+	w.printed, w.bodies = map[printing]domain.Origin{}, map[visit]domain.Origin{}
+}
+
+func (w *walker) apart(read func()) {
+	place, traps, settled := w.place, w.traps, w.settled
+	w.traps, w.settled = nil, false
+	w.maybe(read)
 	for i := 0; i < len(w.traps); i++ {
-		w.runText(w.traps[i], w.script.Stdin)
+		w.nested(w.traps[i], func(file *syntax.File) { w.stmts(file.Stmts, w.script.Stdin) })
 	}
-	for i := range w.calls {
-		w.calls[i].Folders = w.folders
+	w.place, w.traps, w.settled = place, traps, settled
+}
+
+func (w *walker) maybe(read func()) {
+	w.branches++
+	read()
+	w.branches--
+}
+
+func (w *walker) round(read func()) {
+	start := w.place.Key()
+	w.maybe(read)
+	if w.settled || w.place.Key() == start {
+		return
 	}
+	w.settled = true
+	w.maybe(read)
+	w.settled = false
 }
 
 func (w *walker) learn(name string, origin domain.Origin) {
-	if known := w.values[name]; origin.Kind > known.Kind {
-		w.values[name] = origin
+	if known := w.values.Of(name); origin.Kind > known.Kind {
+		w.values.Hold(name, origin)
 		w.learned = true
+		for _, other := range w.nameRefs[name] {
+			w.learn(other, origin)
+		}
 	}
 }
 
-func (w *walker) within(text string, read func(file *syntax.File)) {
-	if w.nesting == domain.MaxShellDepth || strings.Contains(text, domain.UnreadWord("")) {
+func (w *walker) refers(name, target string) {
+	if slices.Contains(w.nameRefs[name], target) {
 		return
 	}
-	file, err := parse(text)
-	if err != nil {
+	w.nameRefs[name] = append(w.nameRefs[name], target)
+	w.nameRefs[target] = append(w.nameRefs[target], name)
+	w.learn(name, w.values.Of(target))
+	w.learn(target, w.values.Of(name))
+}
+
+func (w *walker) parse(text string) *syntax.File {
+	file, known := w.files[text]
+	if !known && w.effort.Spend(1+len(text)/bytesPerStep) {
+		parsed, err := parse(text)
+		if err != nil {
+			w.garbled = true
+		} else {
+			file = parsed
+		}
+		w.files[text] = file
+	}
+	return file
+}
+
+func (w *walker) within(text string, read func(file *syntax.File)) {
+	file := w.parse(text)
+	if file == nil {
 		return
 	}
 	outer := w.text
 	w.text = text
-	w.nesting++
 	read(file)
-	w.nesting--
 	w.text = outer
 }
 
-func (w *walker) runText(text string, stdin domain.Origin) {
-	w.within(text, func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
+func (w *walker) nested(text string, read func(file *syntax.File)) {
+	if w.depth == domain.MaxShellDepth {
+		w.tooDeep = true
+		return
+	}
+	w.depth++
+	w.within(text, read)
+	w.depth--
 }
 
 func (w *walker) stmts(list []*syntax.Stmt, stdin domain.Origin) {
@@ -128,15 +186,23 @@ func (w *walker) stmts(list []*syntax.Stmt, stdin domain.Origin) {
 }
 
 func (w *walker) stmt(s *syntax.Stmt, stdin domain.Origin) {
-	if s == nil {
+	if s == nil || !w.effort.Spend(1) {
 		return
 	}
+	if s.Background || s.Coprocess {
+		w.apart(func() { w.inPlace(s, stdin) })
+		return
+	}
+	w.inPlace(s, stdin)
+}
+
+func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 	outer := w.current
 	w.current = statement{stmt: s, stdin: stdin}
 	for _, r := range s.Redirs {
 		w.substitutions(r)
 		if writesFile(r) {
-			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), AfterCd: w.afterCd})
+			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place})
 		}
 		input, redirects := w.redirected(r, stdin)
 		switch {
@@ -186,16 +252,11 @@ func (w *walker) openFile(number string, stdin domain.Origin) domain.Origin {
 	if number == standardIn {
 		return stdin
 	}
-	out := domain.Origin{Kind: domain.InputHidden}.Or(w.values[domain.OpenFile(anyOpenFile)])
+	out := domain.Origin{Kind: domain.InputHidden}.Or(w.values.Of(domain.OpenFile(anyOpenFile)))
 	if !domain.Unread(number) {
-		return out.Or(w.values[domain.OpenFile(number)])
+		return out.Or(w.values.Of(domain.OpenFile(number)))
 	}
-	for name, origin := range w.values {
-		if domain.IsOpenFile(name) {
-			out = out.Or(origin)
-		}
-	}
-	return out
+	return out.Or(w.values.Any(w.effort, domain.IsOpenFile))
 }
 
 func (w *walker) inline(text *syntax.Word) domain.Origin {
@@ -209,14 +270,16 @@ func (w *walker) inline(text *syntax.Word) domain.Origin {
 func (w *walker) origin(node syntax.Node) domain.Origin {
 	var out domain.Origin
 	syntax.Walk(node, func(n syntax.Node) bool {
+		if !w.effort.Spend(1) {
+			return false
+		}
 		switch x := n.(type) {
 		case *syntax.CmdSubst:
-			out = out.Or(domain.Origin{Kind: domain.InputHidden})
-			if !w.printsFile(x) {
-				out = out.Or(w.input())
-			}
+			out = out.Or(w.output(x, x.Stmts, func() bool { return !w.printsFile(x) }))
+			return false
 		case *syntax.ProcSubst:
-			out = out.Or(domain.Origin{Kind: domain.InputHidden})
+			out = out.Or(w.output(x, x.Stmts, func() bool { return false }))
+			return false
 		case *syntax.Redirect:
 			if x.Op == syntax.DplIn || x.Op == syntax.RdrIn && !fromProcess(x.Word) {
 				if input, redirects := w.redirected(x, w.input()); redirects {
@@ -227,11 +290,11 @@ func (w *walker) origin(node syntax.Node) domain.Origin {
 			out = out.Or(w.valueOf(x))
 		case *syntax.Lit:
 			if w.script.HoldsReplaced(x.Value) {
-				out = out.Or(w.values[domain.ReplacedValues])
+				out = out.Or(w.values.Of(domain.ReplacedValues))
 			}
 		case *syntax.SglQuoted:
 			if w.script.HoldsReplaced(x.Value) {
-				out = out.Or(w.values[domain.ReplacedValues])
+				out = out.Or(w.values.Of(domain.ReplacedValues))
 			}
 		case *syntax.CallExpr:
 			out = out.Or(w.callOrigin(x))
@@ -241,8 +304,24 @@ func (w *walker) origin(node syntax.Node) domain.Origin {
 	return out
 }
 
+func (w *walker) output(node syntax.Node, list []*syntax.Stmt, readsInput func() bool) domain.Origin {
+	key := printing{node: node, stdin: w.input()}
+	if known, read := w.printed[key]; read {
+		return known
+	}
+	out := domain.Origin{Kind: domain.InputHidden}
+	if readsInput() {
+		out = out.Or(key.stdin)
+	}
+	for _, s := range list {
+		out = out.Or(w.origin(s))
+	}
+	w.printed[key] = out
+	return out
+}
+
 func (w *walker) input() domain.Origin {
-	return w.current.stdin.Or(w.values[domain.OpenFile(standardIn)])
+	return w.current.stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
 }
 
 func (w *walker) printsFile(c *syntax.CmdSubst) bool {
@@ -261,16 +340,12 @@ func (w *walker) printsFile(c *syntax.CmdSubst) bool {
 
 func (w *walker) valueOf(p *syntax.ParamExp) domain.Origin {
 	if p.Excl {
-		var out domain.Origin
-		for _, origin := range w.values {
-			out = out.Or(origin)
-		}
-		return out
+		return w.values.Any(w.effort, func(string) bool { return true })
 	}
 	if p.Param == nil {
 		return domain.Origin{}
 	}
-	return w.values[valueName(p.Param.Value)]
+	return w.values.Of(valueName(p.Param.Value))
 }
 
 func valueName(name string) string {
@@ -284,34 +359,38 @@ func (w *walker) callOrigin(c *syntax.CallExpr) domain.Origin {
 	if len(c.Args) == 0 {
 		return domain.Origin{}
 	}
-	reached := domain.Reach(domain.Call{Words: w.words(c)})
+	reached := domain.Reach(w.effort, domain.Call{Words: w.words(c)})
 	if name, ok := domain.Downloader(reached.Commands); ok {
 		return domain.Origin{Kind: domain.InputDownload, By: name}
 	}
 	var out domain.Origin
 	for _, command := range reached.Commands {
-		out = out.Or(w.functionOrigin(command.Words[0]))
+		for _, body := range w.bodiesOf(command.Words[0]) {
+			out = out.Or(w.bodyOrigin(body))
+		}
 	}
 	for _, script := range reached.Scripts {
-		w.within(script.Text, func(file *syntax.File) { out = out.Or(w.origin(file)) })
+		w.nested(script.Text, func(file *syntax.File) { out = out.Or(w.origin(file)) })
 	}
 	return out
 }
 
-func (w *walker) functionOrigin(name string) domain.Origin {
-	f, ok := w.functions[name]
-	if !ok {
-		return domain.Origin{}
+func (w *walker) bodiesOf(name string) []string {
+	bodies := w.functions.Bodies(name)
+	if text, ok := w.aliases[name]; ok {
+		return append(bodies, text)
 	}
-	if known, read := w.printed[name]; read {
+	return bodies
+}
+
+func (w *walker) bodyOrigin(body string) domain.Origin {
+	key := visit{text: body, stdin: w.input()}
+	if known, read := w.bodies[key]; read {
 		return known
 	}
-	w.printed[name] = domain.Origin{}
-	outer := w.text
-	w.text = f.text
-	w.printed[name] = w.origin(f.body)
-	w.text = outer
-	return w.printed[name]
+	w.bodies[key] = domain.Origin{}
+	w.within(body, func(file *syntax.File) { w.bodies[key] = w.origin(file) })
+	return w.bodies[key]
 }
 
 func fromProcess(word *syntax.Word) bool {
@@ -328,54 +407,51 @@ func (w *walker) command(cmd syntax.Command, stdin domain.Origin) {
 		w.call(c, stdin)
 	case *syntax.BinaryCmd:
 		if c.Op == syntax.Pipe || c.Op == syntax.PipeAll {
-			for _, stage := range stages(c) {
-				w.stmt(stage, stdin)
-				stdin = w.piped(stage, stdin)
-			}
+			w.pipeline(stages(c), stdin)
 			return
 		}
 		w.stmt(c.X, stdin)
-		w.stmt(c.Y, stdin)
+		w.maybe(func() { w.stmt(c.Y, stdin) })
 	case *syntax.Block:
 		w.stmts(c.Stmts, stdin)
 	case *syntax.Subshell:
-		w.stmts(c.Stmts, stdin)
+		w.apart(func() { w.stmts(c.Stmts, stdin) })
 	case *syntax.IfClause:
 		for clause := c; clause != nil; clause = clause.Else {
-			w.stmts(clause.Cond, stdin)
-			w.stmts(clause.Then, stdin)
+			w.maybe(func() {
+				w.stmts(clause.Cond, stdin)
+				w.stmts(clause.Then, stdin)
+			})
 		}
 	case *syntax.WhileClause:
-		w.repeats(c)
-		w.stmts(c.Cond, stdin)
-		w.stmts(c.Do, stdin)
+		w.round(func() {
+			w.stmts(c.Cond, stdin)
+			w.stmts(c.Do, stdin)
+		})
 	case *syntax.ForClause:
 		w.substitutions(c.Loop)
 		w.loopValue(c.Loop)
-		w.repeats(c)
-		w.stmts(c.Do, stdin)
+		w.round(func() { w.stmts(c.Do, stdin) })
 	case *syntax.CaseClause:
 		w.substitutions(c.Word)
 		for _, item := range c.Items {
 			for _, pattern := range item.Patterns {
 				w.substitutions(pattern)
 			}
-			w.stmts(item.Stmts, stdin)
+			w.maybe(func() { w.stmts(item.Stmts, stdin) })
 		}
 	case *syntax.FuncDecl:
 		if c.Name != nil {
-			w.functions[c.Name.Value] = function{text: w.text, body: c.Body}
+			w.define(c.Name.Value, w.written(c.Body))
 		}
-		w.stmt(c.Body, stdin)
+		w.apart(func() { w.stmt(c.Body, stdin) })
 	case *syntax.TimeClause:
 		w.stmt(c.Stmt, stdin)
 	case *syntax.CoprocClause:
 		w.learn(domain.OpenFile(anyOpenFile), w.piped(c.Stmt, stdin))
-		w.stmt(c.Stmt, stdin)
+		w.apart(func() { w.stmt(c.Stmt, stdin) })
 	case *syntax.DeclClause:
-		for _, a := range append(c.Assigns, c.Args...) {
-			w.assign(a)
-		}
+		w.declare(slices.Concat(c.Assigns, c.Args))
 	default:
 		w.substitutions(c)
 	}
@@ -387,7 +463,7 @@ func (w *walker) loopValue(loop syntax.Loop) {
 		return
 	}
 	if !words.InPos.IsValid() {
-		w.learn(words.Name.Value, w.values[domain.PositionalValues])
+		w.learn(words.Name.Value, w.values.Of(domain.PositionalValues))
 		return
 	}
 	for _, item := range words.Items {
@@ -395,23 +471,42 @@ func (w *walker) loopValue(loop syntax.Loop) {
 	}
 }
 
-func (w *walker) repeats(loop syntax.Node) {
-	syntax.Walk(loop, func(n syntax.Node) bool {
-		switch x := n.(type) {
-		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
-			return false
-		case *syntax.CallExpr:
-			if len(x.Args) == 0 {
-				return true
-			}
-			words := shellWords(w.words(x))
-			w.afterCd = w.afterCd || changesFolder(words)
-			if words[0] == "eval" {
-				w.within(strings.Join(words[1:], " "), func(file *syntax.File) { w.repeats(file) })
-			}
+func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
+	for i, stage := range stages {
+		if i == len(stages)-1 && w.lastStaysIn {
+			w.stmt(stage, stdin)
+			return
 		}
-		return true
-	})
+		w.apart(func() { w.stmt(stage, stdin) })
+		stdin = w.piped(stage, stdin)
+	}
+}
+
+func (w *walker) define(name, body string) {
+	if w.branches > 1 {
+		w.functions = w.functions.OrDefine(name, body)
+	} else {
+		w.functions = w.functions.Define(name, body)
+	}
+	w.forgetOutput()
+}
+
+func (w *walker) declare(assigns []*syntax.Assign) {
+	refers := false
+	for _, a := range assigns {
+		w.assign(a)
+		if a.Name == nil && a.Value != nil {
+			flags := w.value(a.Value)
+			refers = refers || strings.HasPrefix(flags, "-") && strings.Contains(flags, "n")
+			continue
+		}
+		if !refers || a.Name == nil || a.Value == nil {
+			continue
+		}
+		if target := w.value(a.Value); !domain.Unread(target) {
+			w.refers(a.Name.Value, arrayName(target))
+		}
+	}
 }
 
 func stages(b *syntax.BinaryCmd) []*syntax.Stmt {
@@ -439,7 +534,7 @@ func (w *walker) copiesInline(stage *syntax.Stmt) bool {
 		return false
 	}
 	words := w.words(call)
-	if _, replaced := w.functions["cat"]; replaced {
+	if len(w.bodiesOf("cat")) > 0 {
 		return false
 	}
 	if len(words) == 0 || words[0] != "cat" || len(words) > 2 || len(words) == 2 && words[1] != "-" {
@@ -481,7 +576,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 	if len(c.Args) == 0 {
 		return
 	}
-	stdin = stdin.Or(w.values[domain.OpenFile(standardIn)])
+	stdin = stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
 	words := w.words(c)
 	origins := make([]domain.Origin, len(words))
 	var downloaded []string
@@ -491,19 +586,19 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 			downloaded = append(downloaded, words[i])
 		}
 	}
-	call := domain.Call{
-		AfterCd:    w.afterCd,
-		Stdin:      stdin,
-		Values:     w.values,
-		Replaced:   w.script.Replaced,
-		Words:      words,
-		Downloaded: downloaded,
-	}
-	w.calls = append(w.calls, call)
-	for _, folder := range domain.FoldersEntered(call) {
-		w.enter(folder)
-	}
 	own := shellWords(words)
+	w.calls = append(w.calls, domain.Call{
+		Place:       w.place,
+		Stdin:       stdin,
+		Values:      w.values,
+		Replaced:    w.script.Replaced,
+		Functions:   w.functions,
+		Depth:       w.depth,
+		LastStaysIn: w.lastStaysIn,
+		Words:       words,
+		Downloaded:  downloaded,
+		Read:        own[0] == "eval" || own[0] == "trap",
+	})
 	w.runsHere(own, origins[len(words)-len(own):], stdin)
 }
 
@@ -516,24 +611,34 @@ func shellWords(words []string) []string {
 
 func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.Origin) {
 	name := words[0]
-	if f, ok := w.functions[name]; ok {
+	if text, ok := w.aliases[name]; ok && !w.expanding[name] {
+		w.expanding[name] = true
+		w.within(spelled(text, words[1:]), func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
+		delete(w.expanding, name)
+	}
+	if bodies, always := w.functions.Find(name); len(bodies) > 0 {
 		w.learn(domain.PositionalValues, highest(origins[1:]))
-		if v := (visit{name: name, stdin: stdin.Kind, afterCd: w.afterCd}); !w.visited[v] {
-			w.visited[v] = true
-			outer := w.text
-			w.text = f.text
-			w.stmt(f.body, stdin)
-			w.text = outer
+		for _, body := range bodies {
+			w.visit(body, stdin)
 		}
-		return
+		if always {
+			return
+		}
 	}
 	switch name {
 	case "eval":
-		w.runText(strings.Join(words[1:], " "), stdin)
+		w.nested(spelled("", words[1:]), func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
 	case "trap":
-		if text := domain.TrapText(words); text != "" && !slices.Contains(w.traps, text) {
-			w.traps = append(w.traps, text)
+		w.setTrap(domain.Spelled(domain.TrapText(words)))
+	case "alias":
+		for _, word := range words[1:] {
+			if alias, text, ok := strings.Cut(domain.Spelled(word), "="); ok {
+				w.aliases[alias] = text
+				w.forgetOutput()
+			}
 		}
+	case "shopt":
+		w.lastStaysIn = w.lastStaysIn || domain.StaysInShell(words)
 	case "set":
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 	case "read":
@@ -547,6 +652,32 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 	}
 	if changesFolder(words) {
 		w.changeFolder(words)
+	}
+}
+
+func (w *walker) visit(body string, stdin domain.Origin) {
+	key := visit{text: body, stdin: stdin, place: w.place.Key()}
+	if left, visited := w.visited[key]; visited || !w.effort.Spend(1) {
+		w.place = left.place
+		for _, text := range left.traps {
+			w.setTrap(text)
+		}
+		return
+	}
+	w.visited[key] = departure{place: w.place}
+	traps := w.traps
+	w.traps = nil
+	w.within(body, func(file *syntax.File) { w.maybe(func() { w.stmts(file.Stmts, stdin) }) })
+	left := departure{place: w.place, traps: w.traps}
+	w.visited[key], w.traps = left, traps
+	for _, text := range left.traps {
+		w.setTrap(text)
+	}
+}
+
+func (w *walker) setTrap(text string) {
+	if text != "" && w.effort.Spend(1+len(w.traps)/trapsPerStep) && !slices.Contains(w.traps, text) {
+		w.traps = append(w.traps, text)
 	}
 }
 
@@ -613,8 +744,8 @@ func changesFolder(words []string) bool {
 }
 
 func (w *walker) changeFolder(words []string) {
-	w.afterCd = true
 	if domain.ProgramKey(domain.Written(words[0])) == "popd" {
+		w.place = w.place.Enter()
 		return
 	}
 	target := ""
@@ -624,28 +755,28 @@ func (w *walker) changeFolder(words []string) {
 			break
 		}
 	}
-	if target == "" && w.homeKnown {
+	switch {
+	case target == "" && w.homeKnown:
 		target = w.home
+	case target == "-":
+		target = ""
 	}
-	if target != "-" {
-		w.enter(target)
-	}
-}
-
-func (w *walker) enter(target string) {
-	if target == "" || domain.Unread(target) {
+	if w.settled && w.place.Knows(target) {
 		return
 	}
-	bases := []string{""}
-	if !filepath.IsAbs(target) {
-		bases = append([]string{w.root}, w.folders...)
+	w.effort.Spend(1 + len(w.place.Folders))
+	w.place = w.place.Enter(target)
+}
+
+func spelled(first string, words []string) string {
+	var out []string
+	if first != "" {
+		out = append(out, first)
 	}
-	for _, base := range bases {
-		if folder := filepath.Join(base, target); !slices.Contains(w.folders, folder) {
-			w.folders = append(w.folders, folder)
-		}
+	for _, word := range words {
+		out = append(out, domain.Spelled(word))
 	}
-	w.tooManyFolders = w.tooManyFolders || len(w.folders) > maxFolders
+	return strings.Join(out, " ")
 }
 
 func (w *walker) substitutions(node syntax.Node) {
@@ -653,9 +784,12 @@ func (w *walker) substitutions(node syntax.Node) {
 		return
 	}
 	syntax.Walk(node, func(n syntax.Node) bool {
+		if !w.effort.Spend(1) {
+			return false
+		}
 		switch x := n.(type) {
 		case *syntax.CmdSubst:
-			w.stmts(x.Stmts, w.input())
+			w.apart(func() { w.stmts(x.Stmts, w.input()) })
 			return false
 		case *syntax.ProcSubst:
 			var stdin domain.Origin
@@ -665,7 +799,7 @@ func (w *walker) substitutions(node syntax.Node) {
 					stdin = stdin.Or(w.origin(w.current.stmt))
 				}
 			}
-			w.stmts(x.Stmts, stdin)
+			w.apart(func() { w.stmts(x.Stmts, stdin) })
 			return false
 		case *syntax.ParamExp:
 			if x.Param != nil && x.Exp != nil && x.Exp.Word != nil && (x.Exp.Op == syntax.AssignUnset || x.Exp.Op == syntax.AssignUnsetOrNull) {
@@ -679,7 +813,7 @@ func (w *walker) substitutions(node syntax.Node) {
 func (w *walker) value(word *syntax.Word) string {
 	text := w.expanded(word)
 	if !domain.Unread(text) && w.script.HoldsReplaced(text) {
-		return domain.UnreadWord(text)
+		return domain.AddedWord(text)
 	}
 	return text
 }

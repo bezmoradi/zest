@@ -6,21 +6,11 @@ import (
 )
 
 type interpreter struct {
-	code     string
-	codeLong []string
-	takes    string
-	takeLong []string
-	runs     []string
-	evals    string
+	options
+
+	runs  []string
+	evals string
 }
-
-type flagKind int
-
-const (
-	flagOther flagKind = iota
-	flagCode
-	flagValue
-)
 
 type program struct {
 	fromInput bool
@@ -32,15 +22,39 @@ type program struct {
 
 var (
 	interpreters = map[string]interpreter{
-		"python":    {code: "cm", takes: "WX"},
-		"node":      {code: "ep", codeLong: []string{"--eval", "--print", "--run", "--test"}, takes: "rC", takeLong: []string{"--require", "--import", "--loader", "--conditions", "--env-file"}},
-		"perl":      {code: "eE", takes: "IMm"},
-		"ruby":      {code: "e", takes: "ICEr"},
-		"php":       {code: "rBREFSf", codeLong: []string{"--run", "--file", "--server"}, takes: "dcz", takeLong: []string{"--define", "--php-ini"}},
-		"deno":      {codeLong: []string{"--version", "--help"}, runs: []string{"run", "serve", "test", "bench"}, evals: "eval"},
-		"bun":       {code: "ep", codeLong: []string{"--eval", "--print", "--version", "--help"}, takes: "rc", takeLong: []string{"--preload", "--cwd", "--config"}, runs: []string{"run"}},
-		"pipx":      {codeLong: []string{"--spec"}, takeLong: []string{"--python", "--pip-args", "--index-url", "--with", "--backend"}, runs: []string{"run"}},
-		"osascript": {code: "e", takes: "ls"},
+		"python": {short: table(map[option][]byte{optCode: []byte("cm"), optValue: []byte("WX")})},
+		"node": {
+			exact: true,
+			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rC")}),
+			long: table(map[option][]string{
+				optCode: {"eval", "print", "run", "test"},
+				optValue: {
+					"allow-fs-read", "allow-fs-write", "build-snapshot-config", "conditions", "cpu-prof-dir", "cpu-prof-interval", "cpu-prof-name", "diagnostic-dir", "disable-proto", "disable-warning",
+					"dns-result-order", "env-file", "env-file-if-exists", "experimental-config-file", "experimental-default-type", "experimental-loader", "experimental-sea-config", "heap-prof-dir",
+					"heap-prof-interval", "heap-prof-name", "heapsnapshot-near-heap-limit", "heapsnapshot-signal", "icu-data-dir", "import", "input-type", "inspect-port", "inspect-publish-uid",
+					"loader", "localstorage-file", "max-http-header-size", "network-family-autoselection-attempt-timeout", "openssl-config", "redirect-warnings", "report-dir", "report-directory",
+					"report-filename", "report-signal", "require", "secure-heap", "secure-heap-min", "stack-trace-limit", "test-concurrency", "test-coverage-exclude", "test-coverage-include",
+					"test-global-setup", "test-isolation", "test-name-pattern", "test-reporter", "test-reporter-destination", "test-shard", "test-skip-pattern", "test-timeout", "title",
+					"tls-cipher-list", "tls-keylog", "trace-event-categories", "trace-event-file-pattern", "trace-require-module", "unhandled-rejections", "use-largepages", "v8-pool-size", "watch-path",
+				},
+			}),
+		},
+		"perl": {short: table(map[option][]byte{optCode: []byte("eE"), optValue: []byte("IMm")})},
+		"ruby": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ICEr")})},
+		"php": {
+			exact: true,
+			short: table(map[option][]byte{optCode: []byte("rBREFSf"), optValue: []byte("dcz")}),
+			long:  table(map[option][]string{optCode: {"run", "file", "server"}, optValue: {"define", "php-ini"}}),
+		},
+		"deno": {exact: true, long: table(map[option][]string{optCode: {"version", "help"}}), runs: []string{"run", "serve", "test", "bench"}, evals: "eval"},
+		"bun": {
+			exact: true,
+			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rc")}),
+			long:  table(map[option][]string{optCode: {"eval", "print", "version", "help"}, optValue: {"preload", "cwd", "config"}}),
+			runs:  []string{"run"},
+		},
+		"pipx":      {exact: true, long: table(map[option][]string{optCode: {"spec"}, optValue: {"python", "pip-args", "index-url", "with", "backend"}}), runs: []string{"run"}},
+		"osascript": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ls")})},
 	}
 	openFileFolders = []string{"/dev/fd/", "/proc/self/fd/"}
 
@@ -123,9 +137,14 @@ func interpreterOf(name string) (interpreter, bool) {
 func (in interpreter) reads(args []string) program {
 	var p program
 	runs := in.runs
-	for i := 0; i < len(args); i++ {
-		word := Written(args[i])
+	words := make([]string, len(args))
+	for i, arg := range args {
+		words[i] = Written(arg)
+	}
+	for i := 0; i < len(args); {
+		word := words[i]
 		if word == "--" {
+			i++
 			continue
 		}
 		if word == "-" || !strings.HasPrefix(word, "-") {
@@ -134,6 +153,7 @@ func (in interpreter) reads(args []string) program {
 				return p
 			case slices.Contains(runs, word):
 				runs = nil
+				i++
 				continue
 			case in.evals != "" && word == in.evals:
 				p.code = args[i+1:]
@@ -143,48 +163,15 @@ func (in interpreter) reads(args []string) program {
 			p.fromInput = slices.Contains(stdinNames, word)
 			return p
 		}
-		kind, takesNext := in.flag(word)
-		if kind == flagCode {
-			p.code = append(p.code, args[i])
+		found, width := in.read(words, i)
+		if slices.ContainsFunc(found, func(g given) bool { return g.kind == optCode }) {
+			p.code = append(p.code, args[i:min(i+width, len(args))]...)
+			p.unfinished = i+width > len(args)
 		}
-		if !takesNext {
-			continue
-		}
-		if i+1 == len(args) {
-			p.unfinished = kind == flagCode
-			continue
-		}
-		i++
-		if kind == flagCode {
-			p.code = append(p.code, args[i])
-		}
+		i += width
 	}
 	p.fromInput = len(p.code) == 0
 	return p
-}
-
-func (in interpreter) flag(word string) (flagKind, bool) {
-	if strings.HasPrefix(word, "--") {
-		name, _, attached := strings.Cut(word, "=")
-		switch {
-		case slices.Contains(in.codeLong, name):
-			return flagCode, !attached
-		case slices.Contains(in.takeLong, name):
-			return flagValue, !attached
-		}
-		return flagOther, false
-	}
-	letters := word[1:]
-	for i, letter := range letters {
-		rest := letters[i+1:]
-		switch {
-		case strings.ContainsRune(in.takes, letter):
-			return flagValue, rest == ""
-		case strings.ContainsRune(in.code, letter):
-			return flagCode, strings.Trim(rest, in.code) == ""
-		}
-	}
-	return flagOther, false
 }
 
 func Downloader(commands []Call) (string, bool) {
