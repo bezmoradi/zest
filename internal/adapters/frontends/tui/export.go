@@ -160,7 +160,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 	var b strings.Builder
 	h := l.Header
 	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
-	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
+	fmt.Fprintf(&b, "- Folder: %s\n", s.RevealLine(h.Root))
 	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(modelName(h.Model)))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	current := h.Model
@@ -175,7 +175,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			}
 			section(&b, "## You", s.Sanitize(e.Prompt()))
 			for _, img := range e.Images {
-				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.Sanitize(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
+				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.RevealLine(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
 			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
@@ -235,15 +235,15 @@ func section(b *strings.Builder, heading, body string) {
 func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 	switch a.Kind {
 	case session.ActionEdit:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.RevealLine(a.Path))
 		fence(b, "", "Old text:", s.Reveal(a.OldText))
 		fence(b, "", "New text:", s.Reveal(a.NewText))
 		return
 	case session.ActionSkill:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(a.Skill)+" "+s.Reveal(a.File)))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.RevealLine(a.Skill)+" "+s.RevealLine(a.File)))
 		return
 	case session.ActionRead:
-		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Reveal(a.Tool), s.Reveal(a.Path), readRange(a))
+		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Reveal(a.Tool), s.RevealLine(a.Path), readRange(a))
 		return
 	case session.ActionShell:
 		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.ShellID))
@@ -266,7 +266,7 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
 		return
 	case session.ActionBuildDiff:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.RevealLine(a.Path))
 		return
 	case session.ActionToolbox:
 		lookup := permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Shown: a.Name, Page: a.Offset}
@@ -274,7 +274,7 @@ func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
 		return
 	case session.ActionSearch:
 		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))
+		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.RevealLine(query.Describe(a.Path)))
 		return
 	}
 	if a.Kind == session.ActionExtension {
