@@ -2353,7 +2353,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Start for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Started ${run.id}.\n" }
-          contains: { $.stderr_text: "MCP server hang is off for this session: it didn't finish starting within 1 s" }
+          contains: { $.stderr_text: "MCP server hang is off until you start Zest again: it didn't finish starting within 1 s" }
           at_most: { $.duration_ms: 5000 }
       - id: sent
         do: anthropic.received
