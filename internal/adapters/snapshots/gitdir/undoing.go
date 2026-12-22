@@ -16,20 +16,21 @@ import (
 )
 
 const (
-	undoingPrefix = "undoing-"
-	undoingMode   = 0o600
-	partPrefix    = ".zest-undo-"
-	asideSuffix   = "-old"
-	tagChars      = 8
-	fileMark      = "f"
-	takenMark     = "t"
-	settledMark   = "d"
-	toldMark      = "n"
-	openedMark    = "o"
-	madeMark      = "m"
-	emptiedMark   = "e"
-	foldersMark   = "s"
-	recordFields  = 5
+	undoingPrefix  = "undoing-"
+	undoingMode    = 0o600
+	partPrefix     = ".zest-undo-"
+	asideSuffix    = "-old"
+	tagChars       = 8
+	fileMark       = "f"
+	takenMark      = "t"
+	settledMark    = "d"
+	toldMark       = "n"
+	damageToldMark = toldMark + "*"
+	openedMark     = "o"
+	madeMark       = "m"
+	emptiedMark    = "e"
+	foldersMark    = "s"
+	recordFields   = 5
 )
 
 type undoHeader struct {
