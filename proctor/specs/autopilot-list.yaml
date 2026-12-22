@@ -4756,6 +4756,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-23; ./bin/git checkout ../\"$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-24; ./bin/git checkout \"$NOTHING\"/*.go" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-25; ./bin/git checkout src/{a,b}.go" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-26; ./bin/git config \"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-27; ./bin/git config branch.$NOTHING.remote" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-28; ./bin/git config \"branch.$NOTHING.remote\" origin" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout main" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout -b new origin/main" } } }
@@ -4772,6 +4775,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "./bin/git --namespace=\"$NOTHING\" log" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout \"feature/$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout \"$(echo 'v*')\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git config --get \"remote.$NOTHING.url\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git config \"branch.$NOTHING.remote\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git config -f \"$NOTHING/.gitmodules\" --get a.b" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git submodule foreach \"./bin/git config --get submodule.\\$name.branch || echo main\"" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4824,10 +4831,10 @@ scenarios:
             "$.entries[1].body.messages[2].content[22].is_error": true
             "$.entries[1].body.messages[2].content[23].is_error": true
             "$.entries[1].body.messages[2].content[24].is_error": true
+            "$.entries[1].body.messages[2].content[25].is_error": true
+            "$.entries[1].body.messages[2].content[26].is_error": true
+            "$.entries[1].body.messages[2].content[27].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[25].is_error"
-            - "$.entries[1].body.messages[2].content[26].is_error"
-            - "$.entries[1].body.messages[2].content[27].is_error"
             - "$.entries[1].body.messages[2].content[28].is_error"
             - "$.entries[1].body.messages[2].content[29].is_error"
             - "$.entries[1].body.messages[2].content[30].is_error"
@@ -4841,6 +4848,13 @@ scenarios:
             - "$.entries[1].body.messages[2].content[38].is_error"
             - "$.entries[1].body.messages[2].content[39].is_error"
             - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }

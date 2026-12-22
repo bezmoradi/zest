@@ -72,7 +72,7 @@ var (
 	gitDiscards         = []string{"-f", "-p", "--force", "--ours", "--patch", "--pathspec-from-file", "--theirs"}
 	gitPlaces           = []string{"--git-dir", "--work-tree", "--namespace"}
 	gitCreates          = []string{"-b", "-B", "--orphan"}
-	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
+	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
 	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
 	gitConfigWrites     = []string{"--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "-e", "--edit"}
@@ -445,7 +445,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 	}
 	switch sub {
 	case "config":
-		return s.gitConfigHold(rest, subject, call)
+		return s.gitConfigHold(rest, subject, call, unread)
 	case "init", "clone":
 		if given.has(gitSetupConfig...) {
 			return HoldOn(HoldWriteGit, subject)
@@ -520,9 +520,14 @@ func literalEnds(text string) []string {
 	return []string{text[:first], end}
 }
 
-func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
-	var file string
+func (s Spot) gitConfigHold(args []string, subject string, call Call, unread func(word string) string) string {
+	var file, unclear string
 	var global, reads, writes bool
+	doubt := func(word string) {
+		if unclear == "" {
+			unclear = word
+		}
+	}
 	var ops []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -530,10 +535,13 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 		case shortened(a, "--global"):
 			global = true
 		case a == "-f" || shortened(a, "--file"):
-			value, attached := "", false
-			if _, value, attached = strings.Cut(a, "="); !attached {
+			_, value, attached := cutValue(a, opening(a))
+			if !attached {
 				i++
 				value = wordAt(args, i)
+			}
+			if Unread(value) && !oneWord(value) {
+				doubt(value)
 			}
 			file = value
 		case slices.Contains(gitConfigReads, a):
@@ -546,16 +554,25 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 		case slices.Contains(gitConfigValueFlags, a):
 			i++
 		case strings.HasPrefix(a, "-"):
+		case added(a) && strings.HasPrefix(Written(a), "-"), Unread(a) && !added(a) && !settingName(a):
+			doubt(a)
+			ops = append(ops, a)
 		default:
 			ops = append(ops, a)
 		}
 	}
+	settled := reads || wordAt(args, 0) == wordAt(ops, 0)
 	if len(ops) > 0 {
 		if verbWrites, ok := gitConfigVerbs[ops[0]]; ok {
 			writes, reads = verbWrites, !verbWrites
 		}
 	}
-	if reads && !writes || !writes && len(ops) < 2 {
+	switch {
+	case reads && !writes && settled:
+		return ""
+	case unclear != "":
+		return unread(unclear)
+	case !writes && len(ops) < 2:
 		return ""
 	}
 	switch {
@@ -569,6 +586,11 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 		return HoldOn(HoldWriteSettings, subject)
 	}
 	return HoldOn(HoldWriteGit, subject)
+}
+
+func settingName(word string) bool {
+	text := opening(word)
+	return oneWord(word) && text != "" && (text[0] >= 'a' && text[0] <= 'z' || text[0] >= 'A' && text[0] <= 'Z')
 }
 
 func shortFlag(arg string, flag byte, takeValue string) bool {

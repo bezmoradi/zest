@@ -145,6 +145,18 @@ func opening(word string) string {
 	}
 }
 
+func oneWord(word string) bool {
+	written := Written(word)
+	if strings.ContainsAny(written, `'\@`) {
+		return false
+	}
+	quoted := false
+	return !slices.ContainsFunc(strings.Split(written, `"`), func(part string) bool {
+		quoted = !quoted
+		return quoted && strings.ContainsAny(part, "$`{")
+	})
+}
+
 func BraceExpands(text string) bool {
 	open := strings.IndexByte(text, '{')
 	if open < 0 {
