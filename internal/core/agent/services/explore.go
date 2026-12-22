@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -126,6 +127,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	h.runner.SetLimits(rn.maxOutputTokens, limits)
 	h.runner.nestUnder(callID)
 	h.sink.start()
+	started := time.Now()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
 	sink := h.sink
 	rn.keepHelperEvents(callID, sink.events)
@@ -137,20 +139,21 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	case sink.err != nil && end.Reason != domain.EndCancelled:
 		end = outputError(sink.err)
 	}
-	return domain.ExploreResult{Helper: h.id, Op: a.HelperOp, Answer: sink.answer, Calls: sink.calls, End: end, Limits: limits}
+	return domain.ExploreResult{Helper: h.id, Op: a.HelperOp, Answer: sink.answer, Calls: sink.calls, End: end, Limits: limits, Took: time.Since(started), Cost: sink.cost}
 }
 
 type exploreSink struct {
 	outer      *run
 	answer     string
 	calls      []string
+	cost       int64
 	events     []domain.Event
 	err        error
 	journalErr error
 }
 
 func (s *exploreSink) start() {
-	s.answer, s.calls, s.events, s.err, s.journalErr = "", nil, nil, nil, nil
+	s.answer, s.calls, s.cost, s.events, s.err, s.journalErr = "", nil, 0, nil, nil, nil
 }
 
 func (rn *run) keepHelperEvents(callID string, events []domain.Event) {
@@ -197,6 +200,7 @@ func (s *exploreSink) count(ev domain.Event) error {
 	rn := s.outer
 	rn.usageMu.Lock()
 	defer rn.usageMu.Unlock()
+	s.cost += max(ev.Usage.CostMicroUSD, 0)
 	if err := rn.recordUsage(ev.Usage); err != nil {
 		s.journalErr = err
 		return err

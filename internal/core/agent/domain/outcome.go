@@ -2,6 +2,7 @@ package domain
 
 import (
 	"strings"
+	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -46,6 +47,8 @@ type Outcome struct {
 	Raw          *RawResult
 	Extension    *ExtensionRun
 	Report       *HandoffReport
+	Took         time.Duration
+	CostMicroUSD int64
 }
 
 func (o Outcome) Reason() string {
