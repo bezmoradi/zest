@@ -92,6 +92,11 @@ type Repo struct {
 	lastModes pathModes
 	refused   []string
 	spelled   map[string]spelling
+	nested    []string
+	indexRead bool
+
+	asking     sync.Mutex
+	unanswered error
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -120,7 +125,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		if _, err := g.run(ctx, nil, "init", "-q", "--template="); err != nil {
 			return nil, err
 		}
-		r.stored, r.seen, r.seenModes, r.lastModes = nil, nil, nil, nil
+		r.forgetIndex()
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
 	}
@@ -128,6 +133,10 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		return nil, err
 	}
 	return g, nil
+}
+
+func (r *Repo) forgetIndex() {
+	r.stored, r.seen, r.seenModes, r.lastModes, r.indexRead = nil, nil, nil, nil, false
 }
 
 func (r *Repo) writeExclude(gitDir string, closed []string) error {
@@ -235,7 +244,7 @@ func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
 	if ctx.Err() == nil {
 		return err
 	}
-	r.stored, r.seen, r.seenModes, r.lastModes = nil, nil, nil, nil
+	r.forgetIndex()
 	if rmErr := os.RemoveAll(g.gitDir); rmErr != nil {
 		rmErr = fmt.Errorf("the session's first snapshot was stopped before it finished, and deleting what it had copied failed: %w", rmErr)
 		r.left(r.id, rmErr)
@@ -315,13 +324,17 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 			err = errors.Join(err, &leftError{leftErr})
 		}
 	}()
+	index := filepath.Join(g.gitDir, "index")
+	if err := r.dropNested(ctx, g, index); err != nil {
+		return taken{}, err
+	}
+	r.indexRead = false
 	unseen, err := r.addAll(ctx, g)
 	if err != nil {
 		return taken{}, err
 	}
-	index := filepath.Join(g.gitDir, "index")
-	idx, err := readIndex(index)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	idx, err := r.withoutNested(index)
+	if err != nil {
 		return taken{}, err
 	}
 	if g.foldsCase {

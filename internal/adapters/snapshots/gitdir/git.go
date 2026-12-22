@@ -25,6 +25,7 @@ const (
 	openPrefix     = "error: open(\""
 	deniedSuffix   = ": Permission denied"
 	takeTimeout    = 5 * time.Second
+	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
 )
@@ -79,6 +80,8 @@ func environ(inherited []string, gitDir, root string) []string {
 		"GIT_ATTR_SOURCE="+emptyTree,
 		"GIT_LITERAL_PATHSPECS=1",
 		"GIT_TERMINAL_PROMPT=0",
+		"GIT_NO_LAZY_FETCH=1",
+		"GIT_ALLOW_PROTOCOL=",
 		"LC_ALL=C",
 		"LANGUAGE=",
 	)
@@ -105,6 +108,7 @@ func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []b
 	cmd := exec.CommandContext(ctx, g.path, full...)
 	cmd.Dir = g.root
 	cmd.Env = g.environ
+	cmd.WaitDelay = waitDelay
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}

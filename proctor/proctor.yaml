@@ -2673,6 +2673,16 @@ drivers:
               git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
               g -c advice.addEmbeddedRepo=false add inner; g commit -q -m inner;
               git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              attributes) s="$name/inner"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; git -C "$s" add -A;
+              git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              printf '* filter=proctorsub\n' >"$s/.git/info/attributes"; git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat";
+              sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              promisor) git init -q "$name"; mkdir "$name/in" "$name/out"; printf 'one\n' >"$name/in/a.txt"; printf 'one\n' >"$name/out/b.txt";
+              g add -A; g commit -q -m first; g sparse-checkout init --cone --sparse-index; g sparse-checkout set in;
+              t=$(g rev-parse HEAD:out); mv "$name/.git/objects/$(printf '%.2s' "$t")/$${t#??}" "$name/.git/proctor-out-tree";
+              printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$PWD/$v" >"$name/.git/proctor-ssh"; chmod +x "$name/.git/proctor-ssh";
+              g config core.repositoryFormatVersion 1; g config extensions.partialClone origin; g config remote.origin.url ssh://proctor.invalid/x;
+              g config remote.origin.promisor true; g config core.sshCommand "$PWD/$name/.git/proctor-ssh";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"
