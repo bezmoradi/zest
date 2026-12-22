@@ -236,6 +236,19 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 	return encodeLine(w)
 }
 
+func newerRoot(line []byte, err error) string {
+	if !errors.Is(err, domain.ErrNewerSchema) {
+		return ""
+	}
+	var h struct {
+		Root string `json:"root"`
+	}
+	if json.Unmarshal(line, &h) != nil {
+		return ""
+	}
+	return h.Root
+}
+
 func decodeHeader(line []byte) (domain.Header, error) {
 	var env wireEnvelope
 	if err := json.Unmarshal(line, &env); err != nil {
@@ -245,7 +258,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		return domain.Header{}, fmt.Errorf("the first line is a %q record, not the header", env.Type)
 	}
 	if env.SchemaVersion > domain.SchemaVersion {
-		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d)", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
+		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d); run zest update to open it", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
 	}
 	if env.SchemaVersion < 1 {
 		return domain.Header{}, fmt.Errorf("the header has schema version %d", env.SchemaVersion)

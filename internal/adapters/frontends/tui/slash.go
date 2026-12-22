@@ -21,7 +21,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
-		return clearScreen()
+		return tea.Batch(clearScreen(), m.setHint(hintSameConversation, false))
 	}
 	m.commitUser(line)
 	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {

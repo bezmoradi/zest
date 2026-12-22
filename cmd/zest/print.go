@@ -103,6 +103,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
+		if err := rootGone(h, sanitizer); err != nil {
+			return agentdomain.ExitError, err
+		}
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, err
 		}
@@ -261,7 +264,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr)
+		carryOn, err := printRecovery(opened, started.Recovery, sanitizer, stderr)
 		if err != nil {
 			return agentdomain.ExitError, err
 		}

@@ -69,7 +69,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n  it holds your messages, command output and file contents\n.*' }
         save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
       - id: folder
         do: files.read

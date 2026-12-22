@@ -155,6 +155,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.keepSessionOnly()
 		m.commitResumed(msg.session)
 		m.keepResumedImages(msg.session)
+		if msg.session.Interrupted {
+			m.resume = suggestContinue
+		}
 	}
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
@@ -351,7 +354,7 @@ func (m *model) folderSessions() ([]session.Summary, error) {
 	}
 	var mine []session.Summary
 	for _, s := range all {
-		if s.Root == m.session.Info.Root {
+		if s.Root == m.session.Info.Root || (s.Root == "" && s.Unreadable != "") {
 			mine = append(mine, s)
 		}
 	}
@@ -364,10 +367,8 @@ func (m *model) sessionCols(s session.Summary) []string {
 		when = s.LastActivity.UTC().Format(session.ListTime)
 	}
 	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
-	if s.Unreadable != "" {
-		cols = append(cols, "("+m.sanitize(s.Unreadable)+")")
-	} else if s.ForkedFrom != "" {
-		cols = append(cols, "(fork of "+m.reveal(s.ForkedFrom)+")")
+	if note := s.Note(); note != "" {
+		cols = append(cols, "("+m.sanitize(note)+")")
 	}
 	return cols
 }
@@ -456,6 +457,13 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 	return pastText{}, false
 }
 
+func tokensInContext(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return conversation.GroupDigits(n) + " tokens in context"
+}
+
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.friendlyModel(s.Info.Model)
@@ -464,9 +472,18 @@ func (m *model) commitResumed(s Session) {
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
 	}
+	size := tokensInContext(s.ContextTokens)
 	m.commit(func() string {
 		th := m.th
-		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		head := spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain})
+		out := []string{"\n" + fit(head, m.width)}
+		switch {
+		case size == "":
+		case cellWidth(head)+cellWidth(separator+size) <= m.width:
+			out[0] += th.muted.Render(separator + size)
+		default:
+			out = append(out, th.muted.Render(fit("  "+size, m.width)))
+		}
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}

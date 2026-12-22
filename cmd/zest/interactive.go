@@ -152,6 +152,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			return code, err
 		}
 		h := old.Loaded.Header
+		if err := rootGone(h, sanitizer); err != nil {
+			return agentdomain.ExitError, errors.Join(err, old.Journal.Close())
+		}
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
@@ -629,7 +632,7 @@ func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened, for
 func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fork bool) (tui.Session, error) {
 	h := opened.Loaded.Header
 	id := s.sanitizer.Reveal(h.SessionID)
-	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
+	if err := errors.Join(rootGone(h, s.sanitizer), providerRefused(h, s.cfg.Provider, s.sanitizer)); err != nil {
 		return tui.Session{}, err
 	}
 	var notices []string
@@ -654,12 +657,14 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	s.mu.Unlock()
 	sh.reserveShellIDs(opened.Loaded.Entries)
 	if b := started.Recovery.Blocked; b != nil {
-		return tui.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d",
-			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
+		return tui.Session{}, fmt.Errorf("recovering session %s: %sthe command %q may still be running in process group %d",
+			id, whose(b.ParentCallID, b.Agent), s.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID)
 	}
-	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
+	notices = append(notices, recoveredNotes(opened, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, !fork, notices)
+	resumed, err := s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, !fork, notices)
+	resumed.Interrupted = opened.Loaded.LastRunInterrupted()
+	return resumed, err
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed, recordResume bool, notices []string) (tui.Session, error) {
@@ -697,7 +702,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
-		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, warnDeleted: warnDeleted(s.ctx, s.store, s.sink, s.logger, started.Header.SessionID)},
 		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
 		Autopilot:     policy,
 		ReadOnly:      runner,
@@ -709,6 +714,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
 		Watch:         started.Watch(),
 		Resumed:       resumed,
+		ContextTokens: started.State.Context,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
 		FromZest:      started.State.FromZest,
@@ -719,15 +725,43 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}, nil
 }
 
+const journalDeletedNotice = "this session's file was deleted: it goes on, but it can't be opened again"
+
+func warnDeleted(ctx context.Context, store *jsonl.Store, sink agentports.EventSink, logger contracts.Logger, id string) func() {
+	seen, warned := false, false
+	return func() {
+		if warned {
+			return
+		}
+		saved, err := store.Exists(id)
+		if err != nil {
+			logger.Error(ctx, "checking the session's file failed", "session", id, "error", err.Error())
+			return
+		}
+		if saved || !seen {
+			seen = saved
+			return
+		}
+		warned = true
+		logger.Warn(ctx, "the session's file was deleted while the session was open", "session", id)
+		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: journalDeletedNotice}); err != nil {
+			logger.Error(ctx, "showing that the session's file was deleted failed", "session", id, "error", err.Error())
+		}
+	}
+}
+
 type loggedRunner struct {
-	runner  agentports.Runner
-	logger  contracts.Logger
-	session string
+	runner      agentports.Runner
+	logger      contracts.Logger
+	session     string
+	warnDeleted func()
 }
 
 func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentdomain.RunEnd {
 	r.logger.Info(ctx, "run started", "session", r.session, "images", len(prompt.Images))
-	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
+	end := r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
+	r.warnDeleted()
+	return end
 }
 
 func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {

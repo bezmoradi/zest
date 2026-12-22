@@ -224,7 +224,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +/nonexistent/sh05$.*' }
+          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\)$.*' }
           excludes: { $.stdout_text: damaged }
       - id: resume
         do: zest.run
@@ -233,7 +233,7 @@ scenarios:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session sh05-recent was written by an older version of Zest (journal schema version 1; this Zest writes version 5), so it can't be continued; the file is unchanged\n"
+            $.stderr_text: "zest: session sh05-recent was written by an older version of Zest (journal schema version 1; this Zest writes version 5), so it can't be continued; the file is unchanged. Run zest to start a new session\n"
       - id: recent-unchanged
         do: files.read
         with: { root: state, path: "sh05-${run.id}/sessions/sh05-recent.jsonl" }
@@ -324,6 +324,103 @@ scenarios:
         do: files.read
         with: { root: state, path: "sh06-${run.id}/sessions/.sh06-ab.notes-987654321" }
         expect: { equal: { $.exists: true } }
+
+  - id: sh-08-unreadable-and-older-listed
+    name: "in the terminal UI, /sessions and /resume list a session file Zest can't open with the reason and one from an older Zest as one that can't be continued, and the log names the file Zest can't open"
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: locked
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: locked-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "0000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: older
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-older.jsonl", "{\"schema_version\":1,\"type\":\"header\",\"session_id\":\"sh08-older\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: older-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/sh08-${run.id}/sessions/sh08-older.jsonl", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "140", "40", "sh08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: sessions
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sessions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["sh08-locked", "sh08-older"] }
+          matches: { $.stdout_text: '(?s).*\n[ →]+sh08-locked [^\n]*\(can.t be read: permission denied\)\n.*' }
+      - id: older-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["sh08-older"] }
+          matches: { $.stdout_text: '(?s).*\n[ →]+sh08-older [^\n]*\(from an older Zest: it can.t be continued\)\n.*' }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["can't be read: permission denied", "from an older Zest: it can't be continued"] }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/sh08-${run.id}/logs/zest.log" }
+        expect:
+          matches: { $.text: '(?s).*prompt history left out a session it couldn.t read[^\n]*sh08-locked[^\n]*permission denied.*' }
 
   - id: sh-07-journal-that-stops
     name: "when a write to the session's journal fails in the middle of a run, as on a full disk, the error gives its reason once and the command that opens the session again, every later prompt says the same, /undo says that the last task may have changed files, and opening it again goes on from what was saved"

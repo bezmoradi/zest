@@ -73,9 +73,9 @@ func (m *model) exportCommand(args []string) {
 	case err != nil:
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 	case created != "":
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}}, m.exportHolds())
 	default:
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}}, m.exportHolds())
 	}
 }
 
@@ -336,4 +336,8 @@ func exportHelperLabel(a session.Action) string {
 		return ""
 	}
 	return permission.HelperLabel(a.Helper, exportHelperOps[a.Operation])
+}
+
+func (m *model) exportHolds() []span {
+	return []span{{"it holds your messages, command output and file contents", m.th.muted}}
 }

@@ -39,6 +39,8 @@ type Session struct {
 	ReadOnly      agentports.ReadOnlySwitch
 	Builder       agentports.BuilderSwitch
 	Resumed       bool
+	ContextTokens int64
+	Interrupted   bool
 	History       []conversation.Message
 	Typed         map[int]string
 	FromZest      map[int]session.ZestMessage

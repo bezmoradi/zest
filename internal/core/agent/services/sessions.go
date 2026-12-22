@@ -73,6 +73,7 @@ type Session struct {
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
 	LeftBuilder   bool
+	Reopened      time.Time
 	workspace     ports.Workspace
 }
 
@@ -140,6 +141,9 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	if now := time.Now(); len(report.Resumed.History) > 0 && now.Sub(opened.Loaded.LastActivity()) >= domain.ReopenedAfter {
+		resumed.Reopened = now
+	}
 	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
 	resumed.LeftBuilder = opened.Loaded.Builder()
 	return resumed, nil
@@ -227,6 +231,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		BuilderState:          sess.State.Builder,
 		BuilderFresh:          sess.State.BuilderFresh,
 		BuilderUndo:           sess.State.BuilderUndo,
+		Reopened:              sess.Reopened,
 		LastPolicy:            sess.State.Policy,
 	})
 	runner.warmSnapshots(ctx)

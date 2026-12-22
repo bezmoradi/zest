@@ -219,7 +219,7 @@ scenarios:
             "$.entries[0].body.system[0].text": Fixture system prompt for ses04.
             "$.entries[0].body.messages[0].content[0].text": Fixture prompt for ses04.
             "$.entries[0].body.messages[1].content[0].text": Earlier answer for ses04.
-            "$.entries[0].body.messages[2].content[0].text": "Continue on the host ${run.id}"
+          matches: { "$.entries[0].body.messages[2].content[0].text": 'Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\. Files may have changed since your last turn, so read a file again before you rely on its content\.\n\nContinue on the host ${run.id}' }
           length: { "$.entries[0].body.messages": 3 }
 
   - id: ses-05-ui-resume-other-runner

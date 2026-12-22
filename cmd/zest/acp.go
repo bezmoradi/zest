@@ -510,7 +510,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if hdr.Root != setup.Root {
 		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
 	}
-	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
+	if err := errors.Join(rootGone(hdr, h.sanitizer), providerRefused(hdr, h.cfg.Provider, h.sanitizer)); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
 	cfg := h.cfg
@@ -532,9 +532,9 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: %sthe command %q may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, whose(b.ParentCallID, b.Agent), h.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID, id)
 	}
-	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
+	w.notices = append(w.notices, recoveredNotes(opened, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
 	settings := sessionSettings(cfg, w.provider, w.auto, h.readOnly, h.iso)
 	w.Session = started
@@ -605,7 +605,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
-		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, warnDeleted: warnDeleted(ctx, h.store, setup.Sink, h.logger, w.Header.SessionID)},
 		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID},
 		Autopilot:     policy,
 		Model:         runner,

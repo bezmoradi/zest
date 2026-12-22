@@ -90,6 +90,7 @@ type Config struct {
 	LeftReadOnly          bool
 	LastEnd               string
 	ContextUsed           int64
+	Reopened              time.Time
 	ContextFrom           int
 	ParentCallID          string
 	NeverAsks             string
@@ -122,6 +123,7 @@ type Runner struct {
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
+	reopened         time.Time
 	entered          map[string]bool
 	sentFolders      []domain.InstructionsSent
 	instructionBytes int
@@ -206,6 +208,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		recordedReadOnly: cfg.LeftReadOnly,
 		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
 		lastEnd:          cfg.LastEnd,
+		reopened:         cfg.Reopened,
 		resendBlocks:     cfg.ResendBlocks,
 		resendNotes:      cfg.ResendNotes,
 		maxOutputTokens:  cfg.MaxOutputTokens,
@@ -271,7 +274,6 @@ func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
 		return refusedEnd(err)
 	}
 	return r.execute(ctx, func(rn *run) domain.RunEnd {
-		rn.prompt = prompt.Shown()
 		return rn.loop(prompt)
 	})
 }
@@ -354,7 +356,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
 	var notes []string
-	for _, note := range []string{rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -380,6 +382,15 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()
+}
+
+func (rn *run) takeReopenedNote() string {
+	at := rn.reopened
+	rn.reopened = time.Time{}
+	if at.IsZero() {
+		return ""
+	}
+	return domain.ReopenedNote(at)
 }
 
 func (rn *run) turns() domain.RunEnd {

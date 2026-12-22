@@ -4,11 +4,17 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A session you open again says when its last run was interrupted, by a crash, a closed terminal or Ctrl+C, and the input suggests `continue`; it shows how many tokens the conversation holds, and when it was last used over an hour ago, your first prompt tells the model today's date and that files may have changed.
+- When a session's file can't be written, as on a full disk, the error gives its reason once and the command that opens the session again, `zest --resume <id>`, and `/undo` says that the last task may have changed files; before, the reason came two or three times with no way on, and `/undo` said that no task had changed files. When the file is deleted while the session is open, one warning says that the session can't be opened again.
+- An image the API refuses gives an error that names `/fork` and `/new`, since the image stays in the conversation, and a 404 on the model names `/model` and `--model`.
+- `/sessions` and `/resume` list a session file Zest can't open, with the reason, and `logs/zest.log` names it; a session from an older Zest is marked as one that can't be continued, there and in `zest sessions list`.
+- Opening a session whose folder is gone, one of the other provider, one from a newer Zest, or a damaged one that `--continue` picked says what to do next, and `--continue` no longer says there is no session when the only one is from a newer Zest.
+- The notice about a command that was running when Zest stopped names the command, not the API's ID for the call.
 - The `forked` record a `/fork` writes has the time of the fork; before, it had the year 1.
-- A command that never started, such as one in a folder that is gone, isn't counted in `ran without asking`.
 - Up brings back a prompt's images with it, also after you open the session again, and says when an image isn't attached; before, only the image's label came back.
 - A prompt typed while `/compact` or `/review` runs shows as queued, a stopped `/compact` no longer suggests `continue`, and `/compact` right after `/compact` says there is nothing to compact instead of paying for a summary of the summary.
-- When a session's file can't be written, as on a full disk, the error gives its reason once and the command that opens the session again, `zest --resume <id>`, and `/undo` says that the last task may have changed files; before, the reason came two or three times with no way on, and `/undo` said that no task had changed files. When the file is deleted while the session is open, one warning says that the session can't be opened again.
+- A command that never started, such as one in a folder that is gone, isn't counted in `ran without asking`.
+- `/export` says that the file holds your messages, command output and file contents, and `/clear` that the conversation goes on and `/new` starts a new one.
 - An API key Zest knows is hidden in what you send too, such as a message you paste it into, an instruction file, or the change `/review` reads: the screen, the prompt history, the session, its export and the model get `[Zest's API key, hidden]`, and Zest says it hid it ([keys.md](docs/reference/keys.md)); before, only tool results were checked.
 - A session opens again after an [explore](docs/reference/explore.md) helper or a `/review` reviewer made a call that Zest rejected or never ran, such as a read of a missing file, or used a call ID twice; before, `--continue`, `--resume` and `/resume` refused it as damaged. Sessions already saved this way open too.
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.

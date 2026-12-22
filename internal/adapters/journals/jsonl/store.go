@@ -210,7 +210,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		} else {
-			err = fmt.Errorf("open session %s: %w", id, err)
+			err = fmt.Errorf("session %s %s; fix the permissions of %s to open it", id, whyUnreadable(err), path)
 		}
 		return domain.Loaded{}, nil, errors.Join(err, unlock(lock, id))
 	}
@@ -235,7 +235,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
 	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
-		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged", id, v, domain.SchemaVersion))
+		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged. Run zest to start a new session", id, v, domain.SchemaVersion))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
@@ -394,7 +394,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
-		sum.Unreadable = err.Error()
+		sum.Unreadable = whyUnreadable(err)
 		return sum
 	}
 	defer closeSummarized(f, &sum)
@@ -411,10 +411,11 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		return sum
 	}
 	if err := parseLine(&loaded, 1, headerLine); err != nil {
-		sum.Unreadable = err.Error()
+		sum.Root, sum.Unreadable = newerRoot(headerLine, err), err.Error()
 		return sum
 	}
 	h := loaded.Header
+	sum.Older = h.SchemaVersion < domain.SchemaVersion
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = h.Root, h.Model, h.Created, h.ForkedFrom
 	headerEnd := int64(len(headerLine)) + 1
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
@@ -475,6 +476,13 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		}
 		end = start
 	}
+}
+
+func whyUnreadable(err error) string {
+	if path, ok := errors.AsType[*fs.PathError](err); ok {
+		return "can't be read: " + path.Err.Error()
+	}
+	return err.Error()
 }
 
 func openForReading(path string) (*os.File, os.FileInfo, error) {
@@ -778,7 +786,7 @@ func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
 	for i, id := range ids {
 		j, err := read[i], errs[i]
 		switch {
-		case j.root != root:
+		case j.root != "" && j.root != root:
 		case err != nil:
 			skipped = append(skipped, fmt.Errorf("session %s: %w", id, err))
 		default:
