@@ -225,16 +225,20 @@ func (m *model) onLastRow() bool {
 }
 
 func (m *model) queuePrompt(shown, text string, att attached) {
-	var pastes []pastedText
-	for _, p := range m.pastes {
-		if p.image == nil && strings.Contains(shown, p.label) {
-			pastes = append(pastes, p)
-		}
-	}
-	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: pastes})
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: m.pastedInto(shown)})
 	m.input.Reset()
 	m.pastes = nil
 	m.clearHint()
+}
+
+func (m *model) pastedInto(text string) []pastedText {
+	var pastes []pastedText
+	for _, p := range m.pastes {
+		if p.image == nil && strings.Contains(text, p.label) {
+			pastes = append(pastes, p)
+		}
+	}
+	return pastes
 }
 
 func (m *model) takeBack() {

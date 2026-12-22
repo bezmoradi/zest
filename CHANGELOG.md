@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- After a pasted text steered a run, Up brings the text back; before, it brought only the label `[pasted text, 12 lines]`, which was then sent as it stood. A steer the run ended before it could send comes back to the input with its text too.
 - An API key repeated in the text of a refusal or in a stop reason shows as `[redacted]` in the error, JSON Lines and the session file.
 - When the first prompt of a fork, or of a session opened again, can't be saved, sending it again still tells the model what it has to know, such as the files `/fork <n> undo` took back, a mode switched since or a finished `/review`; before, the failed prompt used those notes up.
 - Images are numbered through the session, so the next prompt's first image after `image 1` is `image 2`; before, each prompt began at 1 again, and two queued prompts brought back to the input could hold the same label, so deleting one chip sent the wrong picture.
