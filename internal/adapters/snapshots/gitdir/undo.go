@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -276,17 +275,40 @@ func (w *undoWork) compareFolders(p *project) error {
 }
 
 func (w *undoWork) reappeared(p *project, name string) (bool, error) {
-	if !w.git.foldsCase || !w.paths[name].NowAbsent || w.made[w.git.key(name)] {
+	if !w.paths[name].NowAbsent || w.made[w.git.key(name)] {
 		return false, nil
 	}
-	_, err := p.root.Lstat(localPath(name))
-	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
-		return false, nil
+	info, err := p.lstat(name)
+	if err != nil || info == nil {
+		return false, err
 	}
-	if err != nil {
-		return false, fmt.Errorf("reading %s: %w", name, err)
+	if !info.IsDir() {
+		return true, nil
 	}
-	return true, nil
+	filled, err := p.isFilledFolder(name)
+	return filled && !w.after.has(name+"/"), err
+}
+
+func (p *project) splitOccupied(names []string) (free, occupied []string, err error) {
+	var errs []error
+	for _, name := range names {
+		filled, err := p.isFilledFolder(name)
+		if filled || err != nil {
+			occupied, errs = append(occupied, name), append(errs, err)
+			continue
+		}
+		free = append(free, name)
+	}
+	return free, occupied, errors.Join(errs...)
+}
+
+func (p *project) isFilledFolder(name string) (bool, error) {
+	info, err := p.lstat(name)
+	if err != nil || info == nil || !info.IsDir() {
+		return false, err
+	}
+	inside, err := p.entries(name)
+	return len(inside) > 0, err
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) (domain.UndoRecord, error) {
@@ -353,6 +375,9 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	keeper := newFolderKeeper(p, w, s.folders)
 	openErr := keeper.openFor(s.restore, s.remove)
 	removed, removeErr := p.remove(s.remove, w.before)
+	p.forget()
+	free, occupied, occupiedErr := p.splitOccupied(s.restore)
+	s.restore, rec.Left = free, append(rec.Left, occupied...)
 	restoreErr := r.restore(ctx, g, keeper, s.restore)
 	notBack, checkErr := r.notBack(ctx, g, w.before)
 	unsettled, folderErr := keeper.finish()
@@ -406,7 +431,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if checkErr != nil {
 		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
 	}
-	return rec, errors.Join(openErr, removeErr, restoreErr, checkErr, folderErr)
+	return rec, errors.Join(openErr, removeErr, occupiedErr, restoreErr, checkErr, folderErr)
 }
 
 func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []string) error {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -172,6 +173,28 @@ func (p *project) look(name string) (folderState, error) {
 	}
 	p.seen[name] = state
 	return state, nil
+}
+
+func (p *project) lstat(name string) (fs.FileInfo, error) {
+	if above, err := p.replacedAbove(name); err != nil || above != "" {
+		return nil, err
+	}
+	info, err := p.root.Lstat(localPath(name))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", name, err)
+	}
+	return info, nil
+}
+
+func (p *project) entries(folder string) ([]fs.DirEntry, error) {
+	listed, err := fs.ReadDir(p.root.FS(), filepath.ToSlash(localPath(folder)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		return nil, fmt.Errorf("listing the folder %s: %w", folder, err)
+	}
+	return listed, nil
 }
 
 func (p *project) replacedAbove(name string) (string, error) {
