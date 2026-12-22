@@ -199,7 +199,6 @@ func (m *model) emptyInput() {
 	m.input.Reset()
 	m.pastes = nil
 	m.histPos = 0
-	m.draft = pastPrompt{}
 }
 
 func (m *model) backToDraft() {
@@ -307,15 +306,20 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		return cmd
 	}
 	if m.showsPastPrompt() {
-		m.backToDraft()
+		m.emptyInput()
 	}
 	m.histPos = 0
-	texts := make([]string, 0, len(m.queued)+1)
+	draft := m.draft
+	m.draft = pastPrompt{}
+	m.pastes = append(m.pastes, draft.chips...)
+	texts := make([]string, 0, len(m.queued)+2)
 	for _, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 	}
-	if rest := m.typedText(); rest != "" {
-		texts = append(texts, rest)
+	for _, typed := range []string{draft.text, m.typedText()} {
+		if typed != "" {
+			texts = append(texts, typed)
+		}
 	}
 	back := "prompt is"
 	if len(m.queued) > 1 {
@@ -372,12 +376,7 @@ func (m *model) chipTaken(label string) bool {
 	if strings.Contains(m.input.Value(), label) {
 		return true
 	}
-	for _, p := range m.pastes {
-		if p.label == label {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(slices.Concat(m.pastes, m.draft.chips), func(p pastedText) bool { return p.label == label })
 }
 
 func (m *model) expandPastes(text string) string {
