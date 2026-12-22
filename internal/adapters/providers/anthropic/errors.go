@@ -3,7 +3,6 @@ package anthropic
 import (
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"net/http"
 	"strings"
@@ -16,6 +15,7 @@ import (
 const (
 	maxErrorBody  = 64 << 10
 	promptTooLong = "prompt is too long"
+	thinkingBound = "the block is bound to a different conversation"
 )
 
 type apiErrorBody struct {
@@ -78,8 +78,12 @@ type apiKey interface {
 	Redact(text string) string
 }
 
-func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey) attemptResult {
-	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxErrorBody))
+func (a *Adapter) hideIn(key apiKey) func(text string) string {
+	return func(text string) string { return a.hideKeys(key.Redact(text)) }
+}
+
+func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(string) string) attemptResult {
+	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
 	switch {
@@ -87,7 +91,7 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey
 		bodyNote = fmt.Sprintf(" (reading the error body failed: %v)", readErr)
 	case len(raw) > 0:
 		if err := json.Unmarshal(raw, &body); err != nil || (body.Error.Type == "" && body.Error.Message == "") {
-			bodyNote = wire.ForeignBodyNote(raw, key.Redact, a.sanitizer.Sanitize)
+			bodyNote = wire.ForeignBodyNote(raw, hide, a.sanitizer.Sanitize)
 		}
 	}
 	if requestID == "" {
@@ -116,6 +120,12 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey
 	}
 	if status == http.StatusBadRequest && strings.HasPrefix(strings.ToLower(body.Error.Message), promptTooLong) {
 		pe.Kind = domain.ErrorContextOverflow
+	}
+	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), thinkingBound) {
+		pe.Kind = domain.ErrorThinkingRefused
+	}
+	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
+		pe.Kind = domain.ErrorToolChangeRefused
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

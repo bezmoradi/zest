@@ -44,6 +44,10 @@ func (a *Adapter) ContextWindow(string) int64 {
 	return contextWindow
 }
 
+func (*Adapter) AwaitsServerTool([]domain.Message) bool {
+	return false
+}
+
 func (a *Adapter) CompactionTrigger(string) int64 {
 	if a.autoOff {
 		return 0

@@ -13,6 +13,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -36,15 +37,17 @@ func (e *folderError) Unwrap() error {
 	return e.err
 }
 
-func (m *model) exportCommand(args []string) {
-	if len(args) > 1 {
-		m.commitUsage("usage: /export [<file>], with at most one file name")
-		return
-	}
+func (m *model) exportCommand(typed string) {
+	file := unquoted(strings.TrimSpace(typed))
 	id := m.session.Info.ID
 	name := filepath.Join(m.cfg.ExportFolder, "zest-"+id+exportExtension)
-	if len(args) == 1 {
-		name = withExportExtension(args[0])
+	if file != "" {
+		inHome, err := fromHome(file)
+		if err != nil {
+			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			return
+		}
+		name = withExportExtension(inHome)
 	}
 	if strings.HasSuffix(name, string(os.PathSeparator)) {
 		m.commitError(m.reveal(name) + " names a folder; /export <file> needs a file name")
@@ -59,7 +62,7 @@ func (m *model) exportCommand(args []string) {
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 		return
 	}
-	if len(args) == 0 {
+	if file == "" {
 		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
 			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 			return
@@ -73,10 +76,30 @@ func (m *model) exportCommand(args []string) {
 	case err != nil:
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 	case created != "":
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}, {"; created ", m.th.muted}, {m.reveal(created), m.th.plain}}, m.exportHolds())
 	default:
-		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
+		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}}, m.exportHolds())
 	}
+}
+
+func unquoted(typed string) string {
+	last := len(typed) - 1
+	if last > 1 && typed[0] == typed[last] && (typed[0] == '"' || typed[0] == '\'') {
+		return typed[1:last]
+	}
+	return typed
+}
+
+func fromHome(file string) (string, error) {
+	rest, inHome := strings.CutPrefix(file+"/", "~/")
+	if !inHome {
+		return file, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("finding the home folder that ~ stands for: %w", err)
+	}
+	return strings.TrimRight(home, "/") + "/" + strings.TrimSuffix(rest, "/"), nil
 }
 
 func withExportExtension(name string) string {
@@ -174,13 +197,17 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			if e.Note != "" {
 				section(&b, "## Zest", s.Sanitize(e.Note))
 			}
-			section(&b, "## You", s.Sanitize(e.Prompt()))
+			section(&b, "## You", s.Sanitize(e.Prompt(instructions.StripBlocks)))
 			for _, img := range e.Images {
 				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", code(img.Name), inOneLine(s.Sanitize(img.MediaType)), conversation.FormatSize(len(img.Data))))
 			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
-				section(&b, "## "+inOneLine(s.Sanitize(modelName(current))), s.Sanitize(assistantText(e.Assistant.Message)))
+				heading, text := "## "+inOneLine(s.Sanitize(modelName(current))), s.Sanitize(assistantText(e.Assistant.Message))
+				if text == "" && len(e.Assistant.Message.ToolCalls()) > 0 {
+					fmt.Fprintf(&b, "\n%s\n", heading)
+				}
+				section(&b, heading, text)
 			}
 		case session.RecordToolRequested:
 			writeCall(&b, e.Action, s)
@@ -351,4 +378,8 @@ func exportHelperLabel(a session.Action) string {
 		return ""
 	}
 	return permission.HelperLabel(a.Helper, exportHelperOps[a.Operation])
+}
+
+func (m *model) exportHolds() []span {
+	return []span{{"it holds your messages, command output and file contents", m.th.muted}}
 }

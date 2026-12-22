@@ -41,6 +41,8 @@ func (q lineQuestioner) AskQuestion(ctx context.Context, question agentdomain.Do
 			return question.Choices[k-1], true
 		}
 	}
+	promptOpen.Store(true)
+	defer promptOpen.Store(false)
 	answer, err := q.prompter.AskLine(ctx, line)
 	switch {
 	case errors.Is(err, permission.ErrNoChannel):

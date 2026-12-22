@@ -481,6 +481,47 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5 } }
+
+  - id: eh-30-explore-model-gone
+    name: "when the explore helper's model is gone, what the main conversation gets back names explore.model, not /model"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["write", "zest-home/eh30-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-there
+        do: files.read
+        with: { root: "state", path: "eh30-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: "file" }
+          contains: { $.text: "claude-haiku-5-5" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "explore", input: { question: "Which model eh30 ${run.id}?" } } } }, { status: 404, json: { type: "error", error: { type: "not_found_error", message: "model: claude-haiku-5-5" } } }, { anthropic: { text: "Done eh30 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: "jsonl-home", args: ["--", "Use the explore model for eh30 ${run.id}"], env: { ZEST_HOME: "${state}/eh30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3, "$.entries[1].body.model": "claude-haiku-5-5" }
+          contains: { "$.entries[2].body.messages[2].content[0].content": ["explore.model in the config names the explore helper's model"] }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": ["--model picks"] }
+
   - id: eh-07-gone-explore-model-named
     name: "when the provider no longer has explore.model's model, the failed helper's result names the model and the setting it comes from"
     steps:
@@ -524,6 +565,7 @@ scenarios:
         expect:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[2].content[0].content": "the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+
   - id: eh-08-other-helper-errors-plain
     name: "a helper that fails for another reason than its model, such as a request the provider refuses, reports that reason alone, without naming explore.model"
     steps:

@@ -91,13 +91,13 @@ func extensionRecord(r domain.ExtensionRun) session.ExtensionRecord {
 	}
 }
 
-func failedRun(e domain.ActiveExtension, kind, callID string, err error) (domain.ExtensionRun, error) {
+func (rn *run) failedRun(e domain.ActiveExtension, kind, callID string, err error) (domain.ExtensionRun, error) {
 	run := domain.ExtensionRun{Entry: e.Name, SHA256: e.SHA256, Kind: kind, CallID: callID, Status: domain.RunFailed}
 	failure, ok := errors.AsType[*domain.RunError](err)
 	if !ok {
 		return run, err
 	}
-	run.Reason, run.Detail = failure.Reason, domain.ExtensionShown(failure.Detail)
+	run.Reason, run.Detail = failure.Reason, rn.extensionShown(failure.Detail)
 	return run, nil
 }
 
@@ -183,7 +183,7 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 		}
 		run := domain.ExtensionRun{Entry: e.Name, SHA256: e.SHA256, Kind: in.Kind, CallID: call.ID, Duration: time.Since(started)}
 		if err != nil {
-			if run, err = failedRun(e, in.Kind, call.ID, err); err != nil {
+			if run, err = rn.failedRun(e, in.Kind, call.ID, err); err != nil {
 				end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running the check %s on call %s: %v", e.Name, call.ID, err)}
 				return notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}, nil, true
 			}
@@ -192,12 +192,11 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 				out, h := cancelledCall()
 				return out, h, nil, true
 			}
-			run.Detail = domain.HideKeys(run.Detail, rn.cfg.HiddenKeys)
 			text := fmt.Sprintf("Not run (denied): the check %s failed (%s: %s), so this call never ran.", e.Name, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail))
 			out, h := rn.blockCall(call, prepared, run, warned, text)
 			return out, h, nil, true
 		}
-		run.Message = domain.ExtensionShown(domain.HideKeys(reply.Message, rn.cfg.HiddenKeys))
+		run.Message = rn.extensionShown(reply.Message)
 		switch reply.Action {
 		case domain.CheckWarn:
 			run.Status = domain.RunWarned
@@ -265,7 +264,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 	}
 	if saveErr != nil {
 		run := domain.ExtensionRun{Entry: r.filters[0].Name, SHA256: r.filters[0].SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Status: domain.RunFailed,
-			Reason: domain.ReasonOriginalNotSaved, Detail: "the original couldn't be saved: " + saveErr.Error()}
+			Reason: domain.ReasonOriginalNotSaved, Detail: domain.HideKeys("the original couldn't be saved: "+saveErr.Error(), rn.cfg.HiddenKeys)}
 		return rn.withhold(out, run)
 	}
 	current := raw
@@ -289,7 +288,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 		}
 		run := domain.ExtensionRun{Entry: f.Name, SHA256: f.SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Duration: time.Since(started), InBytes: current.TotalBytes(), Original: path, Chained: len(names) > 0}
 		if err != nil {
-			if run, err = failedRun(f, domain.KindOutputFilter, a.id, err); err != nil {
+			if run, err = rn.failedRun(f, domain.KindOutputFilter, a.id, err); err != nil {
 				return &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running the filter %s on call %s: %v", f.Name, a.id, err)}, rest: domain.NotRunInterrupted}
 			}
 			run.Duration, run.InBytes, run.Original, run.Chained = time.Since(started), current.TotalBytes(), path, len(names) > 0
@@ -310,7 +309,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 	if len(names) == 0 {
 		return nil
 	}
-	out.Content = rn.renderFiltered(current, names, raw.TotalBytes())
+	out.Content, out.OutputLines = rn.renderFiltered(current, names, raw.TotalBytes()), 0
 	return nil
 }
 
@@ -362,14 +361,14 @@ func (rn *run) writeFilteredStream(b *strings.Builder, label, text string) {
 }
 
 func (rn *run) withhold(out *domain.Outcome, run domain.ExtensionRun) *halt {
-	run.Detail = domain.HideKeys(run.Detail, rn.cfg.HiddenKeys)
 	if err := rn.noteExtensionRun(run); err != nil {
 		return haltFor(err)
 	}
 	*out = domain.Outcome{
-		Status:  domain.StatusFailed,
-		Content: fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown. Don't run it again to see the result.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
-		IsError: true,
+		Status:    domain.StatusFailed,
+		Content:   fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown. Don't run it again to see the result.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
+		IsError:   true,
+		SinceEdit: out.SinceEdit,
 	}
 	return nil
 }
@@ -383,4 +382,12 @@ func (rn *run) saveOriginal(callID, content string) (string, error) {
 		return "", errors.Join(err, w.Close())
 	}
 	return path, w.Close()
+}
+
+func (rn *run) extensionShown(text string) string {
+	return domain.ExtensionShown(rn.hideAsShown(text))
+}
+
+func (rn *run) hideAsShown(text string) string {
+	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, rn.cfg.HiddenKeys) }, rn.deps.Sanitizer.Sanitize)
 }

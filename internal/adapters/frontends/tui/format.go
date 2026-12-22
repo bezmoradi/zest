@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	tabWidth   = 4
-	glyphWrap  = "↪"
-	glyphSpace = "·"
+	tabWidth  = 4
+	glyphWrap = "↪"
 )
 
 func elapsedSince(start time.Time) string {
@@ -208,27 +207,28 @@ func (c *rowCutter) nextWithEscapes(width int) (string, bool) {
 	return head, true
 }
 
-func breakSpaces(row string, continued, broken bool, style, mark lipgloss.Style) []span {
-	lead, tail := 0, 0
-	if continued {
-		lead = len(row) - len(strings.TrimLeft(row, " "))
-	}
-	if broken {
-		tail = len(row[lead:]) - len(strings.TrimRight(row[lead:], " "))
-	}
-	return []span{
-		{strings.Repeat(glyphSpace, lead), mark},
-		{row[lead : len(row)-tail], style},
-		{strings.Repeat(glyphSpace, tail), mark},
-	}
-}
-
 func fit(text string, width int) string {
 	width = max(width, 1)
 	if cellWidth(text) <= width {
 		return text
 	}
 	return cellTruncate(text, width, ellipsis)
+}
+
+func droppingParts(parts []string, width int) string {
+	for len(parts) > 1 && cellWidth(strings.Join(parts, separator)) > width {
+		parts = parts[:len(parts)-1]
+	}
+	return fit(strings.Join(parts, separator), width)
+}
+
+func firstFitting(texts []string, width int) string {
+	for _, text := range texts {
+		if cellWidth(text) <= width {
+			return text
+		}
+	}
+	return fit(texts[len(texts)-1], width)
 }
 
 type span struct {

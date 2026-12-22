@@ -14,6 +14,7 @@ type wireHeader struct {
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
+	WebAccess     *bool      `json:"web_access,omitzero"`
 	ForkedFrom    string     `json:"forked_from,omitzero"`
 	ForkedAtSeq   int64      `json:"forked_at_seq,omitzero"`
 }
@@ -49,11 +50,14 @@ type wireEntry struct {
 	Text        *string        `json:"text,omitzero"`
 	Typed       string         `json:"typed,omitzero"`
 	Note        string         `json:"note,omitzero"`
+	FromZest    bool           `json:"from_zest,omitzero"`
+	ShellEnded  bool           `json:"shell_ended,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`
 	Usage       *wireUsage     `json:"usage,omitzero"`
 	Disposition string         `json:"disposition,omitzero"`
+	LeftOut     int            `json:"left_out,omitzero"`
 	Web         []wireWeb      `json:"web,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
 	ParentCall  string         `json:"parent_call_id,omitzero"`
@@ -82,6 +86,11 @@ type wireEntry struct {
 	Model       string         `json:"model,omitzero"`
 	ReadOnly    *bool          `json:"read_only,omitzero"`
 	Builder     *bool          `json:"builder,omitzero"`
+	Date        string         `json:"date,omitzero"`
+	Mode        string         `json:"mode,omitzero"`
+	WebAccess   *bool          `json:"web_access,omitzero"`
+	System      string         `json:"system,omitzero"`
+	Tools       []wireTool     `json:"tools,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	Extension   *wireExtension `json:"extension,omitzero"`
 	Door        *wireDoor      `json:"door,omitzero"`
@@ -91,6 +100,7 @@ type wireEntry struct {
 	Focus       string         `json:"focus,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
+	Repository  string         `json:"repository,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`
 	Restored    []string       `json:"restored,omitzero"`
 	Removed     []string       `json:"removed,omitzero"`
@@ -98,6 +108,7 @@ type wireEntry struct {
 	Left        []string       `json:"left,omitzero"`
 	Failed      []string       `json:"failed,omitzero"`
 	Unchecked   []string       `json:"unchecked,omitzero"`
+	NotCovered  []string       `json:"not_covered,omitzero"`
 }
 
 type wireAllow struct {
@@ -122,6 +133,9 @@ type wireBlock struct {
 type wireImage struct {
 	Name      string `json:"name"`
 	MediaType string `json:"media_type"`
+	Number    int    `json:"number,omitzero"`
+	Path      string `json:"path,omitzero"`
+	SourceSum string `json:"source_sha256,omitzero"`
 	Data      []byte `json:"data"`
 }
 

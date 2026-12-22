@@ -43,11 +43,14 @@ func main() {
 }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == archiveFlag {
+		return breakArchive(args[1:])
+	}
 	summaryPath, zestArgs, err := parseArgs(args)
 	if err != nil {
 		return fail(err)
 	}
-	upstream, err := upstreamURL(os.Getenv(baseURLName))
+	upstream, err := upstreamURL(baseURLName)
 	if err != nil {
 		return fail(err)
 	}
@@ -67,7 +70,7 @@ func run(args []string) int {
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(ln) }()
 	cmd := exec.Command(zest, zestArgs...)
-	cmd.Env = withBaseURL(os.Environ(), "http://"+ln.Addr().String())
+	cmd.Env = withVariable(os.Environ(), baseURLName, "http://"+ln.Addr().String())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -95,21 +98,22 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--summary" || args[1] == "" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS")
+		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, or zest-split-proxy --archive cut|stall -- PROGRAM ARGS")
 	}
 	return args[1], args[3:], nil
 }
 
-func upstreamURL(raw string) (*url.URL, error) {
+func upstreamURL(name string) (*url.URL, error) {
+	raw := os.Getenv(name)
 	if raw == "" {
-		return nil, fmt.Errorf("%s isn't set", baseURLName)
+		return nil, fmt.Errorf("%s isn't set", name)
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", baseURLName, err)
+		return nil, fmt.Errorf("reading %s: %w", name, err)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("%s is %q, not an http or https URL with a host and no query", baseURLName, raw)
+		return nil, fmt.Errorf("%s is %q, not an http or https URL with a host and no query", name, raw)
 	}
 	return u, nil
 }
@@ -134,14 +138,14 @@ func siblingZest() (string, error) {
 	return zest, nil
 }
 
-func withBaseURL(env []string, baseURL string) []string {
+func withVariable(env []string, name, value string) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, baseURLName+"=") {
+		if !strings.HasPrefix(kv, name+"=") {
 			out = append(out, kv)
 		}
 	}
-	return append(out, baseURLName+"="+baseURL)
+	return append(out, name+"="+value)
 }
 
 func exitCode(err error) (int, error) {

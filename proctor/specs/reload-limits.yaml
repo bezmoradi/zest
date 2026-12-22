@@ -149,7 +149,9 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Old session answer for ${run.id}" } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "New session answer for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -257,10 +259,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal:
-            $.count: 2
+            $.count: 4
             $.unmatched: 0
-            "$.entries[1].body.tools[4].name": rl07_tool
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 12 }
+            "$.entries[2].body.tools[4].name": rl07_tool
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[2].body.tools": 14 }
 
   - id: rl-08-reload-model-keeps-shell
     name: /reload with only a new model.id waits for /new but keeps the checked shell, so the session /new opens doesn't check the shell again
@@ -390,3 +392,253 @@ scenarios:
             $.count: 1
             $.unmatched: 0
             "$.entries[0].body.model": claude-fable-5-2
+
+  - id: rl-10-reload-keeps-session-only-limit
+    name: /status shows the spending limit in force, a session-only one included, and what the file holds instead; /reload keeps a session-only limit, says so and doesn't say the file's limit applies
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 2.5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 2.5\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "rl10-${run.id}", "100", "45", "rl10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: same
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session · $2.50 per run\n"] }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "keys/rl10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 3\n" } }
+      - id: status-edited
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-edited-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-force
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session · $2.50 per run (the file says $3 per run, which waits for /reload)\n"] }
+      - id: reload-first
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: applied
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n  applies from the next request: agent.max_run_cost_usd\n"] }
+      - id: status-reloaded
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-reloaded-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: now-three
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session · $3 per run\n"] }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Autopilot        off\n", "  Spending limit   $3 per run\n"] }
+      - id: limit-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Up", "Up", "Up", "Up", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-limit
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Spending limit   $3 per run\n"] }
+      - id: limit-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars"] }
+      - id: limit-clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "9"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› save as the default for new sessions\n"] }
+      - id: session-only
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nine
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ spending limit $9 per run from the next request, this session only\n"] }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: config-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 4\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-again-written
+        do: files.read
+        with: { root: state, path: "keys/rl10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 4\n" } }
+      - id: status-session
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-session-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: session-limit
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session · $9 per run, this session only (the file says $4 per run)\n"] }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n  kept for this session only: spending limit $9 per run (the file says $4 per run)\n"] }
+          excludes: { $.stdout_text: ["request: agent.max_run_cost_usd\n\n  Status", "$4 per run from"] }
+      - id: config-broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = \"x\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-broken-written
+        do: files.read
+        with: { root: state, path: "keys/rl10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = \"x\"\n" } }
+      - id: status-broken
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl10-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-broken-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-nine
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session · $9 per run, this session only, the saved value can't be read:"] }

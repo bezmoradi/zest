@@ -897,6 +897,93 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "read failed: bin.dat looks binary" }
 
+  - id: rd-15-line-over-the-cap
+    name: a line that is over 64 KiB after read.max_line_chars cut it is cut again to fit one call, which says so, also at the offset the call before it named, instead of the read saying the file ends; one line and one character are said in the singular
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: wide-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/rd15-${run.id}/config.toml", "schema_version = 1\n\n[read]\nmax_line_chars = 65536\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wide-config-written
+        do: files.read
+        with: { root: state, path: "cfg/rd15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[read]\nmax_line_chars = 65536\n" } }
+      - id: one-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/rd15-${run.id}/one.toml", "schema_version = 1\n\n[read]\nmax_line_chars = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-config-written
+        do: files.read
+        with: { root: state, path: "cfg/rd15-${run.id}/one.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[read]\nmax_line_chars = 1\n" } }
+      - id: long
+        do: zest.run
+        with: { command: fixture, args: ["format", "project/rd15-${run.id}/proj/long.txt", "first\n%0200000d\nlast\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: short
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rd15-${run.id}/proj/short.txt", "ab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-written
+        do: files.read
+        with: { root: project, path: "rd15-${run.id}/proj/long.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "first\n0000" } }
+      - id: short-written
+        do: files.read
+        with: { root: project, path: "rd15-${run.id}/proj/short.txt" }
+        expect: { equal: { $.type: file, $.text: "ab" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: long.txt } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: long.txt, offset: 2 } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: long.txt, offset: 3 } } } }
+            - { anthropic: { text: "Read the long line for ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: { path: short.txt } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: short.txt, offset: 5 } } } }
+            - { anthropic: { text: "Read the short line for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: read-long
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd15-${run.id}", --config, "${state}/cfg/rd15-${run.id}/config.toml", "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output":
+              some:
+                - "     1\tfirst\n\n[lines 1-1 of 3, cut at 64 KiB; to read on, call read with offset 2]"
+                - "     2\t0000000000"
+                - "0…\n\n[lines 2-2 of 3, cut at 64 KiB; to read on, call read with offset 3; line 2 was cut to fit in 64 KiB]"
+                - "     3\tlast\n\n[lines 3-3 of 3: the end of the file]"
+          excludes: { $.stdout_text: ["past its end"] }
+      - id: read-short
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd15-${run.id}", --config, "${state}/cfg/rd15-${run.id}/one.toml", "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output":
+              some:
+                - "     1\ta…\n\n[lines 1-1 of 1: the whole file; lines ending in … were cut at 1 character]"
+                - "[the file has 1 line, so offset 5 is past its end]"
+          excludes: { $.stdout_text: ["1 characters", "1 lines"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+
+
 tables:
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model

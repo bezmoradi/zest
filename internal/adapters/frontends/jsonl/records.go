@@ -140,7 +140,7 @@ type notesAction struct {
 type exploreAction struct {
 	Kind      string `json:"kind"`
 	Operation string `json:"operation,omitzero"`
-	Helper    string `json:"helper"`
+	Helper    string `json:"helper,omitzero"`
 	Question  string `json:"question,omitzero"`
 }
 

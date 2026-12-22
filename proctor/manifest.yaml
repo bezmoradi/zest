@@ -145,6 +145,8 @@ specifications:
     path: specs/undo.yaml
   - id: undo-folders
     path: specs/undo-folders.yaml
+  - id: undo-plan
+    path: specs/undo-plan.yaml
   - id: snapshot-git
     path: specs/snapshot-git.yaml
   - id: fork
@@ -233,3 +235,7 @@ specifications:
     path: specs/builder.yaml
   - id: narrow-screen
     path: specs/narrow-screen.yaml
+  - id: append-only
+    path: specs/append-only.yaml
+  - id: approval-keys
+    path: specs/approval-keys.yaml

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -37,14 +36,14 @@ func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, s
 		ServiceVersion: zestVersion,
 		Getenv:         os.Getenv,
 		OnFailure:      notices.failed,
+		Proxy:          configs.Proxy,
 	}
 	exporter, err := otel.New(ctx, settings)
 	if err != nil || exporter == nil {
 		return nil, err
 	}
-	if name := settings.EndpointVariable(); name != "" && settings.Endpoint == "" {
-		text := fmt.Sprintf("%s in your environment has Zest send its traces and metrics to %s; OTEL_SDK_DISABLED=true turns that off", name, exporter.Destinations())
-		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+	if source := exporter.FromEnvironment(); source != "" {
+		if err := printNotice(stderr, sanitizer.Sanitize(source+"; OTEL_SDK_DISABLED=true turns that off")); err != nil {
 			return nil, err
 		}
 	}

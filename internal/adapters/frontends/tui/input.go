@@ -6,15 +6,18 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
-	hintReturned  = "the run didn't finish, so the queued prompt is back in the input"
+	hintReturned  = "the run didn't finish, so the queued %s back in the input"
 	chipLabelHead = "[pasted text"
 )
 
@@ -32,8 +35,15 @@ type pastedText struct {
 	number int
 }
 
+type draft struct {
+	text  string
+	chips []pastedText
+	paths []string
+	run   int
+}
+
 type historyMsg struct {
-	prompts []string
+	prompts []session.PastPrompt
 	err     error
 }
 
@@ -42,7 +52,7 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	typed := m.input.Value()
-	if !strings.HasPrefix(typed, "/") || strings.ContainsAny(typed, " \t\n") || typed == m.menuClosed {
+	if !strings.HasPrefix(typed, "/") || strings.ContainsFunc(typed, unicode.IsSpace) || typed == m.menuClosed {
 		return nil
 	}
 	var items []slashCommand
@@ -104,7 +114,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	var lines []string
 	if m.run != nil {
 		room--
-		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when the model finishes", th.muted}), m.width))
+		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
 	}
 	room = max(room, 1)
 	keyWidth := 0
@@ -131,7 +141,7 @@ func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
 }
 
 func (m *model) setInput(text string) {
-	m.input.SetValue(text)
+	m.input.SetValue(inputForm.Replace(text))
 	m.input.MoveToEnd()
 }
 
@@ -152,49 +162,142 @@ func (m *model) onHistory(msg historyMsg) {
 		return
 	}
 	loaded := msg.prompts
-	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0] {
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1].Text == m.history[0].text {
+		m.history[0].addPlaces(loaded[n-1].Places)
 		loaded = loaded[:n-1]
 	}
-	m.history = append(append([]string{}, loaded...), m.history...)
+	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
+	for _, p := range loaded {
+		past = append(past, pastPrompt{text: p.Text, paths: p.Paths, places: p.Places})
+	}
+	m.giveImages(past)
+	m.history = append(past, m.history...)
+	m.trimHistory()
+}
+
+func (m *model) trimHistory() {
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
+	m.histPos = min(m.histPos, len(m.history))
 }
 
 func (m *model) remember(text string) {
-	m.histPos = 0
-	m.draft = ""
-	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
-		return
-	}
-	m.history = append(m.history, text)
-	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
-		m.history = slices.Delete(m.history, 0, extra)
-	}
+	m.rememberPrompt(pastPrompt{text: text})
 }
 
-func (m *model) recall(older bool) bool {
+func (m *model) rememberPrompt(prompt pastPrompt) {
+	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
+		return
+	}
+	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
+		prompt.addPlaces(m.history[last].places)
+		m.history[last] = prompt
+		return
+	}
+	m.history = append(m.history, prompt)
+	if m.histPos > 0 {
+		m.histPos++
+	}
+	m.trimHistory()
+}
+
+func (m *model) emptyInput() {
+	m.input.Reset()
+	m.pastes = nil
+	m.forgetRecalled()
+}
+
+func (m *model) forgetRecalled() {
+	m.histPos = 0
+	m.recalled, m.recalledPaths = "", nil
+}
+
+func (m *model) setRecalled(text string, paths []string) {
+	m.setInput(text)
+	m.recalled, m.recalledPaths = m.input.Value(), paths
+}
+
+func (m *model) inputDrafts() []draft {
+	text := m.typedText()
+	if text == "" || m.showsPastPrompt() {
+		return nil
+	}
+	d := draft{text: text, chips: m.pastes, paths: m.promptPaths(text)}
+	if m.run != nil {
+		d.run = m.runs
+	}
+	return []draft{d}
+}
+
+func (m *model) putDraftAway() {
+	m.drafts = append(m.drafts, m.inputDrafts()...)
+}
+
+func (m *model) backToDraft() {
+	edited := m.inputDrafts()
+	m.emptyInput()
+	if last := len(m.drafts) - 1; last >= 0 {
+		d := m.drafts[last]
+		m.drafts = slices.Delete(m.drafts, last, last+1)
+		m.setRecalled(d.text, d.paths)
+		m.pastes = d.chips
+	}
+	m.drafts = append(m.drafts, edited...)
+}
+
+func (m *model) draftsOfRun() []draft {
+	var of, others []draft
+	for _, d := range m.drafts {
+		if d.run == m.runs {
+			of = append(of, d)
+		} else {
+			others = append(others, d)
+		}
+	}
+	m.drafts = others
+	return of
+}
+
+func (m *model) showsPastPrompt() bool {
+	return m.histPos > 0 && m.input.Value() == m.recalled
+}
+
+func (m *model) recall(older bool) (tea.Cmd, bool) {
 	pos := m.histPos - 1
 	if older {
 		pos = m.histPos + 1
 	}
+	if !older && m.histPos == 0 && m.input.Value() == "" && len(m.drafts) > 0 {
+		pos = 0
+	}
 	if pos < 0 || pos > len(m.history) {
-		return false
+		return nil, false
 	}
-	if m.histPos == 0 {
-		m.draft = m.input.Value()
-	}
-	m.histPos = pos
 	if pos == 0 {
-		m.setInput(m.draft)
-		return true
+		m.backToDraft()
+		return nil, true
 	}
-	m.input.SetValue(m.history[len(m.history)-pos])
-	m.menuClosed = m.input.Value()
+	prompt := m.history[len(m.history)-pos]
+	return m.lookUpPictures([]pictureLookup{{text: prompt.text, unlabeled: prompt.unlabeled}}, func(found []stillNamed) tea.Cmd {
+		return m.showPastPrompt(prompt, pos, older, found[0])
+	}), true
+}
+
+func (m *model) showPastPrompt(prompt pastPrompt, pos int, older bool, found stillNamed) tea.Cmd {
+	m.putDraftAway()
+	m.histPos = pos
+	m.pastes = slices.Clone(prompt.chips)
+	paths := found.paths
+	if len(prompt.unlabeled) == 0 {
+		paths = prompt.paths
+	}
+	m.setRecalled(m.withGone(prompt.text, prompt.unlabeled, found.gone), paths)
+	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
-	return true
+	return m.missingImage(prompt.text)
 }
 
 func (m *model) onFirstRow() bool {
@@ -207,33 +310,46 @@ func (m *model) onLastRow() bool {
 }
 
 func (m *model) queuePrompt(shown, text string, att attached) {
-	var pastes []pastedText
-	for _, p := range m.pastes {
-		if p.image == nil && strings.Contains(shown, p.label) {
-			pastes = append(pastes, p)
-		}
-	}
-	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: pastes})
-	m.input.Reset()
-	m.pastes = nil
+	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: m.pastedInto(shown)})
+	m.emptyInput()
 	m.clearHint()
 }
 
-func (m *model) takeBack() {
-	last := m.queued[len(m.queued)-1]
-	m.queued = m.queued[:len(m.queued)-1]
-	m.setInput(m.restoreQueued(last, ""))
-	m.pastes = append(m.pastes, last.att.chips...)
-}
-
-func (m *model) restoreQueued(q queuedPrompt, around string) string {
-	for _, p := range q.pastes {
-		if strings.Contains(around, p.label) || m.chipTaken(p.label) {
-			return q.text
+func (m *model) pastedInto(text string) []pastedText {
+	var pastes []pastedText
+	for _, p := range m.pastes {
+		if p.image == nil && strings.Contains(text, p.label) {
+			pastes = append(pastes, p)
 		}
 	}
-	m.pastes = append(m.pastes, q.pastes...)
-	return q.shown
+	return pastes
+}
+
+func (m *model) takeBack() tea.Cmd {
+	last := m.queued[len(m.queued)-1]
+	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
+		m.queued = m.queued[:len(m.queued)-1]
+		m.pastes = nil
+		m.setRecalled(m.restoreQueued(last, "", found[0]), found[0].paths)
+		return nil
+	})
+}
+
+func (q queuedPrompt) lookup() pictureLookup {
+	return pictureLookup{text: q.shown, unlabeled: q.att.byPath}
+}
+
+func (m *model) restoreQueued(q queuedPrompt, around string, found stillNamed) string {
+	text := q.shown
+	for _, p := range q.pastes {
+		label := freePasteLabel(p.text, func(label string) bool {
+			return strings.Contains(around, label) || m.chipTaken(label) || (label != p.label && strings.Contains(text, label))
+		})
+		text = strings.ReplaceAll(text, p.label, label)
+		m.pastes = append(m.pastes, pastedText{label: label, text: p.text})
+	}
+	m.attachChips(q.att.chips)
+	return m.withGone(text, q.att.byPath, found.gone)
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -252,26 +368,48 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		}
 		return cmd
 	}
-	texts := make([]string, 0, len(m.queued)+1)
+	lookups := make([]pictureLookup, 0, len(m.queued))
 	for _, q := range m.queued {
-		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
-		m.pastes = append(m.pastes, q.att.chips...)
+		lookups = append(lookups, q.lookup())
 	}
-	if rest := m.input.Value(); rest != "" {
-		texts = append(texts, rest)
-	}
-	m.queued = nil
-	m.setInput(strings.Join(texts, "\n"))
-	return m.setHint(hintReturned, true)
+	return m.lookUpPictures(lookups, m.giveQueueBack)
 }
 
-func (m *model) queuedLines() []string {
-	lines := make([]string, 0, len(m.queued))
-	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
+func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
+	m.leavePastPrompt()
+	drafts := m.draftsOfRun()
+	for _, d := range drafts {
+		m.attachChips(d.chips)
 	}
-	return lines
+	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
+	var paths []string
+	for i, q := range m.queued {
+		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n"), found[i]))
+		paths = append(paths, found[i].paths...)
+	}
+	for _, d := range append(drafts, m.inputDrafts()...) {
+		texts = append(texts, d.text)
+		paths = append(paths, d.paths...)
+	}
+	back := "prompt is"
+	if len(m.queued) > 1 {
+		back = "prompts are"
+	}
+	m.queued = nil
+	m.setRecalled(strings.Join(texts, "\n"), paths)
+	return m.setHint(fmt.Sprintf(hintReturned, back), true)
+}
+
+func (m *model) leavePastPrompt() {
+	if m.showsPastPrompt() {
+		m.emptyInput()
+	}
+	m.histPos = 0
+}
+
+func (m *model) waitingRow(lead string, q queuedPrompt, width int) string {
+	first, _, _ := strings.Cut(m.prose(q.shown), "\n")
+	return fit(spans(span{lead, m.th.muted}, span{first, m.th.plain}), width)
 }
 
 func unixLineEndings(text string) string {
@@ -279,23 +417,33 @@ func unixLineEndings(text string) string {
 }
 
 func (m *model) paste(text string) bool {
-	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
+	lines := pastedLines(text)
 	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
+	m.input.DeleteSelection()
 	m.prunePastes()
-	count := plural(lines, "line", "lines")
-	label := chipLabelHead + ", " + count + "]"
-	for n := 2; m.chipTaken(label); n++ {
-		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)
-	}
+	label := freePasteLabel(text, m.chipTaken)
 	m.pastes = append(m.pastes, pastedText{label: label, text: text})
 	m.input.InsertString(label)
 	return true
 }
 
+func pastedLines(text string) int {
+	return strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
+}
+
+func freePasteLabel(text string, taken func(string) bool) string {
+	count := plural(pastedLines(text), "line", "lines")
+	label := chipLabelHead + ", " + count + "]"
+	for n := 2; taken(label); n++ {
+		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)
+	}
+	return label
+}
+
 func (m *model) prunePastes() int {
-	shown := m.input.Value() + "\n" + m.draft
+	shown := m.input.Value()
 	kept := m.pastes[:0]
 	dropped := 0
 	for _, p := range m.pastes {
@@ -316,15 +464,10 @@ func releaseMemory() tea.Msg {
 }
 
 func (m *model) chipTaken(label string) bool {
-	if strings.Contains(m.input.Value(), label) {
+	if strings.Contains(m.input.Value(), label) || hasLabel(m.pastes, label) {
 		return true
 	}
-	for _, p := range m.pastes {
-		if p.label == label {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(m.drafts, func(d draft) bool { return hasLabel(d.chips, label) })
 }
 
 func (m *model) expandPastes(text string) string {
@@ -338,40 +481,137 @@ func (m *model) expandPastes(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func (m *model) deleteChip(backward bool) bool {
+type chipSpot struct {
+	start, end int
+}
+
+func (m *model) inputLine() ([]rune, int) {
 	lines := strings.Split(m.input.Value(), "\n")
-	row, col := m.input.Line(), m.input.Column()
+	row := m.input.Line()
 	if row >= len(lines) {
-		return false
+		return nil, 0
 	}
 	line := []rune(lines[row])
-	col = min(col, len(line))
-	for i, p := range m.pastes {
-		label := []rune(p.label)
-		var at int
-		switch {
-		case backward && col >= len(label) && string(line[col-len(label):col]) == p.label:
-			at = col - len(label)
-		case !backward && col+len(label) <= len(line) && string(line[col:col+len(label)]) == p.label:
-			at = col
-		default:
-			continue
+	return line, min(m.input.Column(), len(line))
+}
+
+func (m *model) chipAt(line []rune, at int) (chipSpot, bool) {
+	for _, p := range m.pastes {
+		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
+			return chipSpot{start: start, end: start + size}, true
 		}
-		key := tea.KeyPressMsg{Code: tea.KeyBackspace}
-		if at == col {
-			key = tea.KeyPressMsg{Code: tea.KeyDelete}
-		}
-		for range label {
-			m.input, _ = m.input.Update(key)
-		}
-		m.pastes = append(m.pastes[:i], m.pastes[i+1:]...)
+	}
+	return chipSpot{}, false
+}
+
+func (m *model) deleteUnit(backward bool) bool {
+	if m.input.HasSelection() {
+		return false
+	}
+	line, at := m.inputLine()
+	if backward {
+		at--
+	}
+	if at < 0 || at >= len(line) {
+		return false
+	}
+	if chip, ok := m.chipAt(line, at); ok {
+		m.deleteRunes(chip.start, chip.end-chip.start)
+		m.prunePastes()
 		return true
 	}
-	return false
+	start, size, ok := unitAround(line, []rune(tabCell), at)
+	if !ok && backward {
+		start, size, ok = letterAround(string(line), at)
+	}
+	if ok {
+		m.deleteRunes(start, size)
+	}
+	return ok
+}
+
+func (m *model) deleteWord(backward bool) bool {
+	line, cursor := m.inputLine()
+	if m.input.HasSelection() || len(m.pastes) == 0 {
+		return false
+	}
+	step, next := 1, 0
+	if backward {
+		step, next = -1, -1
+	}
+	inside := func(at int) bool { return at+next >= 0 && at+next < len(line) }
+	at := cursor
+	for inside(at) && unicode.IsSpace(line[at+next]) {
+		at += step
+	}
+	if !inside(at) {
+		return false
+	}
+	start, end := min(at, cursor), max(at, cursor)
+	if chip, ok := m.chipAt(line, at+next); ok {
+		m.deleteRunes(min(start, chip.start), max(end, chip.end)-min(start, chip.start))
+		m.prunePastes()
+		return true
+	}
+	for inside(at) && !unicode.IsSpace(line[at+next]) {
+		if _, ok := m.chipAt(line, at+next); ok {
+			break
+		}
+		at += step
+	}
+	start, end = min(at, cursor), max(at, cursor)
+	m.deleteRunes(start, end-start)
+	return true
+}
+
+func (m *model) leaveChip(backward bool) {
+	line, at := m.inputLine()
+	chip, ok := m.chipAt(line, at)
+	if !ok || at == chip.start || m.input.HasSelection() {
+		return
+	}
+	if backward {
+		m.input.SetCursorColumn(chip.end)
+		return
+	}
+	m.input.SetCursorColumn(chip.start)
+}
+
+func (m *model) deleteRunes(start, size int) {
+	m.input.SetCursorColumn(start + size)
+	for m.input.Column() > start {
+		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+}
+
+func unitAround(line, unit []rune, at int) (int, int, bool) {
+	for start := max(at-len(unit)+1, 0); start <= at && start+len(unit) <= len(line); start++ {
+		if slices.Equal(line[start:start+len(unit)], unit) {
+			return start, len(unit), true
+		}
+	}
+	return 0, 0, false
+}
+
+func letterAround(line string, at int) (int, int, bool) {
+	if !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return at, 1, false
+	}
+	start := 0
+	for line != "" {
+		letter, _ := ansi.FirstGraphemeCluster(line, ansi.GraphemeWidth)
+		size := utf8.RuneCountInString(letter)
+		if at < start+size {
+			return start, size, size > 1
+		}
+		start += size
+		line = line[len(letter):]
+	}
+	return 0, 0, false
 }
 
 func (m *model) inputView() string {
-	view := m.input.View()
+	view := shownForm.Replace(m.input.View())
 	word := m.knownCommand()
 	if word == "" {
 		return view

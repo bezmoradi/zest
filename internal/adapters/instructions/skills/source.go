@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -15,14 +16,16 @@ import (
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
 )
 
-type Source struct{}
+type Source struct {
+	secrets []string
+}
 
 var _ ports.SkillSource = Source{}
 
 var errChanged = errors.New("it changed while it was read")
 
-func New() Source {
-	return Source{}
+func New(secrets []string) Source {
+	return Source{secrets: secrets}
 }
 
 func skipped(name string) bool {
@@ -153,7 +156,7 @@ func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
 	return target, true
 }
 
-func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.Content, err error) {
+func (s Source) Read(_ context.Context, folder, file string, limit int) (_ domain.Content, err error) {
 	full := filepath.Join(folder, filepath.FromSlash(file))
 	target, err := filepath.EvalSymlinks(full)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -188,14 +191,29 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.
 	if now, err := os.Stat(target); err != nil || !os.SameFile(now, st) {
 		return domain.Content{}, errChanged
 	}
-	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	longest := 1
+	for _, secret := range s.secrets {
+		longest = max(longest, len(secret))
+	}
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit+longest)))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:limit], Truncated: true, Real: target}, nil
+		return domain.Content{Data: data[:s.cutBeforeSecret(data, limit)], Truncated: true, Real: target}, nil
 	}
 	return domain.Content{Data: data, Real: target}, nil
+}
+
+func (s Source) cutBeforeSecret(data []byte, limit int) int {
+	cut := limit
+	for _, secret := range s.secrets {
+		from := max(limit-len(secret)+1, 0)
+		if at := bytes.Index(data[from:], []byte(secret)); at >= 0 {
+			cut = min(cut, from+at)
+		}
+	}
+	return cut
 }
 
 func (Source) Files(ctx context.Context, folder string) (_ domain.FileList, err error) {

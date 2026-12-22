@@ -83,10 +83,8 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
 		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sanitizer.Reveal(s.Root))
-		if s.Unreadable != "" {
-			line += "\t(" + sanitizer.Sanitize(s.Unreadable) + ")"
-		} else if s.ForkedFrom != "" {
-			line += "\t(fork of " + sanitizer.Reveal(s.ForkedFrom) + ")"
+		if note := s.Note(); note != "" {
+			line += "\t(" + sanitizer.Sanitize(note) + ")"
 		}
 		if _, err := fmt.Fprintln(w, line); err != nil {
 			*exitCode = agentdomain.ExitError
@@ -102,7 +100,7 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 
 func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	if !session.ValidSessionID(id) {
-		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
+		return usageError{fmt.Sprintf("%s is not a valid session ID", quoted(newSanitizer(), id))}
 	}
 	cfg, err := load()
 	if err != nil {
@@ -156,4 +154,8 @@ func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg
 	}
 	_, err = fmt.Fprintf(stdout, what, id)
 	return err
+}
+
+func quoted(sanitizer contracts.Sanitizer, text string) string {
+	return `"` + sanitizer.RevealLine(text) + `"`
 }

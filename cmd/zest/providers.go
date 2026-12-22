@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -25,10 +26,12 @@ import (
 
 const modelListTimeout = 10 * time.Second
 
+type keyHider func(text string) string
+
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error)
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error)
 	keyEnv  string
 	keyFile string
 	baseURL string
@@ -70,7 +73,7 @@ func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.Pro
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: openai.DefaultModel}, nil
 }
 
-func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (wiredProvider, error) {
+func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
 	adapter, err := openai.New(openai.Config{
 		BaseURL:    cfg.BaseURL,
 		Keys:       keys,
@@ -81,6 +84,7 @@ func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 		MaxRetries: cfg.MaxRetries,
 		AutoOff:    !cfg.AutoCompaction(),
 		Sanitizer:  newSanitizer(),
+		HideKeys:   hideKeys,
 	})
 	if err != nil {
 		return nil, err
@@ -113,7 +117,7 @@ func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.
 	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries}, nil
 }
 
-func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
 		BaseURL:        cfg.BaseURL,
 		Keys:           keys,
@@ -125,6 +129,7 @@ func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.L
 		AutoCompactOff: !cfg.AutoCompaction(),
 		CacheOneHour:   personPauses,
 		Sanitizer:      newSanitizer(),
+		HideKeys:       hideKeys,
 	})
 	if err != nil {
 		return nil, err
@@ -178,15 +183,19 @@ func providerDecoders() map[string]configs.ProviderDecoder {
 }
 
 func keyVariables(cfg configs.Config) []string {
+	return append(providerKeyVariables(cfg), otel.HeaderVariables...)
+}
+
+func providerKeyVariables(cfg configs.Config) []string {
 	vars := append([]string{cfg.APIKeyEnv}, cfg.OtherKeyEnvs...)
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
-	return append(vars, otel.HeaderVariables...)
+	return vars
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, logger, tracer, false)
+func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +207,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
@@ -206,7 +215,10 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	if err := checkExploreModel(cfg, wiring); err != nil {
 		return nil, err
 	}
-	adapter, err := wiring.build(cfg, keys, logger, tracer, personPauses)
+	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
+	sanitize := newSanitizer().Sanitize
+	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
+	adapter, err := wiring.build(cfg, keys, logger, tracer, hideKeys, personPauses)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +251,7 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	case err != nil:
 		return notChecked("the API key can't be read: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil, nil, false)
+	provider, err := buildProvider(cfg, store, nil, nil, nil, false)
 	if err != nil {
 		return notChecked(err.Error())
 	}

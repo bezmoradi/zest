@@ -43,6 +43,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Clean for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -58,13 +59,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 1
+            $.count: 2
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.messages[0].content[0].text": "/write-docs the README for ${run.id}"
-          length: { "$.entries[0].body.tools": 11, "$.entries[0].body.messages[0].content": 1 }
+          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages[0].content": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln01-${run.id}/proj/hook-ran" }
@@ -118,6 +119,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Control for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -132,12 +134,12 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0 }
           present:
-            - "$.entries[0].body.tools[?@.name=='show_args']"
-            - "$.entries[0].body.tools[?@.name=='skill']"
-            - "$.entries[0].body.tools[?@.name=='toolbox']"
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["<skills>", "Work for ${run.id}"] }
+            - "$.entries[1].body.tools[?@.name=='show_args']"
+            - "$.entries[1].body.tools[?@.name=='skill']"
+            - "$.entries[1].body.tools[?@.name=='toolbox']"
+          contains: { "$.entries[1].body.messages[0].content[0].text": ["<skills>", "Work for ${run.id}"] }
       - id: hook-ran
         do: files.read
         with: { root: hostile, path: "cln02-${run.id}/proj/hook-ran" }
@@ -193,7 +195,9 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "First clean answer for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Second clean answer for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -275,17 +279,17 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 2
+            $.count: 4
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.messages[0].content[0].text": "First clean question for ${run.id}"
-            "$.entries[1].body.tools[0].name": bash
-            "$.entries[1].body.tools[1].name": edit
-            "$.entries[1].body.tools[2].name": read
-            "$.entries[1].body.messages[0].content[0].text": "Second clean question for ${run.id}"
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11, "$.entries[1].body.messages": 1 }
+            "$.entries[2].body.tools[0].name": bash
+            "$.entries[2].body.tools[1].name": edit
+            "$.entries[2].body.tools[2].name": read
+            "$.entries[2].body.messages[0].content[0].text": "Second clean question for ${run.id}"
+          length: { "$.entries[0].body.tools": 13, "$.entries[2].body.tools": 13, "$.entries[2].body.messages": 1 }
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln03-${run.id}/proj/hook-ran" }
@@ -357,9 +361,11 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Started with everything for ${run.id}." } }
             - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "never cln04-${run.id}" } } } } }
             - { anthropic: { tool_use: { name: show_args, input: { text: "never cln04-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Continued clean for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -389,16 +395,16 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 4
+            $.count: 6
             $.unmatched: 0
-            "$.entries[2].body.messages[4].content[0].is_error": true
             "$.entries[3].body.messages[6].content[0].is_error": true
+            "$.entries[4].body.messages[8].content[0].is_error": true
           present:
-            - "$.entries[1].body.tools[?@.name=='toolbox']"
-            - "$.entries[1].body.tools[?@.name=='show_args']"
+            - "$.entries[2].body.tools[?@.name=='toolbox']"
+            - "$.entries[2].body.tools[?@.name=='show_args']"
           contains:
-            "$.entries[2].body.messages[4].content[0].content": 'unknown tool "toolbox"'
-            "$.entries[3].body.messages[6].content[0].content": 'unknown tool "show_args"'
+            "$.entries[3].body.messages[6].content[0].content": 'unknown tool "toolbox"'
+            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "show_args"'
       - id: hook-never-ran
         do: files.read
         with: { root: hostile, path: "cln04-${run.id}/proj/hook-ran" }

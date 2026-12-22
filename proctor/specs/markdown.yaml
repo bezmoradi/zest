@@ -971,6 +971,66 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
 
+  - id: md-030-thinking-between-tall-texts
+    name: "an answer taller than the window whose thinking stands between two texts reads once in the scrollback, with a paragraph break where the thinking stood"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: "Before 01 of md30.\n\nBefore 02 of md30.\n\nBefore 03 of md30.\n\nBefore 04 of md30.\n\nBefore 05 of md30.\n\nBefore 06 of md30.\n\nBefore 07 of md30.\n\nBefore 08 of md30.\n\nBefore 09 of md30.\n\nBefore 10 of md30.\n\nBefore 11 of md30.\n\nBefore 12 of md30." }, { thinking: { text: "Hm ${run.id}.", signature: "sig-${run.id}" } }, { text: "After 01 of md30.\n\nAfter 02 of md30.\n\nAfter 03 of md30.\n\nAfter 04 of md30.\n\nAfter 05 of md30.\n\nAfter 06 of md30.\n\nAfter 07 of md30.\n\nAfter 08 of md30.\n\nAfter 09 of md30.\n\nAfter 10 of md30.\n\nAfter 11 of md30.\n\nAfter 12 of md30.\n\nEnd ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "14"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Think between ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["End ${run.id}.\n\n─"] }
+      - id: history
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Before 01 of md30.\n\n", "  Before 02 of md30.\n\n  Before 03 of md30.\n\n  Before 04 of md30.\n\n  Before 05 of md30.\n\n  Before 06 of md30.\n\n  Before 07 of md30.\n\n  Before 08 of md30.\n\n  Before 09 of md30.\n\n  Before 10 of md30.\n\n  Before 11 of md30.\n\n  Before 12 of md30.\n\n  After 01 of md30.\n\n  After 02 of md30.\n\n  After 03 of md30.\n\n  After 04 of md30.\n\n  After 05 of md30.\n\n  After 06 of md30.\n\n  After 07 of md30.\n\n  After 08 of md30.\n\n  After 09 of md30.\n\n  After 10 of md30.\n\n  After 11 of md30.\n\n  After 12 of md30.\n\n  End ${run.id}.\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: md-030-wide-character-after-kept-spaces
     name: "a character two columns wide after a run of spaces in code as long as the window ends its row at the window's edge, not one column past it"
     steps:

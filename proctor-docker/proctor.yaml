@@ -12,7 +12,9 @@ drivers:
   zest:
     official: cli
     policy:
-      defaults: { env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL] }
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         fixture:
           program: sh

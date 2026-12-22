@@ -449,6 +449,139 @@ scenarios:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: ["c10-${run.id}/config.toml", "agent.max_turns"] }
 
+  - id: cfg-30-broken-link
+    name: "a config.toml that is a link to a file that doesn't exist, through another link too, or that sits in a folder that is such a link, stops every command that reads the config, --config and the terminal UI included, with exit 2 naming the link and what is missing, so the deny list is never dropped without a word; a link to a file that is there works, and no config at all still means the defaults"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: rules
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cfg30-${run.id}-whole/dotfiles/zest.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"cfg30-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/keys/cfg30-${run.id}-whole/config.toml", "dotfiles/zest.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dotfiles
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cfg30-${run.id}/dotfiles/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/keys/cfg30-${run.id}/dotfiles/link.toml", "zest.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/keys/cfg30-${run.id}/config.toml", "dotfiles/link.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/keys/cfg30-${run.id}-folder", "cfg30-${run.id}-unmounted"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch cfg30-${run.id}" } } }
+            - { anthropic: { text: "Denied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: whole
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Touch for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}-whole" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Denied for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (deny-rule)" }
+      - id: print
+        do: zest.run
+        with: { command: print-home, args: ["--autopilot", "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: get
+        do: zest.run
+        with: { command: config-home, args: ["get", "ui.theme"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: key
+        do: zest.run
+        with: { command: key-status-home, env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: sessions
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: set
+        do: zest.run
+        with: { command: config-home, args: ["set", "agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: given
+        do: zest.run
+        with: { command: print-home, args: ["--config=../zest-home/keys/cfg30-${run.id}/config.toml", "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}/config\.toml: it is a link to /[^\n]*/cfg30-${run.id}/dotfiles/zest\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: folder
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}-folder" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: config /[^\n]*/cfg30-${run.id}-folder/config\.toml: its folder /[^\n]*/cfg30-${run.id}-folder is a link to /[^\n]*/cfg30-${run.id}-unmounted, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "20", "cfg30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ui-refuses
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\nexit-code=2\n", "it is a link to"] }
+      - id: no-config
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/cfg30-${run.id}-none" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "built-in defaults" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "cfg30-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/cfg30-${run.id}/dotfiles/zest.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: cfg-18-check-missing-theme
     name: zest config check refuses a ui.theme with no theme file, as starting the terminal UI does, and its help says it asks the provider for the model list
     steps:
@@ -1006,6 +1139,41 @@ scenarios:
         with: { root: state, path: "cfg/c22-none-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
 
+  - id: cfg-31-broken-link-in-a-linked-folder
+    name: "a config.toml that is a link whose .. starts in a folder reached through another link is followed as the system follows it, so when what it leads to is missing Zest stops with exit 2 naming the real place, even when a file sits where the text of the path points"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: deep
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg31-${run.id}/real/deep/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: decoy
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg31-${run.id}/gone.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/cfg31-${run.id}/home", "real/deep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/cfg31-${run.id}/real/deep/config.toml", "../gone.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg31-${run.id}/home" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*config\.toml: it is a link to /[^\n]*/real/gone\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: decoy-kept
+        do: files.read
+        with: { root: state, path: "keys/cfg31-${run.id}/gone.toml" }
+        expect: { equal: { $.exists: true } }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request
@@ -1079,4 +1247,3 @@ tables:
       - [cfg-11-key-case, key-case, 'Max_Turns', "schema_version = 1\n\n[agent]\nMax_Turns = 5\n"]
       - [cfg-11-agent-unknown, agent-unknown, 'yes', "schema_version = 1\n\n[agent]\nyes = true\n"]
       - [cfg-11-shell-unknown, shell-unknown, 'env', "schema_version = 1\n\n[shell]\nenv = [\"A=1\"]\n"]
-

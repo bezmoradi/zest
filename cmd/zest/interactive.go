@@ -127,7 +127,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw, stderr); terr != nil {
+		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
@@ -152,6 +152,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			return code, err
 		}
 		h := old.Loaded.Header
+		if err := rootGone(h, sanitizer); err != nil {
+			return agentdomain.ExitError, errors.Join(err, old.Journal.Close())
+		}
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, errors.Join(err, old.Journal.Close())
 		}
@@ -188,11 +191,14 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
+	sessions.providerTables = make(map[string]map[string]any, len(providerWirings))
+	maps.Copy(sessions.providerTables, cfg.User.Providers)
 	firstShell, _, err := sessions.shellFor(ctx, root)
 	if err != nil {
 		return isolateExit(err), err
@@ -243,7 +249,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if ok {
 		notices = append(notices, offer)
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -251,6 +257,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
 	ui := tui.New(tui.Config{
+		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
 		In:            in,
 		Out:           out,
 		Sanitizer:     sanitizer,
@@ -277,7 +284,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  providerWirings[cfg.Provider].efforts,
 		Effort:        effortSwitch(provider),
-		Update:        func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
+		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
+			return updateZest(ctx, os.Getenv, notify, progress)
+		},
 		Attach:        attach,
 		Notify:        notifier(cfg.Notify),
 		Notifier:      notifier,
@@ -330,7 +339,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}, agentservices.SessionConfig{
 		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
-		HiddenKeys:  hiddenKeys(ctx, cfg),
+		HiddenKeys:  secrets,
+		WaysOn:      agentdomain.TerminalWays,
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()
@@ -379,33 +389,36 @@ func continueLine(out io.Writer, store *jsonl.Store, id, flag string) error {
 }
 
 type uiSessions struct {
-	tell       func(string) error
-	ctx        context.Context
-	cfg        configs.Config
-	extensions startedExtensions
-	auto       bool
-	readOnly   bool
-	clean      bool
-	cwd        string
-	store      *jsonl.Store
-	lifecycle  sessionports.Sessions
-	core       *agentservices.Sessions
-	kills      *killSwitch
-	sanitizer  contracts.Sanitizer
-	chooser    sessionports.RecoveryChooser
-	allowlist  *userConfig
-	prompter   permissionports.Prompter
-	asker      agentports.Questioner
-	sink       agentports.EventSink
-	logger     contracts.Logger
-	modelFlag  string
-	mcp        *uiMCP
-	provider   conversationports.Provider
-	configFile string
-	configPath string
+	tell           func(string) error
+	ctx            context.Context
+	cfg            configs.Config
+	extensions     startedExtensions
+	auto           bool
+	readOnly       bool
+	clean          bool
+	cwd            string
+	store          *jsonl.Store
+	lifecycle      sessionports.Sessions
+	core           *agentservices.Sessions
+	kills          *killSwitch
+	sanitizer      contracts.Sanitizer
+	chooser        sessionports.RecoveryChooser
+	allowlist      *userConfig
+	prompter       permissionports.Prompter
+	asker          agentports.Questioner
+	sink           agentports.EventSink
+	logger         contracts.Logger
+	modelFlag      string
+	mcp            *uiMCP
+	provider       conversationports.Provider
+	configFile     string
+	providerTables map[string]map[string]any
+	configPath     string
 
+	starting         sync.Mutex
 	mu               sync.Mutex
 	first            *sessionports.Opened
+	hooksChecked     bool
 	policy           *services.Policy
 	root             string
 	shells           map[string]shell
@@ -433,11 +446,13 @@ func (s *uiSessions) releaseFirst() {
 }
 
 func (s *uiSessions) shellFor(ctx context.Context, root string) (shell, configs.Config, error) {
+	s.starting.Lock()
+	defer s.starting.Unlock()
 	s.mu.Lock()
-	sh, started := s.shells[root]
+	sh, ok := s.shells[root]
 	cfg := s.cfg
 	s.mu.Unlock()
-	if started {
+	if ok {
 		return sh, cfg, nil
 	}
 	sh, err := selectShell(ctx, s.isolateOptions, cfg, root, s.kills, s.tell, s.logger)
@@ -490,6 +505,17 @@ func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root
 	return fresh, nil
 }
 
+func (s *uiSessions) warnAboutHooks(cfg configs.Config, root string, isolated bool) error {
+	s.mu.Lock()
+	warned := s.hooksChecked
+	s.hooksChecked = true
+	s.mu.Unlock()
+	if !warned {
+		return nil
+	}
+	return emitNotices(s.sink, hookNotices(cfg, root, isolated))
+}
+
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
@@ -506,10 +532,13 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
+	if err := s.warnAboutHooks(cfg, root, sh.isolated); err != nil {
+		return agentports.Workspace{}, err
+	}
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	ws.Extensions = extensions.active
 	if !s.clean {
-		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, s.sanitizer, s.sink); err != nil {
+		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, hiddenKeys(ctx, cfg), s.sanitizer, s.sink); err != nil {
 			return agentports.Workspace{}, err
 		}
 	}
@@ -603,7 +632,7 @@ func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag str
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
 	if !session.ValidSessionID(id) {
-		return tui.Session{}, fmt.Errorf("%q is %w", s.sanitizer.Reveal(id), session.ErrInvalidID)
+		return tui.Session{}, fmt.Errorf("%s is %w", quoted(s.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := s.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(s.isolateOptions, s.cfg)})
 	if err != nil {
@@ -617,10 +646,11 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 	if err != nil {
 		return tui.Session{}, err
 	}
-	id := agentservices.NewSessionID(time.Now())
+	now := time.Now()
+	id := agentservices.NewSessionID(now)
 	h := loaded.Header
-	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
-	entries := session.ForkEntries(loaded.Entries, at, notice)
+	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, now, from, at
+	entries := session.ForkEntries(loaded.Entries, at, notice, now.UTC())
 	opened, err := s.lifecycle.Fork(h, entries)
 	if err != nil {
 		return tui.Session{}, fmt.Errorf("starting the forked session: %w", err)
@@ -629,14 +659,16 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 		return tui.Session{}, withJournalClosed(opened.Journal, fmt.Errorf("copying the builder's notes into the forked session: %w", err))
 	}
 	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
-	return s.resume(ctx, opened, true)
+	forked, err := s.resume(ctx, opened, true)
+	forked.CopiedSeqs = session.CopiedSeqs(entries)
+	return forked, err
 }
 
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) Prompts(root string, limit int) ([]string, error) {
+func (s *uiSessions) Prompts(root string, limit int) ([]session.PastPrompt, error) {
 	prompts, skipped, err := s.store.Prompts(root, limit)
 	for _, e := range skipped {
 		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
@@ -659,7 +691,7 @@ func (s *uiSessions) resume(ctx context.Context, opened sessionports.Opened, for
 func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fork bool) (tui.Session, error) {
 	h := opened.Loaded.Header
 	id := s.sanitizer.Reveal(h.SessionID)
-	if err := providerRefused(h, s.cfg.Provider, s.sanitizer); err != nil {
+	if err := errors.Join(rootGone(h, s.sanitizer), providerRefused(h, s.cfg.Provider, s.sanitizer)); err != nil {
 		return tui.Session{}, err
 	}
 	var notices []string
@@ -684,12 +716,14 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	s.mu.Unlock()
 	sh.reserveShellIDs(opened.Loaded.Entries)
 	if b := started.Recovery.Blocked; b != nil {
-		return tui.Session{}, fmt.Errorf("recovering session %s: the command of call %s may still be running in process group %d",
-			id, s.sanitizer.Reveal(b.CallID), b.Launch.PGID)
+		return tui.Session{}, fmt.Errorf("recovering session %s: %sthe command \"%s\" may still be running in process group %d",
+			id, whose(b.ParentCallID, b.Agent), s.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID)
 	}
-	notices = append(notices, recoveredNotes(h, started.Recovery, s.sanitizer)...)
+	notices = append(notices, recoveredNotes(opened, started.Recovery, s.sanitizer)...)
 	s.logger.Info(s.ctx, "session resumed", "session", h.SessionID, "model", started.Info.Model)
-	return s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, !fork, notices)
+	resumed, err := s.session(started, sessionSettings(s.cfg, s.currentProvider(), s.auto, s.readOnly, s.isolateOptions), true, !fork, notices)
+	resumed.Interrupted = opened.Loaded.LastRunInterrupted()
+	return resumed, err
 }
 
 func (s *uiSessions) session(started agentservices.Session, settings agentservices.SessionSettings, resumed, recordResume bool, notices []string) (tui.Session, error) {
@@ -725,14 +759,15 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
 	}
 	s.mu.Unlock()
+	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{
 		Info:          started.Info,
 		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
-		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		ReadOnly:      runner,
 		Builder:       runner,
@@ -743,61 +778,16 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
 		Watch:         started.Watch(),
 		Resumed:       resumed,
+		ContextTokens: started.State.Context,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
+		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,
 		Notices:       notices,
 		Close:         s.closer(runner, started.Header.SessionID),
 	}, nil
-}
-
-type loggedRunner struct {
-	runner  agentports.Runner
-	logger  contracts.Logger
-	session string
-}
-
-func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentdomain.RunEnd {
-	r.logger.Info(ctx, "run started", "session", r.session, "images", len(prompt.Images))
-	return r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
-}
-
-func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
-	r.logger.Info(ctx, "retry started", "session", r.session)
-	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
-}
-
-func (r loggedRunner) Wake(ctx context.Context) agentdomain.RunEnd {
-	r.logger.Info(ctx, "woken by a watched background shell", "session", r.session)
-	return r.ended(ctx, "woken run ended", r.runner.Wake(ctx))
-}
-
-func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {
-	r.logger.Info(ctx, "compaction started", "session", r.session)
-	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx, focus))
-}
-
-func (r loggedRunner) CanRetry() error {
-	return r.runner.CanRetry()
-}
-
-func (r loggedRunner) CanSend(prompt agentdomain.Prompt) error {
-	return r.runner.CanSend(prompt)
-}
-
-func (r loggedRunner) CanCompact() error {
-	return r.runner.CanCompact()
-}
-
-func (r loggedRunner) Steer(text string) bool {
-	return r.runner.Steer(text)
-}
-
-func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
-	logRunEnd(ctx, r.logger, what, r.session, end)
-	return end
 }
 
 func (s *uiSessions) stopBackground() error {

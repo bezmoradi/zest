@@ -231,7 +231,7 @@ tables:
         with: { root: state, path: "wx/ext-161-false-${run.id}/config.toml" }
         expect: { contains: { $.text: "include_content = false" } }
       - id: run
-        do: zest.run
+        do: telemetry.run
         with: { command: otel-print, args: ["Doors for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-161-false-${run.id}", OTEL_SERVICE_NAME: "zest-e161-false-${run.id}" } }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "Doors ${run.id}-false.\n" } }
       - id: sent
@@ -341,7 +341,7 @@ tables:
         with: { root: state, path: "wx/ext-162-true-${run.id}/config.toml" }
         expect: { contains: { $.text: "include_content = true" } }
       - id: run
-        do: zest.run
+        do: telemetry.run
         with: { command: otel-print, args: ["Doors for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-162-true-${run.id}", OTEL_SERVICE_NAME: "zest-e161-true-${run.id}" } }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "Doors ${run.id}-true.\n" } }
       - id: sent

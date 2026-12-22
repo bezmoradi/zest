@@ -51,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(),
+		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(l.proxy),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
@@ -181,7 +181,7 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 }
 
 func badOutput(format string, args ...any) error {
-	return &domain.RunError{Reason: domain.ReasonBadOutput, Detail: "it answered badly: " + domain.ExtensionShown(fmt.Sprintf(format, args...))}
+	return &domain.RunError{Reason: domain.ReasonBadOutput, Detail: "it answered badly: " + firstLine(fmt.Sprintf(format, args...))}
 }
 
 func answerOf(out []byte, kind string) (jsontext.Value, error) {
@@ -208,7 +208,7 @@ func answerOf(out []byte, kind string) (jsontext.Value, error) {
 		if n := len(*e.Message); n == 0 || n > maxErrorMessageBytes {
 			return nil, badOutput("its error message is %d bytes; it must be 1 to %d", n, maxErrorMessageBytes)
 		}
-		return nil, &domain.RunError{Reason: domain.ReasonError, Detail: "it answered an error: " + domain.ExtensionShown(*e.Message)}
+		return nil, &domain.RunError{Reason: domain.ReasonError, Detail: "it answered an error: " + firstLine(*e.Message)}
 	}
 	raw, ok := top[kind]
 	if !ok {

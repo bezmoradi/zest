@@ -1081,7 +1081,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-010-type-ahead
-    name: a y typed with the prompt, before the approval prompt opened, goes to the input box and never approves, and n after the prompt shows denies
+    name: a y typed with the prompt, before the approval prompt opened, goes to the input box and never approves, where Esc goes back to the answers and n then denies
     steps:
       - id: answer
         do: anthropic.respond
@@ -1123,9 +1123,16 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exists: false }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: deny
         do: zest.stdin
         on: zest
+        wait: 1s
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: denial-shown
@@ -1184,7 +1191,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-012-short-terminal
-    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more quit
+    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and once Esc goes back from the draft to the answers y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more quit
     steps:
       - id: answer
         do: anthropic.respond
@@ -1219,6 +1226,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Run this command?", "echo l01"] }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: early-y
         do: zest.stdin
         on: zest

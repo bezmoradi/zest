@@ -322,6 +322,9 @@ func (a *assembler) blockStart(data []byte) error {
 		return malformed("content block %d has no type", *e.Index)
 	}
 	a.blocks = append(a.blocks, &blockState{typ: typ, start: obj})
+	if typ != "text" && a.onText != nil {
+		a.onText(domain.TextDelta{Apart: true})
+	}
 	return nil
 }
 

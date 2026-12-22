@@ -11,7 +11,7 @@ chmod 0700 "$dir"
 tools='{"name":"bash","description":"Runs a command with bash.","input_schema":"{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"}},\"required\":[\"command\"],\"additionalProperties\":false}","native":"shell"}'
 
 header() {
-	printf '{"schema_version":%s,"type":"header","session_id":"%s","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for %s.","tools":[%s]}\n' \
+	printf '{"schema_version":%s,"type":"header","web_access":true,"session_id":"%s","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for %s.","tools":[%s]}\n' \
 		"$1" "$2" "$3" "$root" "$2" "$tools"
 }
 

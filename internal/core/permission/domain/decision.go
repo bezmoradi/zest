@@ -58,7 +58,7 @@ type ApprovalRequest struct {
 	OutcomeUnknownRepeat bool
 	ToolChanged          bool
 	Autopilot            bool
-	Shell                Classification
+	Shell                Survey
 	Offer                Offer
 	Notice               string
 	Reason               string

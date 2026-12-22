@@ -14,7 +14,9 @@ drivers:
   zest:
     official: cli
     policy:
-      defaults: { env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL] }
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         version:
           program: zest
@@ -49,6 +51,32 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-env:
+          program: /bin/sh
+          args: [-c, 'a=$1; b=$2; shift 2; exec env "$a" "$b" zest --print "$@"', print-env]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        closed-stdout:
+          program: /bin/sh
+          args: [-c, '{ sleep 1; zest "$@" 2>&3; echo "zest exited $?" >&3; } 3>&2 | true', closed-stdout]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-closed-stdout:
           program: /bin/sh
           args: [-c, '{ zest --print --output "$1" "$2" 2>&3; echo "zest exited $?" >&3; } 3>&2 | case $1 in jsonl) head -c 1 >/dev/null;; *) true;; esac', print-closed-stdout]
@@ -149,18 +177,45 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        print-at-home:
+        print-stopped-when-full:
           program: /bin/sh
-          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-at-home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-two-keys:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-two-keys: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-two-keys]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            OPENAI_API_KEY: proctor-other-key-not-a-secret
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-stdin-file:
           program: /bin/sh
@@ -240,6 +295,127 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-user-home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-auto-user-home: $1 must be a folder in the state folder" >&2; exit 64;; esac; HOME="$PWD/../zest-home/$1"; mkdir -p "$HOME"; HOME=$(cd "$HOME" && pwd -P); PATH="$HOME/bin:$PATH"; export HOME PATH; shift; exec zest --print --autopilot "$@"', print-auto-user-home]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-loop:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-loop: not a name in the project: $1" >&2; exit 64;; esac;
+              while read -r file; do zest --print "Summarize $file"; echo "zest-exit=$?"; done <"$1"
+            - print-loop
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-commit:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-commit: not a plain name: $1" >&2; exit 64;; esac;
+              export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
+              r="$PWD/../zest-home/$1"; git init -q "$r"; cd "$r"; echo changed >file; git add file; rc=0;
+              git commit -q -m "$(git diff --cached | { c=0; zest --print "$2" || c=$?; echo "$c" >.git/zest-exit; })" || rc=$?;
+              echo "zest-exit=$(cat .git/zest-exit)"; echo "commit-exit=$rc"; git log --all --format="subject=%s"
+            - print-commit
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-cron:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
+              z=$(command -v zest); h="$PWD/$1"; k="$h/.config/zest"; if [ "$(uname -s)" = Darwin ]; then k="$h/.zest"; fi;
+              mkdir -p "$k" "$h/work"; echo proctor-dummy-key-not-a-secret >"$k/api-key"; cd "$h/work";
+              exec env -i GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM" HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
+            - print-cron
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-read-only-home:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              HOME=$(mktemp -d); export HOME; trap 'chmod 0700 "$HOME"; rm -r "$HOME"' EXIT;
+              chmod 0500 "$HOME"; rc=0; zest --print "$1" || rc=$?;
+              echo "left in the home folder: $(ls -A "$HOME" | wc -l | tr -d ' ')"; exit "$rc"
+            - print-read-only-home
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        scratch-home:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "scratch-home: not a plain name: $2" >&2; exit 64;; esac;
+              guide="$PWD/../docs/install.md"; HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
+              z="$HOME/.local/bin/zest"; config="$HOME/.config/zest"; if [ "$(uname -s)" = Darwin ]; then config="$HOME/.zest"; fi;
+              case $1 in
+              use) cp "$(command -v zest)" "$z"; chmod 700 "$z"; mkdir -p "$config"; echo proctor-dummy-key-not-a-secret >"$config/api-key"; exec "$z" --print --autopilot "$3";;
+              list) find "$HOME" -type f;;
+              uninstall) os=3; if [ "$(uname -s)" = Darwin ]; then os=2; fi;
+              steps=$(awk -v os="$os" '/^## /{on=($0=="## Uninstall")} !on{next} /^```sh$/{n++; code=1; next} /^```$/{code=0; next} code && (n==1 || n==os)' "$guide");
+              case $steps in *"rm ~/.local/bin/zest"*"rm -r ~/"*) ;; *) echo "scratch-home: the guide's Uninstall section doesn't hold the commands: $steps" >&2; exit 65;; esac;
+              PATH="$HOME/.local/bin:$PATH" sh -euc "$steps";;
+              *) echo "scratch-home: unknown operation $1" >&2; exit 64;;
+              esac
+            - scratch-home
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto:
           program: zest
           args: [--print, --autopilot]
@@ -256,6 +432,21 @@ drivers:
         print-auto-start:
           program: zest
           args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+        jsonl-auto-start:
+          program: zest
+          args: [--print, --autopilot, --output, jsonl]
           kind: act
           targets: [model]
           extra_args: 1
@@ -342,6 +533,7 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         jsonl:
           program: zest-jsonl-check
           args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
@@ -532,7 +724,7 @@ drivers:
             - >-
               set -u;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
               mkdir -p "$name" && cd "$name" || exit 65;
               zest --print --autopilot "$1"; echo zest-exit=$?
             - print-auto-sh-at
@@ -721,7 +913,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               cmd="stty cols 200 rows 50; exec zest --continue"; i=0;
               for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
@@ -907,138 +1099,13 @@ drivers:
             KEYS_DIR: "${instance.dir}/run/zest-home/keys"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        release-ui:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-ui: not a home name: $1" >&2; exit 2;; esac;
-              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
-              mkdir -p "$ZEST_HOME";
-              cmd="stty cols 200 rows 50; exec zest";
-              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
-              exec script -q /dev/null sh -c "$cmd"
-            - zest-release-ui
-          kind: act
-          targets: [releases]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          grace: 5s
-          start: true
-          env: [ZEST_RELEASES_URL]
-          step_env: [CI, GITHUB_ACTIONS]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-        update-ui:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-ui: not a folder name: $1" >&2; exit 2;; esac;
-              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
-              mkdir -p "$ZEST_HOME";
-              z="$UPDATE_DIRS/$1/zest"; export z;
-              cmd='stty cols 200 rows 50; exec "$z"';
-              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
-              exec script -q /dev/null sh -c "$cmd"
-            - zest-update-ui
-          kind: act
-          targets: [releases]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          grace: 5s
-          start: true
-          env: [ZEST_RELEASES_URL]
-          step_env: [CI, GITHUB_ACTIONS]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
-        release-print:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-print: not a home name: $1" >&2; exit 2;; esac;
-              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; shift;
-              mkdir -p "$ZEST_HOME";
-              exec zest --print "$@"
-            - zest-release-print
-          kind: act
-          targets: [releases]
-          extra_args: 4
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-        release-file:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-file: not a home name: $1" >&2; exit 2;; esac;
-              home="$RELEASE_HOMES/$1"; mkdir -p "$home";
-              case $2 in
-              stamp) printf '%s\n' "$3" >"$home/release-check";;
-              config-off) printf 'schema_version = 1\n\n[updates]\ncheck = false\n' >"$home/config.toml";;
-              *) echo "release-file: unknown operation $2" >&2; exit 2;;
-              esac;
-              echo "release-file: $2 in $1"
-            - zest-release-file
-          kind: act
-          targets: [releases]
-          extra_args: 3
-          dir: "${instance.dir}/run"
-          timeout: 30s
-          fixed_env:
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-        update-copy:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
-              d="$UPDATE_DIRS/$1"; mkdir -p "$d";
-              case $2 in
-              plain) cp "$(command -v zest)" "$d/zest"; chmod 700 "$d/zest";;
-              link) mkdir "$d/real"; cp "$(command -v zest)" "$d/real/zest"; chmod 700 "$d/real/zest"; ln -s real/zest "$d/zest";;
-              *) echo "update-copy: unknown layout $2" >&2; exit 2;;
-              esac;
-              echo "update-copy: $2 in $1"
-            - zest-update-copy
-          kind: act
-          targets: [releases]
-          extra_args: 2
-          dir: "${instance.dir}/run"
-          timeout: 30s
-          fixed_env:
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         update:
           program: sh
           args:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update: not a folder name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               d="$UPDATE_DIRS/$1";
               case $2 in
@@ -1058,50 +1125,6 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "/usr/local/bin:/usr/bin:/bin"
             RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
-        update-source:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-source: not a folder name: $1" >&2; exit 2;; esac;
-              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
-              scheme=$${ZEST_RELEASES_URL%%://*}; rest=$${ZEST_RELEASES_URL#*://};
-              case $2 in
-              userinfo) ZEST_RELEASES_URL="$scheme://$3@$rest";;
-              fragment) ZEST_RELEASES_URL="$rest#$3"; ZEST_RELEASES_URL="$scheme://$ZEST_RELEASES_URL";;
-              *) echo "update-source: unknown change $2" >&2; exit 2;;
-              esac;
-              export ZEST_RELEASES_URL; exec "$UPDATE_DIRS/$1/zest" update
-            - zest-update-source
-          kind: act
-          targets: [releases]
-          extra_args: 3
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL]
-          fixed_env:
-            HOME: "${instance.dir}/run/home"
-            PATH: "/usr/local/bin:/usr/bin:/bin"
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
-            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
-        update-version:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-version: not a folder name: $1" >&2; exit 2;; esac;
-              exec "$UPDATE_DIRS/$1/zest" version
-            - zest-update-version
-          kind: observe
-          targets: [releases]
-          extra_args: 1
-          dir: "${instance.dir}/run"
-          timeout: 30s
-          fixed_env:
-            PATH: "/usr/local/bin:/usr/bin:/bin"
             UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         agentsmd-fixture:
           program: /bin/sh
@@ -1357,20 +1380,30 @@ drivers:
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
+              move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$v"; mv "$p" "$v";;
+              age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
+              at=$(($(date +%s) - v)); t=$(date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ);
+              aged=$(sed -E "s/\"20[0-9-]+T[0-9:.]+Z\"/\"$t\"/g" "$p"); printf '%s\n' "$aged" >"$p";;
+              append) printf '%s' "$v" >>"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
               while [ "$i" -le "$v" ]; do
               t=$(printf '2026-01-01T%02d:%02d:%02dZ' $((i / 3600)) $((i / 60 % 60)) $((i % 60)));
-              printf '{"schema_version":5,"type":"header","session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
+              printf '{"schema_version":5,"type":"header","web_access":true,"session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
+              before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
               forget-commands) for f in "$p"/*.jsonl; do grep -q ',"runs":"' "$f" || { echo "fixture: $f records no tool's command" >&2; exit 2; };
               sed 's/,"runs":"[^"]*"//g' "$f" >"$f.new"; cat "$f.new" >"$f"; rm "$f.new"; ! grep -q '"runs"' "$f"; done;;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
+              noon) mk "$p"; now=$(date -u +%s); east=$((43200 - now % 86400)); [ "$east" -ge 0 ] || east=$((4294967296 + east));
+              { printf 'TZif\0'; head -c 31 /dev/zero; printf '\0\0\0\001\0\0\0\005';
+              for shift in 24 16 8 0; do printf "\\$(printf %03o $((east >> shift & 255)))"; done; printf '\0\0NOON\0'; } >"$p"; TZ=":$PWD/$p" date +%F; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
               echo "fixture: $op $p"
@@ -1500,7 +1533,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "cfg: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$CFG_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               case $2 in
               config-base) printf 'schema_version = 1\n\n[provider.anthropic]\nbase_url = "%s"\n' "$ANTHROPIC_BASE_URL" >"$ZEST_HOME/config.toml"; unset ANTHROPIC_BASE_URL; HTTPS_PROXY=http://127.0.0.1:9; export HTTPS_PROXY;;
@@ -1548,7 +1581,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg-no-runtime: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "cfg-no-runtime: not a home name: $1" >&2; exit 64;; esac;
               d="${instance.dir}/run/no-runtime-cfg-$1";
               rm -rf "$d"; mkdir -p "$d/bin" "$d/project";
               ln -s "$(command -v bash)" "$d/bin/bash";
@@ -1571,7 +1604,7 @@ drivers:
             - -c
             - >-
               set -eu; d=$1; decoy="$ANTHROPIC_BASE_URL/decoy";
-              case $d in '' | *[!A-Za-z0-9._-]*) echo "hostile-fixture: not a folder name: $d" >&2; exit 2;; esac;
+              case $d in '' | . | .. | *[!A-Za-z0-9._-]*) echo "hostile-fixture: not a folder name: $d" >&2; exit 2;; esac;
               mkdir -p "$d/.git" "$d/.zest";
               here=$(cd "$d" && pwd -P);
               printf 'ANTHROPIC_BASE_URL=%s\nZEST_HOME=%s/.zest\nXDG_CONFIG_HOME=%s/.zest\nXDG_STATE_HOME=%s/.zest\n' "$decoy" "$here" "$here" "$here" >"$d/.env";
@@ -1607,7 +1640,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "hostile-ui: not a folder name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "hostile-ui: not a folder name: $1" >&2; exit 64;; esac;
               cd "$1"; UI_PROMPT=$2; export UI_PROMPT;
               cmd="stty cols 200 rows 50; exec zest \"\$UI_PROMPT\"";
               if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
@@ -1633,7 +1666,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "raw-prompt: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "raw-prompt: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$RAW_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               bad=$(printf 'Fix the bug \377 for %s' "$1");
               case $2 in
@@ -1654,33 +1687,6 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             RAW_HOMES: "${instance.dir}/run/zest-home/raw"
-        release-ui-source:
-          program: sh
-          args:
-            - -c
-            - >-
-              set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-ui-source: not a home name: $1" >&2; exit 2;; esac;
-              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
-              mkdir -p "$ZEST_HOME";
-              cmd="stty cols 200 rows 50; exec zest";
-              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
-              exec script -q /dev/null sh -c "$cmd"
-            - zest-release-ui-source
-          kind: act
-          targets: [releases]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 120s
-          grace: 5s
-          start: true
-          step_env: [ZEST_RELEASES_URL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
         path-jsonl:
           program: /bin/sh
           args:
@@ -1848,7 +1854,7 @@ drivers:
             - >-
               set -eu;
               name=$1; runner=$2; shift 2;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "session-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "session-at: not a folder name: $name" >&2; exit 64;; esac;
               case $runner in local | container) ;; *) echo "session-at: unknown runner $runner" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; f="$base/$name.$runner.toml";
               printf 'schema_version = 1\n\n[shell]\nrunner = "%s"\n\n[isolate]\nimage = "debian:bookworm-slim"\n' "$runner" >"$f.$$"; mv -f "$f.$$" "$f";
@@ -1922,7 +1928,7 @@ drivers:
             - >-
               set -eu;
               name=$1; mode=$2; shift 2;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
               case $mode in
               home) HOME=$here;;
@@ -1951,7 +1957,7 @@ drivers:
             - >-
               set -eu;
               kind=$1; name=$2; mode=$3; shift 3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
               case $mode in
               home) HOME=$here;;
@@ -2014,7 +2020,7 @@ drivers:
               set -eu;
               cfg=$1; entry=$2; release=$3;
               case "$cfg:$release" in /* | *:/* | *..*) echo "sd-lock-writer: paths must stay under the run folder" >&2; exit 2;; esac;
-              body='printf "lock held\n"; cp "$1" "$1.snapshot"; while [ ! -e "$3" ]; do sleep 0.1; done; sed "\$d" "$1.snapshot" >"$1.next"; printf "  %s,\n]\n" "$2" >>"$1.next"; mv "$1.next" "$1"; rm -f "$1.snapshot"; printf "written\n"';
+              body='printf "lock held\n"; cp "$1" "$1.snapshot"; until [ -e "$3" ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; sed "\$d" "$1.snapshot" >"$1.next"; printf "  %s,\n]\n" "$2" >>"$1.next"; mv "$1.next" "$1"; rm -f "$1.snapshot"; printf "written\n"';
               if command -v flock >/dev/null 2>&1; then exec flock "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"; fi;
               exec perl -MFcntl=:flock -e 'open(my $f, ">>", shift) or die "open: $!"; flock($f, LOCK_EX) or die "flock: $!"; exit(system(@ARGV) == 0 ? 0 : 1)' "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"
             - sd-lock-writer
@@ -2105,6 +2111,19 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-no-bash:
+          program: /bin/sh
+          args: [-c, 'z=$(command -v zest); mkdir -p no-bash-bin; PATH=$PWD/no-bash-bin exec "$z" --print "$@"', print-no-bash]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         config-set:
           program: zest
           args: [config, set]
@@ -2382,6 +2401,7 @@ drivers:
               mkdir -p "$d/sub"
               cp "$d/dot.png" "$d/sub/photo.txt"
               cp "$d/dot.png" "$d/my shot.png"
+              cp "$d/dot.png" "$d/$(printf 'Shot at 9.41\342\200\257PM.png')"
               printf 'Plain notes, not an image.\n' >"$d/notes.txt"
               printf 'Text that only claims to be a PNG.\n' >"$d/fake.png"
               cd "$d"
@@ -2396,12 +2416,19 @@ drivers:
               printf 'copied for %s' "$3" >"$d/run"
               put "$d/clipboard.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
               ;;
+              clip-hold)
+              printf 'held for %s' "$3" >"$d/hold"
+              ;;
+              clip-release)
+              rm "$d/hold"
+              ;;
               clip-bin)
               mkdir -p "$d"
-              rm -f "$d/clipboard.png"
+              rm -f "$d/clipboard.png" "$d/hold"
               printf 'fakes for %s' "$3" >"$d/run"
               { printf '%s\n' '#!/bin/sh'; cat <<'FAKE'; } >"$d/osascript"
               f="$(dirname "$0")/clipboard.png"
+              while [ -e "$(dirname "$0")/hold" ]; do sleep 0.1; done
               if [ ! -f "$f" ]; then
               	echo "0:30: execution error: Can't make some data into the expected type. (-1700)" >&2
               	exit 1
@@ -2418,6 +2445,7 @@ drivers:
               	echo 'text/plain;charset=utf-8'
               	;;
               *" image/png "*)
+              	while [ -e "$(dirname "$0")/hold" ]; do sleep 0.1; done
               	[ -f "$f" ] || { echo "No suitable type of content copied" >&2; exit 1; }
               	cat "$f"
               	;;
@@ -2451,6 +2479,34 @@ drivers:
               put "$d/clipboard-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
               cd "$d"
               printf '%s\n%s\n' "$TMPDIR/term-clipboard-$3.png" "$(pwd -P)/clipboard-$3.png"
+              ;;
+              twins)
+              put "$d/a/shot-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=='
+              put "$d/a/shot[1]-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=='
+              put "$d/b/shot-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg=='
+              cd "$d"
+              pwd -P
+              ;;
+              huge)
+              put "$d/a/$3.png" 'iVBORw0KGgoAAAANSUhEUgAAE4gAABOIAQAAAAB147pmAAAL70lEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8GLFUQABCH66EwAAAABJRU5ErkJggg=='
+              put "$d/b/$3.png" 'iVBORw0KGgoAAAANSUhEUgAAE4gAABOIAQAAAAB147pmAAAiEklEQVR42u3SQREAAAzCMPybBhXbK5HQawqfIgGOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4CXAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DsdJgONwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOE4CHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DcRLgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOkwDH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43CcBDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+MkwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HCcBjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOAlwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HSYDjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcThOAhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3ES4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjpMAx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwnAQ4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjJMBxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwnAY7DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7H4TgJcByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOx0mA43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3E4TgIch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjsNxEuA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHI6TAMfhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjcJwEOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOByH4yTAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4TgcJwGOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4CXAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DsdJgONwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOE4CHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DcRLgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOkwDH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43CcBDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+MkwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HCcBjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOAlwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HSYDjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcThOAhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3ES4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjpMAx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwnAQ4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNxcGgOySGXkWJcVAAAAABJRU5ErkJggg=='
+              cd "$d" && pwd
+              ;;
+              slow)
+              mkdir -p "$d/h"
+              i=1
+              while [ "$i" -le 20 ]; do ln "$d/a/$3.png" "$d/h/$i.png"; i=$((i + 1)); done
+              head -c 600 "$d/a/$3.png" >"$d/h/cut.png"
+              cd "$d" && pwd
+              ;;
+              sparse)
+              mkdir -p "$d/x"
+              head -c 600 "$d/a/shot-$3.png" >"$d/x/1"
+              dd if=/dev/zero of="$d/x/1" bs=1 count=1 seek=66000000 conv=notrunc 2>/dev/null
+              i=2
+              while [ "$i" -le 150 ]; do ln "$d/x/1" "$d/x/$i"; i=$((i + 1)); done
+              echo made >"$d/x/made"
+              cd "$d" && pwd
               ;;
               *) echo "img-fixture: unknown operation $op" >&2; exit 2;;
               esac
@@ -2598,7 +2654,7 @@ drivers:
             - >-
               set -eu;
               op=$1; name=$2; v=$3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-repo: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-repo: not a folder name: $name" >&2; exit 64;; esac;
               g() { git -C "$name" -c user.name=Proctor -c user.email=proctor@example.invalid "$@"; };
               case $op in
               init) git init -q "$name"; printf 'staged\n' >"$name/staged.txt"; g add staged.txt;;
@@ -2643,7 +2699,6 @@ drivers:
           timeout: 30s
           fixed_env:
             HOME: "${instance.dir}/run/home"
-            GIT_CONFIG_NOSYSTEM: "1"
             GIT_CONFIG_GLOBAL: /dev/null
             PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         git-at:
@@ -2653,7 +2708,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-at: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               exec zest "$@"
             - zest-git-at
@@ -2668,14 +2723,13 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
             GIT_AUTHOR_NAME: Proctor
             GIT_AUTHOR_EMAIL: proctor@example.invalid
             GIT_COMMITTER_NAME: Proctor
             GIT_COMMITTER_EMAIL: proctor@example.invalid
-            GIT_EDITOR: tail -f
-            GIT_SEQUENCE_EDITOR: tail -f
-            EDITOR: tail -f
+            GIT_EDITOR: "sh -c 'sleep 60; exit 1' editor"
+            GIT_SEQUENCE_EDITOR: "sh -c 'sleep 60; exit 1' editor"
+            EDITOR: "sh -c 'sleep 60; exit 1' editor"
             TERM: xterm-256color
         git-at-tty:
           program: /bin/sh
@@ -2684,7 +2738,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at-tty: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-at-tty: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               exec "$ZEST_TTY" "$@"
             - zest-git-at-tty
@@ -2702,7 +2756,6 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
             PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
             TERM: xterm-256color
         ui-notify:
           program: sh
@@ -2758,7 +2811,6 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
         notify-term:
           program: pkill
           args: [-TERM, -f]
@@ -2871,14 +2923,14 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY="$${TESTED_HTTPS_PROXY-http://127.0.0.1:9}"; https_proxy="$${TESTED_LOWERCASE_PROXY-}"; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY https_proxy; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 170s
           env: [NO_PROXY]
-          step_env: [ZEST_HOME, TESTED_OPENAI_BASE_URL]
+          step_env: [ZEST_HOME, TESTED_OPENAI_BASE_URL, TESTED_HTTPS_PROXY, TESTED_LOWERCASE_PROXY]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
@@ -2912,7 +2964,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, HTTP_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2960,12 +3012,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             BROWSER: "sh ${instance.dir}/run/zest-home/mcp-browser.sh"
+        mcp-expire:
+          program: zest-mcp-fake
+          args: [expire]
+          kind: act
+          targets: [mcp]
+          extra_args: 1
+          dir: "${instance.dir}/run/zest-home"
+          timeout: 10s
         mcp-http:
           program: zest-mcp-fake
           args: [http]
           kind: act
           targets: [mcp]
-          extra_args: 6
+          extra_args: 8
           dir: "${instance.dir}/run/zest-home"
           timeout: 170s
           grace: 5s
@@ -3231,6 +3291,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        acp-file-limit:
+          program: /bin/sh
+          args: [-c, 'trap "" XFSZ; ulimit -f "$1"; shift; exec zest-acp-client "$@"', acp-file-limit]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp-wire:
           program: zest-acp-client
           kind: observe
@@ -3262,6 +3336,31 @@ drivers:
           timeout: 10s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-brim:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; dir=$1; cd "$dir"; trap '' XFSZ;
+              journal=$(ls "$ZEST_HOME"/sessions/*.jsonl);
+              size=$(LC_ALL=C awk '{ at += length($0) + 1; if (index($0, "\"type\":\"user_message\"")) grown = length($0) + 1 } END { print at + grown }' "$journal");
+              (ulimit -f 1; head -c 2048 /dev/zero >"$ZEST_HOME/unit" 2>/dev/null) || true;
+              unit=$(($(wc -c <"$ZEST_HOME/unit"))); rm -f "$ZEST_HOME/unit"; [ "$unit" -gt 0 ];
+              blocks=$(((size + 80) / unit + 1));
+              pad=$(head -c $((blocks * unit - 80 - size)) /dev/zero | tr '\000' a);
+              ulimit -f "$blocks"; exec zest --print --continue "$2$pad"
+            - print-brim
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-no-room:
           program: /bin/sh
           args: [-c, "trap '' XFSZ; ulimit -f 0; exec zest --print \"$1\"", print-no-room]
@@ -3276,6 +3375,258 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        model-endpoint:
+          program: /bin/sh
+          args: [-c, 'printf "%s\n" "$ANTHROPIC_BASE_URL"', model-endpoint]
+          kind: observe
+          extra_args: 0
+          timeout: 10s
+        wx:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              n=$#; while [ "$n" -gt 0 ]; do a=$(map "$1"); shift; set -- "$@" "$a"; n=$((n - 1)); done;
+              exec zest extension "$@"
+            - zest-wx
+          kind: act
+          targets: [extensions]
+          extra_args: 14
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-tty:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              line=; for a in "$@"; do line="$line '$(map "$a")'"; done;
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "exec zest extension$line" /dev/null; fi;
+              eval "exec script -q /dev/null zest extension$line"
+            - zest-wx-tty
+          kind: act
+          targets: [extensions]
+          extra_args: 14
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-cfg:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              module=$(map "$2");
+              hash() { if command -v sha256sum >/dev/null; then h=$(sha256sum "$1"); else h=$(shasum -a 256 "$1"); fi; printf '%s' "$${h%% *}"; };
+              case $3 in pin) sum=$(hash "$module");; *) sum=$3;; esac;
+              lines=$4; while :; do case $lines in *@wasm:*@*) ;; *) break;; esac; m=$${lines#*@wasm:}; m=$${m%%@*}; case $m in '' | *[!A-Za-z0-9-]*) echo "$0: not a module name: $m" >&2; exit 64;; esac; lines=$(printf '%s' "$lines" | sed "s|@wasm:$m@|name = \"$m\"\\\\nmodule = \"$WX_WASM/$m.wasm\"\\\\nsha256 = \"$(hash "$WX_WASM/$m.wasm")\"|g"); done;
+              printf 'schema_version = 1\n\n[[extensions]]\nname = "%s"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$1" "$module" "$sum" "$lines" >"$ZEST_HOME/config.toml";
+              echo "wx-cfg: wrote $ZEST_HOME/config.toml"
+            - zest-wx-cfg
+          kind: act
+          targets: [extensions]
+          extra_args: 5
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-print:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
+              shift; exec zest --print "$@"
+            - zest-wx-print
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            GITHUB_TOKEN: wx-github-token-dummy
+            WX_OTHER: wx-other-dummy
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-jsonl:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
+              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
+              shift; exec zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-wx-jsonl
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            GITHUB_TOKEN: wx-github-token-dummy
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+        wx-tls:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a folder name: $2" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; cd "$WX_RUN/project"; tls=$2; shift 2;
+              exec zest-tls-echo "$tls" -- zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
+            - zest-wx-tls
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_RUN: "${instance.dir}/run"
+        wx-print-xdg:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              mkdir -p "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/state"; ln -sfn "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/zest";
+              XDG_CONFIG_HOME="$WX_HOMES/$1.xdg"; XDG_STATE_HOME="$WX_HOMES/$1.xdg/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;
+              shift; cd "$WX_RUN/project"; exec zest --print "$@"
+            - zest-wx-print-xdg
+          kind: act
+          targets: [model]
+          extra_args: 5
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+            WX_RUN: "${instance.dir}/run"
+        wx-check:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              exec zest config check
+            - zest-wx-check
+          kind: observe
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+        wx-config:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
+              exec zest config "$@"
+            - zest-wx-config
+          kind: observe
+          targets: [extensions]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            WX_HOMES: "${instance.dir}/run/zest-home/wx"
+        wx-copy:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $2 in /* | .. | ../* | */.. | */../*) echo "wx-copy: $2 must stay under the run folder" >&2; exit 2;; esac;
+              mkdir -p "$(dirname "$WX_RUN/$2")"; cp "$WX_WASM/$1.wasm" "$WX_RUN/$2"; echo "wx-copy: $1 to $2"
+            - zest-wx-copy
+          kind: act
+          targets: [fixtures]
+          extra_args: 2
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            WX_WASM: "${instance.dir}/run/wasm"
+            WX_RUN: "${instance.dir}/run"
+  telemetry:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
         otel-print:
           program: zest
           args: [--print, --autopilot]
@@ -3373,12 +3724,6 @@ drivers:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        model-endpoint:
-          program: /bin/sh
-          args: [-c, 'printf "%s\n" "$ANTHROPIC_BASE_URL"', model-endpoint]
-          kind: observe
-          extra_args: 0
-          timeout: 10s
         otel-secrets:
           program: /bin/sh
           args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
@@ -3409,245 +3754,302 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        wx:
+  releases:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        update-broken:
           program: /bin/sh
           args:
             - -c
             - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
-              n=$#; while [ "$n" -gt 0 ]; do a=$(map "$1"); shift; set -- "$@" "$a"; n=$((n - 1)); done;
-              exec zest extension "$@"
-            - zest-wx
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-broken: not a plain name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              exec zest-split-proxy --archive "$2" -- "$UPDATE_DIRS/$1/zest" update
+            - update-broken
           kind: act
-          targets: [extensions]
-          extra_args: 14
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
-        wx-tty:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
-              line=; for a in "$@"; do line="$line '$(map "$a")'"; done;
-              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "exec zest extension$line" /dev/null; fi;
-              eval "exec script -q /dev/null zest extension$line"
-            - zest-wx-tty
-          kind: act
-          targets: [extensions]
-          extra_args: 14
+          targets: [releases]
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           grace: 5s
           start: true
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-on-path:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $1" >&2; exit 64;; esac;
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $2" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              PATH="$UPDATE_DIRS/$1:$UPDATE_DIRS/$2:$PATH"; export PATH; exec zest update
+            - update-on-path
+          kind: act
+          targets: [releases]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-continue:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-continue: not a plain name: $1" >&2; exit 64;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              exec "$UPDATE_DIRS/$1/zest" --print --continue "$2"
+            - update-continue
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        release-ui:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-ui: not a home name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              mkdir -p "$ZEST_HOME";
+              cmd="stty cols 200 rows 50; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-release-ui
+          kind: act
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
-        wx-cfg:
-          program: /bin/sh
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        update-ui:
+          program: sh
           args:
             - -c
             - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
-              module=$(map "$2");
-              hash() { if command -v sha256sum >/dev/null; then h=$(sha256sum "$1"); else h=$(shasum -a 256 "$1"); fi; printf '%s' "$${h%% *}"; };
-              case $3 in pin) sum=$(hash "$module");; *) sum=$3;; esac;
-              lines=$4; while :; do case $lines in *@wasm:*@*) ;; *) break;; esac; m=$${lines#*@wasm:}; m=$${m%%@*}; case $m in '' | *[!A-Za-z0-9-]*) echo "$0: not a module name: $m" >&2; exit 64;; esac; lines=$(printf '%s' "$lines" | sed "s|@wasm:$m@|name = \"$m\"\\\\nmodule = \"$WX_WASM/$m.wasm\"\\\\nsha256 = \"$(hash "$WX_WASM/$m.wasm")\"|g"); done;
-              printf 'schema_version = 1\n\n[[extensions]]\nname = "%s"\nmodule = "%s"\nsha256 = "%s"\n%b\n' "$1" "$module" "$sum" "$lines" >"$ZEST_HOME/config.toml";
-              echo "wx-cfg: wrote $ZEST_HOME/config.toml"
-            - zest-wx-cfg
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-ui: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              mkdir -p "$ZEST_HOME";
+              z="$UPDATE_DIRS/$1/zest"; export z;
+              cmd='stty cols 200 rows 50; exec "$z"';
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-update-ui
           kind: act
-          targets: [extensions]
-          extra_args: 5
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        release-print:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-print: not a home name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; shift;
+              mkdir -p "$ZEST_HOME";
+              exec zest --print "$@"
+            - zest-release-print
+          kind: act
+          targets: [releases]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        release-file:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-file: not a home name: $1" >&2; exit 2;; esac;
+              home="$RELEASE_HOMES/$1"; mkdir -p "$home";
+              case $2 in
+              stamp) printf '%s\n' "$3" >"$home/release-check";;
+              config-off) printf 'schema_version = 1\n\n[updates]\ncheck = false\n' >"$home/config.toml";;
+              *) echo "release-file: unknown operation $2" >&2; exit 2;;
+              esac;
+              echo "release-file: $2 in $1"
+            - zest-release-file
+          kind: act
+          targets: [releases]
+          extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 30s
           fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
-        wx-print:
-          program: /bin/sh
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+        update-copy:
+          program: sh
           args:
             - -c
             - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
-              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
-              shift; exec zest --print "$@"
-            - zest-wx-print
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
+              d="$UPDATE_DIRS/$1"; mkdir -p "$d";
+              case $2 in
+              plain) cp "$(command -v zest)" "$d/zest"; chmod 700 "$d/zest";;
+              link) mkdir "$d/real"; cp "$(command -v zest)" "$d/real/zest"; chmod 700 "$d/real/zest"; ln -s real/zest "$d/zest";;
+              *) echo "update-copy: unknown layout $2" >&2; exit 2;;
+              esac;
+              echo "update-copy: $2 in $1"
+            - zest-update-copy
           kind: act
-          targets: [model]
-          extra_args: 4
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            GITHUB_TOKEN: wx-github-token-dummy
-            WX_OTHER: wx-other-dummy
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
-        wx-jsonl:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
-              case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
-              shift; exec zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
-            - zest-wx-jsonl
-          kind: act
-          targets: [model]
-          extra_args: 4
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            GITHUB_TOKEN: wx-github-token-dummy
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
-        wx-tls:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              case $2 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a folder name: $2" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; cd "$WX_RUN/project"; tls=$2; shift 2;
-              exec zest-tls-echo "$tls" -- zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
-            - zest-wx-tls
-          kind: act
-          targets: [model]
-          extra_args: 4
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_RUN: "${instance.dir}/run"
-        wx-print-xdg:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              mkdir -p "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/state"; ln -sfn "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/zest";
-              XDG_CONFIG_HOME="$WX_HOMES/$1.xdg"; XDG_STATE_HOME="$WX_HOMES/$1.xdg/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;
-              shift; cd "$WX_RUN/project"; exec zest --print "$@"
-            - zest-wx-print-xdg
-          kind: act
-          targets: [model]
-          extra_args: 5
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-            WX_RUN: "${instance.dir}/run"
-        wx-check:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
-              exec zest config check
-            - zest-wx-check
-          kind: observe
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-        wx-config:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
-              exec zest config "$@"
-            - zest-wx-config
-          kind: observe
-          targets: [extensions]
-          extra_args: 3
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            TERM: xterm-256color
-            WX_HOMES: "${instance.dir}/run/zest-home/wx"
-        wx-copy:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu;
-              case $2 in /* | .. | ../* | */.. | */../*) echo "wx-copy: $2 must stay under the run folder" >&2; exit 2;; esac;
-              mkdir -p "$(dirname "$WX_RUN/$2")"; cp "$WX_WASM/$1.wasm" "$WX_RUN/$2"; echo "wx-copy: $1 to $2"
-            - zest-wx-copy
-          kind: act
-          targets: [fixtures]
+          targets: [releases]
           extra_args: 2
           dir: "${instance.dir}/run"
           timeout: 30s
           fixed_env:
-            WX_WASM: "${instance.dir}/run/wasm"
-            WX_RUN: "${instance.dir}/run"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-from:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-from: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              d="$UPDATE_DIRS/$1";
+              ZEST_RELEASES_URL=$2; export ZEST_RELEASES_URL;
+              exec "$d/zest" update
+            - zest-update-from
+          kind: act
+          targets: [releases]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-source:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-source: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              scheme=$${ZEST_RELEASES_URL%%://*}; rest=$${ZEST_RELEASES_URL#*://};
+              case $2 in
+              userinfo) ZEST_RELEASES_URL="$scheme://$3@$rest";;
+              fragment) ZEST_RELEASES_URL="$rest#$3"; ZEST_RELEASES_URL="$scheme://$ZEST_RELEASES_URL";;
+              *) echo "update-source: unknown change $2" >&2; exit 2;;
+              esac;
+              export ZEST_RELEASES_URL; exec "$UPDATE_DIRS/$1/zest" update
+            - zest-update-source
+          kind: act
+          targets: [releases]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-version:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-version: not a folder name: $1" >&2; exit 2;; esac;
+              exec "$UPDATE_DIRS/$1/zest" version
+            - zest-update-version
+          kind: observe
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run"
+          timeout: 30s
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        release-ui-source:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-ui-source: not a home name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
+              mkdir -p "$ZEST_HOME";
+              cmd="stty cols 200 rows 50; exec zest";
+              if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
+              exec script -q /dev/null sh -c "$cmd"
+            - zest-release-ui-source
+          kind: act
+          targets: [releases]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          grace: 5s
+          start: true
+          step_env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
   otel: { official: otel }
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
@@ -3656,7 +4058,6 @@ relations:
   - act: { driver: zest, target: model }
     shows:
       - { driver: anthropic, target: routes }
-      - { driver: otel, target: spans }
       - { driver: files, target: root/project }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: fixtures }
@@ -3684,4 +4085,15 @@ relations:
       - { driver: files, target: root/state }
   - act: { driver: zest, target: mcp }
     shows:
+      - { driver: files, target: root/state }
+  - act: { driver: telemetry, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: otel, target: spans }
+  - act: { driver: releases, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
+  - act: { driver: releases, target: releases }
+    shows:
+      - { driver: github, target: routes }
       - { driver: files, target: root/state }

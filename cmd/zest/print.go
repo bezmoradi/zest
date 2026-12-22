@@ -33,6 +33,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
+	if _, err := symbolWidthSetting(os.Getenv); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	resuming := opts.resume != "" || opts.cont
 	cfg, err := loadConfig(opts.config)
 	if err != nil {
@@ -55,7 +58,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	opts.isolateOptions = opts.settle(cfg)
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -106,6 +109,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
+		if err := rootGone(h, sanitizer); err != nil {
+			return agentdomain.ExitError, err
+		}
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, err
 		}
@@ -154,14 +160,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw, stderr); terr != nil {
+		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
 			}
 		}
 	}()
-	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -210,7 +217,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	workspace.Extensions = extensions.active
 	if !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, secrets, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -258,14 +265,16 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Filters:      processExtensions(),
 		Checks:       processExtensions(),
 		Sanitizer:    sanitizer,
+		TypedText:    typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
-		HiddenKeys:            hiddenKeys(ctx, cfg),
+		HiddenKeys:            secrets,
+		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
-	settings.ShareBudget = true
+	settings.ChecksMustFinish = true
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -277,7 +286,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr)
+		carryOn, err := printRecovery(opened, started.Recovery, sanitizer, stderr)
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -400,24 +409,36 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger.Info(ctx, "run started", "session", info.ID, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
-	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
+	for end.Reason == agentdomain.EndFinished && started.Watch() != nil {
+		news, stopped := waitForWatch(ctx, started.Watch())
+		if stopped {
+			end = agentdomain.CancelledEnd()
+			logRunEnd(ctx, logger, "wait for a watched command ended", info.ID, end)
+			if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRunEnd, End: end}); err != nil {
+				return end.ExitCode, fmt.Errorf("writing output: %w", err)
+			}
+			break
+		}
+		if !news {
+			break
+		}
 		end = runner.Wake(ctx)
 		logRunEnd(ctx, logger, "woken run ended", info.ID, end)
 	}
 	return end.ExitCode, nil
 }
 
-func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
+func waitForWatch(ctx context.Context, watch agentports.ShellWatch) (news, stopped bool) {
 	for {
 		if watch.Pending() {
-			return true
+			return true, false
 		}
 		if !watch.Watching() {
-			return false
+			return false, false
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, true
 		case <-watch.Ready():
 		}
 	}

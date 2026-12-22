@@ -433,11 +433,12 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 		return b.String()
 	}
 	if change.Location == domain.LocationOutside || change.Diff == "" {
-		p.block(&b, "old text", change.OldText)
-		p.block(&b, "new text", change.NewText)
+		removed, added := domain.MarkSpacingChanges(strings.Split(p.exact(change.OldText), "\n"), strings.Split(p.exact(change.NewText), "\n"))
+		p.lines(&b, "old text", removed)
+		p.lines(&b, "new text", added)
 		return b.String()
 	}
-	p.shownBlock(&b, "diff", strings.TrimSuffix(p.sanitizer.RevealDiff(change.Diff, change.Path), "\n"))
+	p.lines(&b, "diff", domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(p.sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")))
 	return b.String()
 }
 
@@ -483,11 +484,10 @@ func (p *Prompter) describeSearch(a domain.Action) string {
 }
 
 func (p *Prompter) block(b *strings.Builder, label, text string) {
-	p.shownBlock(b, label, p.exact(text))
+	p.lines(b, label, strings.Split(p.exact(text), "\n"))
 }
 
-func (p *Prompter) shownBlock(b *strings.Builder, label, shown string) {
-	lines := strings.Split(shown, "\n")
+func (p *Prompter) lines(b *strings.Builder, label string, lines []string) {
 	if len(lines) > 1 {
 		fmt.Fprintf(b, "  %s (%d lines):\n", label, len(lines))
 	} else {
@@ -503,7 +503,7 @@ func (p *Prompter) shownBlock(b *strings.Builder, label, shown string) {
 			i = blank
 			continue
 		}
-		fmt.Fprintf(b, "    %s\n", lines[i])
+		fmt.Fprintf(b, "    %s\n", domain.SpacingShown(lines[i]))
 		i++
 	}
 }

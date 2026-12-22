@@ -2,8 +2,9 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"io"
+	"io/fs"
 	"strings"
 	"sync"
 
@@ -12,7 +13,7 @@ import (
 )
 
 const (
-	trailingData   = "invalid trailing data"
+	tooLongLine    = "exceeded the configured maximum line length"
 	straysOnStdout = "it printed something that isn't an MCP message on its standard output, which carries only those; its own lines belong on its standard error"
 )
 
@@ -22,12 +23,22 @@ type straySink struct {
 }
 
 func (s *straySink) note(err error) {
-	if _, syntax := errors.AsType[*json.SyntaxError](err); !syntax && !strings.Contains(err.Error(), trailingData) {
+	if connectionEnded(err) || strings.Contains(err.Error(), tooLongLine) {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.seen = true
+}
+
+func connectionEnded(err error) bool {
+	for _, end := range []error{io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, fs.ErrClosed, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, end) {
+			return true
+		}
+	}
+	_, failedRead := errors.AsType[*fs.PathError](err)
+	return failedRead
 }
 
 func (s *straySink) printed() bool {

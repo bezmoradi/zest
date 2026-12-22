@@ -43,33 +43,51 @@ func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []st
 		notes = append(notes, fmt.Sprintf("session %s: the %s hook %s was running when Zest stopped; it may still be running, and what it did is unknown",
 			id, hook.Event, sanitizer.Sanitize(strings.Join(hook.Command, " "))))
 	}
+	if opened.Loaded.LastRunInterrupted() {
+		notes = append(notes, fmt.Sprintf("session %s: its last run was interrupted before it finished", id))
+	}
 	return notes
 }
 
-func callLabel(callID, parentCallID, agent string, sanitizer contracts.Sanitizer) string {
+const shownActionRunes = 60
+
+func callLabel(e session.Entry, sanitizer contracts.Sanitizer) string {
+	what := "a call of the tool " + e.Action.Tool
 	switch {
-	case agent == session.AgentBuilder:
-		return "builder call " + sanitizer.Reveal(callID)
-	case parentCallID != "":
-		return "/review reviewer call " + sanitizer.Reveal(callID)
+	case e.Action.Kind == session.ActionCommand:
+		what = "the command " + `"` + session.FirstLine(e.Action.Command, shownActionRunes) + `"`
+	case e.Action.Kind == session.ActionEdit:
+		what = "the edit of " + e.Action.Path
+	case e.Action.Tool == "":
+		what = "a call that was still being prepared"
 	}
-	return "call " + sanitizer.Reveal(callID)
+	return whose(e.ParentCallID, e.Agent) + sanitizer.Reveal(what)
 }
 
-func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
-	id := sanitizer.Reveal(h.SessionID)
+func whose(parentCallID, agent string) string {
+	switch {
+	case agent == session.AgentBuilder:
+		return "the builder: "
+	case parentCallID != "":
+		return "a /review reviewer: "
+	}
+	return ""
+}
+
+func recoveredNotes(opened sessionports.Opened, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	var notes []string
 	for _, e := range report.Recovered {
 		if e.Recovery.Pending {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(e.CallID, e.ParentCallID, e.Agent, sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
+		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(opened.Loaded.Recovered(e), sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
 	}
 	return notes
 }
 
-func printRecovery(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) (bool, error) {
-	for _, note := range recoveredNotes(h, report, sanitizer) {
+func printRecovery(opened sessionports.Opened, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) (bool, error) {
+	for _, note := range recoveredNotes(opened, report, sanitizer) {
 		if err := printNotice(stderr, note); err != nil {
 			return false, err
 		}
@@ -78,9 +96,9 @@ func printRecovery(h session.Header, report session.RecoveryReport, sanitizer co
 	if b == nil {
 		return true, nil
 	}
-	id := sanitizer.Reveal(h.SessionID)
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "zest: session %s: the command of %s may still be running in process group %d:\n", id, callLabel(b.CallID, b.ParentCallID, b.Agent, sanitizer), b.Launch.PGID)
+	fmt.Fprintf(&msg, "zest: session %s: %sthis command may still be running in process group %d:\n", id, whose(b.ParentCallID, b.Agent), b.Launch.PGID)
 	for line := range strings.SplitSeq(sanitizer.Reveal(b.Action.Command), "\n") {
 		fmt.Fprintf(&msg, "    %s\n", line)
 	}

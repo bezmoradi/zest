@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -116,12 +117,10 @@ var reloadKeys = map[string]reloadKey{
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
 	"Provider":           {"provider.name", afterRestart},
 	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
-	"OtherKeyEnvs":       {"provider.*.api_key_env", afterRestart},
 	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
 	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
-	"ProviderKeySources": {"provider.*.key_source", afterRestart},
 	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
 	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},
@@ -135,11 +134,14 @@ var reloadKeys = map[string]reloadKey{
 	"MCPServers":         {"mcp.servers", afterRestart},
 	"MaxRetries":         {providerKeyPrefix + "max_retries", afterRestart},
 	"PromptHistory":      {"ui.prompt_history", afterRestart},
+	"ExploreModel":       {"explore.model", afterRestart},
 	"ReadMaxLines":       {"read.max_lines", fromNextSession},
 	"ReadMaxLineChars":   {"read.max_line_chars", fromNextSession},
 	"WatchNotice":        {"shell.watch_notice_seconds", fromNextSession},
 	"WatchRepeat":        {"shell.watch_repeat_seconds", fromNextSession},
 }
+
+var namedApart = map[string]bool{"OtherKeyEnvs": true, "ProviderKeySources": true, "Telemetry": true}
 
 var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true}
 
@@ -196,10 +198,25 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	next, out := reloadedConfig(s.cfg, fresh)
 	out.Provider = fresh.Provider
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		if name == s.cfg.Provider && name == fresh.Provider {
+			continue
+		}
+		keys, err := changedProviderKeys(name, s.providerTables[name], fresh.User.Providers[name])
+		if err != nil {
+			s.mu.Unlock()
+			return tui.Reloaded{}, err
+		}
+		if name == fresh.Provider {
+			out.NextSession = append(out.NextSession, keys...)
+		} else {
+			out.Restart = append(out.Restart, keys...)
+		}
+	}
 	if fresh.Provider != s.cfg.Provider {
 		s.nextProvider = fresh.Provider
 		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
-		out.NextSession = append(out.NextSession, providerKey)
+		out.NextSession = append([]string{providerKey}, out.NextSession...)
 	} else {
 		s.nextProvider = ""
 	}
@@ -303,7 +320,6 @@ func (r *reloader) reloadAllowlist(fresh configs.User) ([]string, error) {
 func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	next := fresh
 	var out tui.Reloaded
-	other := false
 	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
 	for i := range oldValue.NumField() {
 		name := oldValue.Type().Field(i).Name
@@ -311,17 +327,16 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 			continue
 		}
 		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
-		k, known := reloadKeys[name]
+		k := reloadKeys[name]
+		ownKey := strings.HasPrefix(k.key, providerKeyPrefix)
 		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
-		if !known || k.when == afterRestart {
+		if namedApart[name] || k.when == afterRestart {
 			nextValue.Field(i).Set(oldValue.Field(i))
 		}
-		if !changed {
+		if !changed || namedApart[name] || ownKey && old.Provider != fresh.Provider {
 			continue
 		}
 		switch {
-		case !known:
-			other = true
 		case k.when == fromNextRequest:
 			out.NextRequest = append(out.NextRequest, k.key)
 		case k.when == fromNextSession:
@@ -330,12 +345,38 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 			out.Restart = append(out.Restart, k.key)
 		}
 	}
-	if other {
-		out.Restart = append(out.Restart, "other settings")
-	}
+	out.Restart = append(out.Restart, fresh.Telemetry.ChangedKeys(old.Telemetry)...)
 	next.Model = old.Model
 	next.Paths = old.Paths
 	return next, out
+}
+
+func changedProviderKeys(name string, before, now map[string]any) ([]string, error) {
+	fromFile := func(string) string { return "" }
+	was, err := providerWirings[name].decode(before, fromFile)
+	if err != nil {
+		return nil, err
+	}
+	is, err := providerWirings[name].decode(now, fromFile)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, k := range []struct {
+		key     string
+		changed bool
+	}{
+		{"api_key_env", was.APIKeyEnv != is.APIKeyEnv},
+		{"key_source", was.KeySource != is.KeySource},
+		{"base_url", was.BaseURL != is.BaseURL},
+		{"effort", was.Effort != is.Effort},
+		{"max_retries", was.MaxRetries != is.MaxRetries},
+	} {
+		if k.changed {
+			keys = append(keys, "provider."+name+"."+k.key)
+		}
+	}
+	return keys, nil
 }
 
 func moduleChanged(entries []configs.Extension) bool {

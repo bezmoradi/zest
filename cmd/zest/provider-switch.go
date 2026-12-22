@@ -49,16 +49,18 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	cfg := current
 	cfg.Provider, cfg.APIKeyEnv, cfg.OtherKeyEnvs, cfg.KeySource = fresh.Provider, fresh.APIKeyEnv, fresh.OtherKeyEnvs, fresh.KeySource
 	cfg.BaseURL, cfg.BaseURLFrom, cfg.Effort, cfg.Model = fresh.BaseURL, fresh.BaseURLFrom, fresh.Effort, fresh.Model
+	cfg.MaxRetries, cfg.ProviderKeySources = fresh.MaxRetries, fresh.ProviderKeySources
+	cfg.User.Providers = fresh.User.Providers
 	var notes bytes.Buffer
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return nil, err
 	}
-	provider, err := buildProvider(cfg, keys, s.logger, tracerOf(s.trace), true)
+	provider, err := buildProvider(cfg, keys, hiddenKeys(ctx, cfg), s.logger, tracerOf(s.trace), true)
 	if err != nil {
 		return nil, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +88,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.mu.Lock()
 	s.cfg, s.provider = change.cfg, change.provider
+	s.providerTables[s.cfg.Provider] = s.cfg.User.Providers[s.cfg.Provider]
 	s.nextProvider = ""
 	s.mu.Unlock()
 }

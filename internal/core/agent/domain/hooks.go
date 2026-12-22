@@ -202,6 +202,13 @@ func HookLimitEnd(h Hook) RunEnd {
 	}
 }
 
+func UnfinishedChecksEnd(unfinished []HookRun) RunEnd {
+	return RunEnd{
+		Reason:  EndError,
+		Message: HookDetail(unfinished) + ", so the run fails: a check that didn't finish hasn't passed",
+	}
+}
+
 func FormatDuration(d time.Duration) string {
 	if d%time.Second == 0 {
 		return fmt.Sprintf("%d s", d/time.Second)

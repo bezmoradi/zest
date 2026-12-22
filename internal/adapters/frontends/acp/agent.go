@@ -99,6 +99,7 @@ type Config struct {
 	Host         Host
 	Images       Images
 	Sanitizer    contracts.Sanitizer
+	HiddenKeys   []string
 	Logger       contracts.Logger
 	Version      string
 	Models       []Model

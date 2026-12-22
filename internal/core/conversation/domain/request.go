@@ -38,7 +38,16 @@ type Request struct {
 	MaxOutputTokens int
 	NoToolUse       bool
 	Web             bool
+	DropThinking    bool
 	Trace           TraceScope
+}
+
+func (r Request) WebAtStart() bool {
+	return WebAtStart(r.Messages, r.Web)
+}
+
+func (r Request) WebNow() bool {
+	return WebNow(r.Messages, r.Web)
 }
 
 type TraceScope struct {
@@ -70,6 +79,7 @@ type Response struct {
 
 type TextDelta struct {
 	Text    string
+	Apart   bool
 	Discard bool
 	Web     WebCall
 }

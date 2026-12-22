@@ -149,7 +149,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
           contains:
             "$.entries[2].body.messages[4].content[0].text":
-              - "Zest note: the user undid your earlier task \"Change the files for ${run.id}\", so its file changes are gone."
+              - "Zest note: the user undid your earlier task \"Change the files for ${run.id}\"."
               - "These files went back to how they were before it: keep.txt, gone.txt, made/new.txt."
               - "What now for ${run.id}"
       - id: second-run-ended
@@ -289,7 +289,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Edit for ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +a\.txt\n    Remove  +c\.txt, link\n    Leave alone  +b\.txt\n    The files under Leave alone changed since the task\. /undo yes undoes it; /undo overwrite also overwrites the files that changed since\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Edit for ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +a\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Remove  +c\.txt, link\n    Leave alone  +b\.txt\n    The files under Leave alone changed since the task\. /undo yes undoes it; /undo overwrite also overwrites the files that changed since\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u2-${run.id}", "/undo yes"] }
@@ -779,7 +779,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: un-07-turn-end-hook
-    name: a turn_end hook that changes files belongs to its task - a task that only chatted takes its snapshot before the hook runs and after it, and /undo takes back what the hook changed as that task
+    name: a turn_end hook that changes files belongs to its task - a task that only looked for a file takes its snapshot before the hook runs and after it, and /undo takes back what the hook changed as that task
     steps:
       - id: config
         do: zest.run
@@ -795,6 +795,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Answered un07 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -894,7 +895,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-08-snapshots-deleted-with-session
     name: a --print session that ran a command keeps its snapshots in Zest's state folder, every folder in them 0700 and every file 0600 or read-only to the user alone, with none of git's sample hooks, and zest sessions rm deletes them with the session
@@ -1028,7 +1029,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Ask Zest to do something\n.*\n! session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}: call toolu_[a-z0-9_]+: outcome unknown; it may have run; files changed since its task started: keep\.txt, made\.txt\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Ask Zest to do something\n.*\n! session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}: the command "printf .new\\n. > keep\.txt[^"]*":\s+outcome\s+unknown;\s+it\s+may\s+have\s+run;\s+files\s+changed\s+since\s+its\s+task\s+started:\s+keep\.txt,\s+made\.txt\n.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u9b-${run.id}", "/undo"] }
@@ -1943,7 +1944,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Build for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Build for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u16-${run.id}", "/undo yes"] }
@@ -1989,7 +1990,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
           contains:
             "$.entries[3].body.messages[6].content[0].text":
-              - "Zest note: the user undid your earlier task \"Build for ${run.id}\", so its file changes are gone. These files went back to how they were before it: a.txt, b.txt."
+              - "Zest note: the user undid your earlier task \"Build for ${run.id}\". These files went back to how they were before it: a.txt, b.txt."
               - "Next for ${run.id}"
       - id: journal-file
         do: files.tree
@@ -2970,7 +2971,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
+          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it\.(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+covers.*' }
       - id: yes
         do: zest.stdin
         on: zest
@@ -3897,7 +3898,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +p\.txt, r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +p\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Restore  +r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u35-${run.id}", "/undo yes"] }
@@ -4111,7 +4112,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
+          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it\..*' }
       - id: yes
         do: zest.stdin
         on: zest
@@ -4123,3 +4124,30 @@ scenarios:
         with: { root: project, path: "un51-${run.id}/app/a.txt" }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.type: file, $.text: "a\n" } }
+
+  - id: un-52-key-in-a-folder-name
+    name: "the notice that names what the undo snapshots leave out hides an API key in a folder's name, on stderr and in JSON Lines"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "git init -q x-proctor-dummy-key-not-a-secret && printf 'made\\n' > made.txt"}}}}, {"anthropic": {"text": "Made un52 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["un52-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], "env": {"ZEST_HOME": "${state}/un52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Made un52 ${run.id}.", "$.stderr_text": "\nzest: the undo snapshots leave out \"x-[Zest's API key, hidden]\", which git refuses to store, so /undo can't take back changes there\n"}, "excludes": {"$.stderr_text": "proctor-dummy-key-not-a-secret"}}
+      - id: made
+        do: files.read
+        with: {"root": "hostile", "path": "un52-${run.id}/made.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "made\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

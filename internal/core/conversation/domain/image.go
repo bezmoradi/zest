@@ -24,6 +24,9 @@ type Image struct {
 	Name      string
 	MediaType string
 	Data      []byte
+	Number    int
+	Path      string
+	SourceSum string
 }
 
 type ImageLimits struct {
@@ -31,6 +34,20 @@ type ImageLimits struct {
 	MaxEdge       int
 	MaxCount      int
 	MaxTotalBytes int
+}
+
+func ImageLabel(number int, name string, size int) string {
+	return fmt.Sprintf("[image %d: %s, %s]", number, name, FormatSize(size))
+}
+
+func ImagePaths(images []Image) []string {
+	var paths []string
+	for _, img := range images {
+		if img.Path != "" {
+			paths = append(paths, img.Path)
+		}
+	}
+	return paths
 }
 
 func UserMessage(text string, images []Image) Message {

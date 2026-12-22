@@ -1,6 +1,11 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+const paragraphBreak = "\n\n"
 
 type Role int
 
@@ -49,6 +54,9 @@ type Block struct {
 type Message struct {
 	Role   Role
 	Blocks []Block
+	Date   string
+	Mode   Mode
+	Web    WebSwitch
 }
 
 func ToolResults(results []ToolResult) Message {
@@ -70,11 +78,56 @@ func (m Message) ToolCalls() []ToolCall {
 }
 
 func (m Message) Text() string {
-	var parts []string
+	var b strings.Builder
+	var parts TextParts
+	for _, block := range m.Blocks {
+		if block.Kind != BlockText {
+			parts.Apart()
+			continue
+		}
+		b.WriteString(parts.Next(block.Text))
+	}
+	return b.String()
+}
+
+type TextParts struct {
+	started  bool
+	apart    bool
+	newlines int
+}
+
+func (p *TextParts) Apart() {
+	p.apart = true
+}
+
+func (p *TextParts) Next(text string) string {
+	if text == "" {
+		return ""
+	}
+	if p.apart && p.started {
+		starts := len(text) - len(strings.TrimLeft(text, "\n"))
+		text = strings.Repeat("\n", max(len(paragraphBreak)-p.newlines-starts, 0)) + text
+	}
+	ends := len(text) - len(strings.TrimRight(text, "\n"))
+	if ends == len(text) {
+		ends += p.newlines
+	}
+	p.started, p.apart, p.newlines = true, false, ends
+	return text
+}
+
+func (m Message) Images() []Image {
+	var images []Image
 	for _, b := range m.Blocks {
-		if b.Kind == BlockText {
-			parts = append(parts, b.Text)
+		if b.Kind == BlockImage {
+			images = append(images, b.Image)
 		}
 	}
-	return strings.Join(parts, "")
+	return images
+}
+
+func HasImages(messages []Message) bool {
+	return slices.ContainsFunc(messages, func(m Message) bool {
+		return slices.ContainsFunc(m.Blocks, func(b Block) bool { return b.Kind == BlockImage || len(b.ToolResult.Images) > 0 })
+	})
 }

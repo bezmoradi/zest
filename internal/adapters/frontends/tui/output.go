@@ -27,7 +27,7 @@ func summary(o agentdomain.Outcome, firstLine func(string) string) (string, stri
 		}
 		return text, kind
 	case agentdomain.StatusTimedOut:
-		return "timed out", "warn"
+		return o.TimedOut(), "warn"
 	case agentdomain.StatusCancelled:
 		return "cancelled", "warn"
 	case agentdomain.StatusNotRun:
@@ -44,6 +44,13 @@ func succeeded(o agentdomain.Outcome) bool {
 	return o.Status == agentdomain.StatusCompleted && o.HasExitCode && o.ExitCode == 0
 }
 
+func printedLines(o agentdomain.Outcome, kept int) int {
+	if o.OutputLines > 0 {
+		return o.OutputLines
+	}
+	return kept
+}
+
 func lineCount(n int) string {
 	if n == 0 {
 		return "no output"
@@ -57,7 +64,7 @@ func commandOutput(o agentdomain.Outcome) []string {
 	default:
 		return nil
 	}
-	lines := strings.Split(o.Content, "\n")
+	lines := strings.Split(o.OwnContent(), "\n")
 	i := 0
 	for i < len(lines) && i < 2 && isStatusLine(lines[i]) {
 		i++

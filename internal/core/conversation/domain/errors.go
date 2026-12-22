@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var (
@@ -28,24 +29,28 @@ const (
 	ErrorTimeout
 	ErrorMalformedStream
 	ErrorCancelled
+	ErrorThinkingRefused
+	ErrorToolChangeRefused
 )
 
 var errorKindNames = map[ErrorKind]string{
-	ErrorAuthentication:  "authentication",
-	ErrorPermission:      "permission",
-	ErrorBilling:         "billing",
-	ErrorInvalidRequest:  "invalid request",
-	ErrorNotFound:        "not found",
-	ErrorTooLarge:        "request too large",
-	ErrorContextOverflow: "prompt too long",
-	ErrorRateLimit:       "rate limit",
-	ErrorSpendLimit:      "spend limit",
-	ErrorOverloaded:      "overloaded",
-	ErrorServer:          "server error",
-	ErrorTransport:       "connection error",
-	ErrorTimeout:         "request time limit",
-	ErrorMalformedStream: "malformed response",
-	ErrorCancelled:       "cancelled",
+	ErrorAuthentication:    "authentication",
+	ErrorPermission:        "permission",
+	ErrorBilling:           "billing",
+	ErrorInvalidRequest:    "invalid request",
+	ErrorNotFound:          "not found",
+	ErrorTooLarge:          "request too large",
+	ErrorContextOverflow:   "prompt too long",
+	ErrorRateLimit:         "rate limit",
+	ErrorSpendLimit:        "spend limit",
+	ErrorOverloaded:        "overloaded",
+	ErrorServer:            "server error",
+	ErrorTransport:         "connection error",
+	ErrorTimeout:           "request time limit",
+	ErrorMalformedStream:   "malformed response",
+	ErrorCancelled:         "cancelled",
+	ErrorThinkingRefused:   "earlier thinking refused",
+	ErrorToolChangeRefused: "change of tools refused",
 }
 
 func (k ErrorKind) String() string {
@@ -55,6 +60,14 @@ func (k ErrorKind) String() string {
 	return fmt.Sprintf("error kind %d", int(k))
 }
 
+type ToolSwitch int
+
+const (
+	ToolsUnswitched ToolSwitch = iota
+	ToolsSwitched
+	ToolsSwitchCompacted
+)
+
 type ProviderError struct {
 	Kind           ErrorKind
 	Status         int
@@ -63,6 +76,11 @@ type ProviderError struct {
 	StreamStarted  bool
 	Usage          Usage
 	CustomEndpoint bool
+	ToolSwitch     ToolSwitch
+}
+
+func (e *ProviderError) About(subject string, status int) bool {
+	return e.Status == status && strings.Contains(strings.ToLower(e.Message), subject)
 }
 
 func (e *ProviderError) Error() string {
