@@ -156,3 +156,8 @@ func wordAt(words []string, i int) string {
 	}
 	return ""
 }
+
+func shortened(arg, long string) bool {
+	name, _, _ := strings.Cut(arg, "=")
+	return len(name) > len("--") && strings.HasPrefix(long, name)
+}

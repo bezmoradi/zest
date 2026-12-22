@@ -3,7 +3,6 @@ package domain
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 var (
@@ -116,6 +115,9 @@ func writtenBy(name string, given arguments) []string {
 	if name == "tee" || name == "truncate" || given.has(optMakes) {
 		return given.operands
 	}
+	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
+		return []string{filepath.Base(given.operands[0])}
+	}
 	folder, sources := given.destination()
 	if folder == "" {
 		return nil
@@ -134,6 +136,6 @@ func writtenBy(name string, given arguments) []string {
 
 func inPlace(name string, args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return shortFlag(a, 'i') || name == "sed" && (a == "--in-place" || strings.HasPrefix(a, "--in-place="))
+		return shortFlag(a, 'i') || name == "sed" && shortened(a, "--in-place")
 	})
 }

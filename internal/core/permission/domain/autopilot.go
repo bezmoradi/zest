@@ -28,6 +28,7 @@ const (
 	HoldGitDiscard      = autopilotAsks + "it throws away uncommitted git changes"
 	HoldGitStash        = autopilotAsks + "it deletes a git stash"
 	HoldGitBranch       = autopilotAsks + "it deletes a git branch"
+	HoldGitProgram      = autopilotAsks + "git runs a program this command names"
 	HoldGitUnread       = autopilotAsks + "a git word Zest can't read"
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
@@ -48,6 +49,8 @@ const (
 	alwaysAsks          = " always asks"
 	readOnlyFile        = "a read-only file, which the edit replaces anyway"
 	gitFolderFlag       = "-C"
+	gitSettingFlag      = "-c"
+	gitSettingFromEnv   = "--config-env"
 	pathSteps           = 40
 	deleteSteps         = 100
 	maxSubjectRunes     = 80
@@ -66,7 +69,8 @@ var (
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
 	globChars           = "*?["
 	gitValueFlags       = []string{gitFolderFlag, "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
-	gitDiscards         = []string{"--", ".", "-f", "--force", "-p", "--patch", "--ours", "--theirs"}
+	gitDiscards         = []string{"--", ".", "-p"}
+	gitLongDiscards     = []string{"--force", "--patch", "--ours", "--theirs"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
 	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
@@ -394,12 +398,23 @@ func (s Spot) gitHold(args []string, call Call) string {
 		case Unread(a):
 			return unread(a)
 		case slices.Contains(gitValueFlags, a):
-			if a == gitFolderFlag {
-				call.Place = call.Enter(wordAt(args, i+1))
+			value := wordAt(args, i+1)
+			switch a {
+			case gitFolderFlag:
+				call.Place = call.Enter(value)
+			case gitSettingFlag, gitSettingFromEnv:
+				if hold := gitSettingHold(value); hold != "" {
+					return hold
+				}
 			}
 			i += 2
 			continue
 		case strings.HasPrefix(a, "-"):
+			if setting, ok := strings.CutPrefix(a, gitSettingFromEnv+"="); ok {
+				if hold := gitSettingHold(setting); hold != "" {
+					return hold
+				}
+			}
 			i++
 			continue
 		}
@@ -417,36 +432,47 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return unread(rest[at])
 		}
 	}
+	if gitRunners[sub].runs(rest) {
+		return HoldOn(HoldGitProgram, subject)
+	}
+	if hold := s.writesHold(gitOutputs(sub, rest), call); hold != "" {
+		return hold
+	}
 	switch sub {
 	case "config":
 		return s.gitConfigHold(rest, subject, call)
 	case "init", "clone":
 		if slices.ContainsFunc(rest, func(a string) bool {
-			return slices.ContainsFunc(gitSetupConfig, func(f string) bool { return a == f || strings.HasPrefix(a, f+"=") })
+			return slices.ContainsFunc(gitSetupConfig, func(f string) bool { return a == f || shortened(a, f) })
 		}) {
 			return HoldOn(HoldWriteGit, subject)
 		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
 	case "reset":
-		if slices.Contains(rest, "--hard") {
+		if slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--hard") }) {
 			return HoldOn(HoldGitReset, subject)
 		}
 	case "clean":
-		if !slices.ContainsFunc(rest, func(a string) bool { return a == "--dry-run" || shortFlag(a, 'n') }) {
+		if !slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--dry-run") || shortFlag(a, 'n') }) {
 			return HoldOn(HoldGitClean, subject)
 		}
 	case "checkout":
-		if slices.ContainsFunc(rest, func(a string) bool { return slices.Contains(gitDiscards, a) }) {
+		if slices.ContainsFunc(rest, func(a string) bool {
+			return slices.Contains(gitDiscards, a) || shortFlag(a, 'f') && !strings.ContainsAny(a, "bB") ||
+				slices.ContainsFunc(gitLongDiscards, func(long string) bool { return shortened(a, long) })
+		}) {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "switch":
-		if slices.ContainsFunc(rest, func(a string) bool { return a == "-f" || a == "--force" || a == "--discard-changes" }) {
+		if slices.ContainsFunc(rest, func(a string) bool {
+			return shortFlag(a, 'f') && !strings.ContainsAny(a, "cC") || shortened(a, "--force") || shortened(a, "--discard-changes")
+		}) {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "restore":
-		staged := slices.ContainsFunc(rest, func(a string) bool { return a == "--staged" || shortFlag(a, 'S') })
-		worktree := slices.ContainsFunc(rest, func(a string) bool { return a == "--worktree" || shortFlag(a, 'W') })
+		staged := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--staged") || shortFlag(a, 'S') })
+		worktree := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--worktree") || shortFlag(a, 'W') })
 		if !staged || worktree {
 			return HoldOn(HoldGitDiscard, subject)
 		}
@@ -460,8 +486,8 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return HoldOn(HoldGitStash, subject)
 		}
 	case "branch":
-		deletes := slices.ContainsFunc(rest, func(a string) bool { return a == "--delete" || shortFlag(a, 'd') })
-		forced := slices.ContainsFunc(rest, func(a string) bool { return a == "--force" || shortFlag(a, 'f') })
+		deletes := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--delete") || shortFlag(a, 'd') })
+		forced := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--force") || shortFlag(a, 'f') })
 		if slices.ContainsFunc(rest, func(a string) bool { return shortFlag(a, 'D') }) || deletes && forced {
 			return HoldOn(HoldGitBranch, subject)
 		}
@@ -476,21 +502,21 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--global":
+		case shortened(a, "--global"):
 			global = true
-		case a == "-f" || a == "--file":
-			if i+1 < len(args) {
-				file = args[i+1]
+		case a == "-f" || shortened(a, "--file"):
+			value, attached := "", false
+			if _, value, attached = strings.Cut(a, "="); !attached {
+				i++
+				value = wordAt(args, i)
 			}
-			i++
-		case strings.HasPrefix(a, "--file="):
-			file = strings.TrimPrefix(a, "--file=")
+			file = value
 		case slices.Contains(gitConfigReads, a):
 			reads = true
 			if a == "--blob" {
 				i++
 			}
-		case slices.Contains(gitConfigWrites, a):
+		case slices.ContainsFunc(gitConfigWrites, func(long string) bool { return a == long || shortened(a, long) }):
 			writes = true
 		case slices.Contains(gitConfigValueFlags, a):
 			i++
@@ -576,7 +602,7 @@ func (s Spot) writesHold(paths []string, call Call) string {
 
 func shredRemoves(args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return a == "--remove" || strings.HasPrefix(a, "--remove=") || shortFlag(a, 'u')
+		return shortened(a, "--remove") || shortFlag(a, 'u')
 	})
 }
 
@@ -725,7 +751,7 @@ func AutopilotAlwaysAsks() []string {
 func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks,
-		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
+		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
