@@ -217,20 +217,24 @@ func (t *Tool) failed(err error) domain.Outcome {
 	switch {
 	case overHTTP && unreachable(post):
 		t.link.broken.Store(true)
-		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off until you start Zest again", t.server.Name, t.remote, plain(err, t.server.URL))
+		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off %s", t.server.Name, t.remote, plain(err, t.server.URL), t.cfg.OffFor())
 	case overHTTP, errors.Is(err, sdk.ErrConnectionClosed):
 		t.link.broken.Store(true)
 		why := "the server stopped, or sent a reply too long to read"
 		if t.link.stray.printed() {
 			why = straysOnStdout
 		}
-		text = fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (%s), so it may have carried the call out; the server is off until you start Zest again", t.server.Name, t.remote, why)
+		text = fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (%s), so it may have carried the call out; the server is off %s", t.server.Name, t.remote, why, t.cfg.OffFor())
 	}
 	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func (t *Tool) notSent() string {
-	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off until you start Zest again, which /new doesn't do", t.server.Name)
+	off := t.cfg.OffFor()
+	if !t.cfg.PerSession {
+		off += ", which /new doesn't do"
+	}
+	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, off)
 }
 
 func render(res *sdk.CallToolResult) []domain.MCPBlock {

@@ -411,7 +411,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Start what starts for ${run.id}"], env: { ZEST_HOME: "${state}/mcp07-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Went on without them for ${run.id}.\n" }
-          contains: { $.stderr_text: ["MCP server broken is off for this session:", "refusing to start on purpose", "MCP server missing is off for this session:", "zest-mcp-no-such-program", "MCP server garbage is off for this session:", "MCP server fake: connected, 5 tools"] }
+          contains: { $.stderr_text: ["MCP server broken is off until you start Zest again:", "refusing to start on purpose", "MCP server missing is off until you start Zest again:", "zest-mcp-no-such-program", "MCP server garbage is off until you start Zest again:", "MCP server fake: connected, 5 tools"] }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -452,7 +452,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Start past the hang for ${run.id}"], env: { ZEST_HOME: "${state}/mcp08-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Went on past the hang for ${run.id}.\n" }
-          contains: { $.stderr_text: "MCP server stuck is off for this session: it didn't finish starting within 3 s" }
+          contains: { $.stderr_text: "MCP server stuck is off until you start Zest again: it didn't finish starting within 3 s" }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -548,7 +548,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Before signing in for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No remote tools yet for ${run.id}.\n" }
-          contains: { $.stderr_text: "MCP server remote is off for this session: it needs you to sign in: run zest mcp login remote" }
+          contains: { $.stderr_text: "MCP server remote is off until you start Zest again: it needs you to sign in: run zest mcp login remote" }
       - id: no-tokens
         do: files.read
         with: { root: state, path: "mcp10-${run.id}/mcp-tokens.json" }
@@ -1586,7 +1586,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "After the token expired for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No renewal for ${run.id}.\n" }
-          contains: { $.stderr_text: ["MCP server remote is off for this session: ", "its sign-in expired and couldn't be renewed", "redirect"] }
+          contains: { $.stderr_text: ["MCP server remote is off until you start Zest again: ", "its sign-in expired and couldn't be renewed", "redirect"] }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp27-${run.id}/fake.log" }
@@ -1878,7 +1878,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
 
   - id: mcp-50-start-failure-names-its-cause
-    name: a server that prints a line which isn't MCP is said to have done that, instead of to have closed the connection, and one that doesn't answer in time names the setting that gives it longer
+    name: a server that prints a line which isn't MCP, such as text, a JSON log line or a bare number, is said to have done that, instead of to have closed the connection, and one that doesn't answer in time names the setting that gives it longer, and one whose cwd isn't there names that folder, not the program
     steps:
       - id: state
         do: zest.run
@@ -1887,7 +1887,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp50-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.garbage]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"garbage\"]\n\n[mcp.servers.hang]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"hang\"]\nstart_timeout_seconds = 1\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp50-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.garbage]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"garbage\"]\n\n[mcp.servers.logger]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"garbage\", \"--says\", '{\"level\":30,\"msg\":\"listening\"}']\n\n[mcp.servers.nofolder]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ncwd = \"/nonexistent-mcp50\"\n\n[mcp.servers.number]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"garbage\", \"--says\", \"42\"]\n\n[mcp.servers.hang]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"hang\"]\nstart_timeout_seconds = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -1904,7 +1904,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Go on ${run.id}"], env: { ZEST_HOME: "${state}/mcp50-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: ["MCP server garbage is off for this session: it printed something that isn't an MCP message on its standard output, which carries only those; its own lines belong on its standard error", "MCP server hang is off for this session: it didn't finish starting within 1 s; start_timeout_seconds in its config entry gives it longer"] }
+          contains: { $.stderr_text: ["MCP server nofolder is off until you start Zest again: it failed to start: its folder /nonexistent-mcp50 doesn't exist\n", "MCP server logger is off until you start Zest again: it printed something that isn't an MCP message on its standard output", "MCP server number is off until you start Zest again: it printed something that isn't an MCP message on its standard output", "MCP server garbage is off until you start Zest again: it printed something that isn't an MCP message on its standard output, which carries only those; its own lines belong on its standard error", "MCP server hang is off until you start Zest again: it didn't finish starting within 1 s; start_timeout_seconds in its config entry gives it longer"] }
           excludes: { $.stderr_text: "it closed the connection" }
       - id: asked
         do: anthropic.received

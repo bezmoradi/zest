@@ -380,7 +380,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		client = connectServers(h.ctx, cfg, servers, h.sanitizer, nil)
+		config := mcpConfig(h.ctx, cfg, servers, h.sanitizer, nil)
+		config.PerSession = true
+		client = mcp.Connect(h.ctx, config)
 		notices = append(notices, mcpNotices(client)...)
 		if err := registerMCP(client, registry); err != nil {
 			closeMCP(ctx, client, h.logger)

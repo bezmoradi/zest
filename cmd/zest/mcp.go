@@ -39,11 +39,11 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 }
 
 func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
-	return connectServers(ctx, cfg, mcpServers(cfg), sanitizer, tracer)
+	return mcp.Connect(ctx, mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracer))
 }
 
-func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
-	return mcp.Connect(ctx, mcp.Config{
+func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) mcp.Config {
+	return mcp.Config{
 		Servers:        servers,
 		Env:            commandEnv(cfg),
 		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
@@ -52,7 +52,7 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Secrets:        hiddenKeys(ctx, cfg),
 		Version:        zestVersion,
 		Tracer:         tracer,
-	})
+	}
 }
 
 func mcpNotices(client *mcp.Client) []string {
@@ -63,7 +63,7 @@ func mcpNotices(client *mcp.Client) []string {
 			notices = append(notices, fmt.Sprintf("MCP server %s: %s", name, skipped))
 		}
 		if state.Err != nil {
-			notices = append(notices, fmt.Sprintf("MCP server %s is off for this session: %v", name, state.Err))
+			notices = append(notices, fmt.Sprintf("MCP server %s is off %s: %v", name, client.OffFor(), state.Err))
 			continue
 		}
 		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, plural(len(state.Tools), "tool", "tools")))
