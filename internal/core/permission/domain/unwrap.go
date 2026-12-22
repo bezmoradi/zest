@@ -180,6 +180,14 @@ func (c Call) from(i int) Call {
 	return c
 }
 
+func (u *unwrapper) pays(words []string) bool {
+	size := len(words)
+	for _, word := range words {
+		size += len(word)
+	}
+	return u.effort.Spend(1 + size/shownPerStep)
+}
+
 func (c Call) script(words ...string) Script {
 	s := Script{Context: c.Context}
 	s.Depth++
@@ -262,7 +270,7 @@ func (u *unwrapper) command(call Call, start int) {
 	switch {
 	case name == "eval":
 		u.open = true
-		if !call.Read {
+		if !call.Read && u.pays(call.Words) {
 			u.script(inner.script(call.Words[1:]...))
 		}
 	case name == "trap":
@@ -358,6 +366,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				return false
 			case optSplit:
 				u.open = true
+				if !u.pays(words) {
+					return false
+				}
 				split := call.script(append([]string{name, option.value}, words[min(i+width, len(words)):]...)...)
 				split.Written = shown(words)
 				u.script(split)
@@ -587,10 +598,13 @@ func (u *unwrapper) submodule(call Call, rest []string) bool {
 		return true
 	}
 	call.Place = call.Enter()
+	if !u.pays(rest) {
+		return false
+	}
 	call.Context = call.Holding(PositionalValues, call.origin(rest[1:]))
 	script := call.script(rest[0])
-	for _, word := range rest[1:] {
-		script.Text += " " + shellWord(word)
+	if len(rest) > 1 {
+		script.Text += " " + shown(rest[1:])
 	}
 	if call.Args.Kind != InputNone && len(call.Replaced) == 0 {
 		script.Text += ` "$@"`

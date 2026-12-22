@@ -905,6 +905,13 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 - Steps: in a scratch folder with 250,000 small files, start the terminal UI with a simulated model that asks for a `search` of a text no file holds, approve it, and press Ctrl+C about 5 seconds into the search.
 - Expected: the search stops at once and its result line reads `↳ cancelled`, as a stopped `bash` call's does, without `couldn't search` or a second `cancelled`.
 
+### HC-291: A very long command is judged fast, and Ctrl+C stops it
+
+A spec can't tell slow judging from a slow machine.
+
+- Steps: have a simulated model ask for `git submodule foreach ls` followed by `'a b'` 50,000 times, about 292 KB, in the terminal UI under autopilot; then again with 100,000 times, pressing Ctrl+C at once.
+- Expected: Zest settles the first in under half a second on an Apple silicon Mac under normal load. The second never runs: Ctrl+C stops it, or Zest asks because it's too long to check.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
