@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -11,6 +12,9 @@ const (
 	MaxReviewFocus       = 10_000
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
+
+	ReviewAsksNotice   = "autopilot is on, but a reviewer's commands still ask, so the review waits for you at each one"
+	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
 )
 
 type ReviewFile struct {
@@ -29,6 +33,7 @@ type ReviewChange struct {
 	NoCommits   bool
 	NoShared    bool
 	Uncommitted bool
+	Merging     bool
 	Files       []ReviewFile
 	Secret      []string
 	Own         []string
@@ -60,6 +65,24 @@ func ReviewFocus(text string) (string, error) {
 		return "", fmt.Errorf("the /review focus has %d characters; it takes at most %d", n, MaxReviewFocus)
 	}
 	return focus, nil
+}
+
+var otherChange = regexp.MustCompile(`^(#?[0-9]+|(PR|pr|MR|mr|pull|issue) ?[#!]?[0-9]+|https?://\S+|[^\s.]\S*\.\.\.?[^\s.]\S*)$`)
+
+func NamesOtherChange(focus string) bool {
+	return otherChange.MatchString(focus)
+}
+
+func ReviewFocusNotice(change ReviewChange, focus string) string {
+	return reviewOpensNoOther + "so it reviews " + change.What() + " and passes " + focus + " on as what to look at first"
+}
+
+func ReviewStart(change ReviewChange, reviewers []ReviewerPrompt) string {
+	names := make([]string, len(reviewers))
+	for i, r := range reviewers {
+		names[i] = r.Name
+	}
+	return "/review starts " + countOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + listed(names)
 }
 
 func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
@@ -110,6 +133,9 @@ func (c ReviewChange) Opening(now time.Time) []string {
 		lines = append(lines, "This repository has no commits yet, so every file is reviewed as new.")
 	case c.NoShared:
 		lines = append(lines, fmt.Sprintf("This branch shares no commit with %s, so every file is reviewed as new.", c.Base))
+	}
+	if c.Merging {
+		lines = append(lines, "A merge isn't finished here, so the change can also hold the other branch's work and conflict markers.")
 	}
 	if main := c.MainLine(now); main != "" {
 		lines = append(lines, main)

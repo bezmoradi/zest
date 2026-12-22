@@ -32,6 +32,8 @@ const (
 	maxPathspecBytes = 128 << 10
 	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	unbornHead       = 1
+	statusDeleted    = "deleted"
+	noSuchFile       = "no such file"
 )
 
 var repositoryConfigs = map[string]string{"local": ".git/config", "worktree": ".git/config.worktree"}
@@ -96,7 +98,11 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		c.NoCommits = true
 	} else {
 		c.Head = shortHash(head)
-		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, mergeBase: head}
+		merging, err := g.merging(ctx)
+		if err != nil {
+			return domain.ReviewChange{}, err
+		}
+		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, Merging: merging, mergeBase: head}
 		if err := g.collect(ctx, &work, f.Own); err != nil {
 			return domain.ReviewChange{}, err
 		}
@@ -135,7 +141,7 @@ func (g git) refuseFilters(ctx context.Context) error {
 		if !ok || key == "" || slices.Contains(gitLFSFilters[key], value) {
 			continue
 		}
-		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Remove it, or review the change another way", file, key, value)}
+		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Leave the filter in place, since one such as git-crypt's keeps files from being committed as plain text, and review the change another way", file, key, value)}
 	}
 	return nil
 }
@@ -385,6 +391,74 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	return head, changed, err
 }
 
+func (Finder) Nowhere(c domain.ReviewChange, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+	root, err := os.OpenRoot(c.Top)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	out := map[int]string{}
+	for i, f := range findings {
+		path, line, ok := f.PathAndLine()
+		if !ok {
+			continue
+		}
+		if rel, err := filepath.Rel(c.Top, path); err == nil && filepath.IsAbs(path) {
+			path = rel
+		}
+		if !filepath.IsLocal(path) || slices.ContainsFunc(c.Files, func(f domain.ReviewFile) bool { return f.Path == path && f.Status == statusDeleted }) {
+			continue
+		}
+		lines, err := countLines(root, path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			out[i] = noSuchFile
+		case err == nil && line > lines:
+			out[i] = domain.PastTheEnd(lines)
+		}
+	}
+	return out, nil
+}
+
+func countLines(root *os.Root, path string) (lines int, err error) {
+	info, err := root.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s isn't a regular file", path)
+	}
+	f, err := root.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	last := byte('\n')
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			lines += bytes.Count(buf[:n], []byte{'\n'})
+			last = buf[n-1]
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if last != '\n' {
+		lines++
+	}
+	return lines, nil
+}
+
+func (g git) merging(ctx context.Context) (bool, error) {
+	_, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	return code == 0, err
+}
+
 func (g git) head(ctx context.Context) (string, error) {
 	out, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}")
 	switch {
@@ -432,7 +506,7 @@ func statusName(code string) string {
 	case strings.HasPrefix(code, "A"):
 		return "new"
 	case strings.HasPrefix(code, "D"):
-		return "deleted"
+		return statusDeleted
 	case strings.HasPrefix(code, "T"):
 		return "type changed"
 	}
