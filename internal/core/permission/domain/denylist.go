@@ -12,10 +12,13 @@ var DenyNestingDetail = "more than " + strconv.Itoa(MaxShellDepth) + " nested sh
 
 const DenyEffortDetail = "a command too long or too nested to check"
 
-var ownPrograms = []string{"gcc", "gunzip", "gzip"}
-
 var gnuTools = []string{
-	"cp", "dd", "env", "find", "install", "ln", "mv", "nice", "nohup", "rm", "rmdir", "sed", "shred", "tee", "time", "timeout", "truncate", "unlink", "xargs",
+	"awk", "b2sum", "base32", "base64", "basename", "basenc", "cat", "chcon", "chgrp", "chmod", "chown", "chroot", "cksum", "comm", "cp", "csplit", "cut", "date", "dd", "df", "dir", "dircolors",
+	"dirname", "echo", "egrep", "env", "expand", "expr", "factor", "false", "fgrep", "find", "fmt", "fold", "grep", "groups", "head", "hostid", "id", "indent", "install", "join", "kill", "link",
+	"ln", "locate", "logname", "ls", "make", "md5sum", "mkdir", "mkfifo", "mknod", "mktemp", "mv", "nice", "nl", "nohup", "nproc", "numfmt", "od", "paste", "pathchk", "pinky", "pr", "printenv",
+	"printf", "ptx", "pwd", "readlink", "realpath", "rm", "rmdir", "runcon", "sed", "seq", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shred", "shuf", "sleep", "sort", "split",
+	"stat", "stdbuf", "stty", "sum", "sync", "tac", "tail", "tar", "tee", "test", "time", "timeout", "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand", "uniq", "unlink",
+	"updatedb", "uptime", "users", "vdir", "wc", "which", "who", "whoami", "xargs", "yes",
 }
 
 type Denylist struct {
@@ -33,22 +36,11 @@ func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 	}
 	for _, words := range calls {
 		named := withFoldedProgram(words)
-		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) || e.Matches(withoutHomebrewName(named)) }); at >= 0 {
+		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) }); at >= 0 {
 			return entries[at], true
 		}
 	}
 	return Entry{}, false
-}
-
-func withoutHomebrewName(words []string) []string {
-	if len(words) == 0 || slices.Contains(ownPrograms, words[0]) {
-		return words
-	}
-	tool, ok := strings.CutPrefix(words[0], "g")
-	if !ok || tool == "" {
-		return words
-	}
-	return append([]string{tool}, words[1:]...)
 }
 
 func withFoldedProgram(words []string) []string {
@@ -99,11 +91,4 @@ func gitSubcommand(words []string) []string {
 		}
 	}
 	return words
-}
-
-func GitSubcommandAt(words []string) int {
-	if len(words) == 0 {
-		return 0
-	}
-	return len(words) - len(gitSubcommand(words[1:]))
 }

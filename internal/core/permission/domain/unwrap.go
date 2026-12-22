@@ -515,7 +515,3 @@ func programName(word string) string {
 	}
 	return word
 }
-
-func Shells() []string {
-	return slices.Clone(shells)
-}
