@@ -224,16 +224,22 @@ func (m *model) takeText(text string) tea.Cmd {
 		m.clearHint()
 		m.input.Focus()
 	}
-	cmd := m.editInput(tea.PasteMsg{Content: text})
+	cmd := m.editInput(tea.PasteMsg{Content: a.stray + text})
+	a.stray = ""
 	m.markApprovalSeen()
 	return cmd
 }
 
-func (m *model) keepStrayKey(k tea.KeyPressMsg) tea.Cmd {
-	m.input.Focus()
-	cmd := m.editInput(tea.PasteMsg{Content: k.Text})
-	m.input.Blur()
-	return cmd
+func (m *model) withdrawPrompt() {
+	unread := m.approval.stray
+	if held := m.approval.held; held != nil {
+		unread += held.Text
+	}
+	m.closeApproval()
+	if unread != "" && !m.quitting {
+		m.input, _ = m.input.Update(tea.PasteMsg{Content: unread})
+		m.lastTyped = time.Now()
+	}
 }
 
 func (m *model) backToAnswers() {

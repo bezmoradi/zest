@@ -363,13 +363,17 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if a.texting {
 		return m.textKey(stroke, k)
 	}
+	if erasesBack(stroke) {
+		a.stray = ""
+	}
 	if time.Since(a.quiet) < keyGuard {
 		a.quiet = time.Now()
 		switch {
 		case a.pasteTail:
 			return nil
-		case printable(k) && m.input.Value() == "":
-			return m.keepStrayKey(k)
+		case printable(k) && m.input.Value() == "" && a.stray == "":
+			a.stray = k.Text
+			return nil
 		case printable(k):
 			return m.takeText(k.Text)
 		}
@@ -585,16 +589,12 @@ func (m *model) closeApproval() {
 	if m.approval == nil {
 		return
 	}
-	held := m.approval.held
 	m.leftTyping = m.approval.texting
 	m.approval = nil
 	if m.quitting {
 		return
 	}
 	m.input.Focus()
-	if held != nil {
-		m.input, _ = m.input.Update(tea.PasteMsg{Content: held.Text})
-	}
 }
 
 func (m *model) suspend() tea.Cmd {

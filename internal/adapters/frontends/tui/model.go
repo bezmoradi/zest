@@ -90,6 +90,7 @@ type pendingApproval struct {
 	pasteTail bool
 	held      *tea.KeyPressMsg
 	heldDoes  string
+	stray     string
 	texting   bool
 	draft     bool
 	sent      bool
@@ -443,7 +444,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onApproval(msg)
 	case approvalGoneMsg:
 		if m.approval != nil && m.approval.kind == promptApproval && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case choiceMsg:
@@ -452,12 +453,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onQuestion(msg)
 	case questionGoneMsg:
 		if m.approval != nil && m.approval.kind == promptQuestion && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case choiceGoneMsg:
 		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case repaintMsg:

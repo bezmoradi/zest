@@ -1319,6 +1319,135 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
 
+  - id: ak-16-stray-key
+    name: "a key pressed a little too early into an empty input waits at the prompt: it answers nothing, is gone once the prompt is answered, and joins the draft only when more text follows"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak16-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak16-${run.id}-2" } } } }
+            - { anthropic: { text: "Done for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "ak16-${run.id}", "Make markers for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak16-${run.id}\n", "y or Enter run"] }
+      - id: early
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "80", "wa", "BSpace", "BSpace", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["y or Enter run"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "ak16-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak16-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: next
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak16-${run.id}-2\n", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: early-again
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "80", "wa", "BSpace", "BSpace", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: more
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "es, but later"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ your text: yes, but later\n", "Enter send it · Esc back to answers"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "14", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak16-${run.id}-2\n", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: early-third
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "80", "wa", "BSpace", "BSpace", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["denied", "Done for ${run.id}"] }
+          excludes: { $.stdout_text: ["› y\n"] }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: input-empty
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› z\n"] }
+      - id: second-not-run
+        do: files.read
+        with: { root: project, path: "ak16-${run.id}-2" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
 tables:
   - id: ak-04-sentences
     name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"
