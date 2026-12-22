@@ -360,7 +360,7 @@ func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []str
 		return nil
 	}
 	k.forget()
-	errs := []error{k.makeMissing(names)}
+	errs := []error{k.respell(names), k.makeMissing(names)}
 	var stored []byte
 	for _, name := range names {
 		if !k.work.before.modes[name].unseen {

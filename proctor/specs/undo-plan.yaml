@@ -1944,3 +1944,105 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: up-19-ignored-file-in-a-renamed-folder
+    name: "on a disk that takes both spellings for one name, the undo of a folder the task renamed only in letter case finishes and gives the folder its old name also when an ignored file in it stays there"
+    os: [darwin]
+    steps:
+      - id: write-gitignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/.gitignore", ".DS_Store\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-deep-guide-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/docs/deep/guide.md", "guide\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-deep--ds-store
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/docs/deep/.DS_Store", "ignored\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs/deep docs/Deep && mv docs Docs"} } } }
+            - { anthropic: { text: "Renamed for up19-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up19-${run.id}", "100", "50", "up19-${run.id}", "up19-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up19-${run.id}.", "› Ask Zest to do something"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the task", "back as before: docs/deep/guide.md, Docs/Deep/guide.md\n"] }
+          excludes: { $.stdout_text: "didn't finish" }
+      - id: tree
+        do: files.tree
+        with: { root: project, path: "up19-${run.id}", depth: 3 }
+        expect: { equal: { "$.entries[0].path": ".gitignore", "$.entries[1].path": "docs", "$.entries[2].path": "docs/deep", "$.entries[3].path": "docs/deep/.DS_Store", "$.entries[4].path": "docs/deep/guide.md" }, length: { $.entries: 5 } }
+      - id: read-docs-deep--ds-store
+        do: files.read
+        with: { root: project, path: "up19-${run.id}/docs/deep/.DS_Store" }
+        expect: { equal: { $.type: file, $.text: "ignored\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

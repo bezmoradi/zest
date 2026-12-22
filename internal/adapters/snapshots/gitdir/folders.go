@@ -9,6 +9,7 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -306,6 +307,58 @@ func (k *folderKeeper) open(folder string, need fs.FileMode) error {
 		}
 	}
 	return k.setMode(folder, state.mode|need)
+}
+
+func (k *folderKeeper) respell(names []string) error {
+	if !k.work.git.foldsCase {
+		return nil
+	}
+	var errs []error
+	seen := map[string]bool{}
+	for _, name := range names {
+		parent := rootFolder
+		for folder := range foldersAbove(name) {
+			if folder == rootFolder || seen[folder] {
+				parent = folder
+				continue
+			}
+			seen[folder] = true
+			errs = append(errs, k.respellFolder(parent, folder))
+			parent = folder
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (k *folderKeeper) respellFolder(parent, folder string) error {
+	state, err := k.look(folder)
+	if err != nil || state.kind != folderReal {
+		return err
+	}
+	listed, err := fs.ReadDir(k.root.FS(), filepath.ToSlash(localPath(parent)))
+	if err != nil {
+		return fmt.Errorf("listing the folder %s: %w", parent, err)
+	}
+	want := path.Base(folder)
+	spelled := ""
+	for _, e := range listed {
+		if e.Name() == want {
+			return nil
+		}
+		if folded(e.Name()) == folded(want) {
+			spelled = e.Name()
+		}
+	}
+	if spelled == "" {
+		return nil
+	}
+	if err := k.open(parent, ownerAll); err != nil {
+		return err
+	}
+	if err := k.root.Rename(filepath.Join(localPath(parent), spelled), localPath(folder)); err != nil {
+		return fmt.Errorf("giving the folder %s its name back: %w", folder, err)
+	}
+	return nil
 }
 
 func (k *folderKeeper) makeMissing(names []string) error {
