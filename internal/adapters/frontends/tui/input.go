@@ -274,17 +274,20 @@ func (m *model) takeBack() {
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
 	m.setInput(m.restoreQueued(last, ""))
-	m.attachChips(last.att.chips)
 }
 
 func (m *model) restoreQueued(q queuedPrompt, around string) string {
+	text := q.shown
 	for _, p := range q.pastes {
 		if strings.Contains(around, p.label) || m.chipTaken(p.label) {
-			return q.text
+			text = q.text
 		}
 	}
-	m.pastes = append(m.pastes, q.pastes...)
-	return q.shown
+	if text == q.shown {
+		m.pastes = append(m.pastes, q.pastes...)
+	}
+	m.attachChips(q.att.chips)
+	return m.withUnlabeled(text, q.att.byPath)
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -310,7 +313,6 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
-		m.attachChips(q.att.chips)
 	}
 	if rest := m.typedText(); rest != "" {
 		texts = append(texts, rest)

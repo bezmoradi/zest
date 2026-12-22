@@ -2568,3 +2568,388 @@ scenarios:
           equal: { $.count: 2, "$.entries[1].body.messages[0].content[-1].type": "text" }
           length: { "$.entries[1].body.messages[0].content": 1 }
 
+  - id: img-056-flag-and-path-share-a-name
+    name: "Up brings back each of two images that share a file name once: the one named by path with its path, the other as a chip"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: "img-fixture", args: ["twins", "project/img056-${run.id}", "${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: "project", path: "img056-${run.id}/b/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { text: "One img056 ${run.id}." } }, { anthropic: { text: "Two img056 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: print
+        do: zest.run
+        with: { command: "print-at-home", args: ["img056-${run.id}", "--output=jsonl", "--image=a/shot-${run.id}.png", "img056 compare with b/shot-${run.id}.png"], env: { ZEST_HOME: "${state}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([^"]+)"' } }
+      - id: saved-there
+        do: files.read
+        with: { root: "state", path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "img056-${run.id}", "--resume", "${sid}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session "] }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› img056 compare with b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Two img056 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[1].body.messages[2].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg==" }
+          length: { "$.entries[1].body.messages[2].content": 3 }
+
+  - id: img-057-one-of-two-paths-is-gone
+    name: "when the first of two images with one file name is gone, Up brings that one back as a chip and leaves the other to its path, also when the other changed since"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: "img-fixture", args: ["twins", "project/img057-${run.id}", "${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: "project", path: "img057-${run.id}/b/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { text: "One img057 ${run.id}." } }, { anthropic: { text: "Two img057 ${run.id}." } }, { anthropic: { text: "Three img057 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "img057-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "img057 a/shot-${run.id}.png or b/shot-${run.id}.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["One img057 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: gone
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "project/img057-${run.id}/a", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-check
+        do: files.read
+        with: { root: "project", path: "img057-${run.id}/a/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: false }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› img057 a/shot-${run.id}.png or b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Two img057 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: change
+        do: zest.run
+        with: { command: "img-fixture", args: ["files", "project/img057-${run.id}/new"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: change-there
+        do: files.read
+        with: { root: "project", path: "img057-${run.id}/new/dot.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: change-b
+        do: zest.run
+        with: { command: "fixture", args: ["move", "project/img057-${run.id}/new/dot.png", "project/img057-${run.id}/b/shot-${run.id}.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: change-b-there
+        do: files.read
+        with: { root: "project", path: "img057-${run.id}/b/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: up-again
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-again
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› img057 a/shot-${run.id}.png or b/shot-${run.id}.png [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: send-again
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: three
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Three img057 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[1].body.messages[2].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg==", "$.entries[2].body.messages[4].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[2].body.messages[4].content[1].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC" }
+          length: { "$.entries[1].body.messages[2].content": 3, "$.entries[2].body.messages[4].content": 3 }
+
+  - id: img-059-queued-path-is-gone
+    name: "a queued prompt whose image file is gone when the prompt comes back to the input keeps its picture as a chip, after a stopped run and with Up"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: "img-fixture", args: ["twins", "project/img059-${run.id}", "${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: "project", path: "img059-${run.id}/b/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "until [ -e go ]; do sleep 0.1; done" } } } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "img059-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: go
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "img059 slow"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: go-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: go-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: queue
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "img059 look a/shot-${run.id}.png now"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: queue-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: waits
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["queued: img059 look a/shot-${run.id}.png now"] }
+      - id: gone
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "project/img059-${run.id}/a", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-check
+        do: files.read
+        with: { root: "project", path: "img059-${run.id}/a/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: false }
+      - id: take-back
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: taken-back
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› img059 look a/shot-${run.id}.png now [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: queue-again
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "M-Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: waits-again
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["queued: img059 look a/shot-${run.id}.png now"] }
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "C-c"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: returned
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["the queued prompt is back", "cursor-row=› img059 look a/shot-${run.id}.png now [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: late
+        do: anthropic.respond
+        as: late
+        with: { route: "messages", answers: [{ anthropic: { text: "Late img059 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { later: $.last_seq }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: late-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Late img059 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${later}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].body.messages[-1].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
+          length: { "$.entries[0].body.messages[-1].content": 2 }

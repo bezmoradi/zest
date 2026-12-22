@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -67,14 +68,69 @@ func (a *Attachments) InPrompt(prompt string) ([]conversation.Prepared, error) {
 	return a.readAll(domain.PromptImagePaths(prompt))
 }
 
-func (a *Attachments) NamedIn(prompt string) []string {
-	var names []string
+type namedPath struct {
+	name  string
+	data  []byte
+	there bool
+}
+
+func (a *Attachments) NotNamed(prompt string, images []conversation.Image) []int {
+	var paths []namedPath
 	for _, path := range domain.PromptImagePaths(prompt) {
-		if _, err := a.files.ReadImage(path, conversation.MaxImageFileBytes); !notAnImage(err) {
-			names = append(names, a.shownName(path))
+		data, err := a.files.ReadImage(path, conversation.MaxImageFileBytes)
+		paths = append(paths, namedPath{name: a.shownName(path), data: data, there: !notAnImage(err)})
+	}
+	named, sent := map[string]int{}, map[string]int{}
+	for _, p := range paths {
+		named[p.name]++
+	}
+	for _, img := range images {
+		sent[img.Name]++
+	}
+	var left []int
+	for i, img := range images {
+		at := -1
+		if shared := named[img.Name] > 1 || sent[img.Name] > 1; shared {
+			at = slices.IndexFunc(paths, func(p namedPath) bool { return a.holds(p, img) })
+		}
+		if at < 0 {
+			left = append(left, i)
+			continue
+		}
+		paths = slices.Delete(paths, at, at+1)
+	}
+	var notNamed []int
+	for _, i := range slices.Backward(left) {
+		at := lastNamed(paths, images[i].Name)
+		if at < 0 || !paths[at].there {
+			notNamed = append(notNamed, i)
+		}
+		if at >= 0 {
+			paths = slices.Delete(paths, at, at+1)
 		}
 	}
-	return names
+	slices.Reverse(notNamed)
+	return notNamed
+}
+
+func lastNamed(paths []namedPath, name string) int {
+	for i, p := range slices.Backward(paths) {
+		if p.name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *Attachments) holds(p namedPath, img conversation.Image) bool {
+	if !p.there || p.name != img.Name {
+		return false
+	}
+	if bytes.Equal(p.data, img.Data) {
+		return true
+	}
+	prepared, err := conversation.PrepareImage(p.name, p.data, a.limits)
+	return err == nil && bytes.Equal(prepared.Image.Data, img.Data)
 }
 
 func (a *Attachments) shownName(path string) string {

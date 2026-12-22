@@ -16,7 +16,7 @@ type Attacher interface {
 	Dropped(text string) ([]conversation.Prepared, error)
 	Clipboard(ctx context.Context) (conversation.Prepared, error)
 	InPrompt(prompt string) ([]conversation.Prepared, error)
-	NamedIn(prompt string) []string
+	NotNamed(prompt string, images []conversation.Image) []int
 	Check(images []conversation.Image) error
 }
 

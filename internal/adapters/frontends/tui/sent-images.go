@@ -143,12 +143,12 @@ func (m *model) withUnlabeled(text string, unlabeled []pastedText) string {
 	if len(unlabeled) == 0 {
 		return text
 	}
-	named := m.cfg.Attach.NamedIn(text)
+	images := make([]conversation.Image, 0, len(unlabeled))
 	for _, chip := range unlabeled {
-		if i := slices.Index(named, chip.image.Name); i >= 0 {
-			named = slices.Delete(named, i, i+1)
-			continue
-		}
+		images = append(images, *chip.image)
+	}
+	for _, i := range m.cfg.Attach.NotNamed(text, images) {
+		chip := unlabeled[i]
 		m.pastes = append(m.pastes, chip)
 		if text = strings.TrimRight(text, inputBlanks); text != "" {
 			text += " "
