@@ -1895,12 +1895,24 @@ scenarios:
               schema_version = 1
 
               [permissions]
-              allow = [["sleep", "2"]]
+              allow = [["sh", "wait.sh"]]
+
+              [[hooks]]
+              event = "turn_end"
+              command = "touch ended"
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
         with: { root: state, path: "bg48-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/bg48-${run.id}/wait.sh", "until [ -e ended ]; do sleep 0.2; done\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: hostile, path: "bg48-${run.id}/wait.sh" }
+        expect: { equal: { $.text: "until [ -e ended ]; do sleep 0.2; done\n" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1908,7 +1920,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "touch denied"} } } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 2", "background": true} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "sh wait.sh", "background": true} } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "Waiting bg48 for ${run.id}." } }
             - { anthropic: { text: "Built bg48 for ${run.id}." } }
@@ -2366,7 +2378,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: bg-51-ctrl-c-holds-the-news
-    name: "in the terminal UI, news of a watched command that came during a turn you stopped with Ctrl+C starts no turn: Zest says, once, that it waits, and your next message brings it to the model"
+    name: "in the terminal UI, news of a watched command that came during a turn you stopped with Ctrl+C starts no turn: Zest says that it waits, once, also when you stop a /compact after that, and your next message brings it to the model"
     steps:
       - id: config
         do: zest.run
@@ -2402,7 +2414,8 @@ scenarios:
             - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "Waiting bg51 for ${run.id}." } }
-            - { anthropic: { text: "Never kept bg51 for ${run.id}.", stream: { pause: 5s } } }
+            - { anthropic: { text: "Never kept bg51 for ${run.id}.", stream: { pause: 60s } } }
+            - { delay: 60s, anthropic: { text: "Never kept the summary bg51." } }
             - { anthropic: { text: "Saw a bg51 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2466,9 +2479,16 @@ scenarios:
         do: files.read
         with: { root: project, path: "bg51-${run.id}/a" }
         expect: { equal: { $.text: "go\n" } }
+      - id: a-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg51-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop"] }
+          excludes: { $.stdout_text: ["1 shell"] }
       - id: stop
         do: zest.run
-        wait: 2s
         with: { command: tmux, args: ["keys", "bg51-${run.id}", "C-c"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -2478,7 +2498,34 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n", "cursor-row=› continue · Tab to use it\n"] }
+          contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n\n────────────────────", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: compact-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg51-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg51-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacting
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+      - id: stop-again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg51-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said-once
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg51-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /compact\n", "! stopped\n\n────────────────────"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: third-typed
         do: zest.run
@@ -2502,9 +2549,9 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 5, $.unmatched: 0 }
+          equal: { $.count: 6, $.unmatched: 0 }
           contains:
-            "$.entries[4].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+            "$.entries[5].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
 
   - id: bg-52-news-after-a-repeated-call-stop
     name: "in the terminal UI, news of a watched command that came as a run stopped for a repeated tool call starts no turn: Zest says that it waits, and your next message brings it to the model"
