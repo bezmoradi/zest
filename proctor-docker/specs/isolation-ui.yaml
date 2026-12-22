@@ -427,3 +427,106 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+  - id: iui-07-ctrl-c-stops-the-download
+    name: "Ctrl+C while /resume under --isolate downloads the image of a session of another folder stops the download at once and says so, and the open session goes on"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui07-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui07-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-ready
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+      - id: gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/gone", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-written
+        do: files.read
+        with: { root: hostile, path: "iui07-${run.id}/gone" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: slow
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/slow", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: slow-written
+        do: files.read
+        with: { root: hostile, path: "iui07-${run.id}/slow" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: resume
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: downloading
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n", "opening the session"] }
+      - id: stop
+        do: zest.stdin
+        on: two
+        with: { keys: [Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: stopped
+        do: zest.screen
+        on: two
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: ["stopped resuming ${sid}; still in session ", "› Ask Zest"] }
+          excludes: { $.text: ["opening the session", "Seen ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

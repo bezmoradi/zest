@@ -339,7 +339,7 @@ drivers:
               name=$1; folder=$2; shift 2;
               case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
               real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
-              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; esac; fi" "if [ -e '$base/$name/slow' ] && [ \"\$1\" = run ]; then exec sleep 60; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
               ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
               cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"
