@@ -124,12 +124,14 @@ func AllowEntryWarning(e Entry, ask Asklist) string {
 	return fmt.Sprintf(allowEntryWarning, e, covered)
 }
 
+const maxPrefixWords = 64
+
 func EntryChoices(words []string, ask Asklist) []Entry {
 	if len(words) == 0 {
 		return nil
 	}
 	choices := []Entry{ExactEntry(words...)}
-	for n := len(words); n >= 1; n-- {
+	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
 		if prefix.coversAlwaysAsk(ask) {
 			break

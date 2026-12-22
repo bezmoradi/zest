@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A long one-line command reaches its approval in about a second; before, one of 200,000 characters took over a minute. For such a command `p` starts with a prefix of its first 64 words.
 - In an approval every tab of a command, or of an MCP or extension call's arguments, shows as `→`, so `printf 'a<tab>b'` no longer looks like spaces. Without color, a `·` or `→` that the text itself holds shows as `\u00b7` or `\u2192` ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - When `1 more approval waiting` appears and hides the last line of a command that had just fit, the prompt asks you to scroll before `y` works; before, `y` still ran it ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - *Stop these commands a crashed session left running?* stays until you answer it: an approval of the first run comes before it, and it comes back after. Before, that approval or the end of the run closed it, and the commands kept running without a word ([background-shells.md](docs/reference/background-shells.md)).
