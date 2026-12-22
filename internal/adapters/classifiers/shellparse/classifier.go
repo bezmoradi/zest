@@ -49,7 +49,6 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	links := contain.NewResolver()
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
 	home, homeSet := c.home()
-	out.Ignored = ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"])).Ignored
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)
 	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
@@ -57,6 +56,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
+	out.Ignored = ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), filepath.Clean(sessionRoot), out.RealRoot).Ignored
 	words, shape := simpleWords(command, file)
 	switch {
 	case shape == plainCommand && !script.AfterCd:

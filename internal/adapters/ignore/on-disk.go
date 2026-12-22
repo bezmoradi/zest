@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 const (
@@ -13,6 +14,7 @@ const (
 )
 
 type Disk struct {
+	roots    []string
 	excludes string
 	folders  map[string]*repository
 }
@@ -22,8 +24,8 @@ type repository struct {
 	rules *Frame
 }
 
-func NewDisk(excludes string) *Disk {
-	return &Disk{excludes: excludes, folders: map[string]*repository{}}
+func NewDisk(excludes string, roots ...string) *Disk {
+	return &Disk{roots: roots, excludes: excludes, folders: map[string]*repository{}}
 }
 
 func UserExcludes(home, configHome string) string {
@@ -81,7 +83,11 @@ func (d *Disk) read(dir string) *repository {
 		return nil
 	}
 	rel = filepath.ToSlash(rel)
-	if above.ignores(dir, true) {
+	switch {
+	case !above.ignores(dir, true):
+	case slices.Contains(d.roots, dir):
+		return nil
+	default:
 		return &repository{top: above.top, rules: above.rules.With(".", []byte("*"))}
 	}
 	return &repository{top: above.top, rules: above.rules.With(rel, contents(filepath.Join(dir, File)))}

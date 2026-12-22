@@ -16,7 +16,7 @@ var rebuiltFolders = []string{
 }
 
 func (s Spot) ignoredHold(paths []string) string {
-	if s.Ignored == nil || len(paths) == 0 || s.Ignored(s.Root) {
+	if s.Ignored == nil {
 		return ""
 	}
 	for _, written := range paths {
