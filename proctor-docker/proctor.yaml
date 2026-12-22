@@ -328,6 +328,33 @@ drivers:
             HOME: "${instance.dir}/run/home"
             HOMES: "${instance.dir}/run/zest-home/ui"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        ui-isolate-gone-image:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; folder=$2; shift 2;
+              case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
+              real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
+              cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate-gone-image
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
+            ZEST_BIN: "${instance.dir}/bin/zest"
         tty-isolate:
           program: /bin/sh
           args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; PATH="$ZEST_BIN_DIR:$PATH"; export PATH; exec "$ZEST_TTY" --config "$f" --print --isolate "$@"', tty-isolate]

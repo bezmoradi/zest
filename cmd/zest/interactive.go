@@ -298,6 +298,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	kills.onForce(ui.ForceQuit, ui.Done())
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.asker, sessions.sink = allowlist, ui.Prompter(), ui.Questioner(), ui.Sink()
+	sessions.tell = func(text string) error { return emitNotices(ui.Sink(), []string{text}) }
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:           lifecycle,
 		Workspaces:         sessions,
