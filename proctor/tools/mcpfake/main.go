@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -37,6 +37,8 @@ const (
 	issuerPath     = "/.well-known/oauth-authorization-server"
 	maxSlowSeconds = 600
 	maxHugeBytes   = 64 << 20
+	goOnFor        = 30 * time.Second
+	goOnEvery      = 200 * time.Millisecond
 )
 
 type message struct {
@@ -57,6 +59,8 @@ type fake struct {
 	crashOn  string
 	bulk     int
 	bulkBad  int
+	goesOn   bool
+	signals  []timedSignal
 	mu       sync.Mutex
 }
 
@@ -117,10 +121,22 @@ func serveStdio(args []string) int {
 	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
 	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
 	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
+	goesOn := flags.String("goes-on", "", "keep running up to 30 seconds after its standard input closes, noting that it does: until-term stops at SIGTERM, until-killed ignores it")
+	signals := flags.String("signal-parent", "", "send the parent these signals, each after its wait, such as INT:400,INT:400: with --start hang once it hangs, else once its standard input closed")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad}
+	timed, err := parseSignals(*signals)
+	if err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
+		return usageError()
+	}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: timed}
+	switch {
+	case *goesOn == "until-killed":
+		signal.Ignore(syscall.SIGTERM)
+	case *goesOn == "until-term", *start == "hang":
+		f.stopOnTerm()
+	}
 	f.note("started stdio %s", *start)
 	if *noise < 0 || *noise > maxHugeBytes {
 		return usageError()
@@ -154,17 +170,12 @@ func serveStdio(args []string) int {
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
 		return exitRefused
 	case "hang":
-		terminated := make(chan os.Signal, 1)
-		signal.Notify(terminated, syscall.SIGTERM)
-		go func() {
-			<-terminated
-			f.note("stopped by SIGTERM")
-			os.Exit(0)
-		}()
+		go f.signalParent()
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
 		f.note("stdin closed")
+		f.goOn()
 		return 0
 	case "garbage":
 		reader := bufio.NewReader(os.Stdin)
@@ -210,7 +221,67 @@ func serveStdio(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 	}
 	f.note("stdin closed")
+	go f.signalParent()
+	f.goOn()
 	return 0
+}
+
+type timedSignal struct {
+	wait   time.Duration
+	signal syscall.Signal
+}
+
+func parseSignals(list string) ([]timedSignal, error) {
+	if list == "" {
+		return nil, nil
+	}
+	known := map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM}
+	var out []timedSignal
+	for entry := range strings.SplitSeq(list, ",") {
+		name, wait, _ := strings.Cut(entry, ":")
+		milliseconds, err := strconv.Atoi(wait)
+		sig, ok := known[name]
+		if err != nil || !ok || milliseconds < 0 {
+			return nil, fmt.Errorf("%q isn't INT or TERM, a colon and milliseconds", entry)
+		}
+		out = append(out, timedSignal{wait: time.Duration(milliseconds) * time.Millisecond, signal: sig})
+	}
+	return out, nil
+}
+
+func (f *fake) signalParent() {
+	parent := os.Getppid()
+	for _, s := range f.signals {
+		time.Sleep(s.wait)
+		if os.Getppid() != parent {
+			f.note("the parent is gone")
+			return
+		}
+		if err := syscall.Kill(parent, s.signal); err != nil {
+			f.note("signal the parent: %v", err)
+			return
+		}
+		f.note("sent the parent %s", s.signal)
+	}
+}
+
+func (f *fake) stopOnTerm() {
+	terminated := make(chan os.Signal, 1)
+	signal.Notify(terminated, syscall.SIGTERM)
+	go func() {
+		<-terminated
+		f.note("stopped by SIGTERM")
+		os.Exit(0)
+	}()
+}
+
+func (f *fake) goOn() {
+	if !f.goesOn {
+		return
+	}
+	for end := time.Now().Add(goOnFor); time.Now().Before(end); time.Sleep(goOnEvery) {
+		f.note("still running")
+	}
 }
 
 func (f *fake) handle(line []byte, token string) []byte {

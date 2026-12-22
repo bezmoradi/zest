@@ -228,6 +228,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
 		RequestGrace: openingGrace,
+		Closing:      func() { kills.leave(stderr) },
 
 		TerminalCommand: tui.BuiltIn,
 		ResumeCommand:   host.resumeCommand,
@@ -423,7 +424,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		if client, err = startServers(ctx, cfg, servers, h.sanitizer, nil); err != nil {
+		if client, err = startServers(ctx, cfg, servers, h.sanitizer, nil, h.kills); err != nil {
 			return acpWorkspace{}, err
 		}
 		notices = append(notices, mcpNotices(client)...)

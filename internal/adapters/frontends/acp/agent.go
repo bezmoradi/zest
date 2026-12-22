@@ -105,6 +105,7 @@ type Config struct {
 	EffortLevels []string
 	Provider     string
 	RequestGrace time.Duration
+	Closing      func()
 
 	TerminalCommand func(name string) bool
 	ResumeCommand   func(id string) string
@@ -203,6 +204,7 @@ func (a *Agent) Serve(ctx context.Context) error {
 }
 
 func (a *Agent) shutdown() {
+	a.cfg.Closing()
 	a.conn.shut()
 	a.mu.Lock()
 	a.stopped = true

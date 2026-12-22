@@ -26,7 +26,7 @@ const (
 	descriptionWidth = 100
 )
 
-func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
+func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
@@ -41,7 +41,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 		Short: "Start each MCP server, and show whether it connected and its tools",
 		Args:  exactArgs(0, "zest mcp list takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return listMCP(cmd.Context(), stdout, exitCode, load)
+			return listMCP(cmd.Context(), stdout, stderr, exitCode, kills, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -63,7 +63,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 	return cmd
 }
 
-func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -73,7 +73,8 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
-	client := connectMCP(ctx, cfg, sanitizer, nil)
+	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
+	client := connectMCP(ctx, cfg, sanitizer, nil, kills)
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {
@@ -92,9 +93,11 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 			fmt.Fprintf(&b, "  %s\n", sanitizer.Sanitize(skipped))
 		}
 	}
+	_, writeErr := io.WriteString(stdout, b.String())
+	kills.leave(stderr)
 	closeErr := client.Close(context.WithoutCancel(ctx))
-	if _, err := io.WriteString(stdout, b.String()); err != nil {
-		return err
+	if writeErr != nil {
+		return errors.Join(writeErr, closeErr)
 	}
 	if closeErr != nil {
 		*exitCode = agentdomain.ExitError

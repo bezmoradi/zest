@@ -179,8 +179,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sessions.cfg = cfg
 	sessions.extensions = extensions
-	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
-	defer sessions.mcp.close(ctx, logger)
+	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw), kills: kills}
+	defer func() {
+		kills.leave(stderr)
+		sessions.mcp.close(ctx, logger)
+	}()
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -298,6 +301,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
+	go func() {
+		defer restoreTerminalOnPanic()
+		<-ui.Done()
+		kills.leave(stderr)
+	}()
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.asker, sessions.sink = allowlist, ui.Prompter(), ui.Questioner(), ui.Sink()
 	sessions.tell = func(text string) error { return emitNotices(ui.Sink(), []string{text}) }

@@ -405,7 +405,7 @@ The system prompt says when the session is read-only, and the first prompt after
 
 When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
-SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the commands still running and quits at once, and a third exits even while Zest is still shutting down, with code 130. SIGQUIT keeps Go's behavior, a dump of every goroutine on stderr and exit code 2, but first gives the terminal back: the cursor shows again, echo is back on, and the UI's keyboard and paste modes are off.
+SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one kills the commands and MCP servers still running and quits at once, and a third exits even while the terminal UI is still shutting down, with code 130. Once Zest said that it waits for an MCP server to stop ([mcp.md](mcp.md)), the first one already does. SIGQUIT keeps Go's behavior, a dump of every goroutine on stderr and exit code 2, but first gives the terminal back: the cursor shows again, echo is back on, and the UI's keyboard and paste modes are off.
 
 ## Environment variables
 

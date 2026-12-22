@@ -4197,3 +4197,52 @@ scenarios:
         wait: 1s
         with: { root: state, path: "a87-${run.id}/connected.turns" }
         expect: { equal: { $.text: "${turns}" } }
+  - id: acp-88-second-signal-leaves-no-server
+    name: "a second SIGTERM while zest acp waits for an MCP server of an open session that goes on after its standard input closes and ignores SIGTERM exits with code 130 at once and leaves the server not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a88-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a88-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a88-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "stubborn", "command": "/bin/sh", "args": ["-c", "exec zest-mcp-fake stdio --log \"$1\" --goes-on until-killed --signal-parent TERM:400,TERM:400", "sh", "${home}/fake.log"]}]}}},
+              {"wait": {"id": 2}, "as": "opened", "within_ms": 20000},
+              {"close": true}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a88-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a88-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 130 }
+          absent: [$.stdout_json.error, $.stdout_json.got.opened.error]
+      - id: log
+        do: files.read
+        with: { root: state, path: "a88-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "a88-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }

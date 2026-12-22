@@ -41,11 +41,11 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 	return servers
 }
 
-func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
-	return connectServers(ctx, cfg, mcpServers(cfg), sanitizer, tracer)
+func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) *mcp.Client {
+	return connectServers(ctx, cfg, mcpServers(cfg), sanitizer, tracer, kills)
 }
 
-func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) *mcp.Client {
+func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) *mcp.Client {
 	return mcp.Connect(ctx, mcp.Config{
 		Servers:        servers,
 		Env:            commandEnv(cfg),
@@ -55,11 +55,12 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Secrets:        hiddenKeys(ctx, cfg),
 		Version:        zestVersion,
 		Tracer:         tracer,
+		Started:        kills.serverStarted,
 	})
 }
 
-func startServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) (*mcp.Client, error) {
-	client := connectServers(ctx, cfg, servers, sanitizer, tracer)
+func startServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) (*mcp.Client, error) {
+	client := connectServers(ctx, cfg, servers, sanitizer, tracer, kills)
 	if err := ctx.Err(); err != nil {
 		if cerr := client.Close(ctx); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
@@ -125,6 +126,7 @@ type uiMCP struct {
 	sanitizer contracts.Sanitizer
 	off       bool
 	tracer    contracts.Tracer
+	kills     *killSwitch
 	starting  sync.Mutex
 	mu        sync.Mutex
 	client    *mcp.Client
@@ -153,7 +155,7 @@ func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
 	if client != nil {
 		return client, nil, nil
 	}
-	client, err := startServers(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer)
+	client, err := startServers(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills)
 	if err != nil {
 		return nil, nil, err
 	}

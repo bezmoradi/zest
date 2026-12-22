@@ -28,6 +28,12 @@ type killSwitch struct {
 	forced  <-chan struct{}
 	pending []chan struct{}
 	failed  []error
+
+	servers      []*serverStop
+	leaving      io.Writer
+	forceOffered bool
+	noticeErr    error
+	exiting      bool
 }
 
 func (k *killSwitch) onForce(force func(), forced <-chan struct{}) {
@@ -52,13 +58,22 @@ func (k *killSwitch) forceQuitAndWait(limit time.Duration) {
 
 func (k *killSwitch) forceQuit() bool {
 	k.mu.Lock()
-	force := k.force
+	force, forced := k.force, k.forced
 	k.mu.Unlock()
-	if force == nil {
+	if force == nil || ended(forced) {
 		return false
 	}
 	force()
 	return true
+}
+
+func ended(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 type killEntry struct {
@@ -79,15 +94,51 @@ func (k *killSwitch) add(kill func() error) func() {
 
 func (k *killSwitch) fire() {
 	k.mu.Lock()
-	kills := slices.Clone(k.kills)
+	kills := make([]func() error, 0, len(k.kills))
+	for _, entry := range k.kills {
+		kills = append(kills, entry.kill)
+	}
+	k.mu.Unlock()
+	k.start(kills)
+}
+
+func (k *killSwitch) fireAll() {
+	k.fire()
+	k.mu.Lock()
+	kills := make([]func() error, 0, len(k.servers))
+	for _, s := range k.servers {
+		kills = append(kills, s.kill)
+	}
+	k.mu.Unlock()
+	k.start(kills)
+}
+
+func (k *killSwitch) exit() {
+	k.mu.Lock()
+	k.exiting = true
+	k.mu.Unlock()
+	k.fireAll()
+}
+
+func (k *killSwitch) awaitExit() {
+	k.mu.Lock()
+	exiting := k.exiting
+	k.mu.Unlock()
+	if exiting {
+		select {}
+	}
+}
+
+func (k *killSwitch) start(kills []func() error) {
+	k.mu.Lock()
 	done := make(chan struct{})
 	k.pending = append(k.pending, done)
 	k.mu.Unlock()
 	go func() {
 		defer restoreTerminalOnPanic()
 		defer close(done)
-		for _, entry := range kills {
-			if err := entry.kill(); err != nil {
+		for _, kill := range kills {
+			if err := kill(); err != nil {
 				k.mu.Lock()
 				k.failed = append(k.failed, err)
 				k.mu.Unlock()
@@ -116,6 +167,7 @@ func (k *killSwitch) wait(w io.Writer) error {
 	}
 	k.mu.Lock()
 	failed := slices.Clone(k.failed)
+	err = errors.Join(err, k.noticeErr)
 	k.mu.Unlock()
 	for _, f := range failed {
 		err = errors.Join(err, f, printNotice(w, "couldn't stop everything: "+newSanitizer().Sanitize(f.Error())))
@@ -148,6 +200,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	defer signal.Stop(signals)
 	kills := &killSwitch{}
 	defer func() {
+		kills.awaitExit()
 		if err := kills.wait(stderr); err != nil && code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
@@ -155,21 +208,24 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	go func() {
 		defer restoreTerminalOnPanic()
 		received := 0
+		forced := false
 		for s := range signals {
 			if s == syscall.SIGQUIT {
 				kills.forceQuitAndWait(uiStopWait)
 				quitWithDump(stderr)
 			}
 			received++
-			switch received {
-			case 1:
+			if received == 1 && !kills.offeredForce() {
 				cancel()
 				continue
-			case 2:
-				kills.fire()
+			}
+			if !forced {
+				forced = true
 				if kills.forceQuit() {
+					kills.fireAll()
 					continue
 				}
+				kills.exit()
 				if err := kills.wait(stderr); err != nil {
 					exitRestored(stderr, agentdomain.ExitInterrupted, "")
 				}

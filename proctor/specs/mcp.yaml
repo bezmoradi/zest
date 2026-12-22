@@ -2308,6 +2308,201 @@ scenarios:
         with: { root: state, path: "mcp68-${run.id}/connected.turns" }
         expect: { equal: { $.text: "${turns}" } }
 
+  - id: mcp-69-second-signal-print
+    name: "under --print, a second signal while Zest waits for an MCP server that goes on after its standard input closes and ignores SIGTERM exits with code 130 at once and leaves the server not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp69-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp69-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "ok", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "INT:400,INT:400"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server stubborn: connected", "zest: interrupted\n"] }
+          excludes: { $.stderr_text: "press Ctrl+C" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: log
+        do: files.read
+        with: { root: state, path: "mcp69-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent interrupt" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp69-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }
+
+  - id: mcp-70-second-signal-starting
+    name: "a second signal while --print stops an MCP server that never finished starting and ignores SIGTERM exits with code 130 at once and leaves the server not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp70-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp70-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "INT:400,INT:400"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Never sent for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: interrupted\n" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "mcp70-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent interrupt" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp70-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }
+
+  - id: mcp-71-second-signal-list
+    name: "zest mcp list prints its list before it stops the servers, and a second signal while one that ignores SIGTERM is still running exits with code 130 at once and leaves it not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp71-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp71-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "ok", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "INT:400,INT:400"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130 }
+          contains: { $.stdout_text: "stubborn: connected, 5 tools\n", $.stderr_text: "zest: interrupted\n" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "mcp71-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent interrupt" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp71-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }
+
+  - id: mcp-72-second-signal-ui
+    name: "after a quit of the terminal UI, signals while Zest waits for an MCP server that goes on after its standard input closes and ignores SIGTERM exit with code 130 at once and leave the server not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp72-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp72-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "ok", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "INT:400,INT:200,INT:200"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.started: true } }
+      - id: connected
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { contains: { $.stdout_text: "stubborn: connected" } }
+      - id: arm
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 4s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "zest: interrupted" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "mcp72-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent interrupt" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp72-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }
+
+  - id: mcp-73-slow-stop-said
+    name: "when MCP servers take more than a second to stop, --print says which one it waits for and that Ctrl+C ends it at once, once, and one Ctrl+C then does"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp73-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp73-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "ok", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "INT:2000"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*zest: stopping the MCP server stubborn; press Ctrl\+C to end it at once\nzest: interrupted\n$' }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: log
+        do: files.read
+        with: { root: state, path: "mcp73-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent interrupt" } }
+        save: { log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp73-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${log}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

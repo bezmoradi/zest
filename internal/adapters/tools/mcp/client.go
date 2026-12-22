@@ -67,6 +67,12 @@ type Config struct {
 	Secrets        []string
 	Version        string
 	Tracer         contracts.Tracer
+	Started        func(server string, kill func() error) Watch
+}
+
+type Watch struct {
+	Stopping func()
+	Gone     func()
 }
 
 type State struct {
@@ -86,7 +92,7 @@ type Client struct {
 
 type conn struct {
 	session *sdk.ClientSession
-	cmd     *exec.Cmd
+	group   *group
 	once    sync.Once
 	err     error
 }
@@ -144,37 +150,44 @@ func (cn *conn) stop(ctx context.Context) {
 }
 
 func (cn *conn) end(ctx context.Context) error {
-	if cn.cmd == nil {
+	if cn.group == nil {
 		return closeError(cn.session.Close())
 	}
-	pgid := cn.cmd.Process.Pid
+	cn.group.watch.Stopping()
+	defer cn.group.watch.Gone()
 	stopped := make(chan error, 1)
-	release := context.AfterFunc(ctx, func() { stopped <- stopLeftovers(pgid) })
+	release := context.AfterFunc(ctx, func() { stopped <- cn.group.stopLeftovers() })
 	err := closeError(cn.session.Close())
 	if !release() {
 		return errors.Join(err, <-stopped)
 	}
-	return errors.Join(err, stopLeftovers(pgid))
+	return errors.Join(err, cn.group.stopLeftovers())
 }
 
-func stopLeftovers(pgid int) error {
-	err := syscall.Kill(-pgid, syscall.SIGTERM)
+type group struct {
+	pgid  int
+	watch Watch
+}
+
+func (g *group) stopLeftovers() error {
+	err := syscall.Kill(-g.pgid, syscall.SIGTERM)
 	deadline := time.Now().Add(leftoverGrace)
 	for !errors.Is(err, syscall.ESRCH) && time.Now().Before(deadline) {
 		time.Sleep(leftoverPoll)
-		err = syscall.Kill(-pgid, 0)
+		err = syscall.Kill(-g.pgid, 0)
 	}
 	if errors.Is(err, syscall.ESRCH) {
 		return nil
 	}
-	return leftoverError(pgid, syscall.Kill(-pgid, syscall.SIGKILL))
+	return g.kill()
 }
 
-func leftoverError(pgid int, err error) error {
+func (g *group) kill() error {
+	err := syscall.Kill(-g.pgid, syscall.SIGKILL)
 	if err == nil || errors.Is(err, syscall.ESRCH) {
 		return nil
 	}
-	return fmt.Errorf("stopping what the server left running in process group %d: %w", pgid, err)
+	return fmt.Errorf("stopping what the server left running in process group %d: %w", g.pgid, err)
 }
 
 func closeError(err error) error {
@@ -198,10 +211,15 @@ func (c *Client) connect(ctx context.Context, server Server) (*conn, State) {
 	}
 	stray := &straySink{}
 	release := func() bool { return true }
+	var started *group
 	if server.Command != "" {
 		transport = &watchedTransport{inner: transport, stray: stray, started: func() {
-			pgid := cmd.Process.Pid
-			release = context.AfterFunc(start, func() { stray.leave(stopLeftovers(pgid)) })
+			started = &group{pgid: cmd.Process.Pid}
+			started.watch = c.cfg.Started(server.Name, started.kill)
+			release = context.AfterFunc(start, func() {
+				started.watch.Stopping()
+				stray.leave(started.stopLeftovers())
+			})
 		}}
 	}
 	if c.cfg.Tracer != nil {
@@ -212,12 +230,14 @@ func (c *Client) connect(ctx context.Context, server Server) (*conn, State) {
 	release()
 	if err != nil {
 		state.Err = startError(start, server, err, stderr, stray)
-		if cmd != nil && cmd.Process != nil {
-			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
+		if started != nil {
+			started.watch.Stopping()
+			state.Err = errors.Join(state.Err, started.stopLeftovers())
+			started.watch.Gone()
 		}
 		return nil, state
 	}
-	connected := &conn{session: session, cmd: cmd}
+	connected := &conn{session: session, group: started}
 	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, stray: stray})
 	if err != nil {
 		if cerr := connected.close(start); cerr != nil {
