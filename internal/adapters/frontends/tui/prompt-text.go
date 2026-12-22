@@ -20,7 +20,49 @@ type letterMsg struct{ gen int }
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	flushed := m.flushTyped()
+	if m.approval != nil {
+		m.leaveRoom()
+	}
+	m.showPrompt(p)
+	return flushed
+}
+
+func (a *pendingApproval) isLocal() bool {
+	switch a.kind {
+	case promptDefaults, promptLeftovers, promptLeave:
+		return true
+	case promptApproval, promptRecovery, promptQuestion:
+	}
+	return false
+}
+
+func (m *model) leaveRoom() {
+	waiting := m.approval
+	unread := waiting.unread()
+	waiting.held, waiting.stray = nil, ""
+	m.leftTyping = waiting.texting
+	m.approval, m.setAside = nil, waiting
+	m.returnUnread(unread)
+}
+
+func (a *pendingApproval) unread() string {
+	if a.held == nil || a.scrollsBy(a.held.Keystroke()) {
+		return a.stray
+	}
+	return a.stray + a.held.Text
+}
+
+func (m *model) returnUnread(text string) {
+	if text != "" && !m.quitting {
+		m.input.Focus()
+		m.input, _ = m.input.Update(tea.PasteMsg{Content: text})
+		m.lastTyped = time.Now()
+	}
+}
+
+func (m *model) showPrompt(p *pendingApproval) {
 	p.quiet = time.Now()
+	p.scroll, p.seenAll = 0, false
 	p.draft = strings.TrimSpace(m.input.Value()) != ""
 	p.texting = p.draft && (m.leftTyping || time.Since(m.lastTyped) < freshDraft)
 	m.leftTyping = false
@@ -31,7 +73,6 @@ func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	} else {
 		m.input.Blur()
 	}
-	return flushed
 }
 
 func (m *model) noteEdit(before string) {
@@ -311,15 +352,9 @@ func (m *model) pasteAnswer(pasted string) bool {
 }
 
 func (m *model) withdrawPrompt() {
-	unread := m.approval.stray
-	if held := m.approval.held; held != nil && !m.approval.scrollsBy(held.Keystroke()) {
-		unread += held.Text
-	}
+	unread := m.approval.unread()
+	m.returnUnread(unread)
 	m.closeApproval()
-	if unread != "" && !m.quitting {
-		m.input, _ = m.input.Update(tea.PasteMsg{Content: unread})
-		m.lastTyped = time.Now()
-	}
 }
 
 func (m *model) backToAnswers() {

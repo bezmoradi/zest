@@ -180,6 +180,7 @@ type model struct {
 	live      *liveText
 	liveSplit bool
 	approval  *pendingApproval
+	setAside  *pendingApproval
 	panel     *settingsPanel
 	opening   *openingSession
 
@@ -723,7 +724,9 @@ func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
 	m.liveSplit = false
-	m.closeApproval()
+	if m.approval != nil && !m.approval.isLocal() {
+		m.closeApproval()
+	}
 	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {

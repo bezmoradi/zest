@@ -278,6 +278,7 @@ Without colors (`NO_COLOR=1` or a monochrome terminal) inline code keeps its bac
 | Run this command in the background? | as *Run this command?* ([Background shells](background-shells.md)) |
 | Allow these N calls? | `y` or Enter allow these N, `n` or Esc deny all N, `o` one at a time (back to the first call's own prompt), Ctrl+C stop the run |
 | Add these to the allowlist? | `y` or Enter add them, `n` or Esc don't |
+| Stop these commands a crashed session left running? | `y` or Enter stop them, `n` or Esc leave them running ([background-shells.md](background-shells.md)) |
 | Leave read-only mode? | `y` leave, `n` or Esc stay; Enter on its own does nothing |
 | A command from before the crash may still be running (for a [`/review`](review.md) reviewer's, A /review reviewer's command from before the crash may still be running) | `w` wait for it, `t` terminate it (only when its identity is confirmed), `c` carry on with its outcome unknown, Ctrl+C don't resume |
 

@@ -357,7 +357,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {
-	if m.approval != nil {
+	if m.approval != nil && !m.approval.isLocal() {
 		m.answer(permission.ChoiceDeny)
 	}
 	if m.run == nil || m.quitting || m.quitAfterRun {
@@ -636,6 +636,10 @@ func (m *model) closeApproval() {
 		return
 	}
 	m.input.Focus()
+	if waiting := m.setAside; waiting != nil {
+		m.setAside = nil
+		m.showPrompt(waiting)
+	}
 }
 
 func (m *model) suspend() tea.Cmd {

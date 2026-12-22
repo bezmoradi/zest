@@ -270,7 +270,7 @@ func (m *model) commitError(text string) {
 }
 
 func (m *model) onChoice(msg choiceMsg) tea.Cmd {
-	if m.approval != nil {
+	if m.approval != nil && !m.approval.isLocal() {
 		m.answer(permission.ChoiceDeny)
 	}
 	if m.opening == nil || m.opening.stopping || m.quitting {

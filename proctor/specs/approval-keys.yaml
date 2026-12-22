@@ -1054,7 +1054,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: crash
         do: zest.run
-        with: { command: print-auto-sh, args: ["Crash with a shell for ${run.id}"] }
+        with: { command: print-auto-sh-at, args: ["ak11-${run.id}", "Crash with a shell for ${run.id}"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "zest-exit=137\n" } }
       - id: server
         do: zest.start
@@ -1063,7 +1063,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "24", "ak11-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked
         do: zest.run
@@ -2819,6 +2819,96 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.count: 6, $.unmatched: 0 }
+
+  - id: ak-35-leftovers-prompt-comes-back
+    name: "Stop these commands a crashed session left running? stays open until it is answered: an approval of the first run takes its place, a key for one never answers the other, and it comes back after the approval and stands after the run ends"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 60; echo ak35-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID" } } } }
+            - { anthropic: { content: [{ text: "Working for ${run.id}" }, { tool_use: { name: bash, input: { command: "touch ak35-${run.id}" } } }], stream: { pause: 600ms } } }
+            - { anthropic: { text: "Ended for ${run.id}", stream: { pause: 300ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: crash
+        do: zest.run
+        with: { command: print-auto-sh-at, args: ["ak35-${run.id}", "Crash with a shell for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "zest-exit=137\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "24", "ak35-${run.id}", "Go on for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stop these commands a crashed session left running?", "ak35-${run.id}", "y or Enter stop them"] }
+      - id: approval
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "▶ touch ak35-${run.id}", "y or Enter run"] }
+          excludes: { $.stdout_text: ["Stop these commands a crashed session left running?", "left 1 command"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak35-${run.id}/ak35-${run.id}" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Stop these commands a crashed session left running?", "y or Enter stop them"] }
+          excludes: { $.stdout_text: ["left 1 command", "stopped 1 command", "Run this command?"] }
+      - id: ended
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: after-the-run
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ended for ${run.id}", "Stop these commands a crashed session left running?", "y or Enter stop them"] }
+          excludes: { $.stdout_text: ["left 1 command", "stopped 1 command"] }
+      - id: n
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["left 1 command a crashed session started running", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Stop these commands a crashed session left running?"] }
 
 tables:
   - id: ak-04-sentences
