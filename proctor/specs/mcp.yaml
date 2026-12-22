@@ -3191,6 +3191,45 @@ scenarios:
         expect:
           equal: { $.text: "the successor runs\nthe successor ended by itself\n" }
 
+  - id: mcp-92-three-quick-signals-in-the-ui
+    name: "three signals that reach the terminal UI at once, while an MCP server that ignores SIGTERM starts, exit with code 130 and leave the server not running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp92-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp92-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "TERM:1500,INT:0,HUP:0"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-one-cpu, "s-${run.id}", "100", "40", "mcp92-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n", "exit-code=130\n"] }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp92-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent hangup" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp92-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

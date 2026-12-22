@@ -19,6 +19,7 @@ const (
 	stoppingNoticeAfter = time.Second
 	goroutineDumpExit   = 2
 	uiStopWait          = 2 * time.Second
+	insistedStopWait    = 2 * time.Second
 )
 
 type killSwitch struct {
@@ -110,16 +111,36 @@ func (k *killSwitch) fireAll() {
 	k.fireServers()
 }
 
-func (k *killSwitch) exit() {
+func (k *killSwitch) fireAllForGood() {
 	k.mu.Lock()
-	k.exiting = true
 	k.endServers = true
 	k.mu.Unlock()
 	k.fireAll()
 }
 
+func (k *killSwitch) exit() {
+	k.mu.Lock()
+	k.exiting = true
+	k.mu.Unlock()
+	k.fireAllForGood()
+}
+
 func (k *killSwitch) allStopped(stderr io.Writer) bool {
 	return k.wait(stderr) == nil
+}
+
+func (k *killSwitch) allStoppedWithin(limit time.Duration, stderr io.Writer) bool {
+	stopped := make(chan bool, 1)
+	go func() {
+		defer restoreTerminalOnPanic()
+		stopped <- k.allStopped(stderr)
+	}()
+	select {
+	case all := <-stopped:
+		return all
+	case <-time.After(limit):
+		return true
+	}
 }
 
 func (k *killSwitch) awaitExit() {
@@ -257,11 +278,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 			if !forced {
 				forced = true
 				if kills.forceQuit() {
-					kills.fireAll()
+					kills.fireAllForGood()
 					continue
 				}
 				kills.exit()
 				if !kills.allStopped(hurried) {
+					interrupted = ""
+				}
+			} else {
+				kills.exit()
+				if !kills.allStoppedWithin(insistedStopWait, hurried) {
 					interrupted = ""
 				}
 			}
