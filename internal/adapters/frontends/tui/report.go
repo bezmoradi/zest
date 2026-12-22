@@ -23,7 +23,9 @@ type reportRow struct {
 type report struct {
 	heading string
 	groups  [][]reportRow
+	titles  []string
 	closing string
+	last    string
 	oneLine bool
 	keyCap  int
 }
@@ -46,7 +48,7 @@ func (m *model) reportLines(r report) []string {
 	}
 	widths := columnWidths(r.groups, r.keyCap)
 	first := true
-	for _, group := range r.groups {
+	for i, group := range r.groups {
 		if len(group) == 0 {
 			continue
 		}
@@ -54,6 +56,11 @@ func (m *model) reportLines(r report) []string {
 			out = append(out, "")
 		}
 		first = false
+		if i < len(r.titles) && r.titles[i] != "" {
+			for _, line := range wrapLines(r.titles[i], m.width-len(reportIndent)) {
+				out = append(out, spans(span{reportIndent, th.plain}, span{line, th.warning}))
+			}
+		}
 		right := rightWidth(group)
 		for _, row := range group {
 			out = append(out, m.rowLines(row, widths, right, r.oneLine)...)
@@ -62,6 +69,11 @@ func (m *model) reportLines(r report) []string {
 	if r.closing != "" {
 		for _, line := range wrapLines(r.closing, m.width-len(reportIndent)) {
 			out = append(out, spans(span{reportIndent, th.plain}, span{line, th.muted}))
+		}
+	}
+	if r.last != "" {
+		for _, line := range wrapLines(r.last, m.width-len(reportIndent)) {
+			out = append(out, spans(span{reportIndent, th.plain}, span{line, th.warning}))
 		}
 	}
 	return out

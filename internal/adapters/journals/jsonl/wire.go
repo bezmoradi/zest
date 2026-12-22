@@ -96,6 +96,7 @@ type wireEntry struct {
 	Left        []string       `json:"left,omitzero"`
 	Failed      []string       `json:"failed,omitzero"`
 	Unchecked   []string       `json:"unchecked,omitzero"`
+	NotCovered  []string       `json:"not_covered,omitzero"`
 }
 
 type wireAllow struct {

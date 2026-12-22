@@ -161,6 +161,8 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passedOver       map[string]bool
+	edited           []string
 	parent           *Runner
 	lent             *domain.Budget
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,9 @@ const (
 	undoAskFolder = "What is listed under Leave alone changed since the task. /undo yes undoes it; /undo overwrite also puts that back."
 	undoFolders   = "A path that ends in / is a folder, and only its permissions go back."
 	undoAskClean  = "/undo yes undoes it."
+	undoApart     = "No edit of the task touched these. They changed while it ran, so some may be your own"
+	undoFinal     = "This can't be undone."
+	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
@@ -30,9 +34,9 @@ type undoPlannedMsg struct {
 }
 
 type undoneMsg struct {
-	target session.Undoable
-	rec    session.UndoRecord
-	err    error
+	plan session.UndoPlan
+	rec  session.UndoRecord
+	err  error
 }
 
 func (m *model) undoCommand(args []string) tea.Cmd {
@@ -89,21 +93,23 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
 		m.undoRow("Ran", clockUTC(a.At), m.th.plain),
 	}
-	files := []reportRow{}
-	add := func(label string, paths []string, style lipgloss.Style) {
-		if len(paths) > 0 {
-			files = append(files, m.undoRow(label, m.reveal(strings.Join(paths, ", ")), style))
-		}
+	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
+	files := m.undoRows(byEdits)
+	if len(plan.NotCovered) > 0 {
+		files = append(files, m.undoRow("Not covered", m.reveal(strings.Join(plan.NotCovered, ", ")), m.th.warning))
 	}
-	add("Restore", plan.Restore, m.th.plain)
-	add("Remove", plan.Remove, m.th.plain)
-	add("Bring back", plan.BringBack, m.th.plain)
-	add("Leave alone", plan.Conflicts, m.th.warning)
+	apart, last := m.undoRows(whileItRan), undoFinal
+	title := undoApart + ":"
+	if len(files) == 0 {
+		title, last = "", undoApart+". "+undoFinal
+	}
 	if plan.BesideRunning {
-		files = append(files, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
+		apart = append(apart, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
 	}
 	closing := undoAskClean
 	switch {
+	case len(plan.NotCovered) > 0 && len(plan.Conflicts) == 0:
+		closing = undoUncovered
 	case session.AnyFolder(plan.Conflicts...):
 		closing = undoAskFolder
 	case len(plan.Conflicts) > 0:
@@ -112,7 +118,21 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	if session.AnyFolder(slices.Concat(plan.Restore, plan.Conflicts)...) {
 		closing += " " + undoFolders
 	}
-	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files}, closing: closing + " " + undoCovers})
+	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing + " " + undoCovers, last: last})
+}
+
+func (m *model) undoRows(paths session.UndoPaths) []reportRow {
+	var rows []reportRow
+	add := func(label string, names []string, style lipgloss.Style) {
+		if len(names) > 0 {
+			rows = append(rows, m.undoRow(label, m.reveal(strings.Join(names, ", ")), style))
+		}
+	}
+	add("Restore", paths.Restore, m.th.plain)
+	add("Remove", paths.Remove, m.th.plain)
+	add("Bring back", paths.BringBack, m.th.plain)
+	add("Leave alone", paths.Conflicts, m.th.warning)
+	return rows
 }
 
 func (m *model) undoRow(label, value string, style lipgloss.Style) reportRow {
@@ -129,13 +149,18 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 	undoer, ctx, shown := m.session.Undoer, m.parent, *plan
 	return m.startUndoing(hintUndoing, func() tea.Msg {
 		rec, err := undoer.Undo(ctx, shown, overwrite)
-		return undoneMsg{target: shown.Target, rec: rec, err: err}
+		return undoneMsg{plan: shown, rec: rec, err: err}
 	})
 }
 
 func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 	m.stopUndoing()
-	m.showUndone(msg.target, msg.rec, msg.err)
+	if errors.Is(msg.err, session.ErrLeftAlone) {
+		m.undoPlan = &msg.plan
+		m.commitWrapped(span{"  ", m.th.plain}, msg.err.Error(), m.th.warning)
+		return m.wakeIfDue()
+	}
+	m.showUndone(msg.plan.Target, msg.rec, msg.err)
 	return m.wakeIfDue()
 }
 
@@ -156,6 +181,9 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	}
 	if len(rec.Left) > 0 {
 		details = append(details, span{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning})
+	}
+	if len(rec.NotCovered) > 0 {
+		details = append(details, span{"not covered, still changed: " + m.reveal(strings.Join(rec.NotCovered, ", ")), m.th.warning})
 	}
 	if err == nil && rec.Finished() {
 		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}

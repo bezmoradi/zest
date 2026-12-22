@@ -588,7 +588,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/, shut/a\.txt\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/a\.txt\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +shut/\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f04b-${run.id}", "/undo yes"] }
@@ -1528,7 +1528,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo\n" }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n  there\s+is\s+nothing\s+/undo\s+can\s+take\s+back:\s+it\s+covers\s+only\s+files\s+in\s+the\s+project\s+folder\s+that\s+git\s+doesn.t\s+ignore,\s+not\s+ignored\s+files,\s+files\s+in\s+a\s+nested\s+git\s+repository\s+such\s+as\s+a\s+submodule,\s+or\s+files\s+outside\s+the\s+project\.\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

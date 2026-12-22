@@ -472,6 +472,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	if err != nil {
 		return out, &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}, rest: domain.NotRunInterrupted}
 	}
+	if a.prepared.Action.Kind == permission.ActionEdit && out.Status == domain.StatusCompleted {
+		rn.noteEdited(a.prepared.Action.Edit.Path)
+	}
 	rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
 	if out.Status == domain.StatusCompleted || out.Status == domain.StatusFailed {
 		sent, err := rn.enterFolders(a.prepared.Action)

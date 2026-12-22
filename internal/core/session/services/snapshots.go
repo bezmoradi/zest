@@ -61,6 +61,10 @@ func (s snapshotsOff) Diff(context.Context, string, string, string) (string, err
 	return "", s.reason
 }
 
+func (s snapshotsOff) NotCovered(context.Context, domain.Undoable) ([]string, error) {
+	return nil, s.reason
+}
+
 func (snapshotsOff) LeftOut() []string {
 	return nil
 }
