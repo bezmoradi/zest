@@ -6904,7 +6904,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Medium: Real ${run.id} (notes.txt:1; from adversarial)", "Medium: Past ${run.id} (notes.txt:999, which doesn't exist: the file has 1 line; from adversarial)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file; from adversarial)", "Medium: Vague ${run.id} (the whole design; from adversarial)", "fix 1 and 3", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Medium: Real ${run.id} (notes.txt:1; from adversarial)", "Medium: Past ${run.id} (notes.txt:999, which is past the file's current end: the file has 1 line; from adversarial)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file; from adversarial)", "Medium: Vague ${run.id} (the whole design; from adversarial)", "fix 1 and 3", "cursor-row=› Ask Zest to do something\n"] }
       - id: merged
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: review_merge } }
@@ -7065,6 +7065,77 @@ scenarios:
       - id: security-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: rv-65-location-from-a-subfolder
+    name: in a session started in a subfolder, a merged finding's location counts from the session's folder as well as from the top of the repository, so only one that exists from neither is marked
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv65-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv65-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv65-${run.id}/sub/inner.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv65-${run.id}/sub/inner.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Low | x ${run.id} | notes.txt:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with: { route: review_merge, answers: [{ anthropic: { tool_use: { name: "merged_findings", input: { findings: [{ title: "Here ${run.id}", severity: "Medium", location: "inner.txt:1", sources: ["adversarial"], evidence: "", fix: "", tested: "untested", group: "fix now", claim: "claim" }, { title: "Top ${run.id}", severity: "Medium", location: "sub/inner.txt:1", sources: ["adversarial"], evidence: "", fix: "", tested: "untested", group: "fix now", claim: "claim" }, { title: "Past ${run.id}", severity: "Medium", location: "inner.txt:50", sources: ["adversarial"], evidence: "", fix: "", tested: "untested", group: "fix now", claim: "claim" }, { title: "Gone ${run.id}", severity: "Medium", location: "gone.txt:3", sources: ["adversarial"], evidence: "", fix: "", tested: "untested", group: "fix now", claim: "claim" }], risks: [] } } } }] }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv65-${run.id}/sub"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Medium: Here ${run.id} (inner.txt:1; from adversarial)", "Medium: Top ${run.id} (sub/inner.txt:1; from adversarial)", "Medium: Past ${run.id} (inner.txt:50, which is past the file's current end: the file has 1 line; from adversarial)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file; from adversarial)", "cursor-row=› Ask Zest to do something\n"] }
+      - id: merged
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 1 } }
 
 tables:

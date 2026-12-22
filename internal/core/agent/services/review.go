@@ -183,7 +183,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			report.Unmerged = reports
 		}
 	}
-	report.Nowhere, err = rn.deps.Changes.Nowhere(change, report.Merged.Findings)
+	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Merged.Findings)
 	if err != nil {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
 			return domain.ReviewEnd{RunEnd: outputError(err)}

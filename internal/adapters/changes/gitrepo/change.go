@@ -33,7 +33,6 @@ const (
 	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	unbornHead       = 1
 	statusDeleted    = "deleted"
-	noSuchFile       = "no such file"
 )
 
 var repositoryConfigs = map[string]string{"local": ".git/config", "worktree": ".git/config.worktree"}
@@ -391,7 +390,11 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	return head, changed, err
 }
 
-func (Finder) Nowhere(c domain.ReviewChange, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+	start, err := filepath.EvalSymlinks(sessionRoot)
+	if err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(c.Top)
 	if err != nil {
 		return nil, err
@@ -399,25 +402,53 @@ func (Finder) Nowhere(c domain.ReviewChange, findings []domain.MergedFinding) (n
 	defer func() { err = errors.Join(err, root.Close()) }()
 	out := map[int]string{}
 	for i, f := range findings {
-		path, line, ok := f.PathAndLine()
-		if !ok {
+		if path, line, ok := f.PathAndLine(); ok {
+			if why := missing(root, c, pathsInRepository(c.Top, start, path), line); why != "" {
+				out[i] = why
+			}
+		}
+	}
+	return out, nil
+}
+
+func pathsInRepository(top, start, path string) []string {
+	if !filepath.IsAbs(path) {
+		return slices.Compact([]string{filepath.Clean(path), relativeTo(top, filepath.Join(start, path))})
+	}
+	return []string{relativeTo(top, path)}
+}
+
+func relativeTo(top, path string) string {
+	rel, err := filepath.Rel(top, path)
+	if err != nil {
+		return path
+	}
+	return rel
+}
+
+func missing(root *os.Root, c domain.ReviewChange, paths []string, line int) string {
+	why := ""
+	for _, path := range paths {
+		deleted := func(f domain.ReviewFile) bool { return f.Path == path && f.Status == statusDeleted }
+		if !filepath.IsLocal(path) {
 			continue
 		}
-		if rel, err := filepath.Rel(c.Top, path); err == nil && filepath.IsAbs(path) {
-			path = rel
-		}
-		if !filepath.IsLocal(path) || slices.ContainsFunc(c.Files, func(f domain.ReviewFile) bool { return f.Path == path && f.Status == statusDeleted }) {
-			continue
+		if slices.ContainsFunc(c.Files, deleted) {
+			return ""
 		}
 		lines, err := countLines(root, path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			out[i] = noSuchFile
-		case err == nil && line > lines:
-			out[i] = domain.PastTheEnd(lines)
+			if why == "" {
+				why = domain.NoSuchFile
+			}
+		case err != nil || line <= lines:
+			return ""
+		default:
+			why = domain.PastTheEnd(lines)
 		}
 	}
-	return out, nil
+	return why
 }
 
 func countLines(root *os.Root, path string) (lines int, err error) {
