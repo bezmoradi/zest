@@ -185,7 +185,7 @@ func (c ReviewChange) LeftOut(show func(string) string) string {
 }
 
 func (c ReviewChange) LeftOutLine(show func(string) string) string {
-	left := c.LeftOut(show)
+	left := c.LeftOut(asCode(show))
 	if left == "" {
 		return ""
 	}

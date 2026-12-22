@@ -210,7 +210,9 @@ func (r ReviewReport) Counts() (fixNow, decision, wontFix int) {
 func (r ReviewReport) Text(show func(string) string) string {
 	var s strings.Builder
 	s.WriteString("# Review report\n")
-	for _, line := range r.Change.Opening(r.Now) {
+	change := r.Change
+	change.Base = CodeSpan(change.Base)
+	for _, line := range change.Opening(r.Now) {
 		s.WriteString("\n" + line + "\n")
 	}
 	if r.Change.Head != "" {
@@ -220,7 +222,7 @@ func (r ReviewReport) Text(show func(string) string) string {
 	if r.Focus != "" {
 		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", oneLine(r.Focus))
 		if NamesOtherChange(r.Focus) {
-			s.WriteString("\n" + reviewOpensNoOther + "so what was reviewed is " + r.Change.What() + ".\n")
+			s.WriteString("\n" + reviewOpensNoOther + "so what was reviewed is " + change.What() + ".\n")
 		}
 	}
 	s.WriteString("\nReviewers:\n\n")
@@ -264,7 +266,7 @@ func (r ReviewReport) Text(show func(string) string) string {
 		s.WriteString("\nZest fixes nothing by itself: ask for the fixes you want by number, such as " + example + ".\n")
 	}
 	if r.Path != "" {
-		fmt.Fprintf(&s, "\nSaved to %s\n", r.Path)
+		fmt.Fprintf(&s, "\nSaved to %s\n", CodeSpan(r.Path))
 	}
 	return s.String()
 }
@@ -278,7 +280,7 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(strin
 		return
 	}
 	f := it.finding
-	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), show(strings.TrimSpace(f.Location))+r.nowhere(it.index), strings.Join(f.Sources, ", "))
+	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), asCode(show)(f.place())+r.nowhere(it.index), strings.Join(f.Sources, ", "))
 	if f.Serious() {
 		a, ok := r.Judged[it.index]
 		switch {
@@ -307,7 +309,7 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(strin
 func (r ReviewReport) movedLine(show func(string) string) string {
 	names := make([]string, 0, len(r.Changed))
 	for _, path := range r.Changed {
-		names = append(names, show(path))
+		names = append(names, asCode(show)(path))
 	}
 	changed := strings.Join(names, ", ")
 	switch {
@@ -406,10 +408,22 @@ func listed(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-var lineLocation = regexp.MustCompile("^`?([^`:]+):([0-9]+)(?:[-:][0-9]+)?`?$")
+var lineLocation = regexp.MustCompile("^([^`:]+):([0-9]+)(?:[-:][0-9]+)?$")
+
+func (f MergedFinding) place() string {
+	place := strings.TrimSpace(f.Location)
+	inner, ok := strings.CutPrefix(place, "`")
+	if ok {
+		inner, ok = strings.CutSuffix(inner, "`")
+	}
+	if !ok || strings.Contains(inner, "`") {
+		return place
+	}
+	return inner
+}
 
 func (f MergedFinding) PathAndLine() (path string, line int, ok bool) {
-	m := lineLocation.FindStringSubmatch(strings.TrimSpace(f.Location))
+	m := lineLocation.FindStringSubmatch(f.place())
 	if m == nil {
 		return "", 0, false
 	}
@@ -505,8 +519,10 @@ func findingsSection(report string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
+var lineBreaks = regexp.MustCompile(`[\n\r\v\f\x{85}\x{2028}\x{2029}]+`)
+
 func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return lineBreaks.ReplaceAllString(strings.TrimSpace(s), " ")
 }
 
 func ReviewHeadMoved(before, after string) string {
