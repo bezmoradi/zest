@@ -1481,13 +1481,13 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: openai-home, args: [zest, --print, --autopilot, "Build with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/bm21-${run.id}" } }
+        with: { command: openai-home, args: ["in:bm21-${run.id}", zest, --print, --autopilot, "Build with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/bm21-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "OpenAI built it for ${run.id}.\n" }
           contains: { $.stderr_text: "\n⚒ build Create bm21 file\n  ✎ " }
       - id: made
         do: files.read
-        with: { root: project, path: "bm21-${run.id}.txt" }
+        with: { root: project, path: "bm21-${run.id}/bm21-${run.id}.txt" }
         expect: { equal: { $.exists: true, $.text: "openai builder\n" } }
       - id: requests
         do: anthropic.received
