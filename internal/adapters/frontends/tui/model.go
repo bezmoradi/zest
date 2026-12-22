@@ -227,6 +227,7 @@ type model struct {
 
 	history       []pastPrompt
 	resumedImages []pastPrompt
+	lastImage     int
 	histPos       int
 	draft         pastPrompt
 
@@ -666,6 +667,7 @@ func (m *model) quit(code int) tea.Cmd {
 func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
+	m.lastImage = max(m.lastImage, att.last)
 	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips})
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }

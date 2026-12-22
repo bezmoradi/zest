@@ -1215,7 +1215,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-[Zest's API key, hidden].png, 82 B]"] }
+          contains: { $.stdout_text: ["cursor-row=› [image 2: shot-[Zest's API key, hidden].png, 82 B]"] }
       - id: ask
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", " look"] }
@@ -1246,7 +1246,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-[Zest's API key, hidden].png, 82 B] look"] }
+          contains: { $.stdout_text: ["cursor-row=› [image 2: shot-[Zest's API key, hidden].png, 82 B] look"] }
           excludes: { $.stdout_text: ["isn't attached", "proctor-dummy-key-not-a-secret"] }
       - id: again
         do: zest.run

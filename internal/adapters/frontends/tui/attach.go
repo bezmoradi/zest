@@ -27,6 +27,7 @@ type attached struct {
 	images []conversation.Image
 	chips  []pastedText
 	listed []string
+	last   int
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
@@ -83,13 +84,19 @@ func (m *model) insertImages(found []conversation.Prepared) {
 }
 
 func (m *model) nextImageNumber() int {
-	n := 1
-	for _, p := range m.pastes {
-		if p.image != nil && p.number >= n {
-			n = p.number + 1
-		}
+	last := max(m.lastImage, highestNumber(m.pastes), highestNumber(m.draft.chips))
+	for _, q := range m.queued {
+		last = max(last, q.att.last)
 	}
-	return n
+	return last + 1
+}
+
+func highestNumber(chips []pastedText) int {
+	highest := 0
+	for _, c := range chips {
+		highest = max(highest, c.number)
+	}
+	return highest
 }
 
 func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
@@ -101,6 +108,7 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 
 func (m *model) collect(text string) (attached, bool) {
 	var a attached
+	m.prunePastes()
 	for _, p := range m.pastes {
 		if p.image != nil && strings.Contains(text, p.label) {
 			a.chips = append(a.chips, p)
@@ -122,6 +130,10 @@ func (m *model) collect(text string) (attached, bool) {
 		if note, ok := m.scaledNote(p); ok {
 			a.listed = append(a.listed, note)
 		}
+	}
+	a.last = highestNumber(a.chips)
+	if len(found) > 0 {
+		a.last = next + len(found) - 1
 	}
 	if err := m.cfg.Attach.Check(a.images); err != nil {
 		m.commitError(m.sanitize(err.Error()))

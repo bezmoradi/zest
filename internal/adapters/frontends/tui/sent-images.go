@@ -25,6 +25,7 @@ type pastPrompt struct {
 
 func (m *model) forgetSentImages() {
 	m.resumedImages = nil
+	m.lastImage = 0
 	for i := range m.history {
 		m.history[i].chips = nil
 	}
@@ -39,7 +40,10 @@ func (m *model) keepResumedImages(s Session) {
 		if !ok {
 			text = typedText(msg.Text())
 		}
-		if chips := m.labelledImages(text, msg.Images()); len(chips) > 0 {
+		images := msg.Images()
+		chips := m.labelledImages(text, images)
+		m.lastImage = max(m.lastImage, highestNumber(chips)) + len(images) - len(chips)
+		if len(chips) > 0 {
 			m.resumedImages = append(m.resumedImages, pastPrompt{text: text, chips: chips})
 		}
 	}
@@ -101,6 +105,14 @@ func (m *model) attachRecalled(prompt pastPrompt) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+func (m *model) attachChips(chips []pastedText) {
+	for _, chip := range chips {
+		if !m.attachedAs(chip.label) {
+			m.pastes = append(m.pastes, chip)
+		}
+	}
 }
 
 func (m *model) attachedAs(label string) bool {

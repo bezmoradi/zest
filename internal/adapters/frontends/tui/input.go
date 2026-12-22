@@ -242,7 +242,7 @@ func (m *model) takeBack() {
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
 	m.setInput(m.restoreQueued(last, ""))
-	m.pastes = append(m.pastes, last.att.chips...)
+	m.attachChips(last.att.chips)
 }
 
 func (m *model) restoreQueued(q queuedPrompt, around string) string {
@@ -274,7 +274,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
-		m.pastes = append(m.pastes, q.att.chips...)
+		m.attachChips(q.att.chips)
 	}
 	if rest := m.typedText(); rest != "" {
 		texts = append(texts, rest)
@@ -354,7 +354,7 @@ func (m *model) expandPastes(text string) string {
 }
 
 type chipSpot struct {
-	paste, start, end int
+	start, end int
 }
 
 func (m *model) inputLine() ([]rune, int) {
@@ -368,9 +368,9 @@ func (m *model) inputLine() ([]rune, int) {
 }
 
 func (m *model) chipAt(line []rune, at int) (chipSpot, bool) {
-	for i, p := range m.pastes {
+	for _, p := range m.pastes {
 		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
-			return chipSpot{paste: i, start: start, end: start + size}, true
+			return chipSpot{start: start, end: start + size}, true
 		}
 	}
 	return chipSpot{}, false
@@ -389,7 +389,7 @@ func (m *model) deleteUnit(backward bool) bool {
 	}
 	if chip, ok := m.chipAt(line, at); ok {
 		m.deleteRunes(chip.start, chip.end-chip.start)
-		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
+		m.prunePastes()
 		return true
 	}
 	start, size, ok := unitAround(line, []rune(tabCell), at)
@@ -422,7 +422,7 @@ func (m *model) deleteWord(backward bool) bool {
 	start, end := min(at, cursor), max(at, cursor)
 	if chip, ok := m.chipAt(line, at+next); ok {
 		m.deleteRunes(min(start, chip.start), max(end, chip.end)-min(start, chip.start))
-		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
+		m.prunePastes()
 		return true
 	}
 	for inside(at) && !unicode.IsSpace(line[at+next]) {
