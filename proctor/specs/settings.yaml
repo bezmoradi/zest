@@ -1586,7 +1586,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ no OpenAI API key: set $ST07_NO_KEY, or add one with zest key set once OpenAI is the provider; nothing was written\n", "› OpenAI\n"] }
+          contains: { $.stdout_text: ["✗ no OpenAI API key: set $ST07_NO_KEY and start Zest again, or run zest config set provider.name openai, then zest config unset model.id, then zest key set; nothing was written\n", "› OpenAI\n"] }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st07-${run.id}/config.toml" }
@@ -2072,7 +2072,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the\nnext /new\n✗ no OpenAI API key: set $ST12_NO_KEY,\n  or add one with zest key set once\n  OpenAI is the provider; nothing was\n  written\n" }
+          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the\nnext /new\n✗ no OpenAI API key: set $ST12_NO_KEY\n  and start Zest again, or run zest\n  config set provider.name openai, then\n  zest key set; nothing was written\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
@@ -2920,3 +2920,80 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/st18-${run.id}/config.toml" }
         expect: { contains: { $.text: "\nmax_run_cost_usd = 0\n" } }
+
+  - id: st-19-anthropic-key-steps
+    name: "at 80 columns, choosing Anthropic in /settings while OpenAI is the provider and Anthropic's key comes only from its key file, which isn't there, is refused with the commands that work: set the provider first, then store its key"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/st19-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n\n[provider.anthropic]\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/st19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "st19-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ no Anthropic API key in its key file: run zest config set provider.name\n  anthropic, then zest key set; nothing was written\n"] }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/st19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "name = \"openai\"" } }

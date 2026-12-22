@@ -457,7 +457,7 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv), keychain: keychain.New(name, facts.APIKeyEnv)}
 	if _, err := keyservices.Select(context.Background(), facts.KeySource, sources.stores()); err != nil {
 		if errors.Is(err, keydomain.ErrKeyMissing) {
-			return false, missingProviderKey(wiring.label, facts)
+			return false, missingProviderKey(name, cfg.User.Model, facts)
 		}
 		return false, fmt.Errorf("%w; nothing was written", err)
 	}
@@ -474,16 +474,23 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	return true, nil
 }
 
-func missingProviderKey(label string, facts configs.ProviderFacts) error {
+func missingProviderKey(name, model string, facts configs.ProviderFacts) error {
+	label := providerWirings[name].label
+	steps := "run zest config set " + providerKey + " " + name
+	if model != "" && !modelOfProvider(name, model) {
+		steps += ", then zest config unset " + modelKey
+	}
+	steps += ", then zest key set"
+	restart := "set $" + facts.APIKeyEnv + " and start Zest again"
 	switch facts.KeySource {
 	case env.New("").Source():
-		return fmt.Errorf("no %s API key: set $%s; nothing was written", label, facts.APIKeyEnv)
+		return fmt.Errorf("no %s API key: %s; nothing was written", label, restart)
 	case file.New("", "").Source():
-		return fmt.Errorf("no %s API key in its key file: add one with zest key set once %s is the provider; nothing was written", label, label)
+		return fmt.Errorf("no %s API key in its key file: %s; nothing was written", label, steps)
 	case keychainSource:
-		return fmt.Errorf("no %s API key in the system keychain: add one with zest key set once %s is the provider; nothing was written", label, label)
+		return fmt.Errorf("no %s API key in the system keychain: %s; nothing was written", label, steps)
 	}
-	return fmt.Errorf("no %s API key: set $%s, or add one with zest key set once %s is the provider; nothing was written", label, facts.APIKeyEnv, label)
+	return fmt.Errorf("no %s API key: %s, or %s; nothing was written", label, restart, steps)
 }
 
 func uiProviders() []tui.ProviderChoice {
