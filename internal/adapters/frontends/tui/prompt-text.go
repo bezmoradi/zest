@@ -231,6 +231,7 @@ func (m *model) answerHeld() tea.Cmd {
 func (m *model) takeTyped(text string) tea.Cmd {
 	if a := m.approval; strings.TrimSpace(m.input.Value()+a.stray+text) == "" {
 		a.stray = ""
+		m.dropBlankText()
 		return nil
 	}
 	return m.takeText(text)

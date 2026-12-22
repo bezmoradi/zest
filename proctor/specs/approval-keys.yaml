@@ -2591,7 +2591,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: ak-33-quick-spaces-at-a-question
-    name: "two quick spaces at an extension's question with choices open no empty text there: the question keeps its answers, a number chooses, and no spaces stay behind in the input"
+    name: "two quick spaces at an extension's question with choices open no empty text there, and a number typed right after them chooses nothing: the question keeps its answers, a number typed after a pause chooses, and nothing stays behind in the input"
     steps:
       - id: answer
         do: anthropic.respond
@@ -2626,16 +2626,16 @@ scenarios:
       - id: spaces
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["hex-string", "s-${run.id}", "2020"] }
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "202032"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: still-asks
         do: zest.run
-        wait: 1s
+        consistently: { for: 1s, every: 200ms }
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Which workspace for ${run.id}?", "1-2 choose"] }
-          excludes: { $.stdout_text: ["your text:"] }
+          excludes: { $.stdout_text: ["your text:", "→ production"] }
       - id: choose
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "2"] }
