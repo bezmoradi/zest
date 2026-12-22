@@ -2238,3 +2238,79 @@ scenarios:
         with: { root: state, path: "wx/ext-224-${run.id}/config.toml" }
         expect:
           contains: { $.text: "enabled = false" }
+  - id: ext-226-menu-doors-keep-spaces
+    name: "at 32 columns, where a door's line wraps between the two spaces of a folder's name, the /extensions panel starts the next row with the space that is left, so the name doesn't read as one with a single space"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-226-${run.id}", "x", "wasm:door-spaces", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: files.read
+        with: { root: state, path: "wx/ext-226-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: step-4
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "32", "40", "ext-226-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: step-6
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-7
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-8
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add an extension\n"] }
+      - id: step-9
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-10
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Turn on\n"] }
+      - id: step-11
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-12
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  (new) read files in /srv/my\n   notes\n"] }

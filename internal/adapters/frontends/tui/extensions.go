@@ -525,7 +525,7 @@ func indentedLines(th theme, lead span, line string, width int) []string {
 	text := strings.TrimLeft(line, " ")
 	indent := strings.Repeat(" ", cellWidth(lead.text)+len(line)-len(text))
 	first := span{lead.text + strings.Repeat(" ", len(line)-len(text)), lead.style}
-	return gutter(first, indent, wrapLines(text, width-len(indent)), th.plain)
+	return gutter(first, indent, wrapKeepingSpaces(text, width-len(indent)), th.plain)
 }
 
 func (m *model) extensionChosen(value string) tea.Cmd {
