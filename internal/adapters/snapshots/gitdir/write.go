@@ -226,8 +226,12 @@ func (p *project) holdsStored(f putBack) (bool, error) {
 	if (info.Mode()&fs.ModeSymlink != 0) != (f.stored.mode == linkEntry) {
 		return false, nil
 	}
+	otherMode := info.Mode().IsRegular() && info.Mode()&keptModeBits != f.mode
+	if otherMode && hasOtherNames(info) {
+		return false, nil
+	}
 	id, err := p.blobID(f.name, info)
-	if errors.Is(err, fs.ErrPermission) && info.Mode()&keptModeBits != f.mode {
+	if errors.Is(err, fs.ErrPermission) && otherMode {
 		if err = p.setFileMode(f.name, f.mode); err == nil {
 			id, err = p.blobID(f.name, info)
 		}

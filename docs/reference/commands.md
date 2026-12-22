@@ -342,7 +342,7 @@ Zest can't tell who wrote a file while a command ran, so a task's changes are ev
 
 #### What undo keeps
 
-Before `/undo yes`, `/undo overwrite` or `/fork <n> undo` removes or replaces a file, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/` in Zest's [state folder](files.md), under its path in the project. Each undo has its own number, from 1 on. What is kept is what is there at that moment, an edit you saved while the undo worked included. The plan says so before you answer, and the result says how many files were kept and in which folder; an undo that only brings files back or sets modes keeps nothing, and neither its plan nor its result speaks of it. To get a file back, copy it from there:
+Before `/undo yes`, `/undo overwrite` or `/fork <n> undo` removes or replaces a file, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/` in Zest's [state folder](files.md), under its path in the project. Each undo has its own number, from 1 on. What is kept is what is there at that moment, an edit you saved while the undo worked included. The plan says so before you answer, and the result says how many files were kept and in which folder; an undo that only brings files back or sets modes keeps nothing, and neither its plan nor its result speaks of it. A new mode for a file with another hard link is an exception: Zest replaces and keeps that file, since setting the mode would set it for the other name too, which can lie outside the project. To get a file back, copy it from there:
 
 ```sh
 cp -p '<folder the result named>/src/notes.md' src/notes.md
@@ -350,7 +350,7 @@ cp -p '<folder the result named>/src/notes.md' src/notes.md
 
 A second file of the same name in one undo, which a disk that takes `A` and `a` for one name can cause, gets `~2` at the end of its name. A symbolic link is kept as a link and never followed. A named pipe, a socket or a device holds no content, so none is kept. When the project and the state folder are on one disk, a file is moved whole, with its times and its other hard links, which takes no time and no extra space for it; on two disks, Zest copies it, reads the copy back and compares it before the file in the project goes, and keeps its content, permission bits and modification time, not its extended attributes. When a file can't be kept, such as with a full disk, or on two disks one your account can't read, it stays as it is, and the result names it with the reason.
 
-The kept files take the space of what the undo removed and replaced, until the session is deleted, by `/sessions`, `zest sessions rm` or `sessions.retention_days`; nothing else deletes them. Every folder there is mode 0700, so only your account can reach them, and each file has the mode it had, except that one the task closed gets the mode it had before the task, so you can read it. They can hold secrets, such as a copy of `.env` a task made. Zest never sends them to the model, nor tells it the folder.
+The kept files take the space of what the undo removed and replaced, until the session is deleted, by `/sessions`, `zest sessions rm` or `sessions.retention_days`; nothing else deletes them. Every folder there is mode 0700, so only your account can reach them, and each file has the mode it had, except that one the task closed gets the mode it had before the task, so you can read it, unless it has another hard link. They can hold secrets, such as a copy of `.env` a task made. Zest never sends them to the model, nor tells it the folder.
 
 #### Limits of undo
 
