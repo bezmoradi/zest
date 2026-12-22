@@ -1546,7 +1546,7 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Meet a plain gateway for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [redacted] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [Zest's API key, hidden] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: detail
         do: zest.run

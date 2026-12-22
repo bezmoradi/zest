@@ -133,7 +133,6 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 		r.resp.RequestID = key.Redact(r.resp.RequestID)
 		return r
 	}
-	r.err.Message, r.err.RequestID = key.Redact(r.err.Message), key.Redact(r.err.RequestID)
 	return r
 }
 
