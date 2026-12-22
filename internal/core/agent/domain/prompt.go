@@ -40,21 +40,26 @@ func HideKeysInError(err error, keys []string) error {
 	return hiddenError{text: HideKeysInProse(err.Error(), keys), err: err}
 }
 
-func HideKeysInMessage(m conversation.Message, keys []string) conversation.Message {
+func HideKeysInReply(r conversation.Response, keys []string) conversation.Response {
 	hide := func(data []byte) []byte {
 		if len(data) == 0 {
 			return data
 		}
 		return []byte(HideKeysInProse(string(data), keys))
 	}
-	m.Blocks = slices.Clone(m.Blocks)
-	for i := range m.Blocks {
-		b := &m.Blocks[i]
+	r.Message.Blocks = slices.Clone(r.Message.Blocks)
+	for i := range r.Message.Blocks {
+		b := &r.Message.Blocks[i]
 		b.Text = HideKeysInProse(b.Text, keys)
 		b.ToolCall.Input = hide(b.ToolCall.Input)
 		b.Provider.Raw = hide(b.Provider.Raw)
 	}
-	return m
+	r.Web = slices.Clone(r.Web)
+	for i := range r.Web {
+		w := &r.Web[i]
+		w.Target, w.Error = HideKeysInProse(w.Target, keys), HideKeysInProse(w.Error, keys)
+	}
+	return r
 }
 
 func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {

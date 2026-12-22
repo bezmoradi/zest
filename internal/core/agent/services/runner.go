@@ -559,7 +559,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 }
 
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
-	resp.Message = domain.HideKeysInMessage(resp.Message, rn.cfg.HiddenKeys)
+	resp = domain.HideKeysInReply(resp, rn.cfg.HiddenKeys)
 	err := rn.record(assistantRecord(resp, reason))
 	rn.measure(resp.Usage, false)
 	rn.measuredLen = len(rn.messages)
