@@ -656,7 +656,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: hk-10-turn-end-could-not-run
-    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends the model back, so the run finishes with exit code 0 after one request, and the journal records each hook run with its own status
+    name: a turn_end hook that couldn't run, because its program doesn't exist, it timed out or a signal killed it, is a warning to the user and never sends the model back, and with --print the run then fails with exit code 1, naming each of them, with its answer still printed, and the journal records each hook run with its own status
     steps:
       - id: state
         do: zest.run
@@ -696,6 +696,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.hk10" } } } }
             - { anthropic: { text: "Done despite hooks for ${run.id}." } }
             - { anthropic: { text: "Should never be sent for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -704,16 +705,17 @@ scenarios:
         do: zest.run
         with: { command: ext-print, args: ["hk10-${run.id}", "Finish for ${run.id}"], env: { ZEST_HOME: "${state}/hk10-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Done despite hooks for ${run.id}.\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "Done despite hooks for ${run.id}.\n" }
           contains:
             $.stderr_text:
               - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program wasn't found\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found, so the model wasn't sent back to work"
               - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so the model wasn't sent back to work"
               - "  couldn't run: ended by signal SIGKILL\nzest: warning:"
+              - "zest: run ended: error: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found; the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s; the turn_end hook /bin/sh -c 'kill -9 $$' couldn't run: ended by signal SIGKILL, so the run fails: a check that didn't finish hasn't passed\n"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
       - id: journal-file
         do: files.tree
         with: { root: state, path: "hk10-${run.id}/sessions", depth: 1 }
@@ -725,9 +727,227 @@ scenarios:
         with: { root: state, path: "hk10-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/nonexistent-hk10/check"\],"status":"not_started",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"timed_out",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"killed",.*"type":"run_completed".*'
+            $.text: '(?s).*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end","command":\["/nonexistent-hk10/check"\],"status":"not_started",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"timed_out",.*"type":"hook_run","run_id":"[0-9a-f]+","hook":\{"event":"turn_end",[^\n]*"status":"killed",.*"type":"run_failed".*'
           contains: { $.text: "\"output\":\"couldn't start: its program /nonexistent-hk10/check wasn't found\"" }
           excludes: { $.text: ['"text":"The turn_end hook', "No such file or directory"] }
+
+  - id: hk-70-print-unfinished-check-fails
+    name: "with --print, a turn_end hook that times out makes the run end with reason error and exit code 1, naming the hook, while the answer is still printed and the model isn't sent back; a check after it still runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk70-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["sleep", "30"]
+              timeout_seconds = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["touch", "later-check-ran"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk70-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo worked-hk70"} } } }
+            - { anthropic: { text: "Answer hk70 for ${run.id}." } }
+            - { anthropic: { text: "Should never be sent for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["hk70-${run.id}", "--autopilot", "Work for ${run.id}"], env: { ZEST_HOME: "${state}/hk70-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Answer hk70 for ${run.id}."
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": error
+            "$.stdout_json.records[-1].exit_code": 1
+            "$.stdout_json.records[-1].message": "the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the run fails: a check that didn't finish hasn't passed"
+      - id: later-check
+        do: files.read
+        with: { root: hostile, path: "hk70-${run.id}/later-check-ran" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: hk-71-only-the-last-round-of-checks-counts
+    name: "with --print, a turn_end hook that couldn't start, then ran and passed after the model was sent back by another check, leaves the run finished with exit code 0"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/hk71-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["./check.sh"]
+
+              [[hooks]]
+              event = "turn_end"
+              command = "test -x check.sh || { echo no check.sh yet; exit 1; }"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "hk71-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo started-hk71"} } } }
+            - { anthropic: { text: "First try hk71 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf '#!/bin/sh\\nexit 0\\n' > check.sh && chmod +x check.sh"} } } }
+            - { anthropic: { text: "Fixed hk71 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk71-${run.id}", "--autopilot", "Work for ${run.id}"], env: { ZEST_HOME: "${state}/hk71-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Fixed hk71 for ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ hook turn_end: ./check.sh\n  couldn't run: its program wasn't found\n", "⚑ hook turn_end: ./check.sh\n  passed\n"] }
+          excludes: { $.stderr_text: "run ended" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: hk-72-ui-unfinished-check-warns
+    name: "in the terminal UI a turn_end hook that times out is only a warning: the run ends as finished, with its answer, and the next message is sent as usual"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk72-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = ["sleep", "30"]
+              timeout_seconds = 1
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk72-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk72-${run.id}/notes.txt", "hk72\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "hk72-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "hk72\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "notes.txt"} } } }
+            - { anthropic: { text: "Read hk72 for ${run.id}." } }
+            - { anthropic: { text: "Second hk72 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk72-${run.id}", "120", "40", "hk72-${run.id}", "hk72-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk72-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk72-${run.id}", "Read it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk72-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk72-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! warning: the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the model wasn't sent back to work", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["✗ error", "Ctrl+C to stop"] }
+      - id: next-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk72-${run.id}", "Go on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: next-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk72-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk72-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Second hk72 for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
 
   - id: hk-11-ui-export-hook-message
     name: in the session, a turn_end hook that fails shows as failed, the model is sent back, and /export writes the message the hook sent the model as its own section

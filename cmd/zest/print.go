@@ -262,6 +262,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ShareBudget = true
+	settings.ChecksMustFinish = true
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {

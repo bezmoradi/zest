@@ -79,7 +79,7 @@ A hook that **ran** either passed (exit code 0) or failed (any other exit code).
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
-| `turn_end` | The next hook runs; after the last, the run ends as usual, unless you sent a message while the hooks ran: the model then gets it and works on | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back |
+| `turn_end` | The next hook runs; after the last, the run ends as usual, unless you sent a message while the hooks ran: the model then gets it and works on | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back. With `--print` the run then fails ([below](#a-check-that-didnt-finish)) |
 | `before_tool` | The next hook runs; after the last, the call goes on to the normal approval: the allowlist, autopilot, `--isolate` or a prompt | The call is blocked without asking, even under autopilot: the decision's source is `hook`, and the model gets `Not run (denied)` with the hook's result as the call's result | The same as failed: the call is blocked (fail closed), and the decision says why |
 | `after_tool` | The next hook runs | The call has run and its result stands: the model gets the result with the hook's result after it, naming the hook. Hooks after it don't run for this call | A warning to you, `so nothing checked this call's result`, and the next hook runs; the model isn't told |
 
@@ -90,6 +90,14 @@ When hooks of a `parallel` group fail, each failed hook's result goes to the mod
 Unlike Claude Code, where only exit code 2 blocks, every non-zero exit code counts as a failure here.
 
 Zest sends the model back at most 3 times for one user message. When a `turn_end` hook fails a fourth time, the run stops with reason `error` and exit code 1, and the message says which hook still failed.
+
+### A check that didn't finish
+
+A `turn_end` hook that couldn't run says nothing about the work. In the session and in an editor you read the warning, and the run ends as finished. A script that calls `zest --print` reads the exit code, so there the run stops with reason `error` and exit code 1, as after a hook that failed a fourth time, and the message names each hook that couldn't run. The model's answer is still printed. Only the last time the hooks ran counts: when another hook sent the model back to work and every hook ran after that, the run ends as they say.
+
+```text
+zest: run ended: error: the turn_end hook make check couldn't run: timed out after 60 s, so the run fails: a check that didn't finish hasn't passed
+```
 
 `turn_end` hooks don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
 

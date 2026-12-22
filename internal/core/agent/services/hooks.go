@@ -144,6 +144,9 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if r.run.Status == domain.HookPassed || r.run.Status == domain.HookCancelled || r.run.Ran() || failClosed {
 			continue
 		}
+		if in.Event == domain.HookTurnEnd {
+			rn.unfinishedChecks = append(rn.unfinishedChecks, r.run)
+		}
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: in.CallID, Text: r.run.Warning()}); err != nil {
 			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
@@ -165,6 +168,7 @@ func (rn *run) noteCheckHook(hook domain.Hook) {
 }
 
 func (rn *run) turnEnd() (domain.RunEnd, bool) {
+	rn.unfinishedChecks = nil
 	failed, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
 		if rn.sentBack == domain.MaxHookSendBacks {
 			return ""
@@ -174,6 +178,8 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 	switch {
 	case h != nil:
 		return h.end, false
+	case len(failed) == 0 && len(rn.unfinishedChecks) > 0 && rn.cfg.ChecksMustFinish:
+		return domain.UnfinishedChecksEnd(rn.unfinishedChecks), false
 	case len(failed) == 0:
 		return domain.RunEnd{Reason: domain.EndFinished}, false
 	case rn.sentBack == domain.MaxHookSendBacks:

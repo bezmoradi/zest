@@ -66,6 +66,7 @@ type Config struct {
 	MaxOutputTokens       int
 	Limits                domain.Limits
 	ShareBudget           bool
+	ChecksMustFinish      bool
 	SessionID             string
 	SessionRoot           string
 	RootSpellings         []string
@@ -236,33 +237,34 @@ func sharedBudget(cfg Config) *domain.Budget {
 
 type run struct {
 	*Runner
-	ctx             context.Context
-	id              string
-	budget          *domain.Budget
-	repeats         *domain.RepeatWatch
-	maxOutputTokens int
-	noChannel       int
-	unasked         []domain.Unasked
-	checkHooks      []domain.Hook
-	checkFiles      domain.CheckFiles
-	sentBack        int
-	continued       int
-	textErr         error
-	asked           []string
-	notesWarning    string
-	usageMu         sync.Mutex
-	stopHelpers     context.CancelCauseFunc
-	helperEvents    map[string][]domain.Event
-	replies         int
-	shown           map[string]bool
-	reply           string
-	readOnlyRun     bool
-	builderRun      bool
-	builderLimit    domain.LimitKind
-	offered         []conversation.ToolSpec
-	prompt          string
-	task            *task
-	doors           *doorKeeper
+	ctx              context.Context
+	id               string
+	budget           *domain.Budget
+	repeats          *domain.RepeatWatch
+	maxOutputTokens  int
+	noChannel        int
+	unasked          []domain.Unasked
+	checkHooks       []domain.Hook
+	unfinishedChecks []domain.HookRun
+	checkFiles       domain.CheckFiles
+	sentBack         int
+	continued        int
+	textErr          error
+	asked            []string
+	notesWarning     string
+	usageMu          sync.Mutex
+	stopHelpers      context.CancelCauseFunc
+	helperEvents     map[string][]domain.Event
+	replies          int
+	shown            map[string]bool
+	reply            string
+	readOnlyRun      bool
+	builderRun       bool
+	builderLimit     domain.LimitKind
+	offered          []conversation.ToolSpec
+	prompt           string
+	task             *task
+	doors            *doorKeeper
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {

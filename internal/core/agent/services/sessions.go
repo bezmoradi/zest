@@ -46,20 +46,21 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model           string
-	ExploreModel    string
-	Provider        string
-	Client          conversationports.Provider
-	MaxOutputTokens int
-	Limits          domain.Limits
-	ShareBudget     bool
-	Runner          string
-	Snapshot        []session.Setting
-	ReadOnly        bool
-	Builder         bool
-	Web             bool
-	ExploreApprover permissionports.Approver
-	Asker           ports.Questioner
+	Model            string
+	ExploreModel     string
+	Provider         string
+	Client           conversationports.Provider
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	ShareBudget      bool
+	ChecksMustFinish bool
+	Runner           string
+	Snapshot         []session.Setting
+	ReadOnly         bool
+	Builder          bool
+	Web              bool
+	ExploreApprover  permissionports.Approver
+	Asker            ports.Questioner
 }
 
 type Session struct {
@@ -200,6 +201,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
 		ShareBudget:           settings.ShareBudget,
+		ChecksMustFinish:      settings.ChecksMustFinish,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		RootSpellings:         sess.workspace.RootSpellings,
