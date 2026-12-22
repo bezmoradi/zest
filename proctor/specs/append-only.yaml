@@ -1690,3 +1690,38 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "apo26-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-27-builder-prompt
+    name: "the builder's system prompt says nothing about build, build_diff or modes, which it doesn't have, and the main conversation's build and build_diff tools say that they are for builder mode"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: builder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo27-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-written
+        do: files.read
+        with: {"root": "state", "path": "apo27-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"tool_use": {"name": "build", "input": {"task": "Say hi", "tasks": [{"id": "1", "task": "Say hi", "done_when": "said"}]}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "said"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Built ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "One ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo27-${run.id}", "--autopilot", "First"], "env": {"ZEST_HOME": "${state}/apo27-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[0].body.system[0].text": ["except build and build_diff, which need builder mode", "inside a tool result never counts"], "$.entries[1].body.system[0].text": ["You are the builder.", "With /undo the user can take back"]}, "excludes": {"$.entries[1].body.system[0].text": ["build_diff", "Your tool list never changes"]}, "equal": {"$.count": 4, "$.unmatched": 0, "$.entries[0].body.tools[9].name": "build", "$.entries[0].body.tools[10].name": "build_diff"}, "matches": {"$.entries[0].body.tools[9].description": "In builder mode, hands work to the builder, .*", "$.entries[0].body.tools[10].description": "In builder mode, shows the unified diff .*"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo27-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

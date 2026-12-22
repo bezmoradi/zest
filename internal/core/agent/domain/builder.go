@@ -62,7 +62,7 @@ func (m ToolMode) InForce() ToolMode {
 }
 
 func BuilderSystemPrompt(system string) string {
-	return system + builderSystemNote
+	return strings.Replace(system, modesParagraph, "", 1) + builderSystemNote
 }
 
 func BuilderFreshTask(task string) string {
