@@ -111,9 +111,6 @@ func (w *walker) callReads(c *syntax.CallExpr) bool {
 	if slices.ContainsFunc(w.bodiesOf(words[0]), w.textReads) {
 		return true
 	}
-	if _, always := w.functions.Find(words[0]); always {
-		return false
-	}
 	reached := domain.Reach(w.effort, domain.Call{Words: words})
 	return slices.ContainsFunc(reached.Commands, domain.ReadsInput) || slices.ContainsFunc(reached.Scripts, func(s domain.Script) bool { return s.Unread || w.textReads(s.Text) })
 }

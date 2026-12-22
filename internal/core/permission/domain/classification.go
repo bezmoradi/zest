@@ -35,7 +35,7 @@ type Context struct {
 	Stdin       Origin
 	Values      *Values
 	Replaced    []string
-	Functions   *Functions
+	Functions   *Definitions
 	Depth       int
 	LastStaysIn bool
 }

@@ -3880,6 +3880,11 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "alias ls='ls -a'; ls" } } }
                   - { tool_use: { name: bash, input: { command: "env y=1 bash -c './bin/python3 -c \"$y\"'" } } }
                   - { tool_use: { name: bash, input: { command: "eval ls; eval 'cd bin && ls'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; g() { :; }; f() { g; }; f; g() { cd ~; }; f; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; for i in 1 2; do g; rm -f keep/a; g() { cd ~; }; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; cat() { echo; }; unset -f cat; curl -s file:///nothing | python3 -c \"$(cat)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { true; }; f; f() { touch again; }; f" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3911,6 +3916,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[8].is_error": true
             "$.entries[1].body.messages[2].content[9].is_error": true
             "$.entries[1].body.messages[2].content[10].is_error": true
+            "$.entries[1].body.messages[2].content[17].is_error": true
+            "$.entries[1].body.messages[2].content[18].is_error": true
+            "$.entries[1].body.messages[2].content[19].is_error": true
           absent:
             - "$.entries[1].body.messages[2].content[11].is_error"
             - "$.entries[1].body.messages[2].content[12].is_error"
@@ -3918,6 +3926,8 @@ scenarios:
             - "$.entries[1].body.messages[2].content[14].is_error"
             - "$.entries[1].body.messages[2].content[15].is_error"
             - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al54-${run.id}/home/keep/a" }
@@ -4046,4 +4056,71 @@ scenarios:
       - id: home-kept
         do: files.read
         with: { root: project, path: "al55-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }
+
+  - id: al-56-a-function-never-hides-a-command
+    name: "under --autopilot a function or alias named like a command Zest follows, such as eval, trap or cd, never hides it: the command is read both ways, also behind builtin or command and after unset -f, while a cd wrapper that stays in the project runs"
+    steps:
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al56-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al56-${run.id}/work/web/x", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; eval() { :; }; command eval 'rm -f ~/keep/a'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; eval() { :; }; unset -f eval; eval 'rm -f ~/keep/a'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; trap() { :; }; builtin trap 'rm -f ~/keep/a' EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; cd() { builtin cd \"$@\" && ls; }; cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; cd() { command -p cd \"$@\"; }; cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; cd() { builtin -- cd \"$@\"; }; cd ~; echo x >> .zz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; cd() { echo; }; command cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; alias cd=echo; \\cd ~; rm -f keep/a" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "cd() { builtin cd \"$@\" && ls; }; cd web && touch here" } } }
+                  - { tool_use: { name: bash, input: { command: "log() { echo \"$*\"; }; log start; rm -f x; log done" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al56-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "it deletes outside the project: ~/keep/a"
+              - "it deletes a relative path after changing folder: keep/a"
+              - "it writes to a settings file in your home folder: .zz"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al56-${run.id}/home/keep/a" }
         expect: { equal: { $.exists: true } }
