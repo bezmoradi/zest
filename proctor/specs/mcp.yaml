@@ -2057,12 +2057,12 @@ scenarios:
         with: { command: mcp-cmd-browser, args: ["login", "remote"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "zest: signing in to remote failed: token exchange failed: oauth2: \"invalid_client\"\n" }
+          contains: { $.stderr_text: "zest: signing in to remote failed: the token request was answered HTTP 401 Unauthorized: invalid_client\n" }
           matches: { $.stdout_text: "To sign in to the MCP server remote, open this address; Zest tries to open it in your browser and waits up to 5 minutes:\\nhttp[^\\n]+\\n" }
       - id: one-try
         do: files.read
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
-        expect: { matches: { $.text: "started http [^\\n]+\\nunauthorized request\\nauthorized known-app\\nrefused client known-app\\nunauthorized request\\n" } }
+        expect: { matches: { $.text: "started http [^\\n]+\\nunauthorized request\\ndescribed as /mcp\\nauthorized known-app for /mcp\\nrefused client known-app\\nunauthorized request\\n" } }
 
   - id: mcp-55-same-call-after-a-stop-asks
     name: under autopilot, an MCP call stopped with Ctrl+C asks when the model sends it again unchanged, since the server may have carried it out, and it still asks after the session is resumed
@@ -2524,7 +2524,7 @@ scenarios:
         with: { command: mcp-cmd, args: [login, down], env: { ZEST_HOME: "${state}/mcp38-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "signing in to down: nothing is listening at http://127.0.0.1:1/mcp?…\n" }
+          contains: { $.stderr_text: "signing in to down failed: nothing is listening at http://127.0.0.1:1/mcp?…\n" }
           excludes: { $.stdout_text: "secret-${run.id}", $.stderr_text: "secret-${run.id}" }
       - id: malformed
         do: zest.run
@@ -2639,12 +2639,12 @@ scenarios:
         do: zest.run
         with: { command: mcp-cmd, args: ["login", "broken"], env: { ZEST_HOME: "${state}/mcp41-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to broken: it answered HTTP 500 Internal Server Error\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to broken failed: it answered HTTP 500 Internal Server Error\n" }
       - id: lost
         do: zest.run
         with: { command: mcp-cmd, args: ["login", "lost"], env: { ZEST_HOME: "${state}/mcp41-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to lost: the host mcp-gone.invalid wasn't found\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to lost failed: the host mcp-gone.invalid wasn't found\n" }
       - id: no-tokens
         do: files.read
         with: { root: state, path: "mcp41-${run.id}/mcp-tokens.json" }
@@ -3267,7 +3267,7 @@ scenarios:
         do: zest.run
         with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp55-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: it redirects to http://127.0.0.1:1/t/…/…, which Zest doesn't follow; if you trust that address, set the server's url to it\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s failed: it redirects to http://127.0.0.1:1/t/…/…, which Zest doesn't follow; if you trust that address, set the server's url to it\n" }
       - id: list
         do: zest.run
         with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp55-${run.id}" } }
@@ -3521,7 +3521,7 @@ scenarios:
         do: zest.run
         with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp59-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stderr_text: "zest: signing in to s: the host ….invalid wasn't found\n" }
+          equal: { $.exit_code: 1, $.stderr_text: "zest: signing in to s failed: the host ….invalid wasn't found\n" }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp59-${run.id}/fake.log" }
@@ -4001,7 +4001,7 @@ scenarios:
         do: zest.run
         with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp71-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: couldn't tell how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp?… was answered HTTP 503 Service Unavailable; try again\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s failed: couldn't tell how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp?… was answered HTTP 503 Service Unavailable; try again\n" }
       - id: nothing-asked
         do: files.read
         with: { root: state, path: "mcp71-${run.id}/fake.log" }
@@ -4217,7 +4217,7 @@ tables:
         do: zest.run
         with: { command: mcp-cmd, args: ["login", "s"], env: { ZEST_HOME: "${state}/mcp42-${row.key}-${run.id}" } }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: ${row.login}\n" }
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s failed: ${row.login}\n" }
       - id: list
         do: zest.run
         with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp42-${row.key}-${run.id}" } }
@@ -4341,8 +4341,8 @@ tables:
         expect: { equal: { $.exists: false } }
     columns: [case, key, fail, shown]
     rows:
-      - ["mcp-43-body", "body", "token-echo", "zest: signing in to s: the token request was answered HTTP 500 Internal Server Error\n"]
-      - ["mcp-43-description", "description", "token-refused", "zest: signing in to s: the token request was answered HTTP 400 Bad Request: invalid_grant secret …, code …, verifier …\n"]
+      - ["mcp-43-body", "body", "token-echo", "zest: signing in to s failed: the token request was answered HTTP 500 Internal Server Error\n"]
+      - ["mcp-43-description", "description", "token-refused", "zest: signing in to s failed: the token request was answered HTTP 400 Bad Request: invalid_grant secret …, code …, verifier …\n"]
 
   - id: mcp-44-notification-answers
     name: "a remote server connects and its tool runs whatever 2xx answer it gives a notification, which needs none: 202, 204, or 200 with no body and no Content-Type or with plain text"

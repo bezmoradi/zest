@@ -1301,13 +1301,19 @@ scenarios:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is \"…@127.0.0.1:9\"; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"\n" }
           excludes: { $.stderr_text: "secret-${run.id}" }
-      - id: unreachable
+      - id: query-variable
         do: zest.run
         with: { command: otel-print-off, args: ["Endpoint otel14-${run.id}"], env: { ZEST_HOME: "${state}/otel14-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/otel14?token=secret-${run.id}" } }
         expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_ENDPOINT must not have a query or fragment; its value isn't shown, since it may hold a credential\n" }
+          excludes: { $.stderr_text: "secret-${run.id}" }
+      - id: unreachable
+        do: zest.run
+        with: { command: otel-print-off, args: ["Endpoint otel14-${run.id}"], env: { ZEST_HOME: "${state}/otel14-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/otel14" } }
+        expect:
           equal: { $.exit_code: 0 }
           contains: { $.stderr_text: "sending telemetry to http://127.0.0.1:9/otel14/v1/" }
-          excludes: { $.stderr_text: "secret-${run.id}" }
       - id: query-config
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/otel14-${run.id}-query/config.toml", "schema_version = 1\n\n[telemetry]\nendpoint = \"https://127.0.0.1:1/x?token=secret-${run.id}\"\n"] }

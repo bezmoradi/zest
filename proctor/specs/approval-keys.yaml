@@ -2161,7 +2161,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["To add or remove a rule, send /permissions again once the run is over;", "Run this command?", "n or Esc deny"] }
+          contains: { $.stdout_text: ["Add or remove a rule here once the run ends, or with zest permissions add\n    and remove; a change made to the config file by hand applies after /reload.\n", "Run this command?", "n or Esc deny"] }
           excludes: { $.stdout_text: ["panel below", "your text:"] }
       - id: nothing-ran
         do: files.read
