@@ -567,6 +567,9 @@ func (m *model) checkReady() tea.Cmd {
 		return nil
 	}
 	m.ready = true
+	if welcomed := m.cfg.Welcomed; welcomed != nil {
+		m.printed = append(m.printed, func() string { return welcomed.render(m.width, m.th) })
+	}
 	m.commitHeader()
 	return tea.Batch(m.openSession(openFirst, "", m.sessions.Open), m.loadHistory())
 }

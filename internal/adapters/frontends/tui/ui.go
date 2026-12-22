@@ -85,6 +85,7 @@ type Config struct {
 	Clean         bool
 	ConfigFile    string
 	ExportFolder  string
+	Welcomed      *Welcomed
 	Notices       []string
 	Prompt        string
 	Kill          func()

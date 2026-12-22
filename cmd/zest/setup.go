@@ -60,38 +60,39 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 					err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
 				}
 			}()
-			*exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone)
+			_, *exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone)
 			return err
 		},
 	}
 }
 
-func offerSetup(ctx context.Context, configFile string, cfg configs.Config, in, out *os.File) (configs.Config, int, error) {
+func offerSetup(ctx context.Context, configFile string, cfg configs.Config, in, out *os.File) (configs.Config, *tui.Welcomed, int, error) {
 	sources := newKeySources(cfg)
 	if _, err := keyservices.Writer(sources.configured, sources.writers()); err != nil {
-		return cfg, agentdomain.ExitSuccess, nil
+		return cfg, nil, agentdomain.ExitSuccess, nil
 	}
 	if _, err := sources.selectStore(ctx, cfg); !errors.Is(err, keydomain.ErrKeyMissing) {
-		return cfg, agentdomain.ExitSuccess, nil
+		return cfg, nil, agentdomain.ExitSuccess, nil
 	}
-	if code, err := runWelcome(ctx, cfg, configSources(configFile), in, out, setupSettings); err != nil {
-		return cfg, code, err
+	welcomed, code, err := runWelcome(ctx, cfg, configSources(configFile), in, out, setupSettings)
+	if err != nil {
+		return cfg, nil, code, err
 	}
 	fresh, err := loadConfig(configFile)
 	if err != nil {
-		return cfg, agentdomain.ExitUsage, err
+		return cfg, nil, agentdomain.ExitUsage, err
 	}
-	return fresh, agentdomain.ExitSuccess, nil
+	return fresh, welcomed, agentdomain.ExitSuccess, nil
 }
 
-func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in, out *os.File, closing string) (int, error) {
+func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in, out *os.File, closing string) (*tui.Welcomed, int, error) {
 	theme, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme)
 	if err != nil {
-		return agentdomain.ExitUsage, err
+		return nil, agentdomain.ExitUsage, err
 	}
 	providers, err := welcomeProviders(ctx, cfg, src)
 	if err != nil {
-		return agentdomain.ExitUsage, err
+		return nil, agentdomain.ExitUsage, err
 	}
 	welcomeConfig := tui.WelcomeConfig{
 		In:        in,
@@ -109,16 +110,19 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		},
 		Closing: closing,
 	}
+	var welcomed *tui.Welcomed
 	err = withTerminalModes(func() error {
-		return tui.Welcome(ctx, welcomeConfig)
+		var err error
+		welcomed, err = tui.Welcome(ctx, welcomeConfig)
+		return err
 	})
 	switch {
 	case errors.Is(err, tui.ErrWelcomeStopped):
-		return agentdomain.ExitInterrupted, err
+		return nil, agentdomain.ExitInterrupted, err
 	case err != nil:
-		return configWriteExit(err), err
+		return nil, configWriteExit(err), err
 	}
-	return agentdomain.ExitSuccess, nil
+	return welcomed, agentdomain.ExitSuccess, nil
 }
 
 func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sources) ([]tui.WelcomeProvider, error) {

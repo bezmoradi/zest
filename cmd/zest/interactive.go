@@ -73,7 +73,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	cfg, code, err = offerSetup(ctx, opts.config, cfg, in, out)
+	cfg, welcomed, code, err := offerSetup(ctx, opts.config, cfg, in, out)
 	if err != nil {
 		return code, err
 	}
@@ -254,6 +254,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Clean:         opts.clean,
 		ConfigFile:    cfg.Paths.UserConfig(),
 		ExportFolder:  cfg.Paths.Exports(),
+		Welcomed:      welcomed,
 		Notices:       notices,
 		Prompt:        prompt,
 		Kill:          kills.fire,

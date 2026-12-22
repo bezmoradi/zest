@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- After a first run's welcome screen, resizing the window keeps what the welcome screen settled, such as a key Zest couldn't check or that no spending limit is set; before, the resize printed only the session again and dropped it.
 - `Add an extension…` in `/extensions` checks `command_check`'s tool names when you enter them and keeps what you typed, and its hint names only tools `command_check` can have; before, it suggested `bash,read`, refused `read` only after you had accepted the doors, and started over. `zest extension add` also refuses such a name before it asks about the doors.
 - A very long command, such as one with 100,000 arguments, is checked in seconds; before, Zest followed the links of every known folder again for each of its words, which took about half a minute.
 - When Zest can't delete what a stopped undo snapshot left, `logs/zest.log` names the session and the reason; before, nothing did, since the run it belonged to had already ended.

@@ -1140,3 +1140,71 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key\n" }
           matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n(?:[^W]|W[^e])*' }
+  - id: wl-14-resize-keeps-the-welcome
+    name: "after the welcome screen of a first run, resizing the window in the session prints what the welcome screen settled again, above the session's version line, with every startup notice below it, such as the warning that Zest runs commands with your account's permissions"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-nokey", "w14-${run.id}", "100", "40", "wl14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Anthropic\n    OpenAI\n"] }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: ["type", "w14-${run.id}", "proctor-welcome-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› 3 Claude Opus 5.5"] }
+      - id: keep-model
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: session
+        do: zest.run
+        with: { command: tmux-screen, args: ["w14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.5 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }
+      - id: narrower
+        do: zest.run
+        with: { command: tmux, args: ["resize", "w14-${run.id}", "70", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: printed-again
+        do: zest.run
+        with: { command: tmux-history, args: ["w14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.5 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest runs commands and edits files with the permissions of your\n  operating-system account.", "\n! using the API endpoint ", "\n! /allowlist-defaults offers "] }

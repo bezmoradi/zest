@@ -110,12 +110,21 @@ type welcome struct {
 	th            theme
 }
 
-func Welcome(ctx context.Context, cfg WelcomeConfig) error {
+type Welcomed struct {
+	screen *welcome
+}
+
+func (d *Welcomed) render(width int, th theme) string {
+	d.screen.width, d.screen.th = width, th
+	return strings.TrimSuffix(strings.Join(d.screen.lines(), "\n"), "\n")
+}
+
+func Welcome(ctx context.Context, cfg WelcomeConfig) (*Welcomed, error) {
 	if cfg.Sanitizer == nil {
-		return errors.New("tui: no sanitizer")
+		return nil, errors.New("tui: no sanitizer")
 	}
 	if len(cfg.Providers) == 0 {
-		return errors.New("tui: no providers to choose from")
+		return nil, errors.New("tui: no providers to choose from")
 	}
 	if cfg.Theme.name == "" {
 		cfg.Theme = DefaultTheme()
@@ -151,13 +160,13 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) error {
 	close(watchDone)
 	switch {
 	case runErr != nil:
-		return fmt.Errorf("the welcome screen: %w", runErr)
+		return nil, fmt.Errorf("the welcome screen: %w", runErr)
 	case w.err != nil:
-		return w.err
+		return nil, w.err
 	case w.stopped:
-		return ErrWelcomeStopped
+		return nil, ErrWelcomeStopped
 	}
-	return nil
+	return &Welcomed{screen: w}, nil
 }
 
 func (w *welcome) provider() WelcomeProvider {
