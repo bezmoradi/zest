@@ -14,7 +14,9 @@ drivers:
   zest:
     official: cli
     policy:
-      defaults: { env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL] }
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         version:
           program: zest
@@ -332,7 +334,7 @@ drivers:
               case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
               z=$(command -v zest); h="$PWD/$1"; k="$h/.config/zest"; if [ "$(uname -s)" = Darwin ]; then k="$h/.zest"; fi;
               mkdir -p "$k" "$h/work"; echo proctor-dummy-key-not-a-secret >"$k/api-key"; cd "$h/work";
-              exec env -i HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
+              exec env -i GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM" HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
             - print-cron
           kind: act
           targets: [model]
@@ -2885,7 +2887,6 @@ drivers:
           timeout: 30s
           fixed_env:
             HOME: "${instance.dir}/run/home"
-            GIT_CONFIG_NOSYSTEM: "1"
             GIT_CONFIG_GLOBAL: /dev/null
             PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         git-at:
@@ -2910,7 +2911,6 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
             GIT_AUTHOR_NAME: Proctor
             GIT_AUTHOR_EMAIL: proctor@example.invalid
             GIT_COMMITTER_NAME: Proctor
@@ -2944,7 +2944,6 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
             PATH: "${instance.dir}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
             TERM: xterm-256color
         ui-notify:
           program: sh
@@ -3000,7 +2999,6 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            GIT_CONFIG_NOSYSTEM: "1"
         notify-term:
           program: pkill
           args: [-TERM, -f]

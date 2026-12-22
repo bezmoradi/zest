@@ -415,7 +415,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "GIT_CONFIG_GLOBAL=prc06-${run.id}/gitconfig git credential fill <prc06-${run.id}/question" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "[ \"$GIT_CONFIG_NOSYSTEM\" = 1 ] || { echo the system git configuration is in reach; exit 9; }; export GIT_CONFIG_GLOBAL=prc06-${run.id}/gitconfig; [ \"$(git config --get-all credential.helper)\" = \"$(git config --file prc06-${run.id}/gitconfig --get-all credential.helper)\" ] || { echo another credential helper is configured; exit 9; }; git credential fill <prc06-${run.id}/question" } } } }
             - { anthropic: { text: "The helper waited for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
