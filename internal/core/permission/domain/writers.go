@@ -137,6 +137,6 @@ func writtenBy(name string, given arguments) []string {
 
 func inPlace(name string, args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return shortFlag(a, 'i', inPlaceValues[name]) || name == "sed" && shortened(a, "--in-place")
+		return shortFlag(a, 'i', inPlaceValues[name]) || name == "sed" && (shortFlag(a, 'I', inPlaceValues[name]) || shortened(a, "--in-place"))
 	})
 }

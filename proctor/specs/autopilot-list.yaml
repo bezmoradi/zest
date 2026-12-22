@@ -4759,6 +4759,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-26; ./bin/git config \"$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-27; ./bin/git config branch.$NOTHING.remote" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-28; ./bin/git config \"branch.$NOTHING.remote\" origin" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-29; ./bin/sed -I '' s/a/b/ ~/.zz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-30; ./bin/sed -nI.bak s/a/b/ ~/.zz" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout main" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout -b new origin/main" } } }
@@ -4834,9 +4836,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[25].is_error": true
             "$.entries[1].body.messages[2].content[26].is_error": true
             "$.entries[1].body.messages[2].content[27].is_error": true
+            "$.entries[1].body.messages[2].content[28].is_error": true
+            "$.entries[1].body.messages[2].content[29].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[28].is_error"
-            - "$.entries[1].body.messages[2].content[29].is_error"
             - "$.entries[1].body.messages[2].content[30].is_error"
             - "$.entries[1].body.messages[2].content[31].is_error"
             - "$.entries[1].body.messages[2].content[32].is_error"
@@ -4855,6 +4857,8 @@ scenarios:
             - "$.entries[1].body.messages[2].content[45].is_error"
             - "$.entries[1].body.messages[2].content[46].is_error"
             - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }
