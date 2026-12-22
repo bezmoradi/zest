@@ -4307,7 +4307,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "s is off for" }
+          contains: { $.stdout_text: "s is off until" }
       - id: logout
         do: zest.run
         with: { command: mcp-cmd, args: [logout, s], env: { ZEST_HOME: "${state}/mcp76-${run.id}" } }
@@ -4319,7 +4319,7 @@ scenarios:
         on: zest
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: "s is off for" }
+          contains: { $.stdout_text: "s is off until" }
       - id: forgotten
         do: files.read
         with: { root: state, path: "mcp76-${run.id}/mcp-tokens.json", format: json }
