@@ -1614,6 +1614,59 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: oa-40-web-page-after-a-blank-start
+    name: "with OpenAI, a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, and each request is sent once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/oa40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 200, headers: { Content-Type: text/html }, text: "\n\n<html>First for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "  \t<html>Second for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "\uFEFF\r\n<html>Third for ${run.id}</html>\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: blank-line
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "First page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>First for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: space
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Second page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Second for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: byte-order-mark
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Third page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Third for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message

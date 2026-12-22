@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` of a rename that changes only letter case no longer deletes the file when no name in the project's top folder has a letter with a case, such as `2024/` or a Japanese name.
 - `zest config set shell.executable`, `zest config check` and `/settings` refuse a shell that lies inside the project without running it, as starting Zest does; before, they ran the project's program to ask for its bash version.
 - The undo of a folder a task renamed only in letter case, such as `docs` to `Docs`, finishes and gives the folder its old name on a disk that takes both for one name, also when an ignored file such as `.DS_Store` stays in it; before, it never finished.
+- A sign-in page or other web page answered in place of a model's reply is recognized also when it starts with a blank line, a space or a byte order mark; before, such a page still read as a dropped connection.
 
 ## Unreleased
 

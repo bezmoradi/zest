@@ -545,3 +545,43 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: err-40-web-page-after-a-blank-start
+    name: "a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, as one that starts with its first tag is, and each request is sent once"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { Content-Type: text/html }, text: "\n\n<html>First for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "  \t<html>Second for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "\uFEFF\r\n<html>Third for ${run.id}</html>\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: blank-line
+        do: zest.run
+        with: { command: print, args: ["First page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>First for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: space
+        do: zest.run
+        with: { command: print, args: ["Second page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Second for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: byte-order-mark
+        do: zest.run
+        with: { command: print, args: ["Third page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Third for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
