@@ -41,7 +41,7 @@ func findSession(sessions sessionports.Sessions, opts options, cfg configs.Confi
 		return opened, agentdomain.ExitSuccess, nil
 	}
 	err = withRunnerHint(err, cfg)
-	if _, fixed := errors.AsType[*session.FixedSettingError](err); fixed || errors.Is(err, session.ErrInvalidID) || errors.Is(err, session.ErrNotFound) {
+	if _, fixed := errors.AsType[*session.FixedSettingError](err); fixed || errors.Is(err, session.ErrInvalidID) || errors.Is(err, session.ErrNotFound) || errors.Is(err, session.ErrNoneToContinue) {
 		return sessionports.Opened{}, agentdomain.ExitUsage, usageError{err.Error()}
 	}
 	return sessionports.Opened{}, agentdomain.ExitError, err

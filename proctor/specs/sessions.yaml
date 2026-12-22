@@ -696,3 +696,32 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ses-continue-nothing
+    name: "--continue in a folder with no session to continue is a usage error, exit code 2, naming the folder, and sends nothing to the model"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/scn-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--continue, "Never sent ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: no session to continue for /[^\n]+\n' }
+      - id: no-session-made
+        do: files.read
+        with: { root: state, path: "scn-${run.id}/logs/zest.log" }
+        expect: { excludes: { $.text: "session started" }, equal: { $.type: file } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }

@@ -34,7 +34,7 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 	if req.Continue {
 		latest, err := Latest(s.cfg.Store, req.Root)
 		if errors.Is(err, domain.ErrNotFound) {
-			return ports.Opened{}, fmt.Errorf("no session to continue for %s", req.Root)
+			return ports.Opened{}, fmt.Errorf("%w for %s", domain.ErrNoneToContinue, req.Root)
 		}
 		if err != nil {
 			return ports.Opened{}, err

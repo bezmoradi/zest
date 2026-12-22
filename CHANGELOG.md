@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** `--continue` in a folder with no session to continue exits 2, as `--resume` with an ID no session has does; before, it exited 1. A script that tells the two apart by the exit code should expect 2.
 - `/undo`'s refusal while a background command still runs names what stops it, such as `stop it with /shells stop bg6`, and every one when several run; before, it said to stop it in `/shells`, which only lists them.
 - A refused or failed call gives its reason once, in the terminal UI and under `--print`: `rejected: missing.txt does not exist; …` instead of `rejected: read refused: missing.txt does not exist; …`, and the same for `edit`, `search`, `skill`, `notes`, the background shell tools and a call to a broken MCP server. The model still gets the full text.
 - When several filters run on one call, only the first `⚑ filtered by` line names the saved original; before, each line did, as if the original were what the later filter had read.
