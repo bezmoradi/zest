@@ -2792,3 +2792,381 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "reviewer_adversarial_read_only"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[0].text": "<prompt>\nLook at the rules apo40\n</prompt>"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": ["<prompt>\n<", "<current-request>"]}}
+
+  - id: apo-41-pasted-block-in-export-and-editor
+    name: "a prompt that is a pasted mode block stays whole in /export, and in an editor in the replayed conversation and the session's title"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo41-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-4-${run.id}"}}, {"text": "One ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo41-${run.id}", "--output=jsonl", "<read-only-mode>\nPasted text one.\n</read-only-mode>"], "env": {"ZEST_HOME": "${state}/keys/apo41-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo41-${run.id}/open.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/list\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"as\": \"list\"}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\", \"replayFrom\": {\"type\": \"start\"}}}}, {\"wait\": {\"method\": \"session/update\", \"params.sessionId\": \"${sid}\", \"params.update.sessionUpdate\": \"replay_complete\"}}, {\"wait\": {\"id\": 3}}]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo41-${run.id}/open.json"}
+        expect: {"contains": {"$.text": "${sid}"}}
+      - id: editor
+        do: zest.run
+        with: {"command": "acp", "args": ["zest-home/keys/apo41-${run.id}/open.json", "acp"], "env": {"ZEST_HOME": "${state}/keys/apo41-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.list.result.sessions[0].title": "<read-only-mode>"}, "any": {"$.stdout_json.messages": [{"params.update.sessionUpdate": "user_message", "params.update.content[0].text": "<read-only-mode>\nPasted text one.\n</read-only-mode>"}]}, "absent": ["$.stdout_json.error"]}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo41-${run.id}", "160", "50", "apo41-${run.id}", "apo41-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo41-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: export
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo41-${run.id}", "/export talk.md"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo41-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo41-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exported
+        do: files.read
+        with: {"root": "project", "path": "apo41-${run.id}/talk.md"}
+        expect: {"contains": {"$.text": "## You\n\n<read-only-mode>\nPasted text one.\n</read-only-mode>"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0].text": "<read-only-mode>\nPasted text one.\n</read-only-mode>"}}
+
+  - id: apo-42-builder-without-its-start-refused
+    name: "a journal whose builder has no builder_started record can't be opened again, the reason names the record, and the file stays as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo42-${run.id}/sessions/20261201-100000-0000aa42.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20261201-100000-0000aa42\", \"created\": \"2026-12-01T10:00:00Z\", \"root\": \"/tmp\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"web_access\": false}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-12-01T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Build it\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-12-01T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"tool_call\", \"call_id\": \"toolu_a\", \"name\": \"build\", \"input\": \"{\\\"task\\\":\\\"x\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-12-01T10:00:03Z\", \"type\": \"tool_requested\", \"run_id\": \"r1\", \"call_id\": \"toolu_a\", \"tool\": \"build\", \"action\": {\"kind\": \"build\", \"question\": \"x\", \"tasks\": [{\"id\": \"t1\", \"task\": \"x\", \"done_when\": \"done\"}]}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-12-01T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"x\", \"agent\": \"builder\", \"parent_call_id\": \"toolu_a\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo42-${run.id}/sessions/20261201-100000-0000aa42.jsonl"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20261201-100000-0000aa42\", \"created\": \"2026-12-01T10:00:00Z\", \"root\": \"/tmp\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"web_access\": false}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-12-01T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Build it\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-12-01T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"tool_call\", \"call_id\": \"toolu_a\", \"name\": \"build\", \"input\": \"{\\\"task\\\":\\\"x\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-12-01T10:00:03Z\", \"type\": \"tool_requested\", \"run_id\": \"r1\", \"call_id\": \"toolu_a\", \"tool\": \"build\", \"action\": {\"kind\": \"build\", \"question\": \"x\", \"tasks\": [{\"id\": \"t1\", \"task\": \"x\", \"done_when\": \"done\"}]}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-12-01T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"x\", \"agent\": \"builder\", \"parent_call_id\": \"toolu_a\"}\n"}}
+      - id: resume
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo42-${run.id}", "--resume", "20261201-100000-0000aa42", "Go on"], "env": {"ZEST_HOME": "${state}/keys/apo42-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "the builder's records have no builder_started record"}}
+      - id: unchanged
+        do: files.read
+        with: {"root": "state", "path": "keys/apo42-${run.id}/sessions/20261201-100000-0000aa42.jsonl"}
+        expect: {"equal": {"$.text": "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20261201-100000-0000aa42\", \"created\": \"2026-12-01T10:00:00Z\", \"root\": \"/tmp\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"web_access\": false}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-12-01T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Build it\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-12-01T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"tool_call\", \"call_id\": \"toolu_a\", \"name\": \"build\", \"input\": \"{\\\"task\\\":\\\"x\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 1, \"output_tokens\": 1}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-12-01T10:00:03Z\", \"type\": \"tool_requested\", \"run_id\": \"r1\", \"call_id\": \"toolu_a\", \"tool\": \"build\", \"action\": {\"kind\": \"build\", \"question\": \"x\", \"tasks\": [{\"id\": \"t1\", \"task\": \"x\", \"done_when\": \"done\"}]}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-12-01T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"x\", \"agent\": \"builder\", \"parent_call_id\": \"toolu_a\"}\n"}}
+
+  - id: apo-43-compact-refused-twice
+    name: "when the API refuses the conversation again without its earlier thinking, /compact says so and names /new, and the conversation stays as it was"
+    steps:
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo43-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "apo43-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-5-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo43-${run.id}", "200", "50", "apo43-${run.id}", "apo43-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo43-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo43-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo43-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo43-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction request failed", "the conversation is unchanged", "sending it again fails the same way; start a new session (/new)", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo43-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-44-compact-on-a-full-disk
+    name: "when the disk is full as the API refuses earlier thinking during /compact, it ends with one error that says the session journal couldn't be recorded and how to go on, and nothing is sent again"
+    steps:
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo44-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "apo44-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-6-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"model": "claude-opus-5-5", "usage": {"input_tokens": 0, "output_tokens": 0, "iterations": [{"type": "compaction", "input_tokens": 200, "output_tokens": 90}]}, "stop_reason": "compaction", "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo44-${run.id}", "200", "50", "apo44-${run.id}", "apo44-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo44-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: exit-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo44-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: exit-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo44-${run.id}", "200", "50", "apo44-${run.id}", "apo44-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: leave
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo44-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: file
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo44-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: full
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-file-limit", "apo44-${run.id}", "200", "50", "apo44-${run.id}", "8", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: full-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo44-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["recording the session journal: ", "thinking_dropped", "zest --resume ${sid}", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["the compaction request failed", "writing output"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: apo-45-read-only-left-after-compaction-and-restart
+    name: "a session compacted in read-only mode and opened again, where read-only mode is turned off before the first prompt, says so in that prompt's message, since the summary may still name it, and only there"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-7-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"usage": {"input_tokens": 50, "output_tokens": 7, "iterations": [{"type": "compaction", "input_tokens": 160000, "output_tokens": 900}, {"type": "message", "input_tokens": 50, "output_tokens": 7}]}, "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-8-${run.id}"}}, {"text": "Answer three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-9-${run.id}"}}, {"text": "Answer four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo45-${run.id}", "--read-only", "First"], "env": {"ZEST_HOME": "${state}/keys/apo45-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo45-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/apo45-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo45-${run.id}", "160", "50", "apo45-${run.id}", "apo45-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: leave
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "/read-only off"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo45-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
+      - id: yes
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo45-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: yes-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: three
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo45-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: four
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "Fourth"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: four-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo45-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: four-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: said
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[3].body.messages[3].content[0].text": "Fourth"}, "contains": {"$.entries[2].body.messages[1].content[0].text": ["<read-only-mode>\nThe user turned read-only mode off before this prompt.", "Third"]}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo45-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
