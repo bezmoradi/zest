@@ -19,7 +19,7 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 		return nil
 	}
 	m.commitInfo([]span{{"sending the last request again", m.th.muted}})
-	m.refusalSaid = false
+	m.heldSaid = ""
 	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Retry(ctx)}
 	})

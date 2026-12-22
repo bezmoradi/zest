@@ -26,6 +26,7 @@ func (r *Runner) SetModel(_ context.Context, model string) error {
 	}
 	r.cfg.Model = model
 	r.priceNoticeShown = false
+	r.noLongerFits = false
 	return nil
 }
 

@@ -60,7 +60,7 @@ func (m *model) onSkillFailed(msg skillFailedMsg) tea.Cmd {
 	if errors.Is(msg.err, context.Canceled) {
 		end.Reason = agentdomain.EndCancelled
 	}
-	next := m.afterRun(false)
+	next := m.goOn(false, end.Reason != agentdomain.EndCancelled)
 	m.notifyRunEnd(end)
 	return tea.Batch(cmd, next)
 }

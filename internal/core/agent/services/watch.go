@@ -35,6 +35,12 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 }
 
 func (r *Runner) WakeRefusal() string {
+	r.mu.Lock()
+	noLongerFits := r.noLongerFits
+	r.mu.Unlock()
+	if noLongerFits {
+		return domain.WakeNoLongerFits
+	}
 	return r.lastMessageBudget().WakeRefusal()
 }
 

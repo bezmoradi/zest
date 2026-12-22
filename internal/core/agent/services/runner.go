@@ -170,6 +170,7 @@ type Runner struct {
 	lent             *domain.Budget
 	worked           atomic.Bool
 	denials          int
+	noLongerFits     bool
 }
 
 var (
@@ -309,6 +310,9 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 	}
 	r.setLastEnd(end)
 	r.denials = rn.noChannel
+	if end.Limit == domain.LimitRepeats && r.lent == nil {
+		rn.budget.StopForRepeats()
+	}
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.CheckFiles = rn.checkFiles
@@ -473,6 +477,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
+	rn.answerFits()
 	if resp.Usage.Compactions > 0 {
 		rn.startAt(resp.Message)
 	} else {

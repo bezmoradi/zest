@@ -71,6 +71,15 @@ func (r *Runner) setLastEnd(end domain.RunEnd) {
 	defer r.mu.Unlock()
 	r.lastEnd = end.Reason.String()
 	r.lastResendable = end.Resendable
+	if end.Reason == domain.EndContextLimit {
+		r.noLongerFits = true
+	}
+}
+
+func (r *Runner) answerFits() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noLongerFits = false
 }
 
 func (r *Runner) CanRetry() error {
@@ -229,7 +238,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.startAt(resp.Message)
 	rn.mu.Lock()
 	rn.contextUsed = 0
-	rn.lastEnd, rn.lastResendable = "", false
+	rn.lastEnd, rn.lastResendable, rn.noLongerFits = "", false, false
 	rn.mu.Unlock()
 	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {

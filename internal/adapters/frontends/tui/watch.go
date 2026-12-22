@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 )
 
@@ -17,7 +18,7 @@ func (m *model) listenWatch() tea.Cmd {
 		close(m.watchStop)
 		m.watchStop = nil
 	}
-	m.refusalSaid = false
+	m.heldSaid = ""
 	watch := m.session.Watch
 	if watch == nil {
 		return nil
@@ -49,10 +50,26 @@ func (m *model) wakeIfDue() tea.Cmd {
 	if !m.wakeDue() || m.wakeRefused() {
 		return nil
 	}
+	return m.wake()
+}
+
+func (m *model) wake() tea.Cmd {
 	runner := m.session.Runner
 	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Wake(ctx)}
 	})
+}
+
+func (m *model) goOn(finished, wake bool) tea.Cmd {
+	next := m.afterRun(finished)
+	switch {
+	case !m.wakeDue() || m.wakeRefused():
+		return next
+	case wake:
+		return tea.Batch(next, m.wake())
+	}
+	m.sayHeld(agentdomain.WakeAfterStop)
+	return next
 }
 
 func (m *model) wakeDue() bool {
@@ -62,9 +79,17 @@ func (m *model) wakeDue() bool {
 
 func (m *model) wakeRefused() bool {
 	refusal := m.session.Runner.WakeRefusal()
-	if refusal != "" && !m.refusalSaid {
-		m.refusalSaid = true
-		m.commitNotice(refusal)
+	if refusal == "" {
+		return false
 	}
-	return refusal != ""
+	m.sayHeld(refusal)
+	return true
+}
+
+func (m *model) sayHeld(why string) {
+	if m.heldSaid == why {
+		return
+	}
+	m.heldSaid = why
+	m.commitNotice(why)
 }
