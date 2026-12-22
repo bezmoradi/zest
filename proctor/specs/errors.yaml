@@ -688,3 +688,135 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", text_contains: "Go through the proxy for ${run.id}" }
         expect: { equal: { $.count: 0 } }
+
+  - id: err-11-proxy-unusable
+    name: "when the proxy the environment names has a host that isn't found, or is given as https and doesn't speak TLS, the error blames the proxy"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: plain-proxy
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${state}/err11-${run.id}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { port: { from: $.stdout_text, capture: 'listening on http://127\.0\.0\.1:([0-9]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: no-tls
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "No TLS for ${run.id}"], env: { ZEST_HOME: "${state}/err11-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "https://127.0.0.1:${port}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the proxy the environment names didn't answer with TLS; check whether its address starts with http or https\n" }
+      - id: no-host
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "No host for ${run.id}"], env: { ZEST_HOME: "${state}/err11-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "http://proxy-gone.invalid:3128" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: no host named proxy-gone.invalid was found, which is the proxy the environment names\n" }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "host for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-12-key-in-a-request-id
+    name: "a request ID that repeats the API key is redacted in the trace when the request succeeds too, with either provider"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err12-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err12-${run.id}-oa/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-config-written
+        do: files.read
+        with: { root: state, path: "err12-${run.id}-oa/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { headers: { request-id: "req-proctor-dummy-key-not-a-secret" }, anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream, x-request-id: "req-proctor-dummy-key-not-a-secret" }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Answered for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Answered for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":10}}}
+
+        expect: { equal: { $.active: true } }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: ["--trace", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/err12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: redacted
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "req-[redacted]"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: key-kept-out
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0\n" } }
+      - id: openai-run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "--trace", "--output", "jsonl", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/err12-${run.id}-oa" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)^\{[^\n]*"session_id":"[^"]+".*' }
+        save: { oasid: { from: $.stdout_text, capture: '"session_id":"([^"]+)"' } }
+      - id: openai-redacted
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "req-[redacted]"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: openai-key-kept-out
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Answer for ${run.id}" }
+        expect: { equal: { $.count: 2 } }

@@ -391,7 +391,7 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if printable(k) {
 		return m.promptLetter(stroke, k)
 	}
-	if a.held != nil && stroke == "enter" {
+	if a.held != nil && stroke == "enter" && !a.scrollsBy(a.held.Keystroke()) {
 		return m.answerHeld()
 	}
 	a.held = nil

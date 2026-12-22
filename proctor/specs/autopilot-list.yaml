@@ -1758,6 +1758,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].is_error": true
             "$.entries[1].body.messages[2].content[3].is_error": true
             "$.entries[1].body.messages[2].content[4].is_error": true
+          contains: { "$.entries[1].body.messages[2].content[0].content": "an edit of a secret-looking file: ro.env; a read-only file, which the edit replaces anyway, and nobody could approve it" }
 
   - id: al-35-downloads-run-in-place-ask
     name: "under --autopilot source and . given a script Zest can't read, and an interpreter that reads its program from a pipe, a here-document that expands a $(…), <(…) or a $(…) that downloads ask and don't run, while a script file, a -c or -e program reading a pipe, a module and a data argument run"

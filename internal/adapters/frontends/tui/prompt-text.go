@@ -68,12 +68,20 @@ func (a *pendingApproval) scrollsBy(stroke string) bool {
 	return a.kind != promptQuestion && (stroke == "j" || stroke == "k" || stroke == "space")
 }
 
+func (a *pendingApproval) repeats(stroke string) bool {
+	return a.scrollsBy(stroke) || a.always != nil && stroke == "p"
+}
+
 func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a := m.approval
+	var repeated tea.Cmd
 	if held := a.held; held != nil {
 		a.held = nil
-		if held.Keystroke() != stroke || !a.scrollsBy(stroke) {
+		switch before := held.Keystroke(); {
+		case before == "space" && !a.scrollsBy(before), before != stroke && before != "space", before == stroke && !a.repeats(stroke):
 			return m.takeText(held.Text + k.Text)
+		case before == stroke && !a.scrollsBy(stroke):
+			repeated = m.promptAction(stroke)
 		}
 	}
 	pause := letterPause
@@ -89,7 +97,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a.held = &k
 	m.letterGen++
 	gen := m.letterGen
-	return tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} })
+	return tea.Batch(repeated, tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} }))
 }
 
 func (m *model) heldKeys() []span {
@@ -208,9 +216,10 @@ func (m *model) onLetter(gen int) tea.Cmd {
 }
 
 func (m *model) answerHeld() tea.Cmd {
-	stroke := m.approval.held.Keystroke()
-	m.approval.held = nil
-	if m.approval.scrollsBy(stroke) {
+	a := m.approval
+	stroke := a.held.Keystroke()
+	a.held = nil
+	if a.heldDoes == "" {
 		return nil
 	}
 	return m.promptAction(stroke)

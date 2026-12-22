@@ -2817,14 +2817,14 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY="$${TESTED_HTTPS_PROXY-http://127.0.0.1:9}"; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 170s
           env: [NO_PROXY]
-          step_env: [ZEST_HOME, TESTED_OPENAI_BASE_URL]
+          step_env: [ZEST_HOME, TESTED_OPENAI_BASE_URL, TESTED_HTTPS_PROXY]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret

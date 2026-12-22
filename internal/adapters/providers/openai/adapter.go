@@ -203,6 +203,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
 		r := a.attempt(ctx, reqCtx, model, body, key, onText, t)
+		r.resp.RequestID = key.Redact(r.resp.RequestID)
 		if r.err != nil {
 			r.err.Message, r.err.RequestID = key.Redact(r.err.Message), key.Redact(r.err.RequestID)
 		}

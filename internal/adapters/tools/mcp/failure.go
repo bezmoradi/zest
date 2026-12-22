@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -56,17 +57,47 @@ func (e shownError) Unwrap() error {
 	return e.err
 }
 
-func throughProxy(post *url.Error) bool {
+type plainError struct {
+	err     error
+	address string
+}
+
+func (e plainError) Error() string {
+	address := e.address
+	if sent, ok := errors.AsType[*url.Error](e.err); ok {
+		address = sent.URL
+	}
+	return plain(e.err, address)
+}
+
+func (e plainError) Unwrap() error {
+	return e.err
+}
+
+func proxyFailure(post *url.Error) (string, bool) {
 	op, ok := errors.AsType[*net.OpError](post)
-	return ok && op.Op == "proxyconnect"
+	if !ok || op.Op != "proxyconnect" {
+		return "", false
+	}
+	if dns, isDNS := errors.AsType[*net.DNSError](op); isDNS {
+		return fmt.Sprintf("its host %s wasn't found", dns.Name), true
+	}
+	if _, isRecord := errors.AsType[tls.RecordHeaderError](op); isRecord {
+		return "it didn't answer with TLS", true
+	}
+	if errors.Is(op, syscall.ECONNREFUSED) {
+		return "nothing is listening there", true
+	}
+	return op.Err.Error(), true
 }
 
 func plain(err error, address string) string {
 	if post, ok := requestFailure(err, address); ok {
 		shown := conversation.ShownURL(address)
+		if problem, viaProxy := proxyFailure(post); viaProxy {
+			return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, problem)
+		}
 		switch {
-		case throughProxy(post):
-			return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, innermost(post))
 		case errors.Is(post, syscall.ECONNREFUSED):
 			return "nothing is listening at " + shown
 		case unreachable(post):
@@ -84,13 +115,6 @@ func plain(err error, address string) string {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))
 	}
 	return shownError{err: err, address: address}.Error()
-}
-
-func innermost(err error) error {
-	for next := errors.Unwrap(err); next != nil; next = errors.Unwrap(err) {
-		err = next
-	}
-	return err
 }
 
 func answeredStatus(err error) (int, bool) {

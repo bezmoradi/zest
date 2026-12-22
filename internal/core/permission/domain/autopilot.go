@@ -7,6 +7,7 @@ import (
 )
 
 const (
+	detailSeparator     = "; "
 	autopilotAsks       = "autopilot asks: "
 	HoldUnreadable      = autopilotAsks + "can't read this command clearly"
 	HoldUnreadCommand   = autopilotAsks + "it runs a command Zest can't read"
@@ -92,7 +93,7 @@ func HoldOn(hold, subject string) string {
 }
 
 func AlsoReadOnly(hold string) string {
-	return hold + "; " + readOnlyFile
+	return hold + detailSeparator + readOnlyFile
 }
 
 func shown(words []string) string {
@@ -753,10 +754,15 @@ func PipeHold(calls []Call) string {
 }
 
 func AutopilotHold(detail string) (string, bool) {
-	for part := range strings.SplitSeq(detail, "; ") {
-		if strings.HasPrefix(part, autopilotAsks) {
-			return part, true
+	parts := strings.Split(detail, detailSeparator)
+	for i, part := range parts {
+		if !strings.HasPrefix(part, autopilotAsks) {
+			continue
 		}
+		if i+1 < len(parts) && parts[i+1] == readOnlyFile {
+			return AlsoReadOnly(part), true
+		}
+		return part, true
 	}
 	return "", false
 }
