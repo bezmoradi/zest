@@ -230,25 +230,14 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 		return p.commandHold(req.Shell, req.SessionRoot, 0)
 	case domain.ActionEdit:
-		if domain.GitRunsFile(req.Action.Edit.Path) || domain.GitRunsFile(req.Action.Edit.Target) {
-			return domain.HoldOn(domain.HoldEditGit, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
-		}
-		for _, path := range []string{req.Action.Edit.Path, req.Action.Edit.Target} {
-			if domain.HomeSettings(path, p.cfg.Places.Home) {
-				return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, p.cfg.Places.Home))
-			}
-		}
-		for _, path := range []string{req.Action.Edit.Path, req.Action.Edit.Target} {
-			if p.cfg.Places.OwnFolder(path) {
-				return domain.HoldOn(domain.HoldEditOwn, domain.Tilde(path, p.cfg.Places.Home))
-			}
-		}
-		if domain.SecretName(req.Action.Edit.Path) || domain.SecretName(req.Action.Edit.Target) {
-			return domain.HoldOn(domain.HoldEditSecret, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
-		}
-		if req.Action.Edit.ReadOnly {
+		hold := p.editHold(req)
+		switch {
+		case !req.Action.Edit.ReadOnly:
+			return hold
+		case hold == "":
 			return domain.HoldOn(domain.HoldEditReadOnly, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
+		return domain.AlsoReadOnly(hold)
 	case domain.ActionRead, domain.ActionSearch:
 		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
 			hold := domain.HoldReadSecret
@@ -257,6 +246,30 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 			}
 			return domain.HoldOn(hold, domain.ShownEditPath(req.Action.Read.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
+	}
+	return ""
+}
+
+func (p *Policy) editHold(req domain.ApprovalRequest) string {
+	edit := req.Action.Edit
+	home := p.cfg.Places.Home
+	shown := domain.ShownEditPath(edit.Path, req.SessionRoot, home)
+	paths := []string{edit.Path, edit.Target}
+	if slices.ContainsFunc(paths, domain.GitRunsFile) {
+		return domain.HoldOn(domain.HoldEditGit, shown)
+	}
+	for _, path := range paths {
+		if domain.HomeSettings(path, home) {
+			return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, home))
+		}
+	}
+	for _, path := range paths {
+		if p.cfg.Places.OwnFolder(path) {
+			return domain.HoldOn(domain.HoldEditOwn, domain.Tilde(path, home))
+		}
+	}
+	if slices.ContainsFunc(paths, domain.SecretName) {
+		return domain.HoldOn(domain.HoldEditSecret, shown)
 	}
 	return ""
 }

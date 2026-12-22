@@ -88,6 +88,10 @@ func HoldOn(hold, subject string) string {
 	return hold + ": " + subject
 }
 
+func AlsoReadOnly(hold string) string {
+	return hold + "; " + readOnlyFile
+}
+
 func shown(words []string) string {
 	out := make([]string, len(words))
 	for i, w := range words {

@@ -1674,3 +1674,87 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].is_error": true
           absent:
             - "$.entries[1].body.messages[2].content[3].is_error"
+
+  - id: al-34-autopilot-names-both-reasons
+    name: "under --autopilot an edit of a read-only file that asks for another reason names both, a secret-looking file, a git hook and a home settings file alike, and a file that is only read-only or only secret-looking names its one reason"
+    steps:
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al34-${run.id}/work/ro.env", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-secret
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/al34-${run.id}/work/ro.env", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al34-${run.id}/work/.git/hooks/pre-commit", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-hook
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/al34-${run.id}/work/.git/hooks/pre-commit", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al34-${run.id}/home/.zshrc", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-home
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/al34-${run.id}/home/.zshrc", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al34-${run.id}/work/plain.txt", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-plain
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/al34-${run.id}/work/plain.txt", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al34-${run.id}/work/rw.env", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: { path: "ro.env", old_text: "locked", new_text: "opened" } } }
+                  - { tool_use: { name: edit, input: { path: ".git/hooks/pre-commit", old_text: "locked", new_text: "opened" } } }
+                  - { tool_use: { name: edit, input: { path: "../home/.zshrc", old_text: "locked", new_text: "opened" } } }
+                  - { tool_use: { name: edit, input: { path: "plain.txt", old_text: "locked", new_text: "opened" } } }
+                  - { tool_use: { name: edit, input: { path: "rw.env", old_text: "locked", new_text: "opened" } } }
+            - { anthropic: { text: "Locked edits for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al34-${run.id}", work, "Edit locked files for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Locked edits for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: an edit of a secret-looking file: ro.env; a read-only file, which the edit replaces anyway; approval is unavailable"
+              - "autopilot asks: an edit of a git hook or a repository's git config: .git/hooks/pre-commit; a read-only file, which the edit replaces anyway; approval is unavailable"
+              - "autopilot asks: an edit of a settings file in your home folder: ~/.zshrc; a read-only file, which the edit replaces anyway; approval is unavailable"
+              - "autopilot asks: an edit of a read-only file, which the edit replaces anyway: plain.txt; approval is unavailable"
+              - "autopilot asks: an edit of a secret-looking file: rw.env; approval is unavailable"
+      - id: secret-kept
+        do: files.read
+        with: { root: project, path: "al34-${run.id}/work/ro.env" }
+        expect: { equal: { $.text: "locked\n" } }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
