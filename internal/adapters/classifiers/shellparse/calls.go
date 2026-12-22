@@ -103,25 +103,32 @@ func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet
 }
 
 func (w *walker) walk(file *syntax.File) {
-	w.unused = replacedUnused(file, w.script.Text)
+	if w.script.Functions == nil {
+		w.unused = w.replacedUnused(file, w.script.Text)
+	}
 	for w.learned = true; w.learned && !w.effort.Spent(); {
 		w.learned = false
 		w.pass(file)
 	}
 }
 
-func replacedUnused(file *syntax.File, text string) map[*syntax.FuncDecl]bool {
+func (w *walker) replacedUnused(file *syntax.File, text string) map[*syntax.FuncDecl]bool {
 	out, last := map[*syntax.FuncDecl]bool{}, map[string]*syntax.FuncDecl{}
 	for _, s := range file.Stmts {
 		f, ok := s.Cmd.(*syntax.FuncDecl)
-		if !ok || f.Name == nil {
+		if !ok || f.Name == nil || s.Background || s.Coprocess {
 			continue
 		}
 		name := f.Name.Value
-		if before := last[name]; before != nil && !strings.Contains(text[before.Name.End().Offset():f.Name.Pos().Offset()], name) {
-			out[before] = true
+		first, seen := last[name]
+		if !seen {
+			last[name] = f
+			continue
 		}
-		last[name] = f
+		if first != nil && w.effort.Spend(1+int(f.Pos().Offset())/bytesPerStep) && strings.Count(text[:f.Name.Pos().Offset()], name) == 1 {
+			out[first] = true
+		}
+		last[name] = nil
 	}
 	return out
 }
