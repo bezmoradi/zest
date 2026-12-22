@@ -20,6 +20,16 @@ type spelling struct {
 	names   map[string]bool
 }
 
+func folded(name string) string {
+	return strings.Map(func(c rune) rune {
+		least := c
+		for next := unicode.SimpleFold(c); next != c; next = unicode.SimpleFold(next) {
+			least = min(least, next)
+		}
+		return least
+	}, name)
+}
+
 func otherCase(name string) string {
 	return strings.Map(func(c rune) rune {
 		if unicode.IsUpper(c) {

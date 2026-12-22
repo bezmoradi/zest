@@ -414,27 +414,49 @@ const (
 )
 
 func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
+	names, _, err := r.changed(ctx, from, to)
+	return names, err
+}
+
+func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string) (string, error) {
+	changed, g, err := r.changed(ctx, from, to)
+	if err != nil {
+		return "", err
+	}
+	keys := make(map[string]bool, len(changed))
+	for _, name := range changed {
+		keys[g.key(name)] = true
+	}
+	for _, name := range names {
+		if keys[g.key(name)] {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
+func (r *Repo) changed(ctx context.Context, from, to string) ([]string, *git, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	older, err := r.layoutOf(ctx, g, from)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	newer, err := r.layoutOf(ctx, g, to)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	changes, err := r.diff(ctx, g, older, newer)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return slices.Sorted(maps.Keys(changes)), nil
+	return slices.Sorted(maps.Keys(changes)), g, nil
 }
 
 func (r *Repo) LeftOut() []string {

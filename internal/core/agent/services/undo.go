@@ -117,16 +117,11 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	if err != nil {
 		return err
 	}
-	changed, err := r.deps.Snapshots.Changed(ctx, running.Before, now)
-	if err != nil {
+	name, err := r.deps.Snapshots.ChangedAmong(ctx, running.Before, now, slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts))
+	if err != nil || name == "" {
 		return err
 	}
-	for _, name := range slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts) {
-		if slices.Contains(changed, name) {
-			return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + name + ", which the task before it changed too"}
-		}
-	}
-	return nil
+	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + name + ", which the task before it changed too"}
 }
 
 func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {

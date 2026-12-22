@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -77,9 +78,12 @@ func inBoth(ctx context.Context, g *git, name string, from, to *layout, appeared
 }
 
 type undoWork struct {
+	git    *git
 	plan   domain.UndoPlan
 	paths  map[string]domain.PathChange
 	since  map[string]bool
+	listed map[string]bool
+	made   map[string]bool
 	before *layout
 	after  *layout
 	now    *layout
@@ -97,8 +101,7 @@ func (w *undoWork) unlistedReplacement(p *project, name string) (bool, error) {
 	if err != nil || above == "" {
 		return false, err
 	}
-	_, listed := w.paths[above]
-	return !listed, nil
+	return !w.listed[w.git.key(above)], nil
 }
 
 func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
@@ -131,7 +134,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{paths: map[string]domain.PathChange{}, since: map[string]bool{}}
+	w := &undoWork{git: g, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -153,16 +156,22 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	}
 	for name, c := range changed {
 		w.paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
+		w.listed[g.key(name)] = true
+		w.made[g.key(name)] = w.made[g.key(name)] || c.oldMode == absent
 	}
 	for name := range drifted {
 		if !domain.IsFolder(name) && !snap.hidden[name] {
-			w.since[name] = true
+			w.since[g.key(name)] = true
 		}
 	}
 	if err := w.compareFolders(p); err != nil {
 		return nil, err
 	}
-	w.plan = domain.PlanUndo(target, w.paths, w.since)
+	since := map[string]bool{}
+	for name := range w.paths {
+		since[name] = w.since[g.key(name)]
+	}
+	w.plan = domain.PlanUndo(target, w.paths, since)
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
@@ -178,7 +187,7 @@ func (w *undoWork) compareFolders(p *project) error {
 				return err
 			}
 			if state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
-				w.since[name] = true
+				w.since[w.git.key(name)] = true
 			}
 			continue
 		}
@@ -186,8 +195,14 @@ func (w *undoWork) compareFolders(p *project) error {
 		if err != nil {
 			return err
 		}
-		if _, listed := w.paths[above]; above != "" && (!listed || w.since[above]) {
-			w.since[name] = true
+		if key := w.git.key(above); above != "" && (!w.listed[key] || w.since[key]) {
+			w.since[w.git.key(name)] = true
+			continue
+		}
+		if back, err := w.reappeared(p, name); err != nil {
+			return err
+		} else if back {
+			w.since[w.git.key(name)] = true
 		}
 	}
 	for name := range w.before.folders {
@@ -200,10 +215,24 @@ func (w *undoWork) compareFolders(p *project) error {
 		}
 		if state.kind == folderReal && state.mode != w.before.modes.of(name) {
 			w.paths[name] = domain.PathChange{}
-			w.since[name] = w.now.has(name)
+			w.since[w.git.key(name)] = w.now.has(name)
 		}
 	}
 	return nil
+}
+
+func (w *undoWork) reappeared(p *project, name string) (bool, error) {
+	if !w.git.foldsCase || !w.paths[name].NowAbsent || w.made[w.git.key(name)] {
+		return false, nil
+	}
+	_, err := p.root.Lstat(localPath(name))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", name, err)
+	}
+	return true, nil
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) (domain.UndoRecord, error) {

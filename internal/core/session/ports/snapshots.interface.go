@@ -11,6 +11,7 @@ type Snapshots interface {
 	Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error)
 	Undo(ctx context.Context, plan domain.UndoPlan, overwrite bool) (domain.UndoRecord, error)
 	Changed(ctx context.Context, from, to string) ([]string, error)
+	ChangedAmong(ctx context.Context, from, to string, names []string) (string, error)
 	Diff(ctx context.Context, from, to, path string) (string, error)
 	NotCovered(ctx context.Context, target domain.Undoable) ([]string, error)
 	Repository(ctx context.Context) (string, error)
