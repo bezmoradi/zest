@@ -546,6 +546,7 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 }
 
 func shortFlag(arg string, flag byte, takeValue string) bool {
+	arg = opening(arg)
 	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
 		return false
 	}
@@ -553,7 +554,7 @@ func shortFlag(arg string, flag byte, takeValue string) bool {
 		if arg[i] == flag {
 			return true
 		}
-		if strings.IndexByte(takeValue, arg[i]) >= 0 {
+		if strings.IndexByte(takeValue, arg[i]) >= 0 || strings.IndexByte(expansionChars, arg[i]) >= 0 {
 			break
 		}
 	}
@@ -590,7 +591,7 @@ func publishHold(name string, call Call) string {
 
 func ddHold(words []string) string {
 	for _, a := range words[1:] {
-		value, ok := strings.CutPrefix(Written(a), "of=")
+		value, ok := strings.CutPrefix(opening(a), "of=")
 		if !ok {
 			continue
 		}

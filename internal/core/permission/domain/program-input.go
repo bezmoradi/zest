@@ -136,7 +136,7 @@ func (c Call) runByUV() bool {
 }
 
 func isWebAddress(word string) bool {
-	address := strings.TrimPrefix(strings.ToLower(Written(word)), "git+")
+	address := strings.TrimPrefix(strings.ToLower(opening(word)), "git+")
 	return strings.HasPrefix(address, "https://") || strings.HasPrefix(address, "http://")
 }
 

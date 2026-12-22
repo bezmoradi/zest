@@ -104,6 +104,7 @@ const (
 	addedMark  = unreadMark + "\x01"
 
 	escapedInQuotes = "$`\"\\"
+	expansionChars  = "$`{\"'\\"
 )
 
 func UnreadWord(written string) string {
@@ -127,6 +128,20 @@ func Written(word string) string {
 		return word[len(addedMark):]
 	}
 	return strings.TrimPrefix(word, unreadMark)
+}
+
+func opening(word string) string {
+	if !Unread(word) {
+		return word
+	}
+	word = Written(word)
+	for {
+		rest := strings.TrimPrefix(word, "$")
+		if rest == "" || rest[0] != '"' && rest[0] != '\'' {
+			return word
+		}
+		word = rest[1:]
+	}
 }
 
 func Spelled(word string) string {

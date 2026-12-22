@@ -66,7 +66,7 @@ func gitOutputs(sub string, given gitWords) []string {
 
 func gitSettingHold(option gitOption) string {
 	setting := option.value
-	key, value, _ := strings.Cut(strings.TrimLeft(Written(setting), `"'`), "=")
+	key, value, _ := strings.Cut(opening(setting), "=")
 	key = strings.ToLower(key)
 	section, _, _ := strings.Cut(key, ".")
 	if slices.Contains(gitPlainSections, section) {
