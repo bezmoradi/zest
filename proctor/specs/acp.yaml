@@ -3966,3 +3966,52 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+  - id: acp-85-cancelled-start-stops-its-servers
+    name: "$/cancel_request for a session/new that waits for a slow MCP server stops that server at once, and the request ends as cancelled"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a85-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a85-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a85-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "slow", "command": "/bin/sh", "args": ["-c", "trap 'echo stopped >>\"$0\"; exit 0' TERM; echo begun >>\"$0\"; sleep 60 & wait", "${home}/server"]}]}}},
+              {"exists": "${home}/server"},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
+              {"wait": {"id": 2}, "as": "opened", "within_ms": 4000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a85-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a85-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.opened.error.code: -32800
+            $.stdout_json.got.opened.error.message: "Request cancelled: it was stopped before it finished"
+          absent: [$.stdout_json.error]
+      - id: server-stopped
+        do: files.read
+        with: { root: state, path: "a85-${run.id}/server" }
+        expect:
+          equal: { $.text: "begun\nstopped\n" }

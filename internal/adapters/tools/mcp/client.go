@@ -178,7 +178,7 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	if server.Command != "" {
 		transport = &watchedTransport{inner: transport, stray: stray}
 		stopWaiting := context.AfterFunc(start, func() {
-			if errors.Is(start.Err(), context.DeadlineExceeded) && cmd.Process != nil {
+			if cmd.Process != nil {
 				stray.leave(stopLeftovers(cmd.Process.Pid))
 			}
 		})

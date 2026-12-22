@@ -21,6 +21,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Telemetry variables are checked only when an endpoint is set, so `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` alone no longer stops Zest. An endpoint that comes from the environment is named at the start, and a failed export says what went wrong in plain words and, for a 401 or 403, which setting carries the key ([telemetry.md](docs/reference/telemetry.md)).
 - `--trace` ends with a line that names the trace file and says it holds your prompts and file contents.
 - When `/review` refuses a repository with a git filter, it no longer says to remove the filter, which for git-crypt would store the protected files as plain text.
+- In an editor, `$/cancel_request` for a session that waits for a slow MCP server stops the server and the request at once; before, both went on until the server's `start_timeout_seconds`.
 - An MCP server that prints a line of its own on standard output is said to have done that, not to have closed the connection, and a slow one names `start_timeout_seconds`; a server that never answers no longer holds up the start 5 seconds past its limit. A server whose connection broke says it is off until you start Zest again; before, it said only for the session, though `/new` doesn't start it ([mcp.md](docs/reference/mcp.md)).
 - Under autopilot, an MCP call that timed out asks when the model sends it again unchanged, since the server may have carried it out.
 - `zest mcp login` stops at the first failed sign-in and says why; before, it opened the browser a second time.

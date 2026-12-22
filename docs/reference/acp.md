@@ -152,6 +152,6 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | `-32603` | Something failed inside Zest: a session or the session list couldn't be read or written, a setting couldn't be changed or saved, a skill couldn't be started, or a run ended with an error before its prompt was taken. A run that ends with an error after that ends its turn with `stopReason` `error` and the same code in the `state_update`'s `error`. |
 | `-32002` | A session that isn't open on this connection, with its ID in `data.sessionId`. |
 | `-32022` | A protocol version below 2. |
-| `-32800` | A waiting prompt that `session/cancel`, `session/close` or `$/cancel_request` dropped, or a session that `$/cancel_request` stopped while it was opening, for example while `--isolate` downloads the image. |
+| `-32800` | A waiting prompt that `session/cancel`, `session/close` or `$/cancel_request` dropped, or a session that `$/cancel_request` stopped while it was opening, for example while `--isolate` downloads the image or an MCP server starts, which stops too. |
 
 No bad message ends the connection. When stdin closes, or on SIGTERM, Zest cancels every run and every request, stops the commands they started, closes the journals and the MCP servers, waits up to 5 seconds for a request that is still stopping, such as one whose image download ends, and exits 0.

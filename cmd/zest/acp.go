@@ -421,7 +421,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		client = connectServers(h.ctx, cfg, servers, h.sanitizer, nil)
+		if client, err = startServers(ctx, cfg, servers, h.sanitizer, nil); err != nil {
+			return acpWorkspace{}, err
+		}
 		notices = append(notices, mcpNotices(client)...)
 		if err := registerMCP(client, registry); err != nil {
 			closeMCP(ctx, client, h.logger)

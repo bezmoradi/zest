@@ -55,6 +55,17 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 	})
 }
 
+func startServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) (*mcp.Client, error) {
+	client := connectServers(ctx, cfg, servers, sanitizer, tracer)
+	if err := ctx.Err(); err != nil {
+		if cerr := client.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
+		}
+		return nil, err
+	}
+	return client, nil
+}
+
 func mcpNotices(client *mcp.Client) []string {
 	var notices []string
 	for _, state := range client.States() {
@@ -139,11 +150,8 @@ func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
 	if client != nil {
 		return client, nil, nil
 	}
-	client = connectMCP(ctx, u.cfg, u.sanitizer, u.tracer)
-	if err := ctx.Err(); err != nil {
-		if cerr := client.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
-		}
+	client, err := startServers(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer)
+	if err != nil {
 		return nil, nil, err
 	}
 	u.mu.Lock()
