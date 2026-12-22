@@ -237,9 +237,13 @@ var byteOrderMark = []byte("\ufeff")
 
 func decodeDoc(path string, data []byte) (map[string]any, error) {
 	var doc map[string]any
-	if err := toml.Unmarshal(bytes.TrimPrefix(data, byteOrderMark), &doc); err != nil {
+	data = bytes.TrimPrefix(data, byteOrderMark)
+	if err := toml.Unmarshal(data, &doc); err != nil {
 		if de, ok := errors.AsType[*toml.DecodeError](err); ok {
 			row, col := de.Position()
+			if key := tooLargeKey(data, de); key != "" {
+				return nil, userError(path, "line %d, column %d: %s is a number too large for any setting", row, col, key)
+			}
 			return nil, userError(path, "line %d, column %d: %s", row, col, de.Error())
 		}
 		return nil, userError(path, "%v", err)

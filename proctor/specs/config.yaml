@@ -1174,6 +1174,43 @@ scenarios:
         with: { root: state, path: "keys/cfg31-${run.id}/gone.toml" }
         expect: { equal: { $.exists: true } }
 
+  - id: cfg-32-number-too-large
+    name: "a whole number too large for 64 bits is refused with its line, its column and the name of its key, in a table, in an inline table and as a hexadecimal number"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: table
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c32-${run.id}-a/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 99999999999999999999\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inline
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c32-${run.id}-b/config.toml", "schema_version = 1\nui = { theme = \"default\", prompt_history = 0xffffffffffffffffff }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: table-refused
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c32-${run.id}-a" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/config\.toml: line 4, column 13: agent\.max_turns is a number too large for any setting\n' }
+      - id: inline-refused
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c32-${run.id}-b" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/config\.toml: line 2, column 44: ui\.prompt_history is a number too large for any setting\n' }
+      - id: table-kept
+        do: files.read
+        with: { root: state, path: "cfg/c32-${run.id}-a/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "99999999999999999999" } }
+      - id: inline-kept
+        do: files.read
+        with: { root: state, path: "cfg/c32-${run.id}-b/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "0xffffffffffffffffff" } }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request
