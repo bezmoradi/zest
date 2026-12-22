@@ -9,7 +9,12 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const betaToolChanges = "inline-tools-2026-09-15"
+const (
+	betaToolChanges = "inline-tools-2026-09-15"
+
+	toolAddition = "tool_addition"
+	toolRemoval  = "tool_removal"
+)
 
 var fixedToolModels = []string{"claude-mythos-preview", "claude-sonnet-5", "claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-6"}
 
@@ -25,19 +30,65 @@ type toolChange struct {
 
 type webPlan struct {
 	declared bool
+	recorded bool
 	after    map[int]bool
 }
 
+func readToolChanges(v jsontext.Value) []toolChange {
+	if v.Kind() != '[' {
+		return nil
+	}
+	var entries []jsontext.Value
+	if err := json.Unmarshal(v, &entries); err != nil {
+		return nil
+	}
+	changes := make([]toolChange, len(entries))
+	for i, entry := range entries {
+		if err := json.Unmarshal(entry, &changes[i]); err != nil {
+			changes[i] = toolChange{}
+		}
+	}
+	return changes
+}
+
+func recordedChanges(messages []domain.Message) []toolChange {
+	if len(messages) == 0 {
+		return nil
+	}
+	for _, b := range slices.Backward(messages[0].Blocks) {
+		if c, ok := readCompaction(b); ok && c.summary {
+			return c.changes
+		}
+	}
+	return nil
+}
+
+func webAfter(changes []toolChange) bool {
+	on := true
+	for _, c := range changes {
+		if slices.Contains(webToolNames(), c.Tool.Name) {
+			on = c.Type == toolAddition
+		}
+	}
+	return on
+}
+
 func planWeb(req domain.Request) webPlan {
+	messages := view(req.Messages)
+	changes := recordedChanges(messages)
+	recorded := len(changes) > 0
 	if slices.Contains(fixedToolModels, req.Model) {
+		if recorded {
+			return webPlan{declared: req.WebAtStart(), recorded: true}
+		}
 		return webPlan{declared: req.WebNow()}
 	}
-	plan := webPlan{declared: req.WebAtStart(), after: map[int]bool{}}
+	plan := webPlan{declared: req.WebAtStart(), recorded: recorded, after: map[int]bool{}}
 	if !plan.declared {
 		return plan
 	}
-	messages := view(req.Messages)
-	on, wanted, answered := true, true, false
+	on, answered := webAfter(changes), false
+	wanted := on
 	for i, m := range messages {
 		if m.Role == domain.RoleAssistant {
 			answered = true
@@ -63,9 +114,9 @@ func endsUserTurn(rest []domain.Message) bool {
 }
 
 func webChange(on bool) (apiMessage, error) {
-	kind := "tool_removal"
+	kind := toolRemoval
 	if on {
-		kind = "tool_addition"
+		kind = toolAddition
 	}
 	msg := apiMessage{Role: "system"}
 	for _, name := range webToolNames() {
@@ -79,5 +130,6 @@ func webChange(on bool) (apiMessage, error) {
 }
 
 func changesTools(req domain.Request) bool {
-	return len(planWeb(req).after) > 0
+	plan := planWeb(req)
+	return plan.recorded || len(plan.after) > 0
 }
