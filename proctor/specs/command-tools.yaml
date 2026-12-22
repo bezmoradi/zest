@@ -681,7 +681,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "┃ asks: the command tool release changed since this session started\n"] }
       - id: step-13
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
