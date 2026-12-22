@@ -31,7 +31,7 @@ const (
 	maxErrorBytes    = 512
 	maxPathspecBytes = 128 << 10
 	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-	unbornHead       = 1
+	answeredNo       = 1
 	statusDeleted    = "deleted"
 )
 
@@ -126,12 +126,9 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 }
 
 func (g git) refuseFilters(ctx context.Context) error {
-	out, code, err := g.run(ctx, "config", "--includes", "--show-scope", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`)
-	if err != nil {
+	out, found, err := g.asks(ctx, "config", "config", "--includes", "--show-scope", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`)
+	if err != nil || !found {
 		return err
-	}
-	if code != 0 {
-		return nil
 	}
 	fields := strings.Split(out, "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -154,8 +151,8 @@ func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 	var tried []string
 	try := func(name, ref string) (bool, error) {
 		tried = append(tried, name)
-		hash, code, err := g.run(ctx, "rev-parse", "-q", "--verify", ref+"^{commit}")
-		if err != nil || code != 0 {
+		hash, found, err := g.asks(ctx, "rev-parse "+ref, "rev-parse", "-q", "--verify", ref+"^{commit}")
+		if err != nil || !found {
 			return false, err
 		}
 		c.Base, c.BaseCommit = name, shortHash(hash)
@@ -221,18 +218,21 @@ func (g git) mergeBase(ctx context.Context, c *scan, ref string, err error) (str
 	if c.Remote {
 		c.Fetched, c.FetchKnown = g.fetchedAt(ctx, ref)
 	}
-	out, code, err := g.run(ctx, "merge-base", ref, "HEAD")
+	out, shared, err := g.asks(ctx, "merge-base", "merge-base", ref, "HEAD")
 	if err != nil {
 		return "", err
 	}
-	if code != 0 {
+	if !shared {
 		c.NoShared = true
 		return emptyTree, nil
 	}
 	mb := strings.TrimSpace(out)
-	ahead, _, err := g.run(ctx, "rev-list", "--count", mb+"..HEAD")
+	ahead, code, err := g.run(ctx, "rev-list", "--count", mb+"..HEAD")
 	if err != nil {
 		return "", err
+	}
+	if code != 0 {
+		return "", g.failed("rev-list", code)
 	}
 	c.noCommitsAhead = strings.TrimSpace(ahead) == "0"
 	return mb, nil
@@ -486,21 +486,30 @@ func countLines(root *os.Root, path string) (lines int, err error) {
 }
 
 func (g git) merging(ctx context.Context) (bool, error) {
-	_, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "MERGE_HEAD")
-	return code == 0, err
+	_, found, err := g.asks(ctx, "rev-parse MERGE_HEAD", "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	return found, err
 }
 
 func (g git) head(ctx context.Context) (string, error) {
-	out, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	out, _, err := g.asks(ctx, "rev-parse HEAD", "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	return strings.TrimSpace(out), err
+}
+
+func (g git) asks(ctx context.Context, name string, args ...string) (string, bool, error) {
+	out, code, err := g.run(ctx, args...)
 	switch {
 	case err != nil:
-		return "", err
+		return "", false, err
 	case code == 0:
-		return strings.TrimSpace(out), nil
-	case code == unbornHead:
-		return "", nil
+		return out, true, nil
+	case code == answeredNo:
+		return "", false, nil
 	}
-	return "", fmt.Errorf("git rev-parse HEAD exited with code %d in %s", code, g.dir)
+	return "", false, g.failed(name, code)
+}
+
+func (g git) failed(name string, code int) error {
+	return fmt.Errorf("git %s exited with code %d in %s", name, code, g.dir)
 }
 
 func pathBatches(specs []string, maxBytes int) [][]string {

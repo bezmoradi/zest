@@ -7138,6 +7138,84 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 1 } }
 
+  - id: rv-66-git-that-fails-stops-the-review
+    name: when git fails to say whether a merge is unfinished, instead of saying there is none, /review stops and says so rather than review the change as if there were no merge
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv66-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv66-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv66-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv66-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: planted
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv66-${run.id}-tools/git", "#!/bin/sh\ncase \"$*\" in *MERGE_HEAD*) exit 128;; esac\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/rv66-${run.id}-tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted-read
+        do: files.read
+        with: { root: project, path: "rv66-${run.id}-tools/git" }
+        expect: { equal: { $.type: file }, contains: { $.text: "MERGE_HEAD" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Ready for the review of rv66 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: path-ui-in, args: ["rv66-${run.id}", "rv66-${run.id}-tools", "Get ready for rv66 ${run.id}"], env: { ZEST_HOME: "${state}/rv66-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Ready for the review of rv66 ${run.id}." }
+      - id: review
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/review\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "MERGE_HEAD exited with code 128" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: no-reviewer
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 0 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
