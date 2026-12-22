@@ -488,6 +488,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	h := rn.afterTool(a.call, a.prepared, &out)
+	out.SinceEdit = nil
 	if h == nil && rn.builderLimit != domain.LimitNone {
 		h = &halt{end: rn.limitEnd(rn.builderLimit), rest: domain.NotRunLimit}
 	}

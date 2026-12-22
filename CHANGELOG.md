@@ -307,6 +307,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Under `--isolate`, the model is told not to install or reinstall packages and to name a missing one to you instead: the download can't work there, and `npm ci` deleted the packages your project already had. No command is blocked. [isolation.md](docs/reference/isolation.md#installing-packages) says why.
 - **Breaking:** `zest --print` now exits 1 when a `turn_end` hook couldn't start, timed out or was killed, and names the hook; before, it exited 0 as if the check had passed. The answer is still printed, and the session and editors still only warn. A script that relies on exit code 0 needs a hook that finishes: fix its command or raise its `timeout_seconds` ([hooks.md](docs/reference/hooks.md#a-check-that-didnt-finish)).
 - `turn_end` hooks no longer run after a run that ran no command, edited no file and used no tool, so a question doesn't wait for `make check` and can't fail because of it. A turn that a watched background command starts, and a `/retry` of a run that did something, still run them ([hooks.md](docs/reference/hooks.md#when-turn_end-hooks-run)).
+- When an `after_tool` hook, such as a formatter, changes or removes the file the model just edited, the edit's result tells the model so; before, its next edit could fail on text that was no longer there ([hooks.md](docs/reference/hooks.md#what-a-hooks-result-does)).
 
 ## 0.4.0 (2026-12-18)
 

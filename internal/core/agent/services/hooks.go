@@ -25,9 +25,9 @@ func (rn *run) hookInput(event domain.HookEvent) domain.HookInput {
 	return domain.HookInput{Event: event, SessionID: rn.cfg.SessionID, SessionRoot: rn.cfg.SessionRoot}
 }
 
-func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+func (rn *run) hooksFor(in domain.HookInput) []domain.Hook {
 	if rn.readOnlyRun {
-		return nil, nil
+		return nil
 	}
 	var hooks []domain.Hook
 	for _, hook := range rn.cfg.Hooks {
@@ -35,6 +35,11 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]dom
 			hooks = append(hooks, hook)
 		}
 	}
+	return hooks
+}
+
+func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+	hooks := rn.hooksFor(in)
 	for i := 0; i < len(hooks); {
 		next := i + 1
 		for hooks[i].Parallel && next < len(hooks) && hooks[next].Parallel {
@@ -227,15 +232,18 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 }
 
 func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCall, out *domain.Outcome) *halt {
-	failed, h := rn.runHooks(rn.toolHookInput(domain.HookAfterTool, call, prepared), false, noHookMessage)
-	if h != nil {
-		return h
-	}
+	in := rn.toolHookInput(domain.HookAfterTool, call, prepared)
+	failed, h := rn.runHooks(in, false, noHookMessage)
 	if len(failed) > 0 {
 		*out = out.WithSavedNote()
 		out.Content += "\n\n" + domain.HookAfterFailed(failed)
 	}
-	return nil
+	if out.SinceEdit != nil && len(rn.hooksFor(in)) > 0 {
+		if note := out.SinceEdit(); note != "" {
+			out.Content += "\n\n" + note
+		}
+	}
+	return h
 }
 
 func hookRecord(res domain.HookRun, text string) session.Entry {

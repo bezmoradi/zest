@@ -49,6 +49,7 @@ type Outcome struct {
 	Report       *HandoffReport
 	Took         time.Duration
 	CostMicroUSD int64
+	SinceEdit    func() string
 }
 
 func (o Outcome) Reason() string {
