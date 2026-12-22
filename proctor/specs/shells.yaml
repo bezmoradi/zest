@@ -3667,6 +3667,66 @@ scenarios:
           contains:
             "$.entries[4].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
 
+  - id: bg-61-a-failing-check-ends-the-wait
+    name: "with --print, a turn_end hook that still fails after it sent the model back three times is a final answer: it ends the wait for a watched command with exit code 1, and that command is stopped"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bg61-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "echo ran >> checks.log; exit 1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bg61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "trap 'echo stopped > stopped; exit' TERM; until [ -e never ]; do sleep 0.2; done", "background": true} } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting one bg61 for ${run.id}." } }
+            - { anthropic: { text: "Waiting two bg61 for ${run.id}." } }
+            - { anthropic: { text: "Waiting three bg61 for ${run.id}." } }
+            - { anthropic: { text: "Waiting four bg61 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bg61-${run.id}", "--autopilot", "Build for ${run.id}"], env: { ZEST_HOME: "${state}/bg61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "Waiting four bg61 for ${run.id}.\n", $.stderr_text: "zest: run ended: error" }
+      - id: checked-four-times
+        do: files.read
+        with: { root: hostile, path: "bg61-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\nran\nran\nran\n" } }
+      - id: command-stopped
+        do: files.read
+        with: { root: hostile, path: "bg61-${run.id}/stopped" }
+        expect: { equal: { $.text: "stopped\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
   - id: bg-21-escaped-holds-output
     name: a background shell whose child escaped into a session of its own and keeps the output open still ends a moment after the shell exits, within the 5 seconds a shell_output call waits, with the output it printed, instead of waiting for that child, which holds the output for 20 seconds
     steps:
