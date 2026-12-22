@@ -89,7 +89,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	private.add(credential, cfg.ClientSecret)
 	client := &http.Client{Transport: metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}}
 	var saved *newSignIn
-	var resource string
+	asking := &signInHandler{client: client}
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
@@ -98,13 +98,6 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			if problem := addressProblem(args.URL); problem != "" {
 				return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 			}
-			asked, err := url.Parse(args.URL)
-			if err != nil {
-				return nil, fmt.Errorf("reading the server's sign-in address: %w", err)
-			}
-			mu.Lock()
-			resource = asked.Query().Get("resource")
-			mu.Unlock()
 			if err := cfg.Show(args.URL); err != nil {
 				return nil, err
 			}
@@ -135,7 +128,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 					ClientID:     oc.ClientID,
 					ClientSecret: oc.ClientSecret,
 					TokenURL:     oc.Endpoint.TokenURL,
-					Resource:     resource,
+					Resource:     asking.named(),
 					AuthStyle:    oc.Endpoint.AuthStyle,
 					Scopes:       oc.Scopes,
 					Token:        tok,
@@ -164,7 +157,8 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	if err != nil {
 		return SignInResult{}, fmt.Errorf("setting up the sign-in: %w", err)
 	}
-	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: &signInHandler{library: handler, client: client}, DisableStandaloneSSE: true}
+	asking.library = handler
+	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: asking, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
 		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, private: private})

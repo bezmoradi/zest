@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -20,14 +21,22 @@ import (
 const resourceMetadataPath = "/.well-known/oauth-protected-resource"
 
 type signInHandler struct {
-	library *auth.AuthorizationCodeHandler
-	client  *http.Client
+	library  *auth.AuthorizationCodeHandler
+	client   *http.Client
+	mu       sync.Mutex
+	resource string
 }
 
 var _ auth.OAuthHandler = (*signInHandler)(nil)
 
 func (h *signInHandler) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 	return h.library.TokenSource(ctx)
+}
+
+func (h *signInHandler) named() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.resource
 }
 
 func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
@@ -41,6 +50,9 @@ func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *
 	if err != nil {
 		return errors.Join(err, resp.Body.Close())
 	}
+	h.mu.Lock()
+	h.resource = found.resource.String()
+	h.mu.Unlock()
 	req = req.Clone(ctx)
 	req.URL = &found.server
 	if found.hinted {

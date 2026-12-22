@@ -4444,3 +4444,57 @@ tables:
       - [mcp-82-query-500, query-500, "?team=blue", "false", "path-query:500,root-query:500,path:500,root:500", "/mcp", "answered path-query metadata with 500\\nanswered path-query metadata with 500\\nanswered root-query metadata with 500\\nanswered root-query metadata with 500\\nanswered path metadata with 500\\nanswered path metadata with 500\\nanswered root metadata with 500\\nanswered root metadata with 500\\n"]
       - [mcp-82-once-500, once-500, "?team=blue", "true", "path-query:500-once", "/mcp?team=blue", "answered path-query metadata with 500-once\\ndescribed as /mcp\\?team=blue\\n"]
       - [mcp-82-refused, refused, "?team=blue", "false", "path-query:401,path:403,root:origin", "", "answered path-query metadata with 401\\nanswered path metadata with 403\\nanswered root metadata with origin\\n"]
+
+  - id: mcp-83-sign-in-page-with-a-resource
+    name: "zest mcp login saves the name it gave the server, not one the sign-in page's address already had, so the server connects and a renewal names it as the sign-in did"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp83-${row.key}-${run.id}/fake.log", "--authorize-query", "${row.own}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp83-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp83-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "mcp83-${row.key}-${run.id}/mcp-tokens.json", format: json }
+        expect: { equal: { $.json.servers.s.resource: "${url}" } }
+      - id: expire
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp83-${row.key}-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp83-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp83-${row.key}-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["token access-2 by refresh_token for /mcp\n"] }
+    columns: [case, key, own]
+    rows:
+      - [mcp-83-empty, empty, "resource="]
+      - [mcp-83-other, other, "resource=https%3A%2F%2Fother.example"]
