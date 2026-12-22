@@ -6625,7 +6625,7 @@ scenarios:
         expect: { equal: { $.count: 1 } }
 
   - id: rv-60-focus-that-names-another-change
-    name: a /review focus that is only a number, a link or a commit range is still passed on, but the start and the report say that /review opens no pull request, link or range and name what it reviewed instead, while a focus in words gets no such line
+    name: a /review focus that is only a number, a link or a commit range is still passed on, but the start and the report say that /review opens no pull request, link or range and name what it reviewed instead, while a focus in words, or a path that holds .., gets no such line
     steps:
       - id: init
         do: zest.run
@@ -6781,10 +6781,44 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["You asked the reviewers to start with: the 2 new lines in notes.txt", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["opens no pull request"] }
+      - id: words-clear
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: words-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: words-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          excludes: { $.stdout_text: ["the 2 new lines"] }
+      - id: path
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review src/../notes.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: path-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: path-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["You asked the reviewers to start with: src/../notes.txt", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["opens no pull request"] }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
-        expect: { equal: { $.count: 4 } }
+        expect: { equal: { $.count: 5 } }
 
   - id: rv-61-unfinished-merge-named
     name: "/review during a merge with conflicts says at the top of the report, and to every reviewer, that a merge isn't finished, so the change can hold the other branch's work and conflict markers"

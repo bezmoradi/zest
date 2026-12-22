@@ -67,7 +67,7 @@ func ReviewFocus(text string) (string, error) {
 	return focus, nil
 }
 
-var otherChange = regexp.MustCompile(`^(#?[0-9]+|(PR|pr|MR|mr|pull|issue) ?[#!]?[0-9]+|https?://\S+|[^\s.]\S*\.\.\.?[^\s.]\S*)$`)
+var otherChange = regexp.MustCompile(`^(#?[0-9]+|(PR|pr|MR|mr|pull|issue) ?[#!]?[0-9]+|https?://\S+|([^\s.]|[^\s.]\S*[^\s/])\.\.\.?[^\s./]\S*)$`)
 
 func NamesOtherChange(focus string) bool {
 	return otherChange.MatchString(focus)
