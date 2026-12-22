@@ -4297,3 +4297,55 @@ tables:
       - ["mcp-46-scheme", "scheme", "http://127.0.0.1:1/x?transport=http&env=local", "nothing is listening at http://127.0.0.1:1/x?…"]
       - ["mcp-46-host", "host", "http://localhost:1/x?team=localhost", "nothing is listening at http://localhost:1/x?…"]
       - ["mcp-46-path", "path", "http://127.0.0.1:1/projects/x?view=projects", "nothing is listening at http://127.0.0.1:1/projects/x?…"]
+
+  - id: mcp-79-login-checks-the-token-file
+    name: "zest mcp login with a token file it can't use says so before it opens the browser or registers with the server, and leaves the file as it is"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp79-${row.key}-${run.id}/fake.log", "--open=false"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp79-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unusable
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp79-${row.key}-${run.id}/mcp-tokens.json", '${row.file}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/mcp79-${row.key}-${run.id}/mcp-tokens.json", "${row.mode}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp79-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "mcp-tokens.json ${row.problem}" }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "mcp79-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.text: '${row.file}' } }
+      - id: never-asked
+        do: files.read
+        with: { root: state, path: "mcp79-${row.key}-${run.id}/fake.log" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, file, mode, problem]
+    rows:
+      - [mcp-79-damaged, damaged, "{not json", "600", "is damaged"]
+      - [mcp-79-other-version, version, '{"schema_version": 99, "servers": {}}', "600", "has schema_version 99; this Zest reads only 1"]
+      - [mcp-79-readable, readable, '{"schema_version": 1, "servers": {}}', "644", "can be read or changed by other users (mode 0644)"]

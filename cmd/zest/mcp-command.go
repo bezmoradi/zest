@@ -136,6 +136,15 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	if err != nil {
 		return err
 	}
+	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("creating the config folder: %w", err)
+	}
+	tokens := mcp.NewTokenFile(cfg.Paths.Config)
+	if err := tokens.Check(ctx); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
 	secret := ""
 	if server.ClientID != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
@@ -143,11 +152,6 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 	}
-	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
-		*exitCode = agentdomain.ExitError
-		return fmt.Errorf("creating the config folder: %w", err)
-	}
-	tokens := mcp.NewTokenFile(cfg.Paths.Config)
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
 	var browser <-chan error

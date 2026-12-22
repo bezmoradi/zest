@@ -106,6 +106,11 @@ func (f *TokenFile) unusable(server string, err error) error {
 	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.path, server, err, server)
 }
 
+func (f *TokenFile) Check(ctx context.Context) error {
+	_, err := f.update(ctx, func(*wireTokenFile) bool { return false })
+	return err
+}
+
 func (f *TokenFile) Save(ctx context.Context, server string, creds Credentials) error {
 	_, err := f.update(ctx, func(file *wireTokenFile) bool {
 		file.Servers[server] = wireFrom(creds)
