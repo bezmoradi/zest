@@ -100,7 +100,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		Args:           hook.Command,
 		Stdin:          stdin,
 		Dir:            h.cfg.SessionRoot,
-		Env:            append(slices.Clone(h.cfg.Env), execution.InsideHook+"=1"),
+		Env:            append(slices.Clone(h.cfg.Env), execution.StartedByHook+"="+string(hook.Event)),
 		Timeout:        hook.Timeout,
 		MaxOutputBytes: h.cfg.MaxOutputBytes,
 	}, nil)

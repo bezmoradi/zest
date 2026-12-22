@@ -423,6 +423,7 @@ SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the c
 | `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Every request Zest makes goes through the proxy these name, as Go's HTTP client reads them: model requests, remote MCP servers and their sign-in, the release check and `zest update`. `HTTPS_PROXY` covers `https` addresses, `HTTP_PROXY` `http` ones, and `NO_PROXY` lists hosts to reach directly; requests to the local machine never use a proxy. |
 | `ZEST_SYMBOL_WIDTH` | `1` or `2`: how many cells the terminal gives symbols Unicode marks as ambiguous width, such as `─`, `›` and `…`, instead of measuring it at start. Unset, the session prints `§` once at start and asks the terminal where the cursor went; when it moved two cells, as in terminals set up for Chinese, Japanese or Korean, Zest draws one-cell stand-ins (`─` as `-`, `│` and `┃` as `\|`, `•` as `*`, `·` as `-`, `…` as `.`, `◆` as `*`, `◇` as `o`, `◎` as `@`, `→` and `›` as `>`) for the whole session, in what the model writes too. No answer within 300 ms means one cell. Any other value is refused with exit code 2. |
+| `ZEST_HOOK` | Zest sets it for a [hook](hooks.md#what-a-hook-gets-on-stdin) to the hook's event, and a Zest started with it leaves out the hooks that could start it again without end. Leave it unset. |
 | `ZEST_RELEASES_URL` | Replaces the address of the release source, for tests ([The release check](release.md#zest_releases_url)). Leave it unset. |
 | `HOME` | Your home folder: where the standard config and state folders are, unless `ZEST_HOME` is set, and the home of `~/.agents/`. Without `HOME`, Zest stops with an error, also when `ZEST_HOME` is set. |
 | `PATH` | Where Zest finds `bash` and the other programs it starts, such as `docker` or `podman`, `git` and the clipboard tools, and where `zest config check` looks up allowlisted commands. Commands get it unchanged. |
@@ -434,7 +435,7 @@ SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the c
 
 ### The environment of the commands Zest runs
 
-Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable, `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
+Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
 
 | Variable | Value | Why |
 |---|---|---|

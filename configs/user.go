@@ -253,7 +253,7 @@ func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...strin
 				return d.err("unknown key %q%s; keys are case-sensitive: did you mean %q?", k, where, a)
 			}
 		}
-		return d.err("unknown key %q%s; it takes %s", k, where, plainList(allowed))
+		return d.err("unknown key %q%s; it takes %s", k, where, PlainList(allowed))
 	}
 	return nil
 }
@@ -770,7 +770,7 @@ func show(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-func plainList(items []string) string {
+func PlainList(items []string) string {
 	switch len(items) {
 	case 0:
 		return "nothing"

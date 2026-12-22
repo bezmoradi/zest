@@ -340,7 +340,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), hookWarnings(cfg, "", cfg.ShellRunner == configs.RunnerContainer), extensions.notices) {
+	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), hookWarnings(cfg, "", cfg.ShellRunner == configs.RunnerContainer, nil), extensions.notices) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

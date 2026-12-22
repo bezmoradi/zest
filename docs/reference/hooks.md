@@ -71,7 +71,14 @@ An `after_tool` hook gets the same input a `before_tool` hook got for the call, 
 
 A process a hook leaves running with `&` is stopped when the hook ends, so start a watcher yourself.
 
-A hook runs with `ZEST_HOOK=1` in its environment. A Zest started with it, such as by a `turn_end` hook that runs `zest --print`, runs none of your hooks and says so, so it can't start itself again and again.
+A hook runs with `ZEST_HOOK` set to its event, such as `ZEST_HOOK=turn_end`, and a Zest started with that variable leaves out the hooks that could start it again and again, and says which:
+
+| `ZEST_HOOK` | Hooks that don't run |
+|---|---|
+| `before_tool` | All of them, your guards too, since each of its own calls would start the guard again. Give such a Zest `--read-only`, or don't start one in a guard |
+| `turn_end`, `after_tool` or any other value | `turn_end` and `after_tool`. Your `before_tool` guards still run, so a `turn_end` hook that runs `zest --print --autopilot` is as guarded as you are |
+
+The variable also reaches the commands such a Zest runs, so a Zest further down leaves out the same hooks. A hook that clears or changes it, such as with `env -u ZEST_HOOK zest --print`, turns the hooks on again, and only the hook's timeout then ends a Zest that keeps starting itself. Under [`--isolate`](#under---isolate) a hook doesn't get the variable.
 
 ## What a hook's result does
 
@@ -125,4 +132,4 @@ Zest can't know what a check really reads, so these are only the likely files: a
 
 ## Under `--isolate`
 
-With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. The program must exist in the image, not only on your machine.
+With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. It gets no `ZEST_HOOK`, which only a Zest reads, and a Zest in the container could reach no model. The program must exist in the image, not only on your machine.
