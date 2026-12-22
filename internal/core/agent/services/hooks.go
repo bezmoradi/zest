@@ -186,7 +186,7 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 	switch {
 	case h != nil:
 		return h.end, false
-	case len(failed) == 0 && len(rn.unfinishedChecks) > 0 && rn.cfg.ChecksMustFinish:
+	case len(failed) == 0 && len(rn.unfinishedChecks) > 0 && rn.cfg.ChecksMustFinish && !rn.expectsNews():
 		return domain.UnfinishedChecksEnd(rn.unfinishedChecks), false
 	case len(failed) == 0:
 		return domain.RunEnd{Reason: domain.EndFinished}, false

@@ -169,6 +169,7 @@ type Runner struct {
 	changedTools     *changedTools
 	lent             *domain.Budget
 	worked           atomic.Bool
+	denials          int
 }
 
 var (
@@ -307,6 +308,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 		end = outputError(err)
 	}
 	r.setLastEnd(end)
+	r.denials = rn.noChannel
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.CheckFiles = rn.checkFiles
@@ -663,7 +665,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 }
 
 func cancelledEnd() domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndCancelled, Message: "cancelled"}
+	return domain.CancelledEnd()
 }
 
 func outputError(err error) domain.RunEnd {

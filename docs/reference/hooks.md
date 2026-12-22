@@ -113,7 +113,7 @@ They don't run for a reply that stops for another reason, such as a limit, an er
 
 ### A check that didn't finish
 
-A `turn_end` hook that couldn't run says nothing about the work. In the session and in an editor you read the warning, and the run ends as finished. A script that calls `zest --print` reads the exit code, so there the run stops with reason `error` and exit code 1, as after a hook that failed a fourth time, and the message names each hook that couldn't run. The model's answer is still printed. Only the last time the hooks ran counts: when another hook sent the model back to work and every hook ran after that, the run ends as they say.
+A `turn_end` hook that couldn't run says nothing about the work. In the session and in an editor you read the warning, and the run ends as finished. A script that calls `zest --print` reads the exit code, so there the run stops with reason `error` and exit code 1, as after a hook that failed a fourth time, and the message names each hook that couldn't run. The model's answer is still printed. Only the last time the hooks ran counts: when another hook sent the model back to work and every hook ran after that, the run ends as they say. While the model still waits for a [watched background shell](background-shells.md), a check that didn't finish is only a warning: Zest goes on waiting, and the hooks run again after the turn the shell's end starts.
 
 ```text
 zest: run ended: error: the turn_end hook make check couldn't run: timed out after 60 s, so the run fails: a check that didn't finish hasn't passed

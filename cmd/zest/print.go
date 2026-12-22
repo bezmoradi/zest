@@ -396,24 +396,36 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger.Info(ctx, "run started", "session", info.ID, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
-	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
+	for end.Reason == agentdomain.EndFinished && started.Watch() != nil {
+		news, stopped := waitForWatch(ctx, started.Watch())
+		if stopped {
+			end = agentdomain.CancelledEnd()
+			logRunEnd(ctx, logger, "wait for a watched command ended", info.ID, end)
+			if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRunEnd, End: end}); err != nil {
+				return end.ExitCode, fmt.Errorf("writing output: %w", err)
+			}
+			break
+		}
+		if !news {
+			break
+		}
 		end = runner.Wake(ctx)
 		logRunEnd(ctx, logger, "woken run ended", info.ID, end)
 	}
 	return end.ExitCode, nil
 }
 
-func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
+func waitForWatch(ctx context.Context, watch agentports.ShellWatch) (news, stopped bool) {
 	for {
 		if watch.Pending() {
-			return true
+			return true, false
 		}
 		if !watch.Watching() {
-			return false
+			return false, false
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, true
 		case <-watch.Ready():
 		}
 	}
