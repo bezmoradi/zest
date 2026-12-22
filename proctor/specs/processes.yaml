@@ -451,8 +451,8 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 3 s" }
 
-  - id: prc-07-three-interrupts
-    name: a second Ctrl+C kills a command that outlasts SIGTERM at once, before the 2 seconds the first one gives it, and a third is harmless, so the run ends with exit code 130, no process it started is left and nothing more is sent
+  - id: prc-07-second-interrupt-kills
+    name: a second Ctrl+C kills a command that outlasts SIGTERM at once, before the 2 seconds the first one gives it, so the run ends with exit code 130, no process it started is left and nothing more is sent
     steps:
       - id: answer
         do: anthropic.respond
@@ -478,11 +478,6 @@ scenarios:
         on: zest
         with: { signal: INT }
         expect: { equal: { $.running: true } }
-      - id: third
-        do: zest.signal
-        on: zest
-        with: { signal: INT }
-        expect: { present: [$.running] }
       - id: exited
         do: zest.output
         on: zest

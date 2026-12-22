@@ -419,7 +419,7 @@ func serveHTTP(args []string) int {
 	flags := flag.NewFlagSet("http", flag.ContinueOnError)
 	logPath := flags.String("log", "", "append what happens to this file")
 	addr := flags.String("addr", "127.0.0.1:0", "address to listen on")
-	ownLife := flags.Duration("life", longestLife, "stop by itself after this long")
+	ownLife := flags.Duration("life", longestLife, "stop by itself after this long, at most 4m")
 	life := flags.Int("token-life", 3600, "seconds an access token lasts")
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
@@ -427,7 +427,7 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)

@@ -412,6 +412,8 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
 SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the commands still running and quits at once, and a third exits even while Zest is still shutting down, with code 130. SIGQUIT keeps Go's behavior, a dump of every goroutine on stderr and exit code 2, but first gives the terminal back: the cursor shows again, echo is back on, and the UI's keyboard and paste modes are off.
 
+A process a `bash` call leaves running with `&`, also under `nohup`, is stopped when the call's command ends, so a dev server has to run as a [background command](background-shells.md).
+
 ## Environment variables
 
 | Variable | What it does |
@@ -438,8 +440,6 @@ SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the c
 ### The environment of the commands Zest runs
 
 Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
-
-A process a `bash` call leaves running with `&`, also under `nohup`, is stopped when the call's command ends, so a dev server has to run as a [background command](background-shells.md).
 
 | Variable | Value | Why |
 |---|---|---|
