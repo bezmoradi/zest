@@ -113,7 +113,7 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	overheadChecked  bool
-	timedOut         []session.Action
+	unsure           []session.Action
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool
@@ -197,6 +197,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		instructionBytes: used,
 		deps:             deps,
 		cfg:              cfg,
+		unsure:           slices.Clone(cfg.AskAgain),
 		tools:            tools,
 		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
 		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),

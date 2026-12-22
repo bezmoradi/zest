@@ -247,21 +247,28 @@ func endRecord(end domain.RunEnd) session.Entry {
 	}}
 }
 
-func (r *Runner) noteTimedOut(a permission.Action) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.timedOut = append(r.timedOut, actionRecord(a))
+func (r *Runner) root() *Runner {
+	for r.parent != nil {
+		r = r.parent
+	}
+	return r
+}
+
+func (r *Runner) noteUnsure(a permission.Action, status domain.OutcomeStatus) {
+	rec := actionRecord(a)
+	if !session.MayHaveRun(rec, resultStatuses[status]) {
+		return
+	}
+	root := r.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.unsure = append(root.unsure, rec)
 }
 
 func (rn *run) repeatsUnknown(a permission.Action) bool {
 	rec := actionRecord(a)
-	rn.mu.Lock()
-	unknown := slices.Concat(rn.cfg.AskAgain, rn.timedOut)
-	rn.mu.Unlock()
-	for _, u := range unknown {
-		if session.SameAction(u, rec) {
-			return true
-		}
-	}
-	return false
+	root := rn.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return slices.ContainsFunc(root.unsure, func(u session.Action) bool { return session.SameAction(u, rec) })
 }

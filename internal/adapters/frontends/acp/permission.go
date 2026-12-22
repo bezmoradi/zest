@@ -195,7 +195,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		b.WriteString("\n⚑ " + s.a.cfg.Sanitizer.Sanitize(line))
 	}
 	if req.OutcomeUnknownRepeat {
-		b.WriteString("\nThis repeats an action whose outcome is unknown after a crash.")
+		b.WriteString("\nThis repeats an action whose outcome is unknown.")
 	}
 	if req.Notice != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))

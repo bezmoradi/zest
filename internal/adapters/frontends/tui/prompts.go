@@ -15,7 +15,7 @@ import (
 const (
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
-	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
+	repeatNote   = "it repeats %s whose outcome is unknown, so it asks even under autopilot; check its effects first"
 )
 
 type bodyLine struct {

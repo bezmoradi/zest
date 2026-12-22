@@ -1960,7 +1960,10 @@ scenarios:
       - id: run
         do: zest.run
         with: { command: mcp-print, args: [".", "--autopilot", "Go ${run.id}"], env: { ZEST_HOME: "${state}/mcp52-${run.id}" } }
-        expect: { equal: { $.exit_code: 3 } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: "repeats one whose outcome is unknown, so" }
+          excludes: { $.stderr_text: "after a crash" }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2043,6 +2046,147 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
         expect: { contains: { $.text: "authorized known-app" } }
+
+  - id: mcp-55-same-call-after-a-stop-asks
+    name: under autopilot, an MCP call stopped with Ctrl+C asks when the model sends it again unchanged, since the server may have carried it out, and it still asks after the session is resumed
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/keys/mcp55-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/mcp55-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/mcp55-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "toolbox", input: { action: "open", tool: "fake__slow" } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { text: "Left it ${run.id}." } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 15 } } } } }, { anthropic: { text: "Left it again ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "mcp55-${run.id}", "80", "40", "mcp55-${run.id}", "--autopilot", "Go ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: calling
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["seconds", "Ctrl+C to stop"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "mcp55-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› " }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "mcp55-${run.id}", "Try again ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "mcp55-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Call this MCP tool?", "MCP call whose outcome is unknown"] }
+          excludes: { $.stdout_text: "after a crash" }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "mcp55-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Left it ${run.id}." }
+      - id: quit-text
+        do: zest.run
+        with: { command: tmux, args: [type, "mcp55-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "mcp55-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Continue: zest --resume" } }
+      - id: resumed
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--continue", "--autopilot", "Once more ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 3 } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
+          contains: { "$.entries[5].body.messages[-1].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: mcp-56-timeout-remembered-on-resume
+    name: under autopilot, a resumed session asks before it sends again an MCP call that timed out before the session was closed, while a call with other arguments runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/mcp56-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/mcp56-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\ncall_timeout_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "mcp56-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "toolbox", input: { action: "open", tool: "fake__slow" } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 3 } } } } }, { anthropic: { text: "Gave up ${run.id}." } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 3 } } } } }, { anthropic: { tool_use: { name: "toolbox", input: { action: "call", tool: "fake__slow", arguments: { seconds: 0 } } } } }, { anthropic: { text: "Done ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--autopilot", "Go ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Gave up ${run.id}." }
+      - id: resumed
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--continue", "--autopilot", "Go on ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 3 } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
+          contains: { "$.entries[2].body.messages[4].content[0].content": "timed out", "$.entries[4].body.messages[8].content[0].content": "Not run (no-approval-channel)", "$.entries[5].body.messages[10].content[0].content": "slept 0 s" }
 
 tables:
   - id: mcp-35-http-loopback-hosts

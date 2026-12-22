@@ -123,7 +123,7 @@ func (t *turn) pending() []PendingCall {
 }
 
 func Rebuild(entries []Entry) (Resumed, error) {
-	var r Resumed
+	r := Resumed{Unknown: unsureActions(entries)}
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
@@ -251,11 +251,6 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			undo.edited(e, e.RunID)
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
-			}
-			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
-				if a, ok := actions[e.CallID]; ok {
-					r.Unknown = append(r.Unknown, a)
-				}
 			}
 		}
 	}
