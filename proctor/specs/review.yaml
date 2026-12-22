@@ -7067,57 +7067,57 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
-  - id: rv-65-lock-files-left-out
+  - id: rv-75-lock-files-left-out
     name: "/review leaves a package manager's lock files out of the diff its reviewers get and names them in the brief, so a large one doesn't push the code out of it"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: git-repo, args: ["init", "rv65-${run.id}", "-"] }
+        with: { command: git-repo, args: ["init", "rv75-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
         do: zest.run
-        with: { command: git-repo, args: ["commit", "rv65-${run.id}", "base"] }
+        with: { command: git-repo, args: ["commit", "rv75-${run.id}", "base"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-3
         do: zest.run
-        with: { command: git-repo, args: ["rename", "rv65-${run.id}", "main"] }
+        with: { command: git-repo, args: ["rename", "rv75-${run.id}", "main"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-4
         do: zest.run
-        with: { command: git-repo, args: ["branch", "rv65-${run.id}", "feature"] }
+        with: { command: git-repo, args: ["branch", "rv75-${run.id}", "feature"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "project/rv65-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"rv65 ${run.id}\") }\n"] }
+        with: { command: fixture, args: ["write", "project/rv75-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"rv75 ${run.id}\") }\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
         do: zest.run
-        with: { command: fixture, args: ["fill", "project/rv65-${run.id}/web/package-lock.json", "90000"] }
+        with: { command: fixture, args: ["fill", "project/rv75-${run.id}/web/package-lock.json", "90000"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: zest.run
-        with: { command: fixture, args: ["write", "project/rv65-${run.id}/go.sum", "sum-of-${run.id}"] }
+        with: { command: fixture, args: ["write", "project/rv75-${run.id}/go.sum", "sum-of-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-8
         do: zest.run
-        with: { command: git-repo, args: ["commit-all", "rv65-${run.id}", "all-${run.id}"] }
+        with: { command: git-repo, args: ["commit-all", "rv75-${run.id}", "all-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-9
         do: files.read
-        with: { root: project, path: "rv65-${run.id}/go.sum" }
+        with: { root: project, path: "rv75-${run.id}/go.sum" }
         expect:
           equal: { $.exists: true }
       - id: step-10
         do: files.read
-        with: { root: project, path: "rv65-${run.id}/web/package-lock.json" }
+        with: { root: project, path: "rv75-${run.id}/web/package-lock.json" }
         expect:
           equal: { $.exists: true }
       - id: mark
@@ -7134,7 +7134,7 @@ scenarios:
           equal: { $.started: true }
       - id: step-13
         do: zest.run
-        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv65-${run.id}"] }
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv75-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-14
@@ -7168,7 +7168,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv65 ${run.id}"] }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv75 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "aaaaaaaa"] }
   - id: rv-76-left-out-files-told
     name: "/review tells you, and its report says, which files it left out of the diff the reviewers get: the ones whose names look secret and the package managers' lock files"

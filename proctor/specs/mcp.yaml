@@ -2043,23 +2043,23 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
         expect: { contains: { $.text: "authorized known-app" } }
-  - id: mcp-55-hung-server-within-its-limit
+  - id: mcp-65-hung-server-within-its-limit
     name: "an MCP server that never answers, and doesn't end when its standard input closes, holds up the start only for its start_timeout_seconds, without a further wait for it to end"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/mcp55-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/mcp65-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: step-2
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp55-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.hang]\ncommand = \"/bin/sleep\"\nargs = [\"60\"]\nstart_timeout_seconds = 1\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp65-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.hang]\ncommand = \"/bin/sleep\"\nargs = [\"60\"]\nstart_timeout_seconds = 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-3
         do: files.read
-        with: { root: state, path: "mcp55-${run.id}/config.toml" }
+        with: { root: state, path: "mcp65-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: answer
@@ -2084,12 +2084,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-  - id: mcp-56-stopped-sign-in
+  - id: mcp-66-stopped-sign-in
     name: "Ctrl+C while zest mcp login waits for the browser ends it at once, saying that the sign-in was stopped"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/mcp56-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/mcp66-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
@@ -2108,12 +2108,12 @@ scenarios:
         save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
       - id: step-4
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp56-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.remote]\nurl = \"${url}\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp66-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.remote]\nurl = \"${url}\"\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: files.read
-        with: { root: state, path: "mcp56-${run.id}/config.toml" }
+        with: { root: state, path: "mcp66-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: login
@@ -2140,12 +2140,12 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 130, $.stderr_text: "zest: signing in to remote was stopped\n" }
-  - id: mcp-57-sign-in-expires-mid-session
+  - id: mcp-67-sign-in-expires-mid-session
     name: "when a remote server's sign-in expires during a session and can't be renewed, the failed call says so and names zest mcp login, without the transport's own words"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/mcp57-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/mcp67-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
@@ -2164,12 +2164,12 @@ scenarios:
         save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
       - id: step-4
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp57-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.remote]\nurl = \"${url}\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp67-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.remote]\nurl = \"${url}\"\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: files.read
-        with: { root: state, path: "mcp57-${run.id}/config.toml" }
+        with: { root: state, path: "mcp67-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: step-6
@@ -2179,7 +2179,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-7
         do: files.read
-        with: { root: state, path: "mcp57-${run.id}/fake.log" }
+        with: { root: state, path: "mcp67-${run.id}/fake.log" }
         expect:
           contains: { $.text: "token access-1 by authorization_code" }
       - id: answer
@@ -2201,7 +2201,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Expired ${run.id}.\n" }
       - id: step-10
         do: files.read
-        with: { root: state, path: "mcp57-${run.id}/fake.log" }
+        with: { root: state, path: "mcp67-${run.id}/fake.log" }
         expect:
           contains: { $.text: "refresh redirected" }
       - id: sent

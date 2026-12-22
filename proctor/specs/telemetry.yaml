@@ -1024,23 +1024,23 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2 } }
-  - id: otel-21-collector-refuses-key
+  - id: otel-31-collector-refuses-key
     name: "a collector that answers 401 gets a notice with that status and the setting and the variable that carry its key"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/otel21-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/otel31-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: step-2
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/otel21-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: ["write", "zest-home/otel31-${run.id}/config.toml", "schema_version = 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-3
         do: files.read
-        with: { root: state, path: "otel21-${run.id}/config.toml" }
+        with: { root: state, path: "otel31-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: answer
@@ -1064,23 +1064,23 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-  - id: otel-22-collector-forbids-key
+  - id: otel-32-collector-forbids-key
     name: "a collector that answers 403 gets a notice with that status and the setting and the variable that carry its key"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/otel22-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/otel32-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: step-2
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/otel22-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: ["write", "zest-home/otel32-${run.id}/config.toml", "schema_version = 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-3
         do: files.read
-        with: { root: state, path: "otel22-${run.id}/config.toml" }
+        with: { root: state, path: "otel32-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: answer
@@ -1104,23 +1104,23 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-  - id: otel-23-collector-busy
+  - id: otel-33-collector-busy
     name: "a collector that answers 503 gets a notice that it was too busy or not ready, with the statuses that mean so"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/otel23-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/otel33-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: step-2
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/otel23-${run.id}/config.toml", "schema_version = 1\n"] }
+        with: { command: fixture, args: ["write", "zest-home/otel33-${run.id}/config.toml", "schema_version = 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-3
         do: files.read
-        with: { root: state, path: "otel23-${run.id}/config.toml" }
+        with: { root: state, path: "otel33-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: answer
@@ -1144,12 +1144,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-  - id: otel-24-grpc-port
+  - id: otel-34-grpc-port
     name: "an endpoint that doesn't answer over HTTP, such as a collector's gRPC port, gets a notice that names the gRPC and the HTTP port"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["path", "zest-home/otel24-${run.id}", "-"] }
+        with: { command: fixture, args: ["path", "zest-home/otel34-${run.id}", "-"] }
         expect:
           equal: { $.exit_code: 0 }
         save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
@@ -1168,12 +1168,12 @@ scenarios:
         save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
       - id: step-4
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/otel24-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\nendpoint = \"${url}\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/otel34-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\nendpoint = \"${url}\"\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: files.read
-        with: { root: state, path: "otel24-${run.id}/config.toml" }
+        with: { root: state, path: "otel34-${run.id}/config.toml" }
         expect:
           equal: { $.exists: true }
       - id: answer
