@@ -328,6 +328,31 @@ drivers:
             HOME: "${instance.dir}/run/home"
             HOMES: "${instance.dir}/run/zest-home/ui"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        acp-gone-image:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; script=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "acp-gone-image: not a folder name: $name" >&2; exit 64;; esac;
+              base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/project" "$shim";
+              real=$(command -v docker);
+              printf '%s\n' '#!/bin/sh' "case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while :; do sleep 0.2; done;; esac" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' "$script" | sed "s|@project@|$base/$name/project|" >"$name/script.json";
+              ZEST_HOME="$base/$name/home"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
+              PATH="$shim:$BIN:$PATH"; export PATH; exec zest-acp-client "$name/script.json" acp --isolate
+            - zest-acp-gone-image
+          kind: act
+          targets: [isolation]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            BIN: "${instance.dir}/bin"
         ui-isolate-gone-image:
           program: /bin/sh
           args:
@@ -337,7 +362,7 @@ drivers:
               name=$1; folder=$2; shift 2;
               case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
               real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
-              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
               ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
               cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"

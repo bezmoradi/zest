@@ -190,7 +190,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
-	firstShell, _, err := sessions.shellFor(root)
+	firstShell, _, err := sessions.shellFor(ctx, root)
 	if err != nil {
 		return isolateExit(err), err
 	}
@@ -421,19 +421,23 @@ func (s *uiSessions) releaseFirst() {
 	}
 }
 
-func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
+func (s *uiSessions) shellFor(ctx context.Context, root string) (shell, configs.Config, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sh, ok := s.shells[root]; ok {
-		return sh, s.cfg, nil
+	sh, started := s.shells[root]
+	cfg := s.cfg
+	s.mu.Unlock()
+	if started {
+		return sh, cfg, nil
 	}
-	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, s.tell, s.logger)
+	sh, err := selectShell(ctx, s.isolateOptions, cfg, root, s.kills, s.tell, s.logger)
 	if err != nil {
 		return shell{}, configs.Config{}, err
 	}
 	sh = sh.withBackground(s.kills)
+	s.mu.Lock()
 	s.shells[root] = sh
-	return sh, s.cfg, nil
+	s.mu.Unlock()
+	return sh, cfg, nil
 }
 
 func (s *uiSessions) unavailableExtensions() map[string]string {
@@ -479,7 +483,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
-	sh, cfg, err := s.shellFor(root)
+	sh, cfg, err := s.shellFor(ctx, root)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -545,7 +549,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 		client = change.provider
 	}
 	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions)
-	sh, _, err := s.shellFor(s.cwd)
+	sh, _, err := s.shellFor(ctx, s.cwd)
 	if err != nil {
 		return tui.Session{}, err
 	}
@@ -653,7 +657,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
 	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
-	own, _, err := s.shellFor(h.Root)
+	own, _, err := s.shellFor(ctx, h.Root)
 	if err != nil {
 		return tui.Session{}, err
 	}

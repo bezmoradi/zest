@@ -203,6 +203,10 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		m.commitError("couldn't open the session: " + text)
 		return m.quit(agentdomain.ExitError)
 	case openNew:
+		if stopped {
+			m.commitWarning("stopped starting a new session; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
 		m.commitError("couldn't start a new session: " + text)
 	case openFork:
 		if stopped {

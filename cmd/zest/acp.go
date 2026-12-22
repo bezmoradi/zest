@@ -303,29 +303,30 @@ func (h *acpHost) Delete(id string) error {
 	return removeTrace(h.cfg.Paths, id)
 }
 
-func (h *acpHost) shellFor(root string) (shell, error) {
+func (h *acpHost) shellFor(ctx context.Context, root string) (shell, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if sh, ok := h.shells[root]; ok {
 		return sh, nil
 	}
-	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
+	sh, err := selectShell(ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
 		h.logger.Info(h.ctx, text)
 		return nil
 	}, h.logger)
 	if err != nil {
 		return shell{}, err
 	}
-	h.shells[root] = sh
 	if !h.iso.isolate {
-		leftovers, err := findLeftovers(h.ctx, h.store, root, h.logger)
+		leftovers, err := findLeftovers(ctx, h.store, root, h.logger)
 		if err != nil {
+			sh.release()
 			return shell{}, err
 		}
 		if len(leftovers) > 0 {
 			h.logger.Warn(h.ctx, leftoverLine(leftovers, h.sanitizer))
 		}
 	}
+	h.shells[root] = sh
 	return sh, nil
 }
 
@@ -366,7 +367,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	case homeNotice != "":
 		notices = append(notices, homeNotice)
 	}
-	sh, err := h.shellFor(root)
+	sh, err := h.shellFor(ctx, root)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
