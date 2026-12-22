@@ -2378,3 +2378,41 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 4, "$.entries[3].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
+
+  - id: img-054-key-in-a-scaled-image-name
+    name: "the note about an image scaled down hides an API key in the file's name"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img54-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: named
+        do: zest.run
+        with: { command: "fixture", args: ["move", "project/img54-${run.id}/wide.png", "project/img54-${run.id}/proctor-dummy-key-not-a-secret.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: named-there
+        do: files.read
+        with: { root: "project", path: "img54-${run.id}/proctor-dummy-key-not-a-secret.png" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { text: "Seen img054 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: img-print, args: [--image, "img54-${run.id}/proctor-dummy-key-not-a-secret.png", "Look img054 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: ["zest: attached image [Zest's API key, hidden].png", "scaled"] }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 1 }
