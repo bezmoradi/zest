@@ -1435,6 +1435,8 @@ drivers:
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
+              before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;

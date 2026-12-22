@@ -3695,7 +3695,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: { route: "messages", answers: [{ anthropic: { text: "First ins61 ${run.id}." } }, { anthropic: { text: "A slow answer of a few words ${run.id}", stream: { pause: 1s } } }, { anthropic: { text: "Third ins61 ${run.id}." } }] }
+        with: { route: "messages", answers: [{ anthropic: { text: "First ins61 ${run.id}." } }, { anthropic: { tool_use: { name: "bash", input: { command: "until [ -e go ]; do sleep 0.1; done" } } } }, { anthropic: { text: "Second ins61 ${run.id}." } }, { anthropic: { text: "Third ins61 ${run.id}." } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
@@ -3707,7 +3707,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins61-${run.id}"] }
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins61-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: start-ready
@@ -3802,6 +3802,16 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› old prompt ins61\n"] }
+      - id: release
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/ins61-${run.id}/go", "go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: released
+        do: files.read
+        with: { root: "project", path: "ins61-${run.id}/go" }
+        expect:
+          equal: { $.exists: true }
       - id: queued-ran
         do: zest.run
         with: { command: "tmux-screen", args: ["s-${run.id}"] }
@@ -3947,7 +3957,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
-          equal: { $.count: 3 }
+          equal: { $.count: 4 }
   - id: ins-62-draft-when-the-run-stops
     name: "when a run is stopped while an older prompt is looked at, the queued prompt comes back to the input with the draft under it, not with the older prompt"
     steps:
@@ -3964,7 +3974,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: { route: "messages", answers: [{ anthropic: { text: "First ins62 ${run.id}." } }, { anthropic: { text: "A slow answer for ${run.id} arriving word by word over many seconds so the run stays busy", stream: { pause: 1s } } }] }
+        with: { route: "messages", answers: [{ anthropic: { text: "First ins62 ${run.id}." } }, { anthropic: { tool_use: { name: "bash", input: { command: "until [ -e go ]; do sleep 0.1; done" } } } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
@@ -3976,7 +3986,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins62-${run.id}"] }
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins62-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: start-ready
@@ -4093,7 +4103,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: { route: "messages", answers: [{ anthropic: { text: "A slow answer of a few words ${run.id}", stream: { pause: 1s } } }, { anthropic: { text: "Second ins60 ${run.id}." } }, { anthropic: { text: "A slow answer for ${run.id} arriving word by word over many seconds so the run stays busy", stream: { pause: 1s } } }] }
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "until [ -e go ]; do sleep 0.1; done" } } } }, { anthropic: { text: "Second ins60 ${run.id}." } }, { anthropic: { tool_use: { name: "bash", input: { command: "until [ -e go ]; do sleep 0.1; done" } } } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
@@ -4105,7 +4115,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins60-${run.id}"] }
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "60", "ins60-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: start-ready
@@ -4158,6 +4168,16 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["steering: [pasted text, 5 lines]\n"] }
+      - id: release
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/ins60-${run.id}/go", "go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: released
+        do: files.read
+        with: { root: "project", path: "ins60-${run.id}/go" }
+        expect:
+          equal: { $.exists: true }
       - id: steered
         do: zest.run
         with: { command: "tmux-screen", args: ["s-${run.id}"] }
@@ -4191,6 +4211,16 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: hold-again
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "project/ins60-${run.id}/go", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: held-again
+        do: files.read
+        with: { root: "project", path: "ins60-${run.id}/go" }
+        expect:
+          equal: { $.exists: false }
       - id: more
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "Work slowly again ins60"] }

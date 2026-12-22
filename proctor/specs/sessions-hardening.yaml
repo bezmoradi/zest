@@ -783,7 +783,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: sh-42-an-hour-passes-after-opening
-    name: "a session opened again 59 minutes and 52 seconds after its last record tells the model so with a prompt sent when the hour has passed, since the time counts when the prompt goes, not when the session opens"
+    name: "a session opened again 59 minutes and 40 seconds after its last record tells the model so with a prompt sent when the hour has passed, since the time counts when the prompt goes, not when the session opens"
     steps:
       - id: state
         do: zest.run
@@ -810,9 +810,14 @@ scenarios:
         with: { command: "tmux-server" }
         expect:
           equal: { $.started: true }
+      - id: hour
+        do: zest.run
+        with: { command: "fixture", args: ["deadline", "zest-home/sh42-${run.id}/hour", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: age
         do: zest.run
-        with: { command: "fixture", args: ["age", "zest-home/sessions/${sid}.jsonl", "3592"] }
+        with: { command: "fixture", args: ["age", "zest-home/sessions/${sid}.jsonl", "3580"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: aged
@@ -832,6 +837,16 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["resumed session ${sid}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: opened-within-the-hour
+        do: zest.run
+        with: { command: "fixture", args: ["before", "zest-home/sh42-${run.id}/hour", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hour-kept
+        do: files.read
+        with: { root: "state", path: "sh42-${run.id}/hour" }
+        expect:
+          equal: { $.exists: true }
       - id: ask
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "Second prompt sh42"] }
@@ -839,7 +854,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 10s
+        wait: 22s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
