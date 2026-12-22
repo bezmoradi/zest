@@ -6990,6 +6990,7 @@ scenarios:
           excludes: { $.stdout_text: "Run th…" }
       - id: allow
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: finished

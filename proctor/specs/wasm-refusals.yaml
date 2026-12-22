@@ -171,7 +171,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ asked by the extension a-long-extension-name-0123456789 (its tool\n┃ x_a-long-extension-name-0123456789__run)\n"] }
       - id: step-7
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
         expect:
           equal: { $.exit_code: 0 }
