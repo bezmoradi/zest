@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	emptyAnswerNotice          = "the model answered with nothing; send another prompt to go on"
 	compactedNotice            = "the conversation was compacted to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
 	autoCompactedNotice        = "the conversation was compacted automatically to fit the context window: the model now sees a summary of the earlier turns, and the journal keeps the full record"
 	autoCompactionFailedNotice = "automatic compaction came back without a summary, so the API kept the conversation as it was; the run goes on uncompacted"

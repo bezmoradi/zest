@@ -24,6 +24,8 @@ const (
 	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
+
+	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
 
 type Deps struct {
