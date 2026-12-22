@@ -936,7 +936,7 @@ scenarios:
       - id: command-line
         do: zest.run
         with: { command: wx, args: ["ext-197-${run.id}", "add", "wasm:exec-state", "--filter", "bash,bash"] }
-        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: output_filter.tools names \"bash\" twice\n" } }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: output_filter.tools names \"bash\" twice; nothing was written\n" } }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-197-${run.id}/config.toml" }

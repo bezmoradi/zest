@@ -203,7 +203,7 @@ tables:
     rows:
       - [ext-08-check-exit1, exit1, exit1, pin, "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken can't start: it didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose\n"]
       - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned \\(pinned 0{64}, now [0-9a-f]{64}, .*"]
-      - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\n"]
+      - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\\. To start without it, run zest extension off broken, or start once with --clean\n"]
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
     steps:
@@ -250,12 +250,12 @@ tables:
     rows:
       - [ext-10-unknown-key, unknown-key, "600", t, "wasm:filter", pin, "output_filter = { tools = [\"bash\"] }\ncolour = 1", "extensions entry 1: unknown key \"colour\"; it takes name, module, sha256, grants, enabled, output_filter, command_check, edit_check and tool"]
       - [ext-10-relative, relative, "600", t, "wasm/filter.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "extension t: module must be an absolute path to the .wasm file"]
-      - [ext-10-folder, folder, "600", t, "run:project", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "/run/project isn't a regular file\n"]
-      - [ext-10-too-big, too-big, "600", t, "run:zest-home/ext-10-too-big-${run.id}/big.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "big.wasm is larger than 16 MiB, the most ABI 1 allows\n"]
+      - [ext-10-folder, folder, "600", t, "run:project", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "/run/project isn't a regular file. To start without it, run zest extension off t, or start once with --clean\n"]
+      - [ext-10-too-big, too-big, "600", t, "run:zest-home/ext-10-too-big-${run.id}/big.wasm", "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "big.wasm is larger than 16 MiB, the most ABI 1 allows. To start without it, run zest extension off t, or start once with --clean\n"]
       - [ext-10-no-tools, no-tools, "600", t, "wasm:filter", pin, "output_filter = { tools = [] }", "extension t: output_filter.tools must be an array of 1 or more tool names"]
       - [ext-10-check-tool, check-tool, "600", t, "wasm:filter", pin, "command_check = { tools = [\"read\"] }", "extension t: command_check tools names \"read\", which is neither bash nor a command tool of [[tools]]"]
       - [ext-10-duplicate, duplicate, "600", t, "wasm:filter", pin, "output_filter = { tools = [\"bash\"] }\n\n[[extensions]]\nname = \"t\"\nmodule = \"/x/y.wasm\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\ntool = {}", "extensions entry 2: name \"t\" is already the name of extensions entry 1"]
-      - [ext-10-undeclared-kind, undeclared-kind, "600", t, "wasm:filter", pin, "edit_check = {}", "zest: extension t: is set up for edit_check, which it doesn't declare; it declares output_filter\n"]
+      - [ext-10-undeclared-kind, undeclared-kind, "600", t, "wasm:filter", pin, "edit_check = {}", "zest: extension t: is set up for edit_check, which it doesn't declare; it declares output_filter. To start without it, run zest extension off t, or start once with --clean\n"]
       - [ext-10-no-kind, no-kind, "600", t, "wasm:filter", pin, "grants = []", "extension t: name at least one kind it is used for"]
       - [ext-10-long-name, long-name, "600", a234567890123456789012345678901234, "wasm:filter", pin, "tool = {}", "name \"a234567890123456789012345678901234\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter"]
       - [ext-10-port, port, "600", t, "wasm:filter", pin, "grants = [\"net.connect:db:5432\"]\ntool = {}", "extension t: grants: net.connect:db:5432: a host is a lowercase name of letters, digits, - and ., or a literal IP address, with no scheme, port or path"]
@@ -263,7 +263,7 @@ tables:
       - [ext-10-scheme, scheme, "600", t, "wasm:filter", pin, "grants = [\"net.connect:HTTP://x\"]\ntool = {}", "extension t: grants: net.connect:HTTP://x: a host is a lowercase name"]
       - [ext-10-net, net, "600", t, "wasm:filter", pin, "grants = [\"net:db\"]\ntool = {}", "extension t: grants: unknown door net"]
       - [ext-10-trailing-dot, trailing-dot, "600", t, "wasm:filter", pin, "grants = [\"http:api.github.com.\"]\ntool = {}", "extension t: grants: http:api.github.com.: a host name has no empty part, and no trailing dot"]
-      - [ext-10-world-writable, world-writable, "666", t, "run:zest-home/ext-10-world-writable-${run.id}/open.wasm", pin, "output_filter = { tools = [\"bash\"] }", "open.wasm can be written by other users, so they could replace its code; run chmod o-w on it\n"]
+      - [ext-10-world-writable, world-writable, "666", t, "run:zest-home/ext-10-world-writable-${run.id}/open.wasm", pin, "output_filter = { tools = [\"bash\"] }", "open.wasm can be written by other users, so they could replace its code; run chmod o-w on it. To start without it, run zest extension off t, or start once with --clean\n"]
   - id: ext-134-overlap
     name: Two files grants on one folder, or one inside the other, refuse the extension at add and at load, naming both
     steps:
@@ -1266,7 +1266,7 @@ scenarios:
         do: zest.run
         with: { command: wx-print, args: ["ext-92-${run.id}", project, "Missing for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension tools: asks for the door `exec`, which isn't granted. Run zest extension pin tools to review it\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension tools: asks for the door `exec`, which isn't granted. Run zest extension pin tools to review it. To start without it, run zest extension off tools, or start once with --clean\n" }
       - id: covered
         do: zest.run
         with: { command: wx-cfg, args: ["ext-94-${run.id}", tools, "wasm:exec-state", pin, "grants = [\"state\", \"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
