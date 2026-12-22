@@ -27,11 +27,13 @@ func asCode(show func(string) string) func(string) string {
 	return func(name string) string { return CodeSpan(show(name)) }
 }
 
+const noBlockMark = -1
+
 func proseLine(text string) string {
-	return escapeMarks(OneLine(text))
+	return escapeMarks(OneLine(text), noBlockMark)
 }
 
-func escapeMarks(text string) string {
+func escapeMarks(text string, blockMark int) string {
 	var b strings.Builder
 	lastLink := strings.LastIndex(text, "](")
 	before := byte(' ')
@@ -47,10 +49,13 @@ func escapeMarks(text string) string {
 				b.WriteString(strings.Repeat("\\`", n))
 			}
 		case '\\':
-			n = min(2, len(text)-at)
-			b.WriteString(text[at : at+n])
-			if n == 1 {
+			b.WriteByte(c)
+			if at+1 == len(text) || asciiPunct(text[at+1]) {
 				b.WriteByte(c)
+			}
+			if marks := backtickRun(text[at+1:]); marks > 0 {
+				b.WriteString(strings.Repeat("\\`", marks))
+				n += marks
 			}
 		case '_', '*', '~':
 			n = len(text[at:]) - len(strings.TrimLeft(text[at:], string(c)))
@@ -58,7 +63,7 @@ func escapeMarks(text string) string {
 			if at+n < len(text) {
 				after = text[at+n]
 			}
-			if marksText(c, n, before, after) {
+			if at == blockMark || marksText(c, n, before, after) {
 				b.WriteString(strings.Repeat("\\"+string(c), n))
 			} else {
 				b.WriteString(text[at : at+n])
@@ -69,6 +74,9 @@ func escapeMarks(text string) string {
 			}
 			b.WriteByte(c)
 		default:
+			if at == blockMark {
+				b.WriteByte('\\')
+			}
 			b.WriteByte(c)
 		}
 		before = text[at+n-1]
@@ -95,6 +103,10 @@ func opensTag(rest string) bool {
 
 func wordByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+func asciiPunct(c byte) bool {
+	return c > ' ' && c < 0x7f && !wordByte(c)
 }
 
 func spanLength(text string, fence int) int {
