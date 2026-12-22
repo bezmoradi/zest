@@ -1139,6 +1139,41 @@ scenarios:
         with: { root: state, path: "cfg/c22-none-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
 
+  - id: cfg-31-broken-link-in-a-linked-folder
+    name: "a config.toml that is a link whose .. starts in a folder reached through another link is followed as the system follows it, so when what it leads to is missing Zest stops with exit 2 naming the real place, even when a file sits where the text of the path points"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: deep
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg31-${run.id}/real/deep/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: decoy
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg31-${run.id}/gone.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/cfg31-${run.id}/home", "real/deep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/cfg31-${run.id}/real/deep/config.toml", "../gone.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg31-${run.id}/home" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*config\.toml: it is a link to /[^\n]*/real/gone\.toml, which doesn''t exist; bring that back, or delete the link to use the defaults\n.*' }
+      - id: decoy-kept
+        do: files.read
+        with: { root: state, path: "keys/cfg31-${run.id}/gone.toml" }
+        expect: { equal: { $.exists: true } }
+
 tables:
   - id: cfg-11-bad-values
     name: a value out of bounds, a wrong type, an unknown or case-variant key in a new table, or an unknown provider stops zest with exit 2 naming the file and the key, before any request
@@ -1212,4 +1247,3 @@ tables:
       - [cfg-11-key-case, key-case, 'Max_Turns', "schema_version = 1\n\n[agent]\nMax_Turns = 5\n"]
       - [cfg-11-agent-unknown, agent-unknown, 'yes', "schema_version = 1\n\n[agent]\nyes = true\n"]
       - [cfg-11-shell-unknown, shell-unknown, 'env', "schema_version = 1\n\n[shell]\nenv = [\"A=1\"]\n"]
-

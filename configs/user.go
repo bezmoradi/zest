@@ -178,9 +178,14 @@ func brokenLink(path string) error {
 			break
 		}
 		if !filepath.IsAbs(next) {
-			next = filepath.Join(filepath.Dir(target), next)
+			next = filepath.Dir(target) + string(filepath.Separator) + next
 		}
-		target = next
+		folder, name := filepath.Split(next)
+		target = filepath.Clean(next)
+		if folder, err = filepath.EvalSymlinks(folder); err != nil {
+			break
+		}
+		target = filepath.Join(folder, name)
 		info, err = os.Lstat(target)
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
