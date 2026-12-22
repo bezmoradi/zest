@@ -58,14 +58,11 @@ func (m *model) waitingLines(room int) []string {
 	}
 	lines := make([]string, 0, rows)
 	for i := range shown {
-		label, q := "  steering: ", queuedPrompt{}
 		if i < len(m.steering) {
-			q = m.steering[i]
-		} else {
-			label, q = "  queued: ", m.queued[i-len(m.steering)]
+			lines = append(lines, m.waitingRow("  steering: ", m.steering[i], m.width))
+			continue
 		}
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{label, m.th.muted}, span{first, m.th.plain}), m.width))
+		lines = append(lines, m.waitingRow("  queued: ", m.queued[i-len(m.steering)], m.width))
 	}
 	if shown < total {
 		text := fmt.Sprintf("  and %d more waiting", total-shown)

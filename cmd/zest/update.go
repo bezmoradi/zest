@@ -104,7 +104,7 @@ func updateZest(ctx context.Context, getenv func(string) string, notify, progres
 	case !outcome.Newer:
 		return tui.UpdateOutcome{Text: fmt.Sprintf("Zest %s is up to date (the latest release is %s).", outcome.Current, outcome.Latest)}, nil
 	}
-	return tui.UpdateOutcome{Text: fmt.Sprintf("Updated Zest from %s to %s; the new version runs from the next start.", outcome.Current, outcome.Latest), Installed: outcome.Latest.String()}, nil
+	return tui.UpdateOutcome{Text: fmt.Sprintf("Updated %s from %s to %s; the new version runs from the next start.", sanitizer.Reveal(program.Path()), outcome.Current, outcome.Latest), Installed: outcome.Latest.String()}, nil
 }
 
 func updateFailure(err error) string {

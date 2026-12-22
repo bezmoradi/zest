@@ -51,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(),
+		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(l.proxy),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }

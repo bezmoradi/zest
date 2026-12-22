@@ -25,6 +25,7 @@ const (
 	jobCompact
 	jobRetry
 	jobReview
+	jobTerminal
 )
 
 type outcome struct {
@@ -35,17 +36,19 @@ type outcome struct {
 type job struct {
 	kind      int
 	text      string
-	firstText bool
+	line      string
 	plain     bool
 	focus     string
 	skill     string
 	arguments string
+	command   string
 	images    []conversation.Image
 	echo      []any
 	key       string
 	waiters   []chan outcome
 	messageID string
 	inserted  bool
+	ended     bool
 }
 
 type sess struct {
@@ -169,6 +172,9 @@ func (s *sess) enqueue(j *job) chan outcome {
 			}
 		}
 	}
+	if len(s.queue) > 0 || s.current != nil && !s.current.ended {
+		s.sendNow(s.noticeOf("info", waitsNotice))
+	}
 	j.waiters = append(j.waiters, wait)
 	s.queue = append(s.queue, j)
 	s.wake.Signal()
@@ -197,7 +203,7 @@ func dropped(j *job, why string) {
 	for _, w := range j.waiters {
 		w <- outcome{err: newError(codeCancelled, "Request cancelled: %s", why)}
 	}
-	j.waiters = nil
+	j.waiters, j.ended = nil, true
 }
 
 func (s *sess) cancel() {
@@ -301,6 +307,9 @@ func (s *sess) run(ctx context.Context, j *job) {
 			}
 		case jobReview:
 			end = s.runReview(ctx, j.focus)
+		case jobTerminal:
+			s.notice("warning", s.terminalNotice(j.command))
+			end = agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 		default:
 			end = s.host.Runner.Retry(ctx)
 		}
@@ -325,7 +334,7 @@ func (s *sess) prompt(ctx context.Context, j *job) (agentdomain.Prompt, error) {
 func (s *sess) failed(j *job, err error) {
 	s.mu.Lock()
 	waiters := j.waiters
-	j.waiters = nil
+	j.waiters, j.ended = nil, true
 	s.mu.Unlock()
 	for _, w := range waiters {
 		w <- outcome{err: err}
@@ -400,7 +409,7 @@ func (s *sess) finish(j *job, end agentdomain.RunEnd) {
 		idle.Error = &wireError{Code: codeInternal, Message: s.a.cfg.Sanitizer.Sanitize(end.Message)}
 	}
 	s.mu.Lock()
-	s.state = stateIdle
+	s.state, j.ended = stateIdle, true
 	s.mu.Unlock()
 	s.send(idle)
 }
@@ -439,7 +448,11 @@ func (s *sess) currentState() string {
 }
 
 func (s *sess) notice(severity, text string) {
-	s.send(noticeUpdate{SessionUpdate: "notice", Severity: severity, Title: s.a.cfg.Sanitizer.Sanitize(text)})
+	s.send(s.noticeOf(severity, text))
+}
+
+func (s *sess) noticeOf(severity, text string) noticeUpdate {
+	return noticeUpdate{SessionUpdate: "notice", Severity: severity, Title: s.a.cfg.Sanitizer.Sanitize(text)}
 }
 
 func (s *sess) applyPending() {

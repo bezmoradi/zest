@@ -46,9 +46,13 @@ type Resumed struct {
 	DropThinking                 bool
 	System                       string
 	Tools                        []conversation.ToolSpec
+	Worked                       bool
 }
 
-const contextLimitReason = "context_limit"
+const (
+	contextLimitReason = "context_limit"
+	finishedReason     = "finished"
+)
 
 type ZestMessage struct {
 	Type  RecordType
@@ -149,6 +153,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	undo := newTaskLog()
 	var builder []Entry
 	restartedAt := 0
+	begunRun := ""
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -204,6 +209,13 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			sent := conversation.UserMessage(e.Text, e.Images)
 			sent.Date, sent.Mode, sent.Web = e.Date, e.Mode, e.Web
 			r.History = append(r.History, sent)
+			if e.RunID != begunRun && !e.FromZest {
+				r.Worked = false
+			}
+			begunRun = e.RunID
+			if e.ShellEnded {
+				r.Worked = true
+			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
 			r.LastEnd = ""
@@ -223,17 +235,22 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
+			if r.LastEnd == finishedReason {
+				r.Worked = false
+			}
 			r.endSummary(e, summaries)
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			begunRun = e.RunID
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
 				continue
 			}
 			if len(e.Assistant.Web) > 0 {
+				r.Worked = true
 				if r.Web == nil {
 					r.Web = map[int][]conversation.WebCall{}
 				}
@@ -283,6 +300,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			undo.started(e, actions)
+			if e.Type == RecordToolStarted {
+				r.Worked = true
+			}
 			undo.edited(e, e.RunID)
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)

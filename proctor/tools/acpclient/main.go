@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -24,6 +26,7 @@ const (
 	maxStderrBytes = 256 << 10
 	defaultWithin  = 30 * time.Second
 	exitWithin     = 20 * time.Second
+	filePoll       = 20 * time.Millisecond
 	exitUsage      = 64
 	jsonrpcVersion = "2.0"
 	cancelMethod   = "$/cancel_request"
@@ -31,7 +34,9 @@ const (
 )
 
 type script struct {
-	Steps []step `json:"steps"`
+	Steps        []step `json:"steps"`
+	StderrUnread bool   `json:"stderr_unread,omitzero"`
+	StderrClosed bool   `json:"stderr_closed,omitzero"`
 }
 
 type step struct {
@@ -48,6 +53,11 @@ type step struct {
 	Close    bool              `json:"close,omitzero"`
 	Signal   string            `json:"signal,omitzero"`
 	Stop     bool              `json:"stop_reading,omitzero"`
+	Exists   string            `json:"exists,omitzero"`
+	Holds    string            `json:"holds,omitzero"`
+	Said     string            `json:"stderr_holds,omitzero"`
+	Times    int               `json:"times,omitzero"`
+	Create   string            `json:"create,omitzero"`
 }
 
 type report struct {
@@ -110,6 +120,15 @@ func (t *tail) String() string {
 	return string(t.buf)
 }
 
+func (t *tail) await(text string, within time.Duration) error {
+	for deadline := time.Now().Add(within); !strings.Contains(t.String(), text); time.Sleep(filePoll) {
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("zest's stderr didn't hold %q within %s", text, within)
+		}
+	}
+	return nil
+}
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -129,7 +148,7 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-acp-client: the script isn't valid: %v\n", err)
 		return exitUsage
 	}
-	c, err := start(args[1:])
+	c, err := start(args[1:], sc)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "zest-acp-client: starting zest: %v\n", err)
 		return 1
@@ -162,8 +181,11 @@ func run(args []string) int {
 	return 0
 }
 
-func start(args []string) (*client, error) {
+func start(args []string, sc script) (*client, error) {
 	cmd := exec.Command("zest", args...)
+	if sc.StderrUnread {
+		cmd = exec.Command("zest-mcp-fake", append([]string{"unread-stderr", "zest"}, args...)...)
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -175,8 +197,19 @@ func start(args []string) (*client, error) {
 	c := &client{cmd: cmd, stdin: stdin, stderr: &tail{}, answered: map[string]bool{}, marks: map[string]int{}}
 	c.changed = sync.NewCond(&c.mu)
 	cmd.Stderr = c.stderr
+	var unread *os.File
+	if sc.StderrClosed {
+		if unread, cmd.Stderr, err = os.Pipe(); err != nil {
+			return nil, err
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
+	}
+	if unread != nil {
+		if err := unread.Close(); err != nil {
+			return nil, err
+		}
 	}
 	go c.read(stdout)
 	return c, nil
@@ -282,6 +315,15 @@ func (c *client) play(s step, rep *report) error {
 	case s.SleepMS > 0:
 		time.Sleep(time.Duration(s.SleepMS) * time.Millisecond)
 		return nil
+	case s.Exists != "":
+		return awaitFile(s.Exists, s.Holds, max(s.Times, 1), s.within())
+	case s.Said != "":
+		return c.stderr.await(s.Said, s.within())
+	case s.Create != "":
+		if err := os.WriteFile(s.Create, nil, 0o600); err != nil {
+			return fmt.Errorf("create: %w", err)
+		}
+		return nil
 	case s.Close:
 		return c.closeStdin()
 	case s.Signal != "":
@@ -293,6 +335,31 @@ func (c *client) play(s step, rep *report) error {
 		return nil
 	}
 	return errors.New("the step does nothing")
+}
+
+func (s step) within() time.Duration {
+	if s.WithinMS > 0 {
+		return time.Duration(s.WithinMS) * time.Millisecond
+	}
+	return defaultWithin
+}
+
+func awaitFile(path, text string, times int, within time.Duration) error {
+	deadline := time.Now().Add(within)
+	for {
+		data, err := os.ReadFile(path)
+		switch {
+		case err == nil && strings.Count(string(data), text) >= times:
+			return nil
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("exists: %w", err)
+		case !time.Now().Before(deadline) && err != nil:
+			return fmt.Errorf("exists: %s didn't appear within %s", filepath.Base(path), within)
+		case !time.Now().Before(deadline):
+			return fmt.Errorf("exists: %s didn't hold %q %d times within %s", filepath.Base(path), text, times, within)
+		}
+		time.Sleep(filePoll)
+	}
 }
 
 func keep(s step, msg map[string]any, rep *report) error {
@@ -315,10 +382,7 @@ func (c *client) await(s step, request bool, vars map[string]any) (map[string]an
 		match = s.Answer
 	}
 	match = substituteMap(match, vars)
-	within := defaultWithin
-	if s.WithinMS > 0 {
-		within = time.Duration(s.WithinMS) * time.Millisecond
-	}
+	within := s.within()
 	deadline := time.Now().Add(within)
 	timer := time.AfterFunc(within, func() {
 		c.mu.Lock()

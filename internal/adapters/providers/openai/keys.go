@@ -57,7 +57,7 @@ func (a *Adapter) modelList(ctx context.Context) (_ []modelInfo, err error) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		return nil, fmt.Errorf("the model list request failed: %s", wire.ConnectionFailure(err))
+		return nil, fmt.Errorf("the model list request failed: %s", key.Redact(wire.ConnectionFailure(err)))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {

@@ -28,6 +28,15 @@ type killSwitch struct {
 	forced  <-chan struct{}
 	pending []chan struct{}
 	failed  []error
+
+	servers    []*serverStop
+	leaving    io.Writer
+	offering   bool
+	offered    bool
+	tookOffer  bool
+	noticeErr  error
+	endServers bool
+	exiting    bool
 }
 
 func (k *killSwitch) onForce(force func(), forced <-chan struct{}) {
@@ -52,13 +61,22 @@ func (k *killSwitch) forceQuitAndWait(limit time.Duration) {
 
 func (k *killSwitch) forceQuit() bool {
 	k.mu.Lock()
-	force := k.force
+	force, forced := k.force, k.forced
 	k.mu.Unlock()
-	if force == nil {
+	if force == nil || ended(forced) {
 		return false
 	}
 	force()
 	return true
+}
+
+func ended(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 type killEntry struct {
@@ -79,15 +97,50 @@ func (k *killSwitch) add(kill func() error) func() {
 
 func (k *killSwitch) fire() {
 	k.mu.Lock()
-	kills := slices.Clone(k.kills)
+	kills := make([]func() error, 0, len(k.kills))
+	for _, entry := range k.kills {
+		kills = append(kills, entry.kill)
+	}
+	k.mu.Unlock()
+	k.start(kills)
+}
+
+func (k *killSwitch) fireAll() {
+	k.fire()
+	k.fireServers()
+}
+
+func (k *killSwitch) exit() {
+	k.mu.Lock()
+	k.exiting = true
+	k.endServers = true
+	k.mu.Unlock()
+	k.fireAll()
+}
+
+func (k *killSwitch) allStopped(stderr io.Writer) bool {
+	return k.wait(stderr) == nil
+}
+
+func (k *killSwitch) awaitExit() {
+	k.mu.Lock()
+	exiting := k.exiting
+	k.mu.Unlock()
+	if exiting {
+		select {}
+	}
+}
+
+func (k *killSwitch) start(kills []func() error) {
+	k.mu.Lock()
 	done := make(chan struct{})
 	k.pending = append(k.pending, done)
 	k.mu.Unlock()
 	go func() {
 		defer restoreTerminalOnPanic()
 		defer close(done)
-		for _, entry := range kills {
-			if err := entry.kill(); err != nil {
+		for _, kill := range kills {
+			if err := kill(); err != nil {
 				k.mu.Lock()
 				k.failed = append(k.failed, err)
 				k.mu.Unlock()
@@ -116,6 +169,7 @@ func (k *killSwitch) wait(w io.Writer) error {
 	}
 	k.mu.Lock()
 	failed := slices.Clone(k.failed)
+	err = errors.Join(err, k.noticeErr)
 	k.mu.Unlock()
 	for _, f := range failed {
 		err = errors.Join(err, f, printNotice(w, "couldn't stop everything: "+newSanitizer().Sanitize(f.Error())))
@@ -140,6 +194,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	brokenPipes := make(chan os.Signal, 1)
 	signal.Notify(brokenPipes, syscall.SIGPIPE)
 	defer signal.Stop(brokenPipes)
+	if err := checkProxyOfEveryRequest(); err != nil {
+		return exitWith(agentdomain.ExitError, stderr, err.Error())
+	}
 	if err := saveTerminal(stdin, stdout); err != nil {
 		return exitWith(agentdomain.ExitError, stderr, err.Error())
 	}
@@ -148,38 +205,58 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	defer signal.Stop(signals)
 	kills := &killSwitch{}
 	defer func() {
+		kills.awaitExit()
+		if kills.endedByOffer() {
+			code = agentdomain.ExitInterrupted
+		}
 		if err := kills.wait(stderr); err != nil && code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
 	}()
 	go func() {
 		defer restoreTerminalOnPanic()
+		hurried := &hurriedWriter{w: stderr}
+		interrupted := "interrupted"
 		received := 0
+		forced := false
 		for s := range signals {
 			if s == syscall.SIGQUIT {
+				signal.Reset(syscall.SIGQUIT)
+				cancel()
+				kills.exit()
 				kills.forceQuitAndWait(uiStopWait)
-				quitWithDump(stderr)
+				kills.allStopped(hurried)
+				quitWithDump(hurried)
 			}
 			received++
 			if s == os.Interrupt {
-				if err := endEchoedKeyLine(stderr); err != nil {
-					exitWith(agentdomain.ExitError, stderr, err.Error())
+				if err := endEchoedKeyLine(stderr, hurried); err != nil {
+					exitWith(agentdomain.ExitError, hurried, err.Error())
 				}
 			}
-			switch received {
-			case 1:
+			if !forced && kills.takeOffer() {
+				cancel()
+				exitWith(agentdomain.ExitInterrupted, hurried, interrupted)
+				interrupted = ""
+				kills.fireServers()
+				continue
+			}
+			if received == 1 {
 				cancel()
 				continue
-			case 2:
-				kills.fire()
+			}
+			if !forced {
+				forced = true
 				if kills.forceQuit() {
+					kills.fireAll()
 					continue
 				}
-				if err := kills.wait(stderr); err != nil {
-					exitRestored(stderr, agentdomain.ExitInterrupted, "")
+				kills.exit()
+				if !kills.allStopped(hurried) {
+					interrupted = ""
 				}
 			}
-			exitRestored(stderr, agentdomain.ExitInterrupted, "interrupted")
+			exitRestored(hurried, agentdomain.ExitInterrupted, interrupted)
 		}
 	}()
 
@@ -222,7 +299,6 @@ func quitWithDump(stderr io.Writer) {
 	if err := restoreTerminal(); err != nil {
 		exitWith(agentdomain.ExitError, stderr, err.Error())
 	}
-	signal.Reset(syscall.SIGQUIT)
 	if err := syscall.Kill(os.Getpid(), syscall.SIGQUIT); err != nil {
 		os.Exit(exitWith(goroutineDumpExit, stderr, "SIGQUIT: "+err.Error()))
 	}

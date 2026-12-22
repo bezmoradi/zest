@@ -13,6 +13,7 @@ const (
 	maxHeadingLevel = 6
 	minFenceLength  = 3
 	minBreakMarks   = 3
+	minNestedWidth  = 4
 	quoteBar        = "│ "
 	bulletGlyph     = "•"
 )
@@ -123,7 +124,7 @@ func (b *headingBlock) take(string) bool {
 }
 
 func (b *headingBlock) render(th theme, width int) []string {
-	return wrapSpans(inlineSpans(b.text, th.heading, th), width)
+	return wrapRuns(inlineRuns(b.text, th.heading, th), width)
 }
 
 type thematicBreakBlock struct{}
@@ -178,8 +179,11 @@ func (b *quoteBlock) take(line string) bool {
 }
 
 func (b *quoteBlock) render(th theme, width int) []string {
-	rows := renderBlocks(parseBlocks(b.lines), th, max(width-len([]rune(quoteBar)), 1), true)
-	return prefixRows(rows, quoteBar, quoteBar, th.muted)
+	inner := width - len([]rune(quoteBar))
+	if inner < minNestedWidth {
+		return renderBlocks(parseBlocks(b.lines), th, width, true)
+	}
+	return prefixRows(renderBlocks(parseBlocks(b.lines), th, inner, true), quoteBar, quoteBar, th.muted)
 }
 
 type listMarker struct {
@@ -281,7 +285,13 @@ func (b *listBlock) render(th theme, width int) []string {
 		}
 		lead := label + " "
 		pad := strings.Repeat(" ", len([]rune(lead)))
-		rows := renderBlocks(parseBlocks(item.lines), th, max(width-len([]rune(lead)), 1), false)
+		inner := width - len(pad)
+		if inner < minNestedWidth {
+			out = append(out, wrapSpans([]span{{label, th.muted}}, width)...)
+			out = append(out, renderBlocks(parseBlocks(item.lines), th, width, false)...)
+			continue
+		}
+		rows := renderBlocks(parseBlocks(item.lines), th, inner, false)
 		if len(rows) == 0 {
 			rows = []string{""}
 		}
@@ -331,5 +341,5 @@ func (b *paragraphBlock) take(line string) bool {
 }
 
 func (b *paragraphBlock) render(th theme, width int) []string {
-	return wrapSpans(inlineSpans(strings.Join(b.lines, "\n"), th.plain, th), width)
+	return wrapRuns(inlineRuns(strings.Join(b.lines, "\n"), th.plain, th), width)
 }

@@ -178,9 +178,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr, logger)
+	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, func(text string) error { return printNotice(stderr, text) }, logger)
 	if err != nil {
 		return isolateExit(err), err
+	}
+	for _, text := range shell.isolateNotices(sanitizer) {
+		if err := printNotice(stderr, text); err != nil {
+			shell.release()
+			return agentdomain.ExitError, err
+		}
 	}
 	if err := shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
 		shell.release()
@@ -201,7 +207,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if err := showFirstRunNotice(cfg.Paths, stderr); err != nil {
+	if err := showFirstRunNotice(cfg.Paths, opts.isolate, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)
@@ -216,8 +222,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
-		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw))
-		defer closeMCP(ctx, client, logger)
+		defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
+		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw), kills)
+		defer func() {
+			kills.leave(stderr)
+			closeMCP(context.WithoutCancel(ctx), client, logger)
+		}()
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -264,7 +274,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
-	settings.ShareBudget = true
+	settings.ChecksMustFinish = true
 	var started agentservices.Session
 	if resuming {
 		for _, note := range resumeNotes(opened, sanitizer) {
@@ -399,24 +409,36 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	logger.Info(ctx, "run started", "session", info.ID, "images", len(run.Images))
 	end := runner.Run(ctx, run)
 	logRunEnd(ctx, logger, "run ended", info.ID, end)
-	for end.Reason == agentdomain.EndFinished && started.Watch() != nil && waitForWatch(ctx, started.Watch()) {
+	for end.Reason == agentdomain.EndFinished && started.Watch() != nil {
+		news, stopped := waitForWatch(ctx, started.Watch())
+		if stopped {
+			end = agentdomain.CancelledEnd()
+			logRunEnd(ctx, logger, "wait for a watched command ended", info.ID, end)
+			if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventRunEnd, End: end}); err != nil {
+				return end.ExitCode, fmt.Errorf("writing output: %w", err)
+			}
+			break
+		}
+		if !news {
+			break
+		}
 		end = runner.Wake(ctx)
 		logRunEnd(ctx, logger, "woken run ended", info.ID, end)
 	}
 	return end.ExitCode, nil
 }
 
-func waitForWatch(ctx context.Context, watch agentports.ShellWatch) bool {
+func waitForWatch(ctx context.Context, watch agentports.ShellWatch) (news, stopped bool) {
 	for {
 		if watch.Pending() {
-			return true
+			return true, false
 		}
 		if !watch.Watching() {
-			return false
+			return false, false
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, true
 		case <-watch.Ready():
 		}
 	}

@@ -442,7 +442,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 600", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 90", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "Waiting quietly for ${run.id}." } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }

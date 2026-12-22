@@ -90,6 +90,7 @@ type Entry struct {
 	Date         string
 	Mode         conversation.Mode
 	Web          conversation.WebSwitch
+	ShellEnded   bool
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string

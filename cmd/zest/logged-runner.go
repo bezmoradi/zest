@@ -64,6 +64,10 @@ func (r loggedRunner) Wake(ctx context.Context) agentdomain.RunEnd {
 	return r.ended(ctx, "woken run ended", r.runner.Wake(ctx), false)
 }
 
+func (r loggedRunner) WakeRefusal() string {
+	return r.runner.WakeRefusal()
+}
+
 func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {
 	r.logger.Info(ctx, "compaction started", "session", r.session)
 	end := r.runner.Compact(ctx, focus)

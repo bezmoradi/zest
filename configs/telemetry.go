@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -58,7 +60,7 @@ func (d *userDecoder) telemetry(doc map[string]any) error {
 	}
 	if ok {
 		if problem := EndpointProblem(endpoint); problem != "" {
-			return d.err("%s %s, got %s", telemetryEndpointKey, problem, Quote(endpoint))
+			return d.err("%s %s, got %s", telemetryEndpointKey, problem, Quote(conversation.ShownURL(endpoint)))
 		}
 		d.user.Telemetry.Endpoint = endpoint
 	}
@@ -103,6 +105,8 @@ func EndpointProblem(endpoint string) string {
 	}
 	u, err := url.Parse(endpoint)
 	switch {
+	case err != nil && strings.Contains(endpoint, "://"):
+		return conversation.UnreadableURL(endpoint)
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 		return "must be an http or https URL with a host, such as \"https://collector.example.com:4318\""
 	case u.User != nil:

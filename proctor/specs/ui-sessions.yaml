@@ -628,7 +628,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: uis-06-crash-carry-on-autopilot
-    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
+    name: a key typed before the recovery prompt can't answer it and stands there as a draft, which Esc puts away; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
     steps:
       - id: answer
         do: anthropic.respond
@@ -664,6 +664,12 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: [may still be running, process group, "m15cc-${run.id}"] }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: carry-on
         do: zest.stdin
         on: zest
@@ -1190,7 +1196,7 @@ scenarios:
               schema_version = 1
 
               [agent]
-              max_turns = 3
+              max_turns = 4
 
               [[hooks]]
               event = "turn_end"
@@ -1202,6 +1208,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - anthropic:
                 content:
                   - { text: "Cut-off words uis16 ${run.id}." }
@@ -1266,11 +1273,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 4
+            $.count: 5
             $.unmatched: 0
-            "$.entries[1].body.messages[1].role": user
             "$.entries[2].body.messages[3].role": user
-            "$.entries[3].body.tool_choice": { type: none }
+            "$.entries[3].body.messages[5].role": user
+            "$.entries[4].body.tool_choice": { type: none }
 
   - id: uis-17-resume-picker
     name: /resume with no ID, typed or chosen in the / list, opens a picker of this folder's sessions, newest first, each with its ID, last activity and model, scrolling in a short window; Esc closes it and changes nothing, Enter switches to the selected session, and /resume with more than one ID shows the usage

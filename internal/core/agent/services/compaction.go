@@ -73,6 +73,15 @@ func (r *Runner) setLastEnd(end domain.RunEnd) {
 	defer r.mu.Unlock()
 	r.lastEnd = end.Reason.String()
 	r.lastResendable = end.Resendable
+	if end.Reason == domain.EndContextLimit {
+		r.noLongerFits = true
+	}
+}
+
+func (r *Runner) answerFits() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noLongerFits = false
 }
 
 func (r *Runner) CanRetry() error {
@@ -251,7 +260,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		return journalEnd(err)
 	}
 	rn.mu.Lock()
-	rn.lastEnd, rn.lastResendable = "", false
+	rn.lastEnd, rn.lastResendable, rn.noLongerFits = "", false, false
 	rn.mu.Unlock()
 	if leftOut > 0 {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
@@ -347,7 +356,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 				return end, false
 			}
 		}
-		return cancelledEnd(), false
+		return domain.CancelledEnd(), false
 	}
 	resp := conversation.Response{Stop: conversation.StopReason{Kind: conversation.StopCompactionFailed, Detail: err.Error()}}
 	if isProvider {

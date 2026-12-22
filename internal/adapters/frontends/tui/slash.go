@@ -331,6 +331,9 @@ func (m *model) commitStatus() {
 	if m.autopilotOn {
 		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking, except the few autopilot still asks for", m.th.warning}
 	}
+	if m.cfg.Permissions().Isolate {
+		commands = span{"run without asking, " + isolateOnText, m.th.warning}
+	}
 	if m.readOnly {
 		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}
 	}

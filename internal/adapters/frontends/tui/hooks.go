@@ -11,7 +11,7 @@ const (
 	glyphHook     = "⚑"
 	hooksNone     = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
 	hooksReadOnly = "Read-only mode is on, so none of these run, before_tool guards included"
-	hooksAbout    = "turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
+	hooksAbout    = "turn_end runs when the model finishes a run that used a tool, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
 )
 
 func (m *model) hooksCommand(args []string) {

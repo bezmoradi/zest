@@ -171,7 +171,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 			b.WriteString("\nThis is a protected path, so it always asks.")
 		}
 		if a.Edit.Target != "" {
-			b.WriteString("\nIt is a symbolic link to " + fenced(reveal(a.Edit.Target)))
+			b.WriteString("\nIt is a symbolic link to:\n" + fenced(reveal(a.Edit.Target)))
 		}
 		b.WriteString(s.editChange(a.Edit))
 	case permission.ActionRead:
@@ -179,14 +179,14 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", r.Range(), r.Where())
 		if r.Linked {
-			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+			b.WriteString("\nIt is a link to:\n" + fenced(reveal(r.Real)))
 		}
 	case permission.ActionSearch:
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", reveal(a.Search.Describe("")), r.Where())
 		if r.Linked {
-			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+			b.WriteString("\nIt is a link to:\n" + fenced(reveal(r.Real)))
 		}
 	case permission.ActionMCP:
 		fmt.Fprintf(&b, "Server %s, tool %s, arguments:\n%s", inlineCode(reveal(a.MCP.Server)), inlineCode(reveal(a.MCP.Tool)), fenced(reveal(a.MCP.Arguments)))

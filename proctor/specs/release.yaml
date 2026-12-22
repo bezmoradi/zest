@@ -12,12 +12,12 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
-        do: zest.start
+        do: releases.start
         as: first
         with: { command: release-ui, args: ["r01-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: first-notice
-        do: zest.output
+        do: releases.output
         on: first
         eventually: { within: 20s, every: 100ms }
         expect:
@@ -25,13 +25,13 @@ scenarios:
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: first-quit
-        do: zest.stdin
+        do: releases.stdin
         on: first
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: first-exited
-        do: zest.output
+        do: releases.output
         on: first
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -54,12 +54,12 @@ scenarios:
         expect:
           equal: { $.exists: false }
       - id: again
-        do: zest.start
+        do: releases.start
         as: second
         with: { command: release-ui, args: ["r01-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: second-notice
-        do: zest.output
+        do: releases.output
         on: second
         eventually: { within: 20s, every: 100ms }
         expect:
@@ -67,13 +67,13 @@ scenarios:
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: second-quit
-        do: zest.stdin
+        do: releases.stdin
         on: second
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: second-exited
-        do: zest.output
+        do: releases.output
         on: second
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -97,16 +97,16 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: fresh-stamp
-        do: zest.run
+        do: releases.run
         with: { command: release-file, args: ["r02-${run.id}", stamp, "${time.now-1h:epoch}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: start
-        do: zest.start
+        do: releases.start
         as: fresh
         with: { command: release-ui, args: ["r02-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: fresh-notice
-        do: zest.output
+        do: releases.output
         on: fresh
         eventually: { within: 20s, every: 100ms }
         expect:
@@ -114,13 +114,13 @@ scenarios:
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: fresh-quit
-        do: zest.stdin
+        do: releases.stdin
         on: fresh
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: fresh-exited
-        do: zest.output
+        do: releases.output
         on: fresh
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -149,14 +149,14 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: print
-        do: zest.run
+        do: releases.run
         with: { command: release-print, args: ["r03-${run.id}", "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: Hello from the Anthropic simulator. }
           excludes: { $.stdout_text: ["is available"], $.stderr_text: ["is available"] }
       - id: jsonl
-        do: zest.run
+        do: releases.run
         with: { command: release-print, args: ["r03-${run.id}", --output, jsonl, "Say hello again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -173,19 +173,19 @@ scenarios:
         expect:
           equal: { $.exists: false }
       - id: start
-        do: zest.start
+        do: releases.start
         as: zest
         with: { command: release-ui, args: ["r03-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: ready
-        do: zest.output
+        do: releases.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: in-ui
-        do: zest.output
+        do: releases.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
@@ -193,13 +193,13 @@ scenarios:
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: quit
-        do: zest.stdin
+        do: releases.stdin
         on: zest
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: notice
-        do: zest.output
+        do: releases.output
         on: zest
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -310,6 +310,58 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest, "$.entries[2].path": /repos/bezmoradi/zest/releases/latest }
 
+  - id: rel-08-uninstall-leaves-nothing
+    name: "after a run with a key file, a session, a command's edit and the undo snapshots, the commands of the uninstall guide, read from the guide itself, leave nothing of Zest in the home folder: only the skills folder the guide names and the user's own project"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rel08-${run.id}/.agents/skills/rel08/SKILL.md", "---\nname: rel08\ndescription: A skill of every agent.\n---\nBody\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo made > made-${run.id}" } } } }
+            - { anthropic: { text: "Used once for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: use
+        do: zest.run
+        with: { command: scratch-home, args: [use, "rel08-${run.id}", "Use Zest for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Used once for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: in-place
+        do: zest.run
+        with: { command: scratch-home, args: [list, "rel08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/.local/bin/zest\n", "zest/api-key\n", "zest/snapshots/"] }
+          matches: { $.stdout_text: '(?s).*zest/sessions/[^/\n]+\.jsonl\n.*' }
+      - id: uninstall
+        do: zest.run
+        with: { command: scratch-home, args: [uninstall, "rel08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "/rel08-${run.id}/" }
+      - id: left
+        do: files.tree
+        with: { root: state, path: "rel08-${run.id}" }
+        expect:
+          count:
+            $.entries: { where: { type: file }, is: 2 }
+          any:
+            $.entries:
+              - { path: ".agents/skills/rel08/SKILL.md", type: file }
+              - { path: "work/made-${run.id}", type: file }
+          excludes: { $.entries: zest }
+
 tables:
   - id: rel-04-off-in-ci
     name: with CI or GITHUB_ACTIONS set to any text, an interactive session never asks the release source, prints no notice and leaves no stamp; the same session without them asks and shows the notice inside the UI
@@ -324,25 +376,25 @@ tables:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
-        do: zest.start
+        do: releases.start
         as: off
         with: { command: release-ui, args: ["${row.home}-${run.id}"], env: { CI: "${row.ci}", GITHUB_ACTIONS: "${row.gha}" } }
         expect: { equal: { $.started: true } }
       - id: ready
-        do: zest.output
+        do: releases.output
         on: off
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: quit
-        do: zest.stdin
+        do: releases.stdin
         on: off
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: silent
-        do: zest.output
+        do: releases.output
         on: off
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -359,19 +411,19 @@ tables:
         expect:
           equal: { $.exists: false }
       - id: on-start
-        do: zest.start
+        do: releases.start
         as: on
         with: { command: release-ui, args: ["${row.home}-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: on-ready
-        do: zest.output
+        do: releases.output
         on: on
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: on-in-ui
-        do: zest.output
+        do: releases.output
         on: on
         eventually: { within: 20s, every: 100ms }
         expect:
@@ -379,13 +431,13 @@ tables:
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*Zest v999\.0\.0 is available \(you have v[0-9]+\.[0-9]+\.[0-9]+[-+0-9A-Za-z.]*\): type (?:\x1b\[[0-9;:]*m)*/update(?:\x1b\[[0-9;:]*m)* to install it, or run zest update\. Release notes: https://github\.com/bezmoradi/zest/releases/tag/v999\.0\.0.*' }
           excludes: { $.stdout_text: "zest: Zest v999.0.0" }
       - id: on-quit
-        do: zest.stdin
+        do: releases.stdin
         on: on
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: on-notice
-        do: zest.output
+        do: releases.output
         on: on
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -413,25 +465,25 @@ tables:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
-        do: zest.start
+        do: releases.start
         as: first
         with: { command: release-ui, args: ["${row.home}-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: ready
-        do: zest.output
+        do: releases.output
         on: first
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: quit
-        do: zest.stdin
+        do: releases.stdin
         on: first
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: silent
-        do: zest.output
+        do: releases.output
         on: first
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -450,25 +502,25 @@ tables:
           contains: { $.text: "release check failed" }
           excludes: { $.text: ["pwned"] }
       - id: again
-        do: zest.start
+        do: releases.start
         as: second
         with: { command: release-ui, args: ["${row.home}-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: again-ready
-        do: zest.output
+        do: releases.output
         on: second
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: again-quit
-        do: zest.stdin
+        do: releases.stdin
         on: second
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: again-exited
-        do: zest.output
+        do: releases.output
         on: second
         eventually: { within: 15s, every: 100ms }
         expect:

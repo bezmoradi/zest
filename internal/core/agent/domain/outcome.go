@@ -42,6 +42,7 @@ type Outcome struct {
 	Truncated      bool
 	OutputLines    int
 	Content        string
+	WithoutID      string
 	IsError        bool
 	NeverStarted   bool
 	Images         []conversation.Image
@@ -56,6 +57,7 @@ type Outcome struct {
 	Report         *HandoffReport
 	Took           time.Duration
 	CostMicroUSD   int64
+	SinceEdit      func() string
 }
 
 func (o Outcome) TimedOut() string {

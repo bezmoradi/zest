@@ -5,10 +5,17 @@ import (
 	"unicode/utf8"
 )
 
-const codeIndent = "  "
+const (
+	codeIndent   = "  "
+	minCodeWidth = 2
+)
 
 func codeRows(lang string, lines []string, final bool, th theme, width int) []string {
-	room := max(width-len(codeIndent), 1)
+	indent := codeIndent
+	if width-len(indent) < minCodeWidth {
+		indent = ""
+	}
+	room := max(width-len(indent), 1)
 	var out []string
 	for _, line := range codeLines(lang, lines, final, th) {
 		for _, row := range hardWrap(line, room) {
@@ -16,7 +23,7 @@ func codeRows(lang string, lines []string, final bool, th theme, width int) []st
 				out = append(out, "")
 				continue
 			}
-			out = append(out, codeIndent+row)
+			out = append(out, indent+row)
 		}
 	}
 	return out

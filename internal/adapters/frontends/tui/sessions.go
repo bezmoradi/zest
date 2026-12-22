@@ -230,6 +230,10 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		m.commitError("couldn't open the session: " + text)
 		return m.quit(agentdomain.ExitError)
 	case openNew:
+		if stopped {
+			m.commitWarning("stopped starting a new session; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
 		m.commitError("couldn't start a new session: " + text)
 	case openFork:
 		if stopped {
@@ -297,10 +301,7 @@ func (m *model) onChoice(msg choiceMsg) tea.Cmd {
 		msg.reply <- session.ChoiceNone
 		return nil
 	}
-	m.approval = &pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
-	return nil
+	return m.openPrompt(&pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply})
 }
 
 var choiceText = map[session.RecoveryChoice]string{

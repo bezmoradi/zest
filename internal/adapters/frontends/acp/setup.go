@@ -31,6 +31,8 @@ func hostError(err error, id string) error {
 	var fixed *session.FixedSettingError
 	var invalid *InvalidError
 	switch {
+	case errors.Is(err, context.Canceled):
+		return newError(codeCancelled, "Request cancelled: it was stopped before it finished")
 	case errors.Is(err, session.ErrNotFound), errors.Is(err, session.ErrInvalidID):
 		return sessionNotFound(id)
 	case errors.As(err, &fixed), errors.As(err, &invalid), errors.Is(err, session.ErrLocked):

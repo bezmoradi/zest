@@ -49,6 +49,7 @@ func (m *model) bufferTyped(text string) tea.Cmd {
 	}
 	first := len(m.typed) == 0
 	m.typed = append(m.typed, text...)
+	m.lastTyped = time.Now()
 	if !first {
 		return nil
 	}
@@ -61,14 +62,23 @@ func (m *model) flushTyped() tea.Cmd {
 	}
 	text := string(m.typed)
 	m.typed = m.typed[:0]
-	m.insertTyped(text)
+	return m.editInput(tea.PasteMsg{Content: text})
+}
+
+func (m *model) editInput(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		m.insertTyped(paste.Content)
+	} else {
+		m.input, cmd = m.input.Update(msg)
+	}
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
 	if m.input.Value() != m.at.closed {
 		m.at.closed = ""
 	}
-	return m.listFiles()
+	return tea.Batch(cmd, m.listFiles())
 }
 
 func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
@@ -128,15 +138,8 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 			return m.quit(agentdomain.ExitSuccess)
 		}
-		if m.deleteUnit(false) {
-			return nil
-		}
 	case "enter":
-		if m.continueLine() {
-			return nil
-		}
-		if m.arrived.Sub(m.pasted) < keyGuard {
-			m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+		if m.enterBreaksLine() {
 			return nil
 		}
 		return m.submit(false)
@@ -169,26 +172,9 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 				return cmd
 			}
 		}
-	case "backspace", "shift+backspace", "ctrl+h":
-		if m.deleteUnit(true) {
-			return nil
-		}
-	case "delete":
-		if m.deleteUnit(false) {
-			return nil
-		}
-	case "ctrl+w", "alt+backspace", "ctrl+backspace":
-		if m.deleteWord(true) {
-			return nil
-		}
-	case "alt+delete", "alt+d", "ctrl+delete":
-		if m.deleteWord(false) {
-			return nil
-		}
-	case "ctrl+u":
-		m.leaveChip(true)
-	case "ctrl+k":
-		m.leaveChip(false)
+	}
+	if m.deletes(stroke) {
+		return nil
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -196,15 +182,40 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if k.Text == "/" && m.input.Value() != "" && strings.TrimSpace(m.input.Value()) == "" {
 		m.input.Reset()
 	}
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(k)
-	if m.input.Value() != m.menuClosed {
-		m.menuClosed = ""
+	return m.editInput(k)
+}
+
+func erasesBack(stroke string) bool {
+	return stroke == "backspace" || stroke == "shift+backspace" || stroke == "ctrl+h"
+}
+
+func (m *model) deletes(stroke string) bool {
+	switch stroke {
+	case "backspace", "shift+backspace", "ctrl+h":
+		return m.deleteUnit(true)
+	case "delete", "ctrl+d":
+		return m.deleteUnit(false)
+	case "ctrl+w", "alt+backspace", "ctrl+backspace":
+		return m.deleteWord(true)
+	case "alt+delete", "alt+d", "ctrl+delete":
+		return m.deleteWord(false)
+	case "ctrl+u":
+		m.leaveChip(true)
+	case "ctrl+k":
+		m.leaveChip(false)
 	}
-	if m.input.Value() != m.at.closed {
-		m.at.closed = ""
+	return false
+}
+
+func (m *model) enterBreaksLine() bool {
+	if m.continueLine() {
+		return true
 	}
-	return tea.Batch(cmd, m.listFiles())
+	if m.arrived.Sub(m.pasted) >= keyGuard {
+		return false
+	}
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	return true
 }
 
 func (m *model) continueLine() bool {
@@ -382,17 +393,17 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 		m.commitWarning(m.sanitize(msg.req.Notice))
 	}
 	closed := m.closeDetail()
-	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
+	flushed := m.openPrompt(&pendingApproval{id: msg.id, req: msg.req, reply: msg.reply})
 	m.notify(notifyApproval)
-	return closed
+	return tea.Batch(closed, flushed)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	stroke := k.Keystroke()
+	a := m.approval
 	if stroke == "ctrl+c" {
-		switch m.approval.kind {
+		a.held = nil
+		switch a.kind {
 		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
 			m.stopOpening()
@@ -406,11 +417,44 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if time.Since(m.approval.shown) < keyGuard {
+	if a.texting {
+		return m.textKey(stroke, k)
+	}
+	if erasesBack(stroke) {
+		a.stray = ""
+	}
+	if time.Since(a.quiet) < keyGuard {
+		a.quiet = time.Now()
+		switch {
+		case printable(k) && m.input.Value() == "" && a.stray == "":
+			a.stray = k.Text
+			return nil
+		case printable(k):
+			return m.takeTyped(k.Text)
+		}
 		return nil
 	}
+	if stroke == "enter" && time.Since(a.viewed) < keyGuard {
+		a.viewed = time.Now()
+		return nil
+	}
+	if a.takesWords() {
+		m.answerWords(stroke, k)
+		return nil
+	}
+	if printable(k) {
+		return m.promptLetter(stroke, k)
+	}
+	if a.held != nil && stroke == "enter" && !a.scrollsBy(a.held.Keystroke()) {
+		return m.answerHeld()
+	}
+	a.held = nil
+	return m.promptAction(stroke)
+}
+
+func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.kind == promptQuestion {
-		m.questionKey(stroke, k)
+		m.questionKey(stroke)
 		return nil
 	}
 	if m.scrollKey(stroke) {
@@ -599,13 +643,18 @@ func (m *model) closeApproval() {
 	if m.approval == nil {
 		return
 	}
+	m.leftTyping = m.approval.texting
 	m.approval = nil
-	if !m.quitting {
-		m.input.Focus()
+	if m.quitting {
+		return
 	}
+	m.input.Focus()
 }
 
 func (m *model) suspend() tea.Cmd {
+	if m.approval != nil {
+		m.approval.held = nil
+	}
 	if err := m.cfg.JobControl(); err != nil {
 		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
 		return nil

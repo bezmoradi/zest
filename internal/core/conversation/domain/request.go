@@ -17,6 +17,9 @@ type ToolSpec struct {
 	Native      NativeHint
 	ReadOnly    bool
 	Role        ToolRole
+	Runs        string
+	Opening     string
+	Build       string
 }
 
 type ToolRole int

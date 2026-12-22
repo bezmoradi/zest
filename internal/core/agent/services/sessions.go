@@ -47,20 +47,20 @@ type SessionConfig struct {
 }
 
 type SessionSettings struct {
-	Model           string
-	ExploreModel    string
-	Provider        string
-	Client          conversationports.Provider
-	MaxOutputTokens int
-	Limits          domain.Limits
-	ShareBudget     bool
-	Runner          string
-	Snapshot        []session.Setting
-	ReadOnly        bool
-	Builder         bool
-	Web             bool
-	ExploreApprover permissionports.Approver
-	Asker           ports.Questioner
+	Model            string
+	ExploreModel     string
+	Provider         string
+	Client           conversationports.Provider
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	ChecksMustFinish bool
+	Runner           string
+	Snapshot         []session.Setting
+	ReadOnly         bool
+	Builder          bool
+	Web              bool
+	ExploreApprover  permissionports.Approver
+	Asker            ports.Questioner
 }
 
 type Session struct {
@@ -164,6 +164,12 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
+	changed, notices := toolsSince(sess.Header.Tools, sess.workspace.Tools.Specs())
+	for _, notice := range notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
 	outputFolder, err := s.deps.Outputs.OutputFolder(sess.Header.SessionID)
 	if err != nil {
 		return nil, err
@@ -206,7 +212,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
-		ShareBudget:           settings.ShareBudget,
+		ChecksMustFinish:      settings.ChecksMustFinish,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		RootSpellings:         sess.workspace.RootSpellings,
@@ -218,6 +224,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
+		ChangedTools:          changed,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
@@ -235,6 +242,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
+		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 		WaysOn:                s.cfg.WaysOn,

@@ -779,7 +779,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: un-07-turn-end-hook
-    name: a turn_end hook that changes files belongs to its task - a task that only chatted takes its snapshot before the hook runs and after it, and /undo takes back what the hook changed as that task
+    name: a turn_end hook that changes files belongs to its task - a task that only looked for a file takes its snapshot before the hook runs and after it, and /undo takes back what the hook changed as that task
     steps:
       - id: config
         do: zest.run
@@ -795,6 +795,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Answered un07 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -894,7 +895,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-08-snapshots-deleted-with-session
     name: a --print session that ran a command keeps its snapshots in Zest's state folder, every folder in them 0700 and every file 0600 or read-only to the user alone, with none of git's sample hooks, and zest sessions rm deletes them with the session

@@ -1,0 +1,1051 @@
+scenarios:
+  - id: iui-01-status-and-continue-line
+    name: "the interactive UI under --isolate shows a first notice that fits isolation, /status says commands run without asking in a container, and the Continue line it prints at the end resumes the session as printed"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo in-${run.id}"}}}}
+            - {"anthropic": {"text": "Isolated ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-2
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui01-${run.id}", "debian:bookworm-slim", "--isolate", "Run it for ${run.id}"], cols: 100, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-3
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Isolated ${run.id}.", "--isolate is on: "] }
+          excludes: { $.text: ["use zest --isolate", "reach anything your account can"] }
+      - id: step-4
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "/status", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-5
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          matches: { $.text: "(?s).*\\n +Commands +run without asking, in a container \\(--isolate\\)\\n +Edits +ask before applying\\n.*" }
+      - id: step-6
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-7
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: step-8
+        do: zest.start
+        as: again
+        with: { command: ui-isolate, args: ["iui01-${run.id}", "debian:bookworm-slim", "--isolate", "--resume", "${sid}"], cols: 100, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-9
+        do: zest.screen
+        on: again
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Isolated ${run.id}."] }
+      - id: step-10
+        do: zest.stdin
+        on: again
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-11
+        do: zest.screen
+        on: again
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: iui-02-missing-image-said
+    name: "a start with --isolate whose image isn't on this machine says at once that the container runtime downloads it, before it waits, and ends with the reason when it can't"
+    steps:
+      - id: step-1
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui02-${run.id}", "localhost:1/zest-none-${run.id}:1", "--isolate", "Never sent ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-2
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.text: ["zest: the image localhost:1/zest-none-${run.id}:1 ", "isn't on this machine, so ", "downloads it now", "can't start isolated: "] }
+
+  - id: iui-03-read-only-git-told
+    name: "under --isolate the model is told that every .git is read-only so the user commits, and a project that is a linked git worktree of a repository outside it starts with a notice that git doesn't work in its commands"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui03-${run.id}/.git", "gitdir: /srv/main-${run.id}/.git/worktrees/w\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: files.read
+        with: { root: hostile, path: "iui03-${run.id}/.git" }
+        expect:
+          contains: { $.text: "main-${run.id}" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-4
+        do: zest.run
+        with: { command: isolate-at, args: ["iui03-${run.id}", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under --isolate can't see, so git commands on that repository fail.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.system[0].text": "every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user" }
+
+  - id: iui-20-no-package-installs-told
+    name: "under --isolate the model is told not to install or reinstall packages, why, and to name a missing one to the user, and Zest itself still blocks no such command"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "npm() { echo npm-$1-${run.id}; }; npm install" } } } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate, args: ["Install the packages for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.records[?@.type=='decision'].source": isolated
+            "$.stdout_json.records[?@.type=='action_result'].exit_code": 0
+          contains: { "$.stdout_json.records[?@.type=='action_result'].output": "npm-install-${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
+
+  - id: iui-04-full-notice-after-isolated-start
+    name: "a first start under --isolate shows the short safety notice, and the first start without it still shows the full one, which says that commands reach anything your account can; each comes once"
+    steps:
+      - id: isolated
+        do: zest.start
+        as: one
+        with: { command: ui-isolate, args: ["iui04-${run.id}", "debian:bookworm-slim", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: short-notice
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["under --isolate only commands run in a container", "› "] }
+          excludes: { $.text: ["reach anything your account can"] }
+      - id: isolated-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: isolated-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.text: ["under --isolate only commands run in a container"] }
+      - id: local
+        do: zest.start
+        as: two
+        with: { command: ui-isolate, args: ["iui04-${run.id}", "debian:bookworm-slim"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: full-notice
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["reach anything your account can", "› "] }
+          excludes: { $.text: ["under --isolate only commands run in a container"] }
+      - id: local-quit
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: local-ended
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.text: ["reach anything your account can"] }
+      - id: isolated-again
+        do: zest.start
+        as: three
+        with: { command: ui-isolate, args: ["iui04-${run.id}", "debian:bookworm-slim", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: no-notice
+        do: zest.screen
+        on: three
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["--isolate is on: ", "› "] }
+          excludes: { $.text: ["reach anything your account can", "under --isolate only commands run in a container"] }
+
+  - id: iui-05-outside-repository-told
+    name: "under --isolate a project that is a git submodule, and one that is a subfolder of a repository, start with a notice that names the repository outside the project folder, and a project that holds its own repository starts without one"
+    steps:
+      - id: submodule
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-m/.git", "gitdir: ../.git/modules/m-${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: submodule-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-m/.git" }
+        expect:
+          equal: { $.text: "gitdir: ../.git/modules/m-${run.id}\n" }
+      - id: outer-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/HEAD", "ref: refs/heads/${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-head-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/HEAD" }
+        expect:
+          equal: { $.text: "ref: refs/heads/${run.id}\n" }
+      - id: outer-objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/objects/info/packs", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-objects-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/objects/info/packs" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: outer-refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/refs/heads/${run.id}", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-refs-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/refs/heads/${run.id}" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: own-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/HEAD", "ref: refs/heads/${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-head-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/HEAD" }
+        expect:
+          equal: { $.text: "ref: refs/heads/${run.id}\n" }
+      - id: own-objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/objects/info/packs", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-objects-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/objects/info/packs" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: own-refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/refs/heads/${run.id}", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-refs-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/refs/heads/${run.id}" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: in-submodule
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-m", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+      - id: in-subfolder
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-sub", "sub", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+      - id: in-own
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-plain", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "--isolate is on: " }
+          excludes: { $.stderr_text: "git repository is outside it" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+
+  - id: iui-06-download-said-inside-the-ui
+    name: "when /resume opens a session of another folder under --isolate and the image is no longer on this machine, the notice that the container runtime downloads it is a line of the conversation at once, the clock and the input keep working while it waits, and the session opens once the image is there"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui06-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui06-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-ready
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+      - id: gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui06-${run.id}/gone", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-written
+        do: files.read
+        with: { root: hostile, path: "iui06-${run.id}/gone" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: resume
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["› /resume ${sid}\n! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+      - id: draft
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "draft ${run.id}" }
+        expect:
+          equal: { $.closed: false }
+      - id: alive
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["› draft ${run.id}\n"] }
+          matches: { $.text: '(?s).* opening the session ([2-9]|[1-9][0-9]+)s · Ctrl\+C to stop\n.*' }
+          excludes: { $.text: ["Seen ${run.id}."] }
+      - id: arrived
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui06-${run.id}/arrived", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: arrived-written
+        do: files.read
+        with: { root: hostile, path: "iui06-${run.id}/arrived" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: resumed
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› draft ${run.id}\n", "! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+          excludes: { $.text: ["zest: the image", "opening the session"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: iui-07-download-stopped
+    name: "Ctrl+C while /resume waits for the image under --isolate stops the download and leaves you in the session you were in, and once the image is there the same /resume opens the session and its commands run"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo ran-${run.id}"}}}}
+            - {"anthropic": {"text": "Ran ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui07-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui07-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-ready
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+      - id: gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/gone", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-written
+        do: files.read
+        with: { root: hostile, path: "iui07-${run.id}/gone" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: resume
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+      - id: stop
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { keys: [Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: stopped
+        do: zest.screen
+        on: two
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.text: ["! stopped resuming ${sid}; still in session "] }
+          excludes: { $.text: ["opening the session", "Seen ${run.id}."] }
+      - id: arrived
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/arrived", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: arrived-written
+        do: files.read
+        with: { root: hostile, path: "iui07-${run.id}/arrived" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: again
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: resumed
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "✓ resumed session ${sid}"] }
+      - id: run
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "Run it for ${run.id}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: ran
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Ran ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[-1].content[0].content": "ran-${run.id}" }
+
+  - id: iui-08-separate-git-dir-told
+    name: "under --isolate a project made with git init --separate-git-dir outside its folder starts with a notice that names that repository, and one whose separate git folder is inside the project starts without one"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: outside
+        do: zest.run
+        with: { command: isolate-at, args: ["iui08-${run.id}-out", "separate-git", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui08-${run.id}-out\\.separate, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+      - id: inside
+        do: zest.run
+        with: { command: isolate-at, args: ["iui08-${run.id}-in", "separate-git-inside", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "--isolate is on: " }
+          excludes: { $.stderr_text: "git repository is outside it" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: iui-09-outside-repository-told-on-resume
+    name: "in the UI under --isolate, /resume of a session of another folder whose git repository is outside it says so for that folder, and /new, which goes back to the folder Zest started in, says so for this one"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/there/.git", "gitdir: /srv/there/.git/modules/m\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: there-git-written
+        do: files.read
+        with: { root: hostile, path: "iui09-${run.id}/there/.git" }
+        expect:
+          equal: { $.text: "gitdir: /srv/there/.git/modules/m\n" }
+      - id: here-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/here/.git", "gitdir: /srv/here/.git/modules/m\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: here-git-written
+        do: files.read
+        with: { root: hostile, path: "iui09-${run.id}/here/.git" }
+        expect:
+          equal: { $.text: "gitdir: /srv/here/.git/modules/m\n" }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Ask Zest"] }
+          excludes: { $.text: ["/srv/there/"] }
+      - id: resume
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail."] }
+      - id: new
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/new", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: here-again
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          matches: { $.text: '(?s).*✓ new session .*! this folder''s git repository is outside it, at /srv/here/\.git/modules/m, .*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: iui-10-new-session-download-stopped
+    name: "when /new after a /reload of a shell setting has to download the image under --isolate, Ctrl+C stops the download and says that no new session started and which one you are still in"
+    steps:
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui10-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-ready
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ui/iui10-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 77\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ui/iui10-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[shell]\ntimeout_seconds = 77\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" }
+      - id: reload
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/reload", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: reloaded
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["shell.timeout_seconds"] }
+      - id: gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui10-${run.id}/gone", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: gone-written
+        do: files.read
+        with: { root: hostile, path: "iui10-${run.id}/gone" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: new
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/new", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["! the image debian:bookworm-slim isn't on this machine, so docker downloads it now; a large one takes minutes, and Ctrl+C stops it.\n"] }
+      - id: stop
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { keys: [Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: stopped
+        do: zest.screen
+        on: two
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.text: ["! stopped starting a new session; still in session "] }
+          excludes: { $.text: ["opening the session", "couldn't start"] }
+
+  - id: iui-11-editor-stops-the-download
+    name: "in an editor, $/cancel_request for a session/new that waits for the image under --isolate stops the download that has begun, and the request ends as cancelled"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui11-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
+              {"wait": {"id": 2}, "as": "opened", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.opened.error.code: -32800
+            $.stdout_json.got.opened.error.message: "Request cancelled: it was stopped before it finished"
+          absent: [$.stdout_json.error]
+      - id: nothing-left
+        do: files.read
+        with: { root: hostile, path: "iui11-${run.id}/left" }
+        expect:
+          equal: { $.text: "ended\nremoved\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: iui-12-editor-folders-download-apart
+    name: "in an editor under --isolate, a session/new in a second folder starts while the first folder's still waits for the image, and $/cancel_request ends it while the first goes on and opens"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui12-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"exists": "@folder@/run-b", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "second", "within_ms": 10000},
+              {"create": "@folder@/arrived-a"},
+              {"wait": {"id": 2}, "as": "first", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.second.error.code: -32800
+            $.stdout_json.got.second.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.first.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: iui-13-editor-started-folder-opens-during-a-download
+    name: "in an editor under --isolate, a new session in a folder that already has one opens while another folder waits for the image"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui13-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"create": "@folder@/arrived-b"},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"wait": {"id": 2}, "as": "started", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"wait": {"id": 4}, "as": "again", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "waiting", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.waiting.error.code: -32800
+            $.stdout_json.got.waiting.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.started.result.sessionId: "[0-9a-f-]+"
+            $.stdout_json.got.again.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: iui-14-editor-one-start-for-each-folder
+    name: "in an editor under --isolate, requests for one folder share one start: $/cancel_request ends one that waits for it at once, one takes over when the request that started it is cancelled, and nothing is left running"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui14-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/home/logs/zest.log", "holds": "acp session waits for the request that starts its folder", "times": 1, "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/home/logs/zest.log", "holds": "acp session waits for the request that starts its folder", "times": 2, "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "waiting", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
+              {"wait": {"id": 2}, "as": "starting", "within_ms": 10000},
+              {"create": "@folder@/arrived-a"},
+              {"wait": {"id": 4}, "as": "opened", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.waiting.error.code: -32800
+            $.stdout_json.got.waiting.error.message: "Request cancelled: it was stopped before it finished"
+            $.stdout_json.got.starting.error.code: -32800
+            $.stdout_json.got.starting.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.opened.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: nothing-left
+        do: files.read
+        with: { root: hostile, path: "iui14-${run.id}/left" }
+        expect:
+          equal: { $.text: "ended\nended\nremoved\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+
+  - id: iui-15-editor-gone-during-a-download
+    name: "when the editor goes away while a session/new waits for the image under --isolate, zest ends only after the download's client has ended and its probe container was removed"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui15-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"close": true}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+          absent: [$.stdout_json.error]
+      - id: nothing-left
+        do: files.read
+        with: { root: hostile, path: "iui15-${run.id}/left" }
+        expect:
+          equal: { $.text: "ended\nremoved\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }

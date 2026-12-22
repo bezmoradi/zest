@@ -2,11 +2,12 @@ package local
 
 import (
 	"errors"
-	"fmt"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 )
 
 const startTimeExact = true
@@ -28,14 +29,7 @@ func processStartTime(pid int) (time.Time, error) {
 }
 
 func groupAlive(pgid int) (bool, error) {
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, nil
-	case errors.Is(err, syscall.ESRCH):
-		return false, nil
-	}
-	return false, fmt.Errorf("checking process group %d: %w", pgid, err)
+	return procgroup.Alive(pgid)
 }
 
 func killAdopted(bool, bool) error {

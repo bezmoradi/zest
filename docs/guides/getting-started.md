@@ -36,7 +36,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
 
-**Enter on its own runs the command**, as `y` does: read the command before you press it. Zest ignores keys for 400 ms after a prompt appears, so a key you were already typing doesn't answer it; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+**Enter on its own runs the command**, as `y` does: read the command before you press it. A prompt takes an answer only after a 400 ms pause in typing, and a letter answers only when no other follows it within 400 ms, or at once with Enter, so a sentence you are typing, or text you paste, never answers it: it goes to your input, and the prompt shows it as `your text`, as it does text you typed just before the prompt opened. There, Enter sends it to Claude as a steer and Esc goes back to the answers; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
 
 On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too.
 
@@ -96,7 +96,7 @@ A call is refused when any command in it matches, also inside a pipeline, a `&&`
 
 ## Autopilot
 
-With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks: deleting outside the project or the project's `.git`, writing a git hook or `.git/config`, an edit of a secret-looking file such as `.env`, git work that throws changes away or pushes them, `sudo`, a write to a dot file in your home folder such as `~/.zshrc`, `~/.ssh` or Zest's own folder, a download piped into a shell, a `zest` command that changes Zest's own config or permissions, an edit or write into Zest's own config or state folders, publishing a package, wiping a disk, a command Zest can't read clearly, the read or search tool reaching a file with a secret-looking name (a command such as `cat .env` isn't checked for that and runs), and anything you add to [`permissions.ask`](../reference/config.md#the-ask-list), which is empty at first. Each such prompt names its reason. [Autopilot](../reference/commands.md#autopilot) has the details.
+With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks: deleting outside the project or the project's `.git`, writing a git hook or `.git/config`, an edit of a secret-looking file such as `.env`, git work that throws changes away or pushes them, `sudo`, a write to a dot file in your home folder such as `~/.zshrc`, `~/.ssh` or Zest's own folder, a download piped into a shell or run by an interpreter such as `python3`, a `zest` command that changes Zest's own config or permissions, an edit or write into Zest's own config or state folders, publishing a package, wiping a disk, a command Zest can't read clearly, the read or search tool reaching a file with a secret-looking name (a command such as `cat .env` isn't checked for that and runs), and anything you add to [`permissions.ask`](../reference/config.md#the-ask-list), which is empty at first. Each such prompt names its reason. [Autopilot](../reference/commands.md#autopilot) has the details.
 
 Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
 
@@ -144,7 +144,15 @@ zest --print "list the TODO comments in this project"
 git diff | zest --print "write a commit message for this diff"
 ```
 
-The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait.
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait. When it adds piped input, it says how much on stderr, such as `zest: added 45 bytes from stdin to the prompt`.
+
+In a loop that reads a list, give Zest its own standard input; otherwise the first run takes the rest of the list as piped input and the loop ends after one file:
+
+```sh
+while read -r file; do
+  zest --print "summarize $file" </dev/null
+done < files.txt
+```
 
 Approvals in `--print`:
 

@@ -62,7 +62,7 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 	switch {
 	case end.Refused != "":
 		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
-		return tea.Batch(cmd, m.afterRun(false))
+		return tea.Batch(cmd, m.goOn(false, true))
 	case p != nil && p.Outcome == agentdomain.ReviewFinished:
 		if p.Partial {
 			m.commitNotice(m.sanitize(p.Summary))
@@ -79,7 +79,7 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		m.commitEnd(end.RunEnd)
 		m.resume = ""
 	}
-	next := m.afterRun(end.Reason == agentdomain.EndFinished)
+	next := m.goOn(end.Reason == agentdomain.EndFinished, end.Reason != agentdomain.EndCancelled)
 	m.notifyRunEnd(end.RunEnd)
 	return tea.Batch(cmd, next)
 }

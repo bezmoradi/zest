@@ -259,7 +259,7 @@ func encodeTools(specs []conversation.ToolSpec) ([]wireTool, error) {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
 		}
-		tools = append(tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
+		tools = append(tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native], Runs: t.Runs, Build: t.Build})
 	}
 	return tools, nil
 }
@@ -274,7 +274,7 @@ func decodeTools(wire []wireTool) ([]conversation.ToolSpec, error) {
 		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
 			return nil, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
 		}
-		specs = append(specs, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+		specs = append(specs, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native, Runs: t.Runs, Build: t.Build})
 	}
 	return specs, nil
 }
@@ -365,7 +365,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordUserMessage:
 		text := e.Text
 		w.Text, w.Typed, w.Note, w.Date, w.Mode = &text, e.Typed, e.Note, e.Date, string(e.Mode)
-		w.FromZest, w.WebAccess = e.FromZest, encodeWebAccess(e.Web)
+		w.FromZest, w.WebAccess, w.ShellEnded = e.FromZest, encodeWebAccess(e.Web), e.ShellEnded
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
 			return nil, err
@@ -884,7 +884,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			}
 		}
 		e.Text, e.Typed, e.Note, e.Date, e.Mode = *w.Text, w.Typed, w.Note, w.Date, mode
-		e.FromZest, e.Web = w.FromZest, decodeWebAccess(w.WebAccess)
+		e.FromZest, e.Web, e.ShellEnded = w.FromZest, decodeWebAccess(w.WebAccess), w.ShellEnded
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
 			return domain.Entry{}, err

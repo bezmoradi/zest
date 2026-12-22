@@ -1,0 +1,173 @@
+package domain
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+)
+
+const replaceLetter = 'i'
+
+type option int
+
+const (
+	optUnknown option = iota
+	optFlag
+	optValue
+	optAttached
+	optSplit
+	optLookup
+	optFolder
+	optReplace
+	optScript
+	optTarget
+	optMakes
+	optSources
+	optExtras
+	optCode
+	optCheck
+	optTells
+	optEach
+	optAssign
+)
+
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optEach, optAssign}
+
+type options struct {
+	short map[byte]option
+	long  map[string]option
+	exact bool
+
+	dashed bool
+}
+
+type given struct {
+	kind  option
+	value string
+}
+
+type arguments struct {
+	operands []string
+	options  []given
+}
+
+func table[K comparable](kinds map[option][]K) map[K]option {
+	out := map[K]option{}
+	for kind, keys := range kinds {
+		for _, k := range keys {
+			out[k] = kind
+		}
+	}
+	return out
+}
+
+func (o options) read(words []string, i int) ([]given, int) {
+	word := words[i]
+	name, ok := strings.CutPrefix(word, "--")
+	if !ok && o.dashed {
+		name, ok = strings.CutPrefix(word, "-")
+	}
+	if ok {
+		name, value, attached := strings.Cut(name, "=")
+		kind := o.named(name)
+		switch {
+		case kind == optReplace && value == "":
+			return []given{{kind, foundPath}}, 1
+		case attached && kind == optUnknown:
+			return []given{{kind: optFlag}}, 1
+		case attached:
+			return []given{{kind, value}}, 1
+		case slices.Contains(valueOptions, kind):
+			return []given{{kind, wordAt(words, i+1)}}, 2
+		}
+		return []given{{kind: kind}}, 1
+	}
+	var found []given
+	for j := 1; j < len(word); j++ {
+		kind, rest := o.short[word[j]], word[j+1:]
+		switch {
+		case kind == optAttached && word[j] == replaceLetter:
+			return append(found, given{optReplace, cmp.Or(rest, foundPath)}), 1
+		case kind == optAttached:
+			return append(found, given{kind: optFlag}), 1
+		case !slices.Contains(valueOptions, kind):
+			found = append(found, given{kind: kind})
+		case rest == "", kind == optCode && o.onlyCode(rest):
+			return append(found, given{kind, wordAt(words, i+1)}), 2
+		default:
+			return append(found, given{kind, rest}), 1
+		}
+	}
+	return found, 1
+}
+
+func (o options) named(name string) option {
+	if kind, ok := o.long[name]; ok {
+		return kind
+	}
+	found := optUnknown
+	for long, kind := range o.long {
+		if o.exact || !strings.HasPrefix(long, name) {
+			continue
+		}
+		if found != optUnknown && found != kind {
+			return optUnknown
+		}
+		found = kind
+	}
+	return found
+}
+
+func (o options) onlyCode(letters string) bool {
+	for i := range len(letters) {
+		if o.short[letters[i]] != optCode {
+			return false
+		}
+	}
+	return true
+}
+
+func (o options) arguments(words []string) arguments {
+	var out arguments
+	for i := 0; i < len(words); {
+		word := words[i]
+		if word == "--" {
+			out.operands = append(out.operands, words[i+1:]...)
+			break
+		}
+		if len(word) < 2 || word[0] != '-' {
+			out.operands = append(out.operands, word)
+			i++
+			continue
+		}
+		found, width := o.read(words, i)
+		out.options = append(out.options, found...)
+		i += width
+	}
+	return out
+}
+
+func (a arguments) has(kind option) bool {
+	return slices.ContainsFunc(a.options, func(g given) bool { return g.kind == kind })
+}
+
+func (a arguments) last(kind option) string {
+	for _, g := range slices.Backward(a.options) {
+		if g.kind == kind {
+			return g.value
+		}
+	}
+	return ""
+}
+
+func wordAt(words []string, i int) string {
+	if i < len(words) {
+		return words[i]
+	}
+	return ""
+}
+
+func shortened(arg, long string) bool {
+	name, _, _ := strings.Cut(opening(arg), "=")
+	return len(name) > len("--") && strings.HasPrefix(long, name)
+}

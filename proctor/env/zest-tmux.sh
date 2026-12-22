@@ -202,8 +202,8 @@ start-under-home)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
 	;;
-start-wx)
-	[ $# -ge 3 ] || fail "usage: start-wx SESSION COLUMNS ROWS HOME [ZEST ARGUMENTS...]"
+start-wx | pin-wx)
+	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
 	rows=$2
@@ -213,11 +213,12 @@ start-wx)
 	home="${ZEST_HOME:?ZEST_HOME is not set}/wx/$3"
 	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 	shift 3
+	[ "$op" = start-wx ] || set -- extension pin "$@"
 	mkdir -p "$home"
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	;;
-start-home | start-nokey | start-truecolor)
+start-home | start-jobs | start-nokey | start-truecolor)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -232,6 +233,16 @@ start-home | start-nokey | start-truecolor)
 	fresh
 	if [ "$op" = start-nokey ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
+	elif [ "$op" = start-jobs ]; then
+		line=zest
+		for word; do
+			case $word in
+			*"'"*) fail "an argument of start-jobs holds no single quote, not $word" ;;
+			esac
+			line="$line '$word'"
+		done
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ENV "ZEST_HOME=$home" "PS1=shell> " /bin/sh -i
+		t send-keys -t "$pane" -l -- "$line" \; send-keys -t "$pane" -- Enter
 	elif [ "$op" = start-truecolor ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else
@@ -246,10 +257,72 @@ keys)
 	[ $# -ge 1 ] || fail "usage: keys SESSION KEY..."
 	t send-keys -t "$pane" -- "$@"
 	;;
+keys-once-recorded)
+	[ $# -ge 3 ] || fail "usage: keys-once-recorded SESSION FOLDER TYPE KEY..."
+	case $1 in
+	'' | *[!A-Za-z0-9_-]*) fail "a folder name is letters, digits, - and _, not '$1'" ;;
+	esac
+	case $2 in
+	'' | *[!a-z_]*) fail "a record type is lowercase letters and _, not '$2'" ;;
+	esac
+	sessions="${ZEST_HOME:?ZEST_HOME is not set}/keys/$1/sessions"
+	record="\"type\":\"$2\""
+	shift 2
+	tries=0
+	until grep -qs -- "$record" "$sessions"/*.jsonl; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 750 ] || fail "no $record in $sessions within 15 s"
+		sleep 0.02
+	done
+	t send-keys -t "$pane" -- "$@"
+	;;
 repeat)
 	[ $# -eq 2 ] || fail "usage: repeat SESSION COUNT KEY"
 	number "$1" count
 	t send-keys -t "$pane" -N "$1" -- "$2"
+	;;
+type-slowly)
+	[ $# -eq 2 ] || fail "usage: type-slowly SESSION MILLISECONDS TEXT"
+	number "$1" milliseconds
+	pause=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
+	rest=$2
+	set --
+	while [ -n "$rest" ]; do
+		after=${rest#?}
+		letter=${rest%"$after"}
+		[ "$letter" != ";" ] || letter='\;'
+		set -- "$@" send-keys -t "$pane" -l -- "$letter" ";" run-shell -d "$pause" ";"
+		rest=$after
+	done
+	t "$@"
+	;;
+tap)
+	[ $# -eq 3 ] || fail "usage: tap SESSION MILLISECONDS COUNT KEY"
+	number "$1" milliseconds
+	number "$2" count
+	pause=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
+	left=$2
+	key=$3
+	set --
+	while [ "$left" -gt 0 ]; do
+		set -- "$@" send-keys -t "$pane" -- "$key" ";" run-shell -d "$pause" ";"
+		left=$((left - 1))
+	done
+	t "$@"
+	;;
+press)
+	[ $# -ge 2 ] || fail "usage: press SESSION MILLISECONDS KEY..."
+	number "$1" milliseconds
+	pause=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
+	shift
+	left=$#
+	while [ "$left" -gt 0 ]; do
+		key=$1
+		shift
+		set -- "$@" send-keys -t "$pane" -- "$key" ";" run-shell -d "$pause" ";"
+		left=$((left - 1))
+	done
+	t "$@" capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 hex)
 	[ $# -ge 1 ] || fail "usage: hex SESSION BYTE..."
@@ -325,6 +398,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

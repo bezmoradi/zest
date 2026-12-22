@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 )
 
 const clockTicks = 100
@@ -73,14 +75,8 @@ func statFields(pid int) ([]string, error) {
 
 func groupAlive(pgid int) (bool, error) {
 	reapErr := reapAdopted(pgid)
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, reapErr
-	case errors.Is(err, syscall.ESRCH):
-		return false, reapErr
-	}
-	return false, errors.Join(fmt.Errorf("checking process group %d: %w", pgid, err), reapErr)
+	alive, err := procgroup.Alive(pgid)
+	return alive, errors.Join(err, reapErr)
 }
 
 func reapAdopted(pgid int) error {

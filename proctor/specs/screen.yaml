@@ -658,7 +658,6 @@ scenarios:
         with: { root: state, path: "keys/hd-${run.id}/sessions/hd-${run.id}.jsonl" }
         expect: { equal: { $.sha256: "${damaged_sha}" } }
 
-
   - id: scr-015-resize-redraw
     name: dragging a window whose screen is full narrower and wider one column at a time, quickly, with an answer on screen and text in the input, leaves one input box and no stray border lines on screen or in the scrollback, and shows the conversation once, wrapped at the new width, once the resizing stops; after /clear, a resize doesn't bring the cleared conversation back
     steps:
@@ -1130,6 +1129,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
   - id: scr-008-esc-never-stops
     name: Esc during a run does nothing, so the run goes on to its end, and Esc never quits Zest; only Ctrl+C stops a run
     steps:
@@ -1202,7 +1202,6 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Answer slowly for ${run.id}" }
-
 
   - id: scr-013-slash-list-during-run
     name: typing / while the model is answering shows the command list with a note that the commands work once the model finishes, and the run goes on
@@ -2052,7 +2051,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: scr-031-narrow-approval-title
-    name: in a window too narrow for an approval's title, the title wraps between words onto a second row, with nothing cut
+    name: in a window too narrow for an approval's title, the title wraps between its words instead of being cut or clipped by the terminal
     steps:
       - id: answer
         do: anthropic.respond
@@ -2078,7 +2077,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ Run this command in the\n┃ background\?\n┃ ▶ sleep 30.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command in the\n┃ background\?\n┃ ▶ sleep 30\n.*' }
       - id: deny
         do: zest.run
         wait: 1s
@@ -2210,7 +2209,7 @@ scenarios:
           excludes: { $.stdout_text: ["› 一", "› 二"] }
 
   - id: scr-034-paste-end-marker
-    name: a paste that holds the bracketed-paste end marker followed by a Enter and y doesn't answer an open approval, since keys are ignored for 400 ms after a paste while an approval is open; in the input box a Enter within 400 ms after a paste adds a new line instead of sending
+    name: "a paste that holds the bracketed-paste end marker followed by a Enter and y doesn't answer an open approval: all of it shows there as your text, and n answers after Esc; in the input box a Enter within 400 ms after a paste adds a new line instead of sending"
     steps:
       - id: answer
         do: anthropic.respond
@@ -2249,8 +2248,20 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exists: false }
+      - id: shown-as-text
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "┃ your text: …y\n┃ Enter send it · Esc back to answers\n"] }
+      - id: back-to-answers
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: deny
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied
@@ -2259,7 +2270,18 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["denied", "Denied after the paste for ${run.id}"] }
+          contains: { $.stdout_text: ["denied", "Denied after the paste for ${run.id}", "› x\n  y"] }
+      - id: clear-input
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: paste-at-input
         do: zest.run
         wait: 1s
@@ -3084,7 +3106,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; while :; do sleep 1; done" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; for i in $(seq 90); do sleep 1; done" } } }] } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server

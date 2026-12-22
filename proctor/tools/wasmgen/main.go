@@ -244,6 +244,7 @@ func variants() map[string]module {
 	set("two-markers", func(m *module) { m.markers = []string{"zest_abi_1", "zest_abi_2"} })
 	set("reactor", func(m *module) { m.reactor = true })
 	set("import-env", func(m *module) { m.imports = []imp{{"env", "zest_exec"}} })
+	set("browser", func(m *module) { m.imports = []imp{{"gojs", "runtime.wasmExit"}} })
 	set("import-nope", func(m *module) { m.imports = []imp{{"zest", "nope"}} })
 	set("locals-30m", func(m *module) { m.locals = []uint32{30_000_000} })
 	set("locals-2001", func(m *module) { m.locals = []uint32{2001} })

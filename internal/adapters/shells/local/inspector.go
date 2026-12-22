@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -52,7 +52,7 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
-	if err := signalGroup(l.PGID, syscall.SIGTERM); err != nil {
+	if err := procgroup.Terminate(l.PGID); err != nil {
 		return fmt.Errorf("send SIGTERM to process group %d: %w", l.PGID, err)
 	}
 	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(defaultGrace)); err != nil || gone {
@@ -61,7 +61,7 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
-	if err := signalGroup(l.PGID, syscall.SIGKILL); err != nil {
+	if err := procgroup.Kill(l.PGID); err != nil {
 		return fmt.Errorf("send SIGKILL to process group %d: %w", l.PGID, err)
 	}
 	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(killWait)); err != nil || gone {

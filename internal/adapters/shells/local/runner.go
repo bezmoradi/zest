@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -72,7 +73,7 @@ func (r *Runner) KillActive() error {
 	defer procMu.Unlock()
 	var errs []error
 	for pgid := range r.live {
-		if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+		if err := procgroup.Kill(pgid); err != nil {
 			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
 		}
 	}
@@ -277,7 +278,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	cmd.Cancel = func() error {
 		cancelled.Store(true)
 		termAt.CompareAndSwap(0, time.Now().UnixNano())
-		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
+		return procgroup.Terminate(cmd.Process.Pid)
 	}
 
 	err = r.start(cmd, false)
@@ -414,7 +415,7 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
 		return err
 	}
 	if termAt.CompareAndSwap(0, time.Now().UnixNano()) {
-		if err := signalGroup(pgid, syscall.SIGTERM); err != nil {
+		if err := procgroup.Terminate(pgid); err != nil {
 			return fmt.Errorf("stopping what the command left in process group %d: %w", pgid, err)
 		}
 	}
@@ -425,7 +426,7 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
 			return err
 		}
 	}
-	if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+	if err := procgroup.Kill(pgid); err != nil {
 		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
 	}
 	deadline = time.Now().Add(killWait)
@@ -436,14 +437,6 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
 		time.Sleep(pollInterval)
 	}
 	return nil
-}
-
-func signalGroup(pgid int, sig syscall.Signal) error {
-	err := syscall.Kill(-pgid, sig)
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
-	}
-	return err
 }
 
 func drainDeadline(termAt *atomic.Int64) time.Time {

@@ -44,7 +44,7 @@ func failedWrite(err error) bool {
 	return ok && pathErr.Op == "write"
 }
 
-func endEchoedKeyLine(stderr io.Writer) error {
+func endEchoedKeyLine(stderr, out io.Writer) error {
 	f, ok := stderr.(*os.File)
 	if !ok || !term.IsTerminal(f.Fd()) || terminalModes.Load() || promptOpen.Load() {
 		return nil
@@ -56,7 +56,7 @@ func endEchoedKeyLine(stderr io.Writer) error {
 	if now.Lflag&unix.ECHO == 0 {
 		return nil
 	}
-	_, err = io.WriteString(f, "\n")
+	_, err = io.WriteString(out, "\n")
 	return err
 }
 

@@ -248,6 +248,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 	}
 	b.runner = NewRunner(deps, cfg)
 	b.runner.parent = rn.Runner
+	b.runner.changedTools = rn.changedTools
 	return b, nil
 }
 

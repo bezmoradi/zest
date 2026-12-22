@@ -195,6 +195,8 @@ func resolveTarget(path string) (string, error) {
 		target = resolved
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
+	} else if broken := brokenLink(path); broken != nil {
+		return "", userError(path, "%v", broken)
 	}
 	if err := createDir(filepath.Dir(target)); err != nil {
 		return "", fmt.Errorf("creating the config folder: %w", err)

@@ -52,6 +52,10 @@ func refusedByRule(detail string) domain.Outcome {
 		out.Content = fmt.Sprintf("Not run (denied): the command nests more than %d shell strings (bash -c, sh -c, eval), deeper than permissions.deny checks, so it never ran.", permission.MaxShellDepth)
 		return out
 	}
+	if detail == permission.DenyEffortDetail {
+		out.Content = "Not run (denied): the command is too long or too nested for permissions.deny to check, so it never ran. Split it into shorter commands."
+		return out
+	}
 	out.Content = "Not run (denied): the user's rule " + detail + " in permissions.deny refused this command, so it never ran."
 	return out
 }
@@ -61,7 +65,7 @@ func refusedByDecision(d permission.Decision) bool {
 }
 
 func cancelledCall() (domain.Outcome, *halt) {
-	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+	return notRun(domain.NotRunCancelled), &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 }
 
 func unnamedAction(call conversation.ToolCall) permission.Action {
@@ -394,6 +398,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if err := record(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
+	rn.worked.Store(true)
 	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, background: changes && prepared.Action.Background && rn.task != nil && rn.task.before != ""}, domain.Outcome{}, nil
 }
 
@@ -493,9 +498,10 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		out.Instructions = sent
 	}
 	if rn.ctx.Err() != nil {
-		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return out, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	h := rn.afterTool(a.call, a.prepared, &out)
+	out.SinceEdit = nil
 	if h == nil && rn.builderLimit != domain.LimitNone {
 		h = &halt{end: rn.limitEnd(rn.builderLimit), rest: domain.NotRunLimit}
 	}
@@ -524,6 +530,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
+		ToolChanged:          rn.changedTools.has(prepared.Tool),
 		Autopilot:            autopilot,
 		Warnings:             warnings,
 		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
@@ -531,6 +538,9 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {
 	case err == nil:
+		if req.ToolChanged && decision.Allowed {
+			rn.changedTools.reviewed(prepared.Tool)
+		}
 		return decision, nil
 	case errors.Is(err, permission.ErrNoChannel):
 		return permission.Decision{Source: permission.SourceNoChannel, Detail: err.Error()}, nil

@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -25,6 +26,7 @@ const (
 	maxInputBytes       = 1 << 20
 	maxDescriptionBytes = 8 << 10
 	maxSchemaBytes      = 64 << 10
+	sanitizedAtOnce     = 64 << 10
 	notSentPrefix       = "not sent: "
 )
 
@@ -41,6 +43,7 @@ type Tool struct {
 
 type link struct {
 	session *sdk.ClientSession
+	private *private
 	broken  atomic.Bool
 	stray   *straySink
 }
@@ -61,7 +64,10 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if problem != "" {
 		return nil, problem
 	}
-	schema, err := json.Marshal(t.InputSchema, json.Deterministic(true))
+	if l.private.hideCredentials(t.Name) != t.Name {
+		return nil, "its name repeats a secret Zest sends the server"
+	}
+	schema, err := toolSchema(t.InputSchema, l.private)
 	if err != nil {
 		return nil, "its input schema can't be encoded: " + err.Error()
 	}
@@ -74,7 +80,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if len(schema) > maxSchemaBytes {
 		return nil, fmt.Sprintf("its input schema is larger than %d KiB", maxSchemaBytes>>10)
 	}
-	description := strings.TrimSpace(t.Description)
+	description := strings.TrimSpace(l.private.hideCredentials(t.Description))
 	if len(description) > maxDescriptionBytes {
 		description = strings.ToValidUTF8(description[:maxDescriptionBytes], "") + " [cut]"
 	}
@@ -99,6 +105,15 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 		describe:    description,
 		fingerprint: fingerprint,
 	}, ""
+}
+
+func toolSchema(schema any, private *private) (jsontext.Value, error) {
+	data, err := json.Marshal(schema, json.Deterministic(true))
+	if err != nil {
+		return nil, err
+	}
+	values := private.credentials()
+	return reword(data, func(_ int, text string) string { return private.hide(text, values) })
 }
 
 func identify(t *sdk.Tool) (string, error) {
@@ -175,10 +190,25 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if t.link.broken.Load() {
 		return domain.Outcome{Status: domain.StatusFailed, Content: notSentPrefix + t.notSent(), Summary: t.notSent(), IsError: true}, nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
+	asked, renewing := withRenewal(ctx)
+	callCtx, cancel := context.WithTimeout(asked, t.server.CallTimeout)
 	defer cancel()
 	res, err := t.link.session.CallTool(callCtx, &sdk.CallToolParams{Name: t.remote, Arguments: jsontext.Value(a.MCP.Arguments)})
+	answered := err == nil
+	var blocks []domain.MCPBlock
+	if answered {
+		blocks = t.read(callCtx, res)
+		err = callCtx.Err()
+	}
 	switch {
+	case answered && ctx.Err() != nil:
+		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while Zest read the answer of the MCP server %s, so the call was carried out", t.server.Name), IsError: true}, nil
+	case answered && err != nil:
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s answered, but Zest couldn't read all of the answer within %s; the call was carried out", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
+	case err != nil && ctx.Err() != nil && renewing.stopped():
+		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while Zest renewed its sign-in to the MCP server %s, so the call never reached it", t.server.Name), IsError: true}, nil
+	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) && renewing.stopped():
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: Zest couldn't renew its sign-in to the MCP server %s within %s, so the call never reached it", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
@@ -186,11 +216,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil:
 		return t.failed(err), nil
 	}
-	blocks := render(res)
 	parts := make([]string, len(blocks))
 	for i, b := range blocks {
-		blocks[i].Text = domain.HideAsShown(b.Text, t.withoutKeys, t.cfg.Sanitizer.Sanitize)
-		parts[i] = blocks[i].Text
+		parts[i] = b.Text
 	}
 	full := strings.Join(parts, "\n")
 	text, truncated := t.capped(full)
@@ -215,12 +243,12 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 }
 
 func (t *Tool) failed(err error) domain.Outcome {
-	text := fmt.Sprintf("the MCP server %s failed the call to %s: %s", t.server.Name, t.remote, plain(err, t.server.URL))
+	text := fmt.Sprintf("the MCP server %s failed the call to %s: %s", t.server.Name, t.remote, plain(err, t.link.private))
 	post, overHTTP := requestFailure(err, t.server.URL)
 	switch {
 	case overHTTP && unreachable(post):
 		t.link.broken.Store(true)
-		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off %s", t.server.Name, t.remote, plain(err, t.server.URL), t.cfg.OffFor())
+		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off %s", t.server.Name, t.remote, plain(err, t.link.private), t.cfg.OffFor())
 	case overHTTP, errors.Is(err, sdk.ErrConnectionClosed):
 		t.link.broken.Store(true)
 		why := "the server stopped, or sent a reply too long to read"
@@ -240,6 +268,48 @@ func (t *Tool) notSent() string {
 	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, off)
 }
 
+func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBlock {
+	private := t.link.private
+	values := private.credentials()
+	if res.IsError {
+		values = private.all()
+	}
+	clean := func(text string) string {
+		return hideIn(ctx, t.withoutKeys(t.sanitized(ctx, t.withoutKeys(text))), values, private.shown)
+	}
+	blocks := render(res)
+	for i, b := range blocks {
+		blocks[i].Text = clean(b.Text)
+	}
+	if len(blocks) == 0 && res.StructuredContent != nil {
+		blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockOther, Text: structured(res.StructuredContent, clean)})
+	}
+	return blocks
+}
+
+func structured(content any, clean func(text string) string) string {
+	data, err := json.Marshal(content, json.Deterministic(true))
+	if err == nil {
+		data, err = reword(data, func(_ int, text string) string { return clean(text) })
+	}
+	if err != nil {
+		return "[structured content Zest couldn't encode: " + err.Error() + "]"
+	}
+	return string(data)
+}
+
+func (t *Tool) sanitized(ctx context.Context, text string) string {
+	stream := t.cfg.Sanitizer.NewStream()
+	var out strings.Builder
+	for piece := range slices.Chunk([]byte(text), sanitizedAtOnce) {
+		if ctx.Err() != nil {
+			return ""
+		}
+		out.WriteString(stream.Write(piece))
+	}
+	return out.String() + stream.Flush()
+}
+
 func render(res *sdk.CallToolResult) []domain.MCPBlock {
 	var blocks []domain.MCPBlock
 	other := func(text string) { blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockOther, Text: text}) }
@@ -257,13 +327,6 @@ func render(res *sdk.CallToolResult) []domain.MCPBlock {
 			other(resource(v.Resource))
 		default:
 			other(fmt.Sprintf("[content of a kind Zest doesn't show: %T]", c))
-		}
-	}
-	if len(blocks) == 0 && res.StructuredContent != nil {
-		if data, err := json.Marshal(res.StructuredContent, json.Deterministic(true)); err == nil {
-			other(string(data))
-		} else {
-			other("[structured content Zest couldn't encode: " + err.Error() + "]")
 		}
 	}
 	return blocks
@@ -288,7 +351,7 @@ func (t *Tool) withoutKeys(text string) string {
 func (t *Tool) capped(text string) (string, bool) {
 	limit := t.cfg.MaxOutputBytes
 	if len(text) <= limit {
-		return t.cfg.Sanitizer.Sanitize(text), false
+		return text, false
 	}
 	half := limit / 2
 	head := strings.ToValidUTF8(text[:half], "")
@@ -297,5 +360,5 @@ func (t *Tool) capped(text string) (string, bool) {
 		rest = rest[1:]
 	}
 	omitted := len(text) - len(head) - len(rest)
-	return t.cfg.Sanitizer.Sanitize(head) + fmt.Sprintf("\n[... %d bytes omitted ...]\n", omitted) + t.cfg.Sanitizer.Sanitize(rest), true
+	return head + fmt.Sprintf("\n[... %d bytes omitted ...]\n", omitted) + rest, true
 }

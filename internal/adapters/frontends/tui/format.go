@@ -95,11 +95,17 @@ func wordRows(line string, width int) []string {
 		if strings.TrimSpace(ansi.Strip(row)) != "" {
 			rows = append(rows, row)
 			row = ""
+			if gap != "" {
+				row = gap[1:]
+			}
 		}
 		gap = ""
 		pieces := exactRows(row+token, width, width)
 		rows = append(rows, pieces[:len(pieces)-1]...)
 		row = pieces[len(pieces)-1]
+	}
+	if len(rows) == 0 && strings.Trim(row, " ") == "" {
+		row = row[:width]
 	}
 	return append(rows, row)
 }
@@ -116,96 +122,89 @@ func spaceRuns(line string) []string {
 	return runs
 }
 
-const firstRowWindow = 64
-
 func exactRows(text string, first, rest int) []string {
-	if strings.ContainsAny(text, "\x1b\x7f") || !utf8.ValidString(text) {
-		return exactRowsWhole(text, first, rest)
-	}
-	lastEmoji := strings.LastIndex(text, emojiPresentation)
+	cutter := newRowCutter(text)
 	width := max(first, 1)
 	var rows []string
 	for {
-		method := cellMethod
-		if lastEmoji >= 0 {
-			method = ansi.GraphemeWidth
-		}
-		head, wider := nextRow(text, width, method)
+		head, wider := cutter.next(width)
 		if !wider {
-			return append(rows, text)
+			return append(rows, cutter.text)
 		}
-		rows = append(rows, head)
-		text = text[len(head):]
-		lastEmoji -= len(head)
-		width = max(rest, 1)
-	}
-}
-
-func nextRow(text string, width int, method ansi.Method) (string, bool) {
-	for size := 4*width + firstRowWindow; ; size *= 2 {
-		cut := alwaysBreaksAt(text, min(size, len(text)))
-		window := text[:cut]
-		if method.StringWidth(window) <= width {
-			if cut == len(text) {
-				return "", false
-			}
-			continue
-		}
-		head := method.Truncate(window, width, "")
 		if head == "" {
-			_, size := utf8.DecodeRuneInString(text)
-			head = text[:size]
-		}
-		if len(head) < len(window) || cut == len(text) {
-			return head, true
-		}
-	}
-}
-
-func alwaysBreaksAt(text string, from int) int {
-	for from < len(text) && !utf8.RuneStart(text[from]) {
-		from++
-	}
-	if from == 0 || from >= len(text) {
-		return len(text)
-	}
-	prev, _ := utf8.DecodeLastRuneInString(text[:from])
-	for i := from; i < len(text); {
-		r, size := utf8.DecodeRuneInString(text[i:])
-		if standsAlone(prev) && standsAlone(r) {
-			return i
-		}
-		prev = r
-		i += size
-	}
-	return len(text)
-}
-
-func standsAlone(r rune) bool {
-	for _, span := range aloneRunes {
-		if r >= span[0] && r <= span[1] {
-			return true
-		}
-	}
-	return false
-}
-
-var aloneRunes = [][2]rune{{' ', '~'}, {0x3041, 0x3096}, {0x30a1, 0x30fa}, {0x4e00, 0x9fff}, {0xac00, 0xd7a3}, {0xff01, 0xff5e}}
-
-func exactRowsWhole(text string, first, rest int) []string {
-	width := max(first, 1)
-	var rows []string
-	for cellWidth(text) > width {
-		head := cellTruncate(text, width, "")
-		if head == "" || !strings.HasPrefix(text, head) {
-			_, size := utf8.DecodeRuneInString(text)
-			head = text[:size]
+			_, size := utf8.DecodeRuneInString(cutter.text)
+			head = cutter.text[:size]
 		}
 		rows = append(rows, head)
-		text = text[len(head):]
+		cutter.skip(len(head))
 		width = max(rest, 1)
 	}
-	return append(rows, text)
+}
+
+type rowCutter struct {
+	text    string
+	escapes bool
+}
+
+func newRowCutter(text string) *rowCutter {
+	return &rowCutter{text: strings.ToValidUTF8(text, "\uFFFD"), escapes: strings.ContainsAny(text, "\x1b\x7f")}
+}
+
+func (c *rowCutter) skip(n int) {
+	c.text = c.text[n:]
+}
+
+func (c *rowCutter) next(width int) (string, bool) {
+	if c.escapes {
+		return c.nextWithEscapes(width)
+	}
+	fits, cells, graphemeCells, emoji := 0, 0, 0, false
+	for i := 0; i < len(c.text); {
+		size, own := nextCells(c.text[i:], cellMethod)
+		grapheme := own
+		if cellMethod != ansi.GraphemeWidth && size > 1 {
+			_, grapheme = nextCells(c.text[i:], ansi.GraphemeWidth)
+		}
+		emoji = emoji || strings.Contains(c.text[i:i+size], emojiPresentation)
+		cells += own
+		graphemeCells += grapheme
+		i += size
+		used := cells
+		if emoji {
+			used = graphemeCells
+		}
+		if used <= width {
+			fits = i
+		} else if emoji || graphemeCells > width {
+			return c.text[:fits], true
+		}
+	}
+	if fits < len(c.text) {
+		return c.text[:fits], true
+	}
+	return "", false
+}
+
+func nextCells(text string, method ansi.Method) (size, cells int) {
+	switch first := text[0]; {
+	case first < ' ':
+		return 1, 0
+	case first < utf8.RuneSelf && (len(text) == 1 || text[1] < utf8.RuneSelf):
+		return 1, 1
+	}
+	cluster, width := ansi.FirstGraphemeCluster(text, method)
+	return len(cluster), width
+}
+
+func (c *rowCutter) nextWithEscapes(width int) (string, bool) {
+	if cellWidth(c.text) <= width {
+		return "", false
+	}
+	head := cellTruncate(c.text, width, "")
+	if !strings.HasPrefix(c.text, head) {
+		head = ""
+	}
+	return head, true
 }
 
 func fit(text string, width int) string {

@@ -51,6 +51,13 @@ type RunEnd struct {
 	ExitCode         int
 	Resendable       bool
 	Unsaved          string
+	ModelNotFound    bool
+}
+
+func CancelledEnd() RunEnd {
+	end := RunEnd{Reason: EndCancelled, Message: "cancelled"}
+	end.ExitCode = ExitCodeFor(end)
+	return end
 }
 
 func (e RunEnd) CanResend() bool {

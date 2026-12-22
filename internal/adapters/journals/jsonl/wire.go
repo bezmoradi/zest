@@ -24,6 +24,8 @@ type wireTool struct {
 	Description string `json:"description"`
 	InputSchema string `json:"input_schema"`
 	Native      string `json:"native,omitzero"`
+	Runs        string `json:"runs,omitzero"`
+	Build       string `json:"build,omitzero"`
 }
 
 type wireEnvelope struct {
@@ -49,6 +51,7 @@ type wireEntry struct {
 	Typed       string         `json:"typed,omitzero"`
 	Note        string         `json:"note,omitzero"`
 	FromZest    bool           `json:"from_zest,omitzero"`
+	ShellEnded  bool           `json:"shell_ended,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`

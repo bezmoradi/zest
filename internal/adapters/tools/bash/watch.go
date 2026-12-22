@@ -135,6 +135,7 @@ func (w *Watcher) ended(id string) {
 	w.add(id, domain.ShellNews{
 		ForModel: w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)),
 		ForUser:  w.sanitize(fmt.Sprintf("%s ended: %s · %s", id, shell.End, shell.Command)),
+		Ended:    true,
 	})
 }
 

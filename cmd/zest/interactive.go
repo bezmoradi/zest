@@ -134,7 +134,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			}
 		}
 	}()
-	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
+	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw, tell: func(text string) error { return printNotice(stderr, text) }}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
@@ -182,8 +182,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sessions.cfg = cfg
 	sessions.extensions = extensions
-	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
-	defer sessions.mcp.close(ctx, logger)
+	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw), kills: kills}
+	defer func() {
+		kills.leave(stderr)
+		sessions.mcp.close(ctx, logger)
+	}()
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -196,16 +199,17 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
 	sessions.providerTables = make(map[string]map[string]any, len(providerWirings))
 	maps.Copy(sessions.providerTables, cfg.User.Providers)
-	firstShell, _, err := sessions.shellFor(root)
+	firstShell, _, err := sessions.shellFor(ctx, root)
 	if err != nil {
 		return isolateExit(err), err
 	}
+	sessions.root = root
 	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
 		return agentdomain.ExitError, err
 	}
 
 	var notices []string
-	firstRun, ok, err := takeFirstRunNotice(cfg.Paths)
+	firstRun, ok, err := takeFirstRunNotice(cfg.Paths, opts.isolate)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -222,7 +226,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, cleanNotice)
 	}
 	notices = append(notices, extensions.notices...)
-	notices = append(notices, firstShell.isolateNotices()...)
+	notices = append(notices, firstShell.isolateNotices(sanitizer)...)
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
 	}
@@ -268,6 +272,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notices:       notices,
 		Prompt:        prompt,
 		Kill:          kills.fire,
+		OpeningGrace:  openingGrace,
 		JobControl:    underJobControl,
 		Allowlist:     allowlist,
 		Theme:         theme,
@@ -292,7 +297,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:      cfg.Provider,
 		Providers:     uiProviders(),
 		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
-		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }, edited: reload.extensionsEdited},
+		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }, edited: reload.extensionsEdited, down: sessions.unavailableExtensions},
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
 		Web:           cfg.Web,
@@ -305,8 +310,14 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
+	go func() {
+		defer restoreTerminalOnPanic()
+		<-ui.Done()
+		kills.leave(stderr)
+	}()
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.asker, sessions.sink = allowlist, ui.Prompter(), ui.Questioner(), ui.Sink()
+	sessions.tell = func(text string) error { return emitNotices(ui.Sink(), []string{text}) }
 	sessions.core = agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:           lifecycle,
 		Workspaces:         sessions,
@@ -343,7 +354,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return code, err
 	}
-	if err := continueLine(out, store, ui.LastSession()); err != nil {
+	if err := continueLine(out, store, ui.LastSession(), opts.resumeFlag(cfg)); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -360,7 +371,7 @@ func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() erro
 	}
 }
 
-func continueLine(out io.Writer, store *jsonl.Store, id string) error {
+func continueLine(out io.Writer, store *jsonl.Store, id, flag string) error {
 	if id == "" {
 		return nil
 	}
@@ -371,13 +382,14 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 	if !saved {
 		return nil
 	}
-	if _, err := fmt.Fprintf(out, "Continue: zest --resume %s\n", id); err != nil {
+	if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
 		return fmt.Errorf("printing how to continue the session: %w", err)
 	}
 	return nil
 }
 
 type uiSessions struct {
+	tell           func(string) error
 	ctx            context.Context
 	cfg            configs.Config
 	extensions     startedExtensions
@@ -403,10 +415,12 @@ type uiSessions struct {
 	providerTables map[string]map[string]any
 	configPath     string
 
+	starting         sync.Mutex
 	mu               sync.Mutex
 	first            *sessionports.Opened
 	hooksChecked     bool
 	policy           *services.Policy
+	root             string
 	shells           map[string]shell
 	retired          []shell
 	savedOutput      savedOutputFolder
@@ -431,19 +445,38 @@ func (s *uiSessions) releaseFirst() {
 	}
 }
 
-func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
+func (s *uiSessions) shellFor(ctx context.Context, root string) (shell, configs.Config, error) {
+	s.starting.Lock()
+	defer s.starting.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sh, ok := s.shells[root]; ok {
-		return sh, s.cfg, nil
+	sh, ok := s.shells[root]
+	cfg := s.cfg
+	s.mu.Unlock()
+	if ok {
+		return sh, cfg, nil
 	}
-	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil, s.logger)
+	sh, err := selectShell(ctx, s.isolateOptions, cfg, root, s.kills, s.tell, s.logger)
 	if err != nil {
 		return shell{}, configs.Config{}, err
 	}
 	sh = sh.withBackground(s.kills)
+	s.mu.Lock()
 	s.shells[root] = sh
-	return sh, s.cfg, nil
+	s.mu.Unlock()
+	return sh, cfg, nil
+}
+
+func (s *uiSessions) unavailableExtensions() map[string]string {
+	s.mu.Lock()
+	active := s.extensions.active
+	s.mu.Unlock()
+	out := map[string]string{}
+	for _, e := range active {
+		if e.Unavailable != "" {
+			out[e.Name] = e.Unavailable
+		}
+	}
+	return out
 }
 
 func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root string) (startedExtensions, error) {
@@ -487,7 +520,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
-	sh, cfg, err := s.shellFor(root)
+	sh, cfg, err := s.shellFor(ctx, root)
 	if err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -556,7 +589,7 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 		client = change.provider
 	}
 	settings := sessionSettings(cfg, client, s.auto, s.readOnly, s.isolateOptions)
-	sh, _, err := s.shellFor(s.cwd)
+	sh, _, err := s.shellFor(ctx, s.cwd)
 	if err != nil {
 		return tui.Session{}, err
 	}
@@ -667,7 +700,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 			id, s.sanitizer.Reveal(h.Root), s.sanitizer.Reveal(s.cwd)))
 	}
 	notices = append(notices, resumeNotes(opened, s.sanitizer)...)
-	own, _, err := s.shellFor(h.Root)
+	own, _, err := s.shellFor(ctx, h.Root)
 	if err != nil {
 		return tui.Session{}, err
 	}
@@ -721,6 +754,10 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	s.mu.Lock()
 	s.policy = policy
+	if started.Header.Root != s.root {
+		s.root = started.Header.Root
+		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
+	}
 	s.mu.Unlock()
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{

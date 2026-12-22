@@ -407,6 +407,11 @@ func (m *model) leavePastPrompt() {
 	m.histPos = 0
 }
 
+func (m *model) waitingRow(lead string, q queuedPrompt, width int) string {
+	first, _, _ := strings.Cut(m.prose(q.shown), "\n")
+	return fit(spans(span{lead, m.th.muted}, span{first, m.th.plain}), width)
+}
+
 func unixLineEndings(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }

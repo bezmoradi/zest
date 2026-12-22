@@ -50,6 +50,7 @@ type Config struct {
 	Private     []string
 	Shared      []string
 	StateDir    string
+	Pulling     func(runtime, image string) error
 }
 
 type Runner struct {
@@ -134,6 +135,9 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}, readOnly: protected}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
+	if err := r.announcePull(ctx); err != nil {
+		return nil, err
+	}
 	info, err := r.probe(ctx, submounts)
 	if err != nil {
 		return nil, err
@@ -398,6 +402,47 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 		return []string{"-c", "--", opts.Command}, "", nil
 	}
 	return nil, "", errors.New("run command: no command line or argument list is set")
+}
+
+func (r *Runner) announcePull(ctx context.Context) error {
+	_, err := r.rt.output(ctx, infoTimeout, "image", "inspect", "--format", "{{.Id}}", r.cfg.Image)
+	switch {
+	case ctx.Err() != nil:
+		return err
+	case err == nil, errors.Is(err, errTimedOut):
+		return nil
+	}
+	return r.cfg.Pulling(filepath.Base(r.rt.Path), r.cfg.Image)
+}
+
+func (r *Runner) OutsideRepository() (string, error) {
+	for dir := r.root; ; dir = filepath.Dir(dir) {
+		dotGit := filepath.Join(dir, ".git")
+		info, err := os.Stat(dotGit)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return "", fmt.Errorf("checking %s, which may be the repository the project is in: %w", dotGit, err)
+		case info.Mode().IsRegular():
+			gitdir, named, err := gitdirIn(dotGit)
+			if err != nil || !named {
+				return "", err
+			}
+			real, ok := contain.RealPath(gitdir)
+			if ok && contain.Within(r.root, real) {
+				return "", nil
+			}
+			return filepath.Clean(gitdir), nil
+		case looksLikeGitDir(dotGit):
+			if dir == r.root {
+				return "", nil
+			}
+			return dotGit, nil
+		}
+		if filepath.Dir(dir) == dir {
+			return "", nil
+		}
+	}
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {

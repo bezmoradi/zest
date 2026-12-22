@@ -13,6 +13,7 @@ import (
 
 const (
 	othersWrite = 0o002
+	groupWrite  = 0o020
 	rootUID     = 0
 )
 
@@ -58,6 +59,9 @@ func readModule(path string) (_ moduleFile, err error) {
 	if folder.Mode().Perm()&othersWrite != 0 {
 		return moduleFile{}, refuse("module %s is in a folder other users can write to, so they could replace it; move it to a folder of your own", path)
 	}
+	if groupCanWrite(folder) {
+		return moduleFile{}, refuse("module %s is in a folder its group can write to, whose other members could replace it; run chmod g-w on the folder", path)
+	}
 	if info.Size() > maxModuleBytes {
 		return moduleFile{}, refuse("module %s is larger than 16 MiB, the most ABI 1 allows", path)
 	}
@@ -75,6 +79,9 @@ func ownership(info fs.FileInfo) string {
 	if info.Mode().Perm()&othersWrite != 0 {
 		return "can be written by other users, so they could replace its code; run chmod o-w on it"
 	}
+	if groupCanWrite(info) {
+		return "can be written by its group, whose other members could replace its code; run chmod g-w on it"
+	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return "has no owner Zest can read"
@@ -83,4 +90,12 @@ func ownership(info fs.FileInfo) string {
 		return "belongs to another user"
 	}
 	return ""
+}
+
+func groupCanWrite(info fs.FileInfo) bool {
+	if info.Mode().Perm()&groupWrite == 0 {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return !ok || st.Gid != st.Uid
 }

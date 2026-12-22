@@ -164,7 +164,7 @@ func (m *model) approvalBody() []bodyLine {
 		m.addWarnings(prose, a.req.Warnings)
 	}
 	if a.kind == promptApproval && a.req.Extension != "" {
-		add(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
+		prose(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
 	}
 	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
 		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
@@ -175,7 +175,7 @@ func (m *model) approvalBody() []bodyLine {
 func (m *model) proseLines(lead span, text string, style lipgloss.Style) []bodyLine {
 	leadWidth := cellWidth(lead.text)
 	indent := span{strings.Repeat(" ", leadWidth), m.th.plain}
-	rows := wrapSpans([]span{{text, lipgloss.NewStyle()}}, m.width-2-leadWidth)
+	rows := wrapRuns([]run{{span: span{text, lipgloss.NewStyle()}}}, m.width-2-leadWidth)
 	out := make([]bodyLine, 0, len(rows))
 	for i, row := range rows {
 		l := lead
@@ -307,6 +307,10 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 }
 
 func (m *model) promptExtras(bar string, inner int) []string {
+	return append(m.promptFacts(bar, inner), barred(bar, m.textRows(inner))...)
+}
+
+func (m *model) promptFacts(bar string, inner int) []string {
 	a := m.approval
 	th := m.th
 	switch {
@@ -419,6 +423,7 @@ func (m *model) resetApprovalView() tea.Cmd {
 	a.scroll = 0
 	a.seenAll = false
 	a.repaint = true
+	a.viewed = time.Now()
 	m.markApprovalSeen()
 	id := a.id
 	return tea.Tick(repaintPause, func(time.Time) tea.Msg { return repaintMsg{id: id} })
@@ -436,7 +441,7 @@ func (m *model) scrollApproval(delta int) {
 
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && !tooSmall && m.narrowWidth == 0
+	return m.approval.seenAll && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && !tooSmall && m.narrowWidth == 0
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -453,6 +458,9 @@ func (m *model) approvalLines(room int) []string {
 			way = "press Ctrl+C"
 		case promptQuestion:
 			way = "press Esc"
+		}
+		if a.texting {
+			way = "press Esc to go back to the answers"
 		}
 		var rows []string
 		for _, row := range wrapLines(way+", or make the window taller to see all of it", inner) {
@@ -511,7 +519,15 @@ func (m *model) promptKeys(seenAll bool) []span {
 		return []span{{"n", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop")
-	if a.kind == promptQuestion {
+	if held := m.heldKeys(); held != nil {
+		return held
+	}
+	switch {
+	case a.texting && m.takesText():
+		return join(key("Enter", "send it"), key("Esc", "back to answers"))
+	case a.texting:
+		return join([]span{{"Enter", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" keep it and answer", textStyle}})
+	case a.kind == promptQuestion:
 		return m.questionKeys(key, join)
 	}
 	calls := len(a.req.Batch) + 1

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -107,10 +106,7 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 	}
 	m.localPrompt++
 	id := localPromptBase + m.localPrompt
-	m.approval = &pendingApproval{kind: promptDefaults, id: id, shown: time.Now(), defaults: missing}
-	m.markApprovalSeen()
-	m.input.Blur()
-	return nil
+	return m.openPrompt(&pendingApproval{kind: promptDefaults, id: id, defaults: missing})
 }
 
 func plainEntry(e permission.Entry) string {

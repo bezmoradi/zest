@@ -378,3 +378,77 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 6, $.unmatched: 0 } }
+
+  - id: ls-10-background-starts-stop
+    name: "under --autopilot, six identical starts of a background command stop at the sixth, though each start answers with a shell ID and a process group of its own: five shells ran and the run ends at the repeated_tool_call limit"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo s >> ls10-${run.id}; sleep 30", background: true } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Keep starting it for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": repeated_tool_call
+          count:
+            $.stdout_json.types: { where: { $: action_result }, is: 6 }
+            $.stdout_json.records: { where: { type: action_result, status: not_run, not_run_reason: limit }, is: 1 }
+      - id: five-started
+        do: files.read
+        with: { root: project, path: "ls10-${run.id}" }
+        expect: { equal: { $.text: "s\ns\ns\ns\ns\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+
+  - id: ls-11-explore-repeats-stop
+    name: "six explore calls with the same question whose helpers all answer the same stop at the sixth, though each result names a helper of its own, explore-1 to explore-5"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "In main for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "In main for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "In main for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "In main for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "In main for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is the start for ${run.id}?" } } } }
+            - { anthropic: { text: "Never reached for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Keep asking for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_text: "" }
+          contains: { $.stderr_text: [repeated_tool_call, "the model asked for the same \"explore\" call with the same input 6 times within 10 tool calls"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 11, $.unmatched: 0 } }

@@ -2,9 +2,12 @@ package otel
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -47,6 +50,7 @@ type Settings struct {
 	ServiceVersion string
 	Getenv         func(string) string
 	OnFailure      func(err error, first bool)
+	Proxy          func(*http.Request) (*url.URL, error)
 }
 
 type signal struct {
@@ -137,10 +141,10 @@ func signalFor(s Settings, getenv func(string) string, exporterVar, endpointVar,
 		return signal{on: true, url: url, shownURL: url}, nil
 	}
 	if v := strings.TrimSpace(getenv(endpointVar)); v != "" {
-		return signal{on: true, variable: endpointVar, shownURL: v}, nil
+		return signal{on: true, variable: endpointVar, shownURL: conversation.ShownURL(v)}, nil
 	}
 	if v := strings.TrimSpace(getenv(envEndpoint)); v != "" {
-		return signal{on: true, variable: envEndpoint, shownURL: JoinPath(v, path)}, nil
+		return signal{on: true, variable: envEndpoint, shownURL: conversation.ShownURL(JoinPath(v, path))}, nil
 	}
 	return signal{}, nil
 }
@@ -160,8 +164,10 @@ func checkEndpointVariable(name, raw string) error {
 		return SettingError(fmt.Sprintf("%s must not hold a user name or password: put credentials in %s", name, envHeaders))
 	case err != nil && strings.Contains(raw, "@"):
 		return SettingError(fmt.Sprintf("%s isn't an http or https URL Zest can read; its value isn't shown, since it may hold a password", name))
+	case err != nil && strings.Contains(raw, "://"):
+		return SettingError(fmt.Sprintf("%s is %q, which %s", name, conversation.ShownURL(raw), conversation.UnreadableURL(raw)))
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
-		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, raw))
+		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, conversation.ShownURL(raw)))
 	}
 	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return SettingError(fmt.Sprintf("%s must not have a query or fragment; its value isn't shown, since it may hold a credential", name))

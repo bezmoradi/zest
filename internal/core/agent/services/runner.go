@@ -77,7 +77,7 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
-	ShareBudget           bool
+	ChecksMustFinish      bool
 	SessionID             string
 	SessionRoot           string
 	RootSpellings         []string
@@ -91,6 +91,7 @@ type Config struct {
 	Tools                 []conversation.ToolSpec
 	History               []conversation.Message
 	AskAgain              []session.Action
+	ChangedTools          []string
 	Instructions          domain.Instructions
 	SentInstructions      []domain.InstructionsSent
 	Skills                string
@@ -110,6 +111,7 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
 	WaysOn                domain.WaysOn
@@ -154,7 +156,7 @@ type Runner struct {
 	lastResendable   bool
 	maxOutputTokens  int
 	limits           domain.Limits
-	sharedBudget     *domain.Budget
+	messageBudget    *domain.Budget
 	recordedModel    string
 	contextUsed      int64
 	compacted        bool
@@ -186,7 +188,11 @@ type Runner struct {
 	edited           []string
 	opened           <-chan string
 	parent           *Runner
+	changedTools     *changedTools
 	lent             *domain.Budget
+	worked           atomic.Bool
+	denials          int
+	noLongerFits     bool
 }
 
 var (
@@ -211,7 +217,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 			used += f.Bytes
 		}
 	}
-	return &Runner{
+	r := &Runner{
 		entered:          entered,
 		sentFolders:      slices.Clone(cfg.SentInstructions),
 		instructionBytes: used,
@@ -237,7 +243,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
-		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
 		toldBefore:       cfg.ToldBefore,
@@ -246,45 +251,42 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderFresh:     cfg.BuilderFresh,
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
+		changedTools:     newChangedTools(cfg.ChangedTools),
 	}
-}
-
-func sharedBudget(cfg Config) *domain.Budget {
-	if !cfg.ShareBudget {
-		return nil
-	}
-	return domain.NewBudget(cfg.Limits)
+	r.worked.Store(cfg.Worked)
+	return r
 }
 
 type run struct {
 	*Runner
-	ctx             context.Context
-	id              string
-	budget          *domain.Budget
-	repeats         *domain.RepeatWatch
-	maxOutputTokens int
-	noChannel       int
-	unasked         []domain.Unasked
-	checkHooks      []domain.Hook
-	checkFiles      domain.CheckFiles
-	sentBack        int
-	continued       int
-	textErr         error
-	streamed        conversation.TextParts
-	asked           []string
-	notesWarning    string
-	usageMu         sync.Mutex
-	stopHelpers     context.CancelCauseFunc
-	helperEvents    map[string][]domain.Event
-	replies         int
-	shown           map[string]bool
-	reply           string
-	readOnlyRun     bool
-	builderRun      bool
-	builderLimit    domain.LimitKind
-	prompt          string
-	task            *task
-	doors           *doorKeeper
+	ctx              context.Context
+	id               string
+	budget           *domain.Budget
+	repeats          *domain.RepeatWatch
+	maxOutputTokens  int
+	noChannel        int
+	unasked          []domain.Unasked
+	checkHooks       []domain.Hook
+	unfinishedChecks []domain.HookRun
+	checkFiles       domain.CheckFiles
+	sentBack         int
+	continued        int
+	textErr          error
+	streamed         conversation.TextParts
+	asked            []string
+	notesWarning     string
+	usageMu          sync.Mutex
+	stopHelpers      context.CancelCauseFunc
+	helperEvents     map[string][]domain.Event
+	replies          int
+	shown            map[string]bool
+	reply            string
+	readOnlyRun      bool
+	builderRun       bool
+	builderLimit     domain.LimitKind
+	prompt           string
+	task             *task
+	doors            *doorKeeper
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -311,6 +313,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	if err != nil {
 		return refusedEnd(err)
 	}
+	r.countFor(rn.budget)
 	return r.runClaimed(rn, body)
 }
 
@@ -329,6 +332,10 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 		end = outputError(err)
 	}
 	r.setLastEnd(end)
+	r.denials = rn.noChannel
+	if end.Limit == domain.LimitRepeats && r.lent == nil {
+		rn.budget.StopForRepeats()
+	}
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.CheckFiles = rn.checkFiles
@@ -407,6 +414,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
+	rn.worked.Store(false)
 	return rn.turns()
 }
 
@@ -484,6 +492,9 @@ func (rn *run) turns() domain.RunEnd {
 				again = steered
 			}
 			if !again {
+				if end.Reason == domain.EndFinished {
+					rn.worked.Store(false)
+				}
 				return end
 			}
 		case conversation.StopToolUse:
@@ -531,6 +542,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
+	rn.answerFits()
 	if resp.Usage.Compactions > 0 {
 		rn.startAt(resp.Message, 0)
 	} else {
@@ -599,7 +611,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
@@ -634,7 +646,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		dropped, ended := rn.dropRefusedThinking(err)
 		if ended != nil {
@@ -650,7 +662,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 				return conversation.Response{}, outputError(err), false
 			}
 			if !rn.wait(resendBackoff) {
-				return conversation.Response{}, cancelledEnd(), false
+				return conversation.Response{}, domain.CancelledEnd(), false
 			}
 			continue
 		}
@@ -682,7 +694,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
-	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
 }
 
 func maybeToolChange(perr *conversation.ProviderError) bool {
@@ -768,14 +780,11 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		rn.streamed = conversation.TextParts{}
 	}
 	if d.Web.Kind != 0 {
+		rn.worked.Store(true)
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys)})
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
-}
-
-func cancelledEnd() domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndCancelled, Message: "cancelled"}
 }
 
 func outputError(err error) domain.RunEnd {

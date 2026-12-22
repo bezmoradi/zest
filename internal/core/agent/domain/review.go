@@ -37,6 +37,7 @@ type ReviewChange struct {
 	Files       []ReviewFile
 	Secret      []string
 	Own         []string
+	Locks       []string
 	Diff        string
 	Hashes      map[string]string
 }
@@ -155,6 +156,42 @@ func (c ReviewChange) Holds() string {
 	return "the commits since the branch split off main"
 }
 
+const maxLeftOutNamed = 10
+
+func (c ReviewChange) LeftOut(show func(string) string) string {
+	var groups []string
+	for _, g := range []struct {
+		paths     []string
+		one, many string
+	}{
+		{c.Secret, "file whose name looks secret", "files whose names look secret"},
+		{c.Own, "file of Zest's own", "files of Zest's own"},
+		{c.Locks, "lock file a package manager writes", "lock files package managers write"},
+	} {
+		if len(g.paths) == 0 {
+			continue
+		}
+		named := make([]string, 0, maxLeftOutNamed)
+		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
+			named = append(named, show(path))
+		}
+		list := strings.Join(named, ", ")
+		if more := len(g.paths) - len(named); more > 0 {
+			list += fmt.Sprintf(" and %d more", more)
+		}
+		groups = append(groups, countOf(len(g.paths), g.one, g.many)+" ("+list+")")
+	}
+	return strings.Join(groups, ", ")
+}
+
+func (c ReviewChange) LeftOutLine(show func(string) string) string {
+	left := c.LeftOut(asCode(show))
+	if left == "" {
+		return ""
+	}
+	return "\nLeft out of the diff the reviewers got: " + left + ".\n"
+}
+
 func (c ReviewChange) What() string {
 	switch {
 	case c.Uncommitted:
@@ -195,6 +232,9 @@ func (b ReviewBrief) Text() string {
 	}
 	if len(c.Own) > 0 {
 		fmt.Fprintf(&s, "Left out of the diff, since they are Zest's own files: %s\n", strings.Join(c.Own, ", "))
+	}
+	if len(c.Locks) > 0 {
+		fmt.Fprintf(&s, "Left out of the diff, since a package manager writes these lock files: %s. Read one with git diff or read when a finding depends on it.\n", strings.Join(c.Locks, ", "))
 	}
 	if b.Focus != "" {
 		s.WriteString("\nThe user asked the reviewers to start here, then cover the rest of the change:\n<focus>\n")

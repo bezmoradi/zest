@@ -23,7 +23,7 @@ const (
 	description   = "Loads an installed skill, a folder of instructions, and sometimes scripts and other files, for a particular task; `name` is the skill's name. " +
 		"With only `name`, it returns the skill's SKILL.md instructions, the skill's folder and the names of the other files in it. " +
 		"With `file`, a path relative to the skill's folder such as `references/guide.md`, it returns that file. " +
-		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, which asks as usual. " +
+		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, if you can use it; it asks as usual. " +
 		"Files over 64 KiB are cut."
 )
 

@@ -95,6 +95,15 @@ routes:
         has_more: false
         first_id: claude-opus-5-5
         last_id: claude-opus-5-5
+  - id: otlp_refused_401
+    match: { method: POST, path: "/otlp/401/v1/{signal}" }
+    respond: { status: 401, json: {} }
+  - id: otlp_refused_403
+    match: { method: POST, path: "/otlp/403/v1/{signal}" }
+    respond: { status: 403, json: {} }
+  - id: otlp_refused_503
+    match: { method: POST, path: "/otlp/503/v1/{signal}" }
+    respond: { status: 503, json: {} }
   - id: wx_http_get
     match: { method: GET, path: /wx/http-get }
     respond: { status: 200, json: { got: wx-http-get } }

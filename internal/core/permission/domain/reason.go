@@ -33,6 +33,14 @@ func AsksMCPNotAllowed(tool string) string {
 	return asks + "the MCP tool " + tool + " isn't always allowed"
 }
 
+func AsksToolChanged(tool string) string {
+	return asks + ToolChanged(tool)
+}
+
+func ToolChanged(tool string) string {
+	return "the command tool " + tool + " changed since this session started"
+}
+
 func AsksExtension(c ExtensionCall, outside []string) string {
 	var why []string
 	if doors := c.AskingDoors(); len(doors) > 0 {

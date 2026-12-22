@@ -25,6 +25,8 @@ specifications:
     path: specs/wasm-runtime.yaml
   - id: wasm-menu
     path: specs/wasm-menu.yaml
+  - id: wasm-refusals
+    path: specs/wasm-refusals.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print
@@ -235,3 +237,5 @@ specifications:
     path: specs/narrow-screen.yaml
   - id: append-only
     path: specs/append-only.yaml
+  - id: approval-keys
+    path: specs/approval-keys.yaml

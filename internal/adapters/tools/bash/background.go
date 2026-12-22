@@ -74,9 +74,10 @@ func (c Config) startBackground(ctx context.Context, call domain.PreparedCall, h
 		return domain.Outcome{Status: domain.StatusFailed, Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()), IsError: true, NeverStarted: true}, nil
 	}
 	return domain.Outcome{
-		Status:  domain.StatusCompleted,
-		Content: fmt.Sprintf("Started in the background as %s (process group %d). Read its output with shell_output and stop it with shell_stop; Zest stops it when the session ends.", shell.ID, shell.PGID),
-		Summary: "started in the background as " + shell.ID,
+		Status:    domain.StatusCompleted,
+		Content:   fmt.Sprintf("Started in the background as %s (process group %d). Read its output with shell_output and stop it with shell_stop; Zest stops it when the session ends.", shell.ID, shell.PGID),
+		WithoutID: "Started in the background.",
+		Summary:   "started in the background as " + shell.ID,
 	}, nil
 }
 

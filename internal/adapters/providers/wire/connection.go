@@ -21,6 +21,11 @@ func ConnectionFailure(err error) string {
 	if host != "" {
 		at = " " + host
 	}
+	subject, lookedUp := "the API endpoint"+at, ""
+	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "proxyconnect" {
+		subject, lookedUp = "the proxy the environment names", ", which is the proxy the environment names"
+		at = " " + subject
+	}
 	var unknownAuthority x509.UnknownAuthorityError
 	var hostname x509.HostnameError
 	var invalid x509.CertificateInvalidError
@@ -29,9 +34,9 @@ func ConnectionFailure(err error) string {
 	switch {
 	case errors.As(err, &dns):
 		if dns.IsNotFound {
-			return "no host named " + dns.Name + " was found"
+			return "no host named " + dns.Name + " was found" + lookedUp
 		}
-		return "looking up the host " + dns.Name + " failed"
+		return "looking up the host " + dns.Name + " failed" + lookedUp
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "nothing accepted the connection at" + orElse(at, " the API endpoint")
 	case errors.Is(err, syscall.ECONNRESET):
@@ -43,7 +48,7 @@ func ConnectionFailure(err error) string {
 	case errors.As(err, &unknownAuthority), errors.As(err, &hostname), errors.As(err, &invalid):
 		return "the TLS certificate of" + orElse(at, " the API endpoint") + " isn't trusted"
 	case errors.As(err, &record):
-		return "the API endpoint" + orElse(at, "") + " didn't answer with TLS; check whether its address starts with http or https"
+		return subject + " didn't answer with TLS; check whether its address starts with http or https"
 	}
 	if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
 		return "the connection to" + orElse(at, " the API endpoint") + " timed out"

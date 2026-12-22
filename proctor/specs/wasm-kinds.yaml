@@ -60,7 +60,7 @@ tables:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "Withheld: the call ran, but the filter broken failed (${row.reason}: ${row.shown}" }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["Withheld: the call ran, but the filter broken failed (${row.reason}: ${row.shown}", "), so its result isn't shown. Don't run it again to see the result."] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-" }
     columns: [case, key, module, reason, shown]
     rows:
