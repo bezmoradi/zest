@@ -10,78 +10,81 @@ import (
 
 type update struct {
 	text string
-	mode string
+	mode conversation.Mode
 	web  conversation.WebSwitch
 }
 
-func modeName(m domain.ToolMode) string {
+func modeToTell(m domain.ToolMode) conversation.Mode {
 	switch {
 	case m.ReadOnly:
-		return session.ModeReadOnly
+		return conversation.ModeReadOnly
 	case m.Builder:
-		return session.ModeBuilder
+		return conversation.ModeBuilder
 	}
-	return session.ModeNormal
+	return conversation.ModeNormal
 }
 
-func modeNamed(name string) domain.ToolMode {
-	return domain.ToolMode{ReadOnly: name == session.ModeReadOnly, Builder: name == session.ModeBuilder}
-}
-
-func (rn *run) dueUpdate() update {
-	var u update
-	var modeText, webText string
-	web := rn.webNow()
-	if want := rn.cfg.Web; (want != rn.webTold || want != web) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, want) {
-		webText = session.WebBlock(domain.WebSwitched(want))
-		u.web, web = conversation.SwitchWeb(want), want
-	}
-	if mode := rn.mode().InForce(); mode != rn.told || rn.restateMode {
-		modeText = rn.modeText(mode, web)
-		u.mode = modeName(mode)
-	}
-	u.text = domain.Blocks(modeText, webText)
-	return u
+func (rn *run) told() conversation.Told {
+	return rn.toldBefore.After(rn.messages)
 }
 
 func (rn *run) webNow() bool {
 	return conversation.WebNow(rn.messages, rn.cfg.WebDeclared)
 }
 
-func (rn *run) modeText(mode domain.ToolMode, web bool) string {
+func (rn *run) dueUpdate() update {
+	var u update
+	var modeText, webText string
+	told := rn.told()
+	web := rn.webNow()
+	if want := rn.cfg.Web; (want != told.WebOn(rn.cfg.WebDeclared) || want != web) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, want) {
+		webText = session.WebBlock(domain.WebSwitched(want))
+		u.web, web = conversation.SwitchWeb(want), want
+	}
+	if mode := rn.mode().InForce(); rn.modeDue(mode, told) {
+		modeText = rn.modeText(mode, told, web)
+		u.mode = modeToTell(mode)
+	}
+	u.text = domain.Blocks(modeText, webText)
+	return u
+}
+
+func (rn *run) modeDue(mode domain.ToolMode, told conversation.Told) bool {
+	onlySummarized := rn.compacted && !conversation.ModeTold(rn.messages)
+	if mode.ReadOnly {
+		return !told.ReadOnly || onlySummarized
+	}
+	return told.ReadOnly || told.Builder != mode.Builder || (mode.Builder && onlySummarized)
+}
+
+func (rn *run) modeText(mode domain.ToolMode, told conversation.Told, web bool) string {
 	usable := rn.usableTools(rn.tools, mode, web)
-	if len(rn.messages) == 0 || mode == rn.told {
-		if mode.ReadOnly {
+	first := len(rn.messages) == 0
+	if mode.ReadOnly {
+		if first || told.ReadOnly {
 			return session.ReadOnlyBlock(domain.ReadOnlyFromStart(usable))
 		}
-		return session.BuilderBlock(domain.BuilderFromStart(usable))
-	}
-	var left, entered string
-	switch {
-	case mode.ReadOnly:
 		return session.ReadOnlyBlock(domain.ReadOnlySwitched(true, usable))
-	case rn.told.ReadOnly:
-		left = session.ReadOnlyBlock(domain.ReadOnlySwitched(false, usable))
-	case rn.told.Builder:
-		left = session.BuilderBlock(domain.BuilderSwitched(false, usable))
 	}
-	if mode.Builder {
-		entered = session.BuilderBlock(domain.BuilderSwitched(true, usable))
-		if rn.told.ReadOnly {
-			entered = session.BuilderBlock(domain.BuilderFromStart(usable))
-		}
+	var readOnlyLeft, builder string
+	if told.ReadOnly {
+		readOnlyLeft = session.ReadOnlyBlock(domain.ReadOnlySwitched(false, usable))
 	}
-	return domain.Blocks(left, entered)
+	switch {
+	case mode.Builder && (first || told.ReadOnly || told.Builder):
+		builder = session.BuilderBlock(domain.BuilderFromStart(usable))
+	case mode.Builder:
+		builder = session.BuilderBlock(domain.BuilderSwitched(true, usable))
+	case told.Builder:
+		builder = session.BuilderBlock(domain.BuilderSwitched(false, usable))
+	}
+	return domain.Blocks(readOnlyLeft, builder)
 }
 
 func (rn *run) appendSaved(u update, text string, images []conversation.Image) {
 	sent := conversation.UserMessage(text, images)
-	sent.Web = u.web
+	sent.Mode, sent.Web = u.mode, u.web
 	rn.messages = append(rn.messages, sent)
-	if u.mode != "" {
-		rn.told, rn.restateMode = modeNamed(u.mode), false
-	}
-	rn.webTold = rn.webNow()
 }
 
 type endedError struct{ end domain.RunEnd }

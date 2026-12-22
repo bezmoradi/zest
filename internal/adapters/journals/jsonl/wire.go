@@ -53,6 +53,7 @@ type wireEntry struct {
 	Stop        *wireStop      `json:"stop,omitzero"`
 	Usage       *wireUsage     `json:"usage,omitzero"`
 	Disposition string         `json:"disposition,omitzero"`
+	LeftOut     int            `json:"left_out,omitzero"`
 	Web         []wireWeb      `json:"web,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
 	ParentCall  string         `json:"parent_call_id,omitzero"`

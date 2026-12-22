@@ -54,6 +54,7 @@ type Block struct {
 type Message struct {
 	Role   Role
 	Blocks []Block
+	Mode   Mode
 	Web    WebSwitch
 }
 

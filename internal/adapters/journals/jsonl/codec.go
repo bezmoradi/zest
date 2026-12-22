@@ -364,7 +364,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text, w.Typed, w.Note, w.Mode = &text, e.Typed, e.Note, e.Mode
+		w.Text, w.Typed, w.Note, w.Mode = &text, e.Typed, e.Note, string(e.Mode)
 		w.WebAccess = encodeWebAccess(e.Web)
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
@@ -375,6 +375,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		if err := encodeAssistant(&w, e.Assistant); err != nil {
 			return nil, err
 		}
+		w.LeftOut = e.Assistant.LeftOut
 	case domain.RecordToolRequested:
 		w.CallID, w.Tool = e.CallID, e.Tool
 		w.Action = encodeAction(e.Action)
@@ -873,10 +874,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		if w.Mode != "" && !domain.ValidMode(w.Mode) {
+		mode := conversation.Mode(w.Mode)
+		if !mode.Valid() {
 			return domain.Entry{}, fmt.Errorf("a user_message record with an unknown mode %q", w.Mode)
 		}
-		e.Text, e.Typed, e.Note, e.Mode = *w.Text, w.Typed, w.Note, w.Mode
+		e.Text, e.Typed, e.Note, e.Mode = *w.Text, w.Typed, w.Note, mode
 		e.Web = decodeWebAccess(w.WebAccess)
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
@@ -888,6 +890,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err != nil {
 			return domain.Entry{}, err
 		}
+		if w.LeftOut < 0 || (w.LeftOut > 0 && (e.Type != domain.RecordCompaction || !a.Kept)) {
+			return domain.Entry{}, fmt.Errorf("a %s record with left_out %d", e.Type, w.LeftOut)
+		}
+		a.LeftOut = w.LeftOut
 		e.Assistant = a
 	case domain.RecordToolRequested:
 		if w.Action == nil || w.Action.Kind == "" || w.Tool == "" {

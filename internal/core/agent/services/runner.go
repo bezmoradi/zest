@@ -80,8 +80,7 @@ type Config struct {
 	SavedOutput           string
 	Web                   bool
 	WebDeclared           bool
-	Told                  domain.ToolMode
-	RestateMode           bool
+	ToldBefore            conversation.Told
 	DropThinking          bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
@@ -169,9 +168,7 @@ type Runner struct {
 	stopWarm         context.CancelFunc
 	builderOn        bool
 	recordedBuilder  bool
-	told             domain.ToolMode
-	restateMode      bool
-	webTold          bool
+	toldBefore       conversation.Told
 	dropThinking     bool
 	builder          *builder
 	activeBuilder    *builder
@@ -239,9 +236,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
-		told:             cfg.Told,
-		restateMode:      cfg.RestateMode,
-		webTold:          conversation.WebNow(cfg.History, cfg.WebDeclared),
+		toldBefore:       cfg.ToldBefore,
 		dropThinking:     cfg.DropThinking,
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
@@ -523,7 +518,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 	}
 	rn.measure(resp.Usage, true)
 	if resp.Usage.Compactions > 0 {
-		rn.startAt(resp.Message)
+		rn.startAt(resp.Message, 0)
 	} else {
 		rn.messages = append(rn.messages, resp.Message)
 		rn.measuredLen = len(rn.messages)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
@@ -60,8 +61,8 @@ func (rn *run) helper(h helperRun) *Runner {
 		ChangesClosed:         true,
 	}
 	if rn.readOnlyRun {
-		cfg.LeftReadOnly, cfg.Told = true, domain.ToolMode{ReadOnly: true}
-		cfg.Tools = domain.AllowedTools(h.tools.Specs(), cfg.Told, specOf(h.tools))
+		cfg.LeftReadOnly, cfg.ToldBefore = true, conversation.Told{ReadOnly: true}
+		cfg.Tools = domain.AllowedTools(h.tools.Specs(), domain.ToolMode{ReadOnly: true}, specOf(h.tools))
 		cfg.System += "\n\n" + domain.ReadOnlyFromStart(domain.ToolNames(cfg.Tools, nil))
 	}
 	if h.toolRecords && rn.deps.Journal != nil {

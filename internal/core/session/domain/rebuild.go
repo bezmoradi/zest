@@ -42,8 +42,7 @@ type Resumed struct {
 	BuilderUndo                  string
 	Policy                       *Policy
 	Undone                       bool
-	Mode                         string
-	RestateMode                  bool
+	ToldBefore                   conversation.Told
 	DropThinking                 bool
 	System                       string
 	Tools                        []conversation.ToolSpec
@@ -84,17 +83,20 @@ func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
 	r.FromZest[i] = z
 }
 
-func (r *Resumed) compacted() {
+func (r *Resumed) compacted(e Entry) error {
+	summarized := len(r.History) - e.Assistant.LeftOut
+	if summarized < r.ContextFrom {
+		return fmt.Errorf("%w: record %d says it left out %d messages, more than the conversation holds", ErrDamaged, e.Seq, e.Assistant.LeftOut)
+	}
+	r.ToldBefore = r.ToldBefore.After(r.History[r.ContextFrom:summarized])
+	r.ContextFrom = len(r.History)
 	r.NoUserMessageSinceCompaction = true
-	r.RestateMode = r.Mode != "" && r.Mode != ModeNormal
 	r.DropThinking = false
+	return nil
 }
 
 func (r *Resumed) measure(a Assistant) {
 	used, _ := a.Usage.ContextAfter(a.Kept)
-	if a.Kept && a.Usage.Compactions > 0 {
-		r.ContextFrom = len(r.History)
-	}
 	r.Context = used
 }
 
@@ -193,11 +195,8 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.PromptSeqs[len(r.History)] = e.Seq
 			sent := conversation.UserMessage(e.Text, e.Images)
-			sent.Web = e.Web
+			sent.Mode, sent.Web = e.Mode, e.Web
 			r.History = append(r.History, sent)
-			if e.Mode != "" {
-				r.Mode, r.RestateMode = e.Mode, false
-			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
 			r.LastEnd = ""
@@ -208,8 +207,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
-				r.ContextFrom, r.Context = len(r.History), 0
-				r.compacted()
+				if err := r.compacted(e); err != nil {
+					return Resumed{}, err
+				}
+				r.Context = 0
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
 			}
@@ -231,10 +232,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				}
 				r.Web[len(r.History)] = e.Assistant.Web
 			}
-			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {
-				r.compacted()
+				if err := r.compacted(e); err != nil {
+					return Resumed{}, err
+				}
 			}
+			r.History = append(r.History, e.Assistant.Message)
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}

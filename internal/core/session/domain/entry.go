@@ -86,7 +86,7 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
-	Mode         string
+	Mode         conversation.Mode
 	Web          conversation.WebSwitch
 	Images       []conversation.Image
 	Assistant    Assistant
@@ -121,18 +121,9 @@ type Entry struct {
 
 const AgentBuilder = "builder"
 
-const (
-	ModeNormal   = "normal"
-	ModeReadOnly = "read_only"
-	ModeBuilder  = "builder"
-)
-
-func ValidMode(mode string) bool {
-	return mode == ModeNormal || mode == ModeReadOnly || mode == ModeBuilder
-}
-
 type Assistant struct {
 	Message conversation.Message
+	LeftOut int
 	Stop    conversation.StopReason
 	Usage   conversation.Usage
 	Kept    bool

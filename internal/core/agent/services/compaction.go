@@ -244,12 +244,10 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		}
 		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: onDemandFailedMessage(resp.Stop)}
 	}
-	if err := rn.record(compactionRecord(resp, "")); err != nil {
+	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err)
 	}
-	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextUsed = 0
 	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
 	if leftOut > 0 {
@@ -286,13 +284,9 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		}
 		return rn.autoCompactNotice(autoOnDemandFailedMessage(resp.Stop))
 	}
-	if err := rn.record(compactionRecord(resp, "")); err != nil {
+	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err), false
 	}
-	rn.startAt(resp.Message)
-	rn.mu.Lock()
-	rn.contextUsed = 0
-	rn.mu.Unlock()
 	if leftOut > 0 {
 		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
 			return end, false
@@ -359,6 +353,19 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 		}
 	}
 	return domain.RunEnd{}, true
+}
+
+func (rn *run) startFromSummary(resp conversation.Response, leftOut int) error {
+	kept := compactionRecord(resp, "")
+	kept.Assistant.LeftOut = leftOut
+	if err := rn.record(kept); err != nil {
+		return err
+	}
+	rn.startAt(resp.Message, leftOut)
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.contextUsed = 0
+	return nil
 }
 
 func compactionRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {

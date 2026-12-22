@@ -7,14 +7,14 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-func (rn *run) startAt(m conversation.Message) {
+func (rn *run) startAt(m conversation.Message, leftOut int) {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
+	rn.toldBefore = rn.toldBefore.After(rn.messages[:len(rn.messages)-leftOut])
 	rn.cfg.WebDeclared = conversation.WebAtStart(rn.messages, rn.cfg.WebDeclared)
 	rn.messages = []conversation.Message{m}
 	rn.measuredLen = 1
 	rn.compacted = true
-	rn.restateMode = rn.told != domain.ToolMode{}
 	rn.dropThinking = false
 	rn.resendBlocks, rn.notesNudged = true, false
 }
