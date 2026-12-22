@@ -919,6 +919,13 @@ The failure needs a file-size limit between the length of the journal's header a
 - Steps: run `zest --print hello` once with a dummy key and its own `ZEST_HOME`, and take the length of the first line of its session file. Start the terminal UI with the same folder and `RLIMIT_FSIZE` set to that length plus 40 bytes, such as with Python's `resource.setrlimit`, and send two prompts.
 - Expected: both errors give the reason, `file too large`, and end in `send the prompt again once that is fixed`; neither says `already created or released`.
 
+### HC-310: The model corrects itself after macOS's bash 3.2 and BSD tools refuse a command
+
+`prc-03-shell-error-whole` and `prc-04-your-shell-setup` prove that the model gets the shell's version and the whole error. Whether it then writes a command that works only a real model shows.
+
+- Steps: on a Mac whose `bash` is `/bin/bash` 3.2, in a scratch folder with a text file, ask for a script that counts words with an associative array, for a replacement in the file with `sed -i`, and for the date three days ago, each in a session of its own.
+- Expected: each task ends with a command that works, either at once or after one refused try whose error the model names; no backup file such as `notes.txt-e` is left behind unmentioned.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

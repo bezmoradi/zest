@@ -266,6 +266,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-auto-user-home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-auto-user-home: $1 must be a folder in the state folder" >&2; exit 64;; esac; HOME="$PWD/../zest-home/$1"; mkdir -p "$HOME"; HOME=$(cd "$HOME" && pwd -P); PATH="$HOME/bin:$PATH"; export HOME PATH; shift; exec zest --print --autopilot "$@"', print-auto-user-home]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-loop:
           program: /bin/sh
           args:
