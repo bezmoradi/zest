@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -20,6 +22,8 @@ const (
 	goroutineDumpExit   = 2
 	uiStopWait          = 2 * time.Second
 	insistedStopWait    = 2 * time.Second
+	firstStackBytes     = 1 << 20
+	dumpPieceBytes      = 4 << 10
 )
 
 type killSwitch struct {
@@ -256,12 +260,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		forced := false
 		for s := range signals {
 			if s == syscall.SIGQUIT {
-				signal.Reset(syscall.SIGQUIT)
-				cancel()
+				stacks := allStacks()
 				kills.exit()
-				kills.forceQuitAndWait(uiStopWait)
-				kills.allStopped(hurried)
-				quitWithDump(hurried)
+				cancel()
+				quitWithDump(hurried, stacks, kills, signals)
 			}
 			received++
 			if !forced && kills.takeOffer() {
@@ -321,12 +323,46 @@ func exitRestored(stderr io.Writer, code int, text string) {
 	os.Exit(code)
 }
 
-func quitWithDump(stderr io.Writer) {
-	if err := restoreTerminal(); err != nil {
-		exitWith(agentdomain.ExitError, stderr, err.Error())
+func quitWithDump(stderr io.Writer, stacks string, kills *killSwitch, signals <-chan os.Signal) {
+	stopped := make(chan struct{})
+	go func() {
+		defer restoreTerminalOnPanic()
+		defer close(stopped)
+		kills.forceQuitAndWait(uiStopWait)
+		kills.allStopped(stderr)
+	}()
+	select {
+	case <-stopped:
+	case <-signals:
+		select {
+		case <-stopped:
+		case <-time.After(insistedStopWait):
+		}
 	}
-	if err := syscall.Kill(os.Getpid(), syscall.SIGQUIT); err != nil {
-		os.Exit(exitWith(goroutineDumpExit, stderr, "SIGQUIT: "+err.Error()))
+	err := restoreTerminal()
+	if werr := writeInPieces(stderr, "SIGQUIT: quit\n\n"+stacks); werr != nil {
+		err = errors.Join(err, fmt.Errorf("writing the goroutines: %w", werr))
 	}
-	select {}
+	if err != nil {
+		exitWith(goroutineDumpExit, stderr, err.Error())
+	}
+	os.Exit(goroutineDumpExit)
+}
+
+func allStacks() string {
+	for size := firstStackBytes; ; size *= 2 {
+		buf := make([]byte, size)
+		if n := runtime.Stack(buf, true); n < size {
+			return string(buf[:n])
+		}
+	}
+}
+
+func writeInPieces(w io.Writer, text string) error {
+	for piece := range slices.Chunk([]byte(text), dumpPieceBytes) {
+		if _, err := w.Write(piece); err != nil {
+			return err
+		}
+	}
+	return nil
 }
