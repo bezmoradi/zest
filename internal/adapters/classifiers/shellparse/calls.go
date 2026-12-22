@@ -210,8 +210,19 @@ func (w *walker) origin(node syntax.Node) domain.Origin {
 	var out domain.Origin
 	syntax.Walk(node, func(n syntax.Node) bool {
 		switch x := n.(type) {
-		case *syntax.CmdSubst, *syntax.ProcSubst:
+		case *syntax.CmdSubst:
 			out = out.Or(domain.Origin{Kind: domain.InputHidden})
+			if !w.printsFile(x) {
+				out = out.Or(w.input())
+			}
+		case *syntax.ProcSubst:
+			out = out.Or(domain.Origin{Kind: domain.InputHidden})
+		case *syntax.Redirect:
+			if x.Op == syntax.DplIn || x.Op == syntax.RdrIn && !fromProcess(x.Word) {
+				if input, redirects := w.redirected(x, w.input()); redirects {
+					out = out.Or(input)
+				}
+			}
 		case *syntax.ParamExp:
 			out = out.Or(w.valueOf(x))
 		case *syntax.Lit:
@@ -228,6 +239,24 @@ func (w *walker) origin(node syntax.Node) domain.Origin {
 		return out.Kind != domain.InputDownload
 	})
 	return out
+}
+
+func (w *walker) input() domain.Origin {
+	return w.current.stdin.Or(w.values[domain.OpenFile(standardIn)])
+}
+
+func (w *walker) printsFile(c *syntax.CmdSubst) bool {
+	if len(c.Stmts) != 1 || len(c.Stmts[0].Redirs) > 0 {
+		return false
+	}
+	call, ok := c.Stmts[0].Cmd.(*syntax.CallExpr)
+	if !ok {
+		return false
+	}
+	words := w.words(call)
+	return len(words) > 1 && words[0] == "cat" && !slices.ContainsFunc(words[1:], func(a string) bool {
+		return strings.HasPrefix(a, "-") || strings.HasPrefix(a, "/dev/")
+	})
 }
 
 func (w *walker) valueOf(p *syntax.ParamExp) domain.Origin {
@@ -372,7 +401,14 @@ func (w *walker) repeats(loop syntax.Node) {
 		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
 			return false
 		case *syntax.CallExpr:
-			w.afterCd = w.afterCd || len(x.Args) > 0 && changesFolder(shellWords(w.words(x)))
+			if len(x.Args) == 0 {
+				return true
+			}
+			words := shellWords(w.words(x))
+			w.afterCd = w.afterCd || changesFolder(words)
+			if words[0] == "eval" {
+				w.within(strings.Join(words[1:], " "), func(file *syntax.File) { w.repeats(file) })
+			}
 		}
 		return true
 	})
@@ -619,7 +655,7 @@ func (w *walker) substitutions(node syntax.Node) {
 	syntax.Walk(node, func(n syntax.Node) bool {
 		switch x := n.(type) {
 		case *syntax.CmdSubst:
-			w.stmts(x.Stmts, domain.Origin{})
+			w.stmts(x.Stmts, w.input())
 			return false
 		case *syntax.ProcSubst:
 			var stdin domain.Origin
