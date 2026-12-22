@@ -130,30 +130,44 @@ func (w *runWrapper) flushWord() {
 }
 
 func (w *runWrapper) place(p piece) {
-	for p.text != "" {
-		room := w.width - w.used
-		if size := cellWidth(p.text); size <= room {
-			w.row = append(w.row, p)
-			w.used += size
+	cutter := newRowCutter(p.text)
+	for cutter.text != "" {
+		head, wider := cutter.next(w.width - w.used)
+		if !wider {
+			w.row = append(w.row, piece{cutter.text, p.from})
+			w.used += cellWidth(cutter.text)
 			return
 		}
-		head := cellTruncate(p.text, room, "")
 		if cut := separatorCut(head); cut != "" || w.used > w.kept {
 			head = cut
 		}
-		if head == "" || !strings.HasPrefix(p.text, head) {
+		if head == "" {
 			if w.used > w.kept {
 				w.breakRow()
 				continue
 			}
-			_, n := utf8.DecodeRuneInString(p.text)
-			head = p.text[:n]
+			if w.kept > 0 {
+				w.dropKeptSpace()
+				continue
+			}
+			_, n := utf8.DecodeRuneInString(cutter.text)
+			head = cutter.text[:n]
 		}
 		w.row = append(w.row, piece{head, p.from})
 		w.used += cellWidth(head)
-		p.text = p.text[len(head):]
+		cutter.skip(len(head))
 		w.endRow()
 	}
+}
+
+func (w *runWrapper) dropKeptSpace() {
+	last := len(w.row) - 1
+	w.row[last].text = w.row[last].text[1:]
+	if w.row[last].text == "" {
+		w.row = w.row[:last]
+	}
+	w.used--
+	w.kept--
 }
 
 func (w *runWrapper) wordHasSeparator() bool {
