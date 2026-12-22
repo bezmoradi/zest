@@ -55,7 +55,7 @@ type Settings interface {
 	SetKey(key, value string) (string, error)
 	UnsetKey(key string) (bool, error)
 	ListEntries(key string) ([]string, error)
-	AddEntry(key, value string) (string, error)
+	AddEntry(key, value string) (added, warning string, err error)
 	RemoveEntry(key, which string) (string, error)
 }
 

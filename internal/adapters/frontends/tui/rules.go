@@ -109,7 +109,7 @@ func (m *model) ruleChosen(value string) {
 			p.problem = m.sanitize(err.Error())
 			return
 		}
-		m.rulesChanged([]span{{"removed ", m.th.muted}, {m.reveal(removed), m.th.plain}, {" from " + r.key, m.th.muted}})
+		m.rulesChanged([]span{{"removed ", m.th.muted}, {m.reveal(removed), m.th.plain}, {" from " + r.key, m.th.muted}}, "")
 	}
 }
 
@@ -138,17 +138,20 @@ var ruleAbout = map[string]string{
 }
 
 func (m *model) saveRule(key, value string) {
-	added, err := m.cfg.Settings.AddEntry(key, value)
+	added, warning, err := m.cfg.Settings.AddEntry(key, value)
 	if err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return
 	}
-	m.rulesChanged([]span{{"added ", m.th.muted}, {m.reveal(added), m.th.plain}, {" to " + key, m.th.muted}})
+	m.rulesChanged([]span{{"added ", m.th.muted}, {m.reveal(added), m.th.plain}, {" to " + key, m.th.muted}}, m.reveal(warning))
 }
 
-func (m *model) rulesChanged(line []span) {
+func (m *model) rulesChanged(line []span, warning string) {
 	m.panel = nil
 	m.commitDone(line)
+	if warning != "" {
+		m.commitWarning(warning)
+	}
 	if m.cfg.Reload != nil {
 		m.reloadCommand(nil)
 	}

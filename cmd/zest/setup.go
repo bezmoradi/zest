@@ -419,9 +419,9 @@ func (s uiSettings) ListEntries(key string) ([]string, error) {
 	return configs.ListEntries(s.src, key)
 }
 
-func (s uiSettings) AddEntry(key, value string) (string, error) {
+func (s uiSettings) AddEntry(key, value string) (string, string, error) {
 	change, err := configs.AddListEntry(s.src, key, value)
-	return change.Entry, err
+	return change.Entry, change.Warning, err
 }
 
 func (s uiSettings) RemoveEntry(key, which string) (string, error) {
