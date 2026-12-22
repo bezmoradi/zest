@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -44,7 +46,11 @@ func findSession(sessions sessionports.Sessions, opts options, cfg configs.Confi
 		return opened, agentdomain.ExitSuccess, nil
 	}
 	err = withRunnerHint(err, cfg)
-	if _, fixed := errors.AsType[*session.FixedSettingError](err); fixed || errors.Is(err, session.ErrInvalidID) || errors.Is(err, session.ErrNotFound) || errors.Is(err, session.ErrNoneToContinue) {
+	_, fixed := errors.AsType[*session.FixedSettingError](err)
+	if opts.cont && !fixed && !errors.Is(err, session.ErrNoneToContinue) {
+		err = fmt.Errorf("%w; zest sessions list shows the others, and zest --resume <id> opens one", err)
+	}
+	if fixed || errors.Is(err, session.ErrInvalidID) || errors.Is(err, session.ErrNotFound) || errors.Is(err, session.ErrNoneToContinue) {
 		return sessionports.Opened{}, agentdomain.ExitUsage, usageError{err.Error()}
 	}
 	return sessionports.Opened{}, agentdomain.ExitError, err
@@ -150,5 +156,15 @@ func providerRefused(h session.Header, provider string, sanitizer contracts.Sani
 	if h.Provider == provider {
 		return nil
 	}
-	return usageError{fmt.Sprintf("session %s uses the provider %s, which this Zest isn't set up for", sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Provider))}
+	name := sanitizer.Reveal(h.Provider)
+	return usageError{fmt.Sprintf("session %s uses the provider %s, and Zest is set to %s; run zest config set provider.name %s, then open it again",
+		sanitizer.Reveal(h.SessionID), name, sanitizer.Reveal(provider), name)}
+}
+
+func rootGone(h session.Header, sanitizer contracts.Sanitizer) error {
+	if _, err := os.Stat(h.Root); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return fmt.Errorf("session %s belongs to the folder %s, which is gone; put the folder back there to go on with it, or run zest in another folder to start a new session",
+		sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root))
 }

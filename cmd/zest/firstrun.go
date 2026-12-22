@@ -10,27 +10,48 @@ import (
 	"github.com/bezmoradi/zest/configs"
 )
 
-const firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
+const (
+	accountNotice  = `Zest edits files with the permissions of your operating-system account. Review each edit before you approve it: under --isolate only commands run in a container, and --autopilot skips that review.`
+	firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
+)
 
-const firstRunStamp = "first-run-notice-shown"
+const (
+	firstRunStamp         = "first-run-notice-shown"
+	firstIsolatedRunStamp = "first-isolated-run-notice-shown"
+)
 
-func showFirstRunNotice(paths configs.Paths, stderr io.Writer) error {
+func firstNotice(paths configs.Paths, isolated bool) (text, stamp string, err error) {
 	first, err := firstTime(paths, firstRunStamp)
 	if err != nil || !first {
-		return err
+		return "", "", err
 	}
-	if _, err := fmt.Fprintf(stderr, "zest: %s\n\n", firstRunNotice); err != nil {
-		return fmt.Errorf("writing the first-run notice to stderr: %w", err)
+	if !isolated {
+		return firstRunNotice, firstRunStamp, nil
 	}
-	return markShown(paths, firstRunStamp)
+	first, err = firstTime(paths, firstIsolatedRunStamp)
+	if err != nil || !first {
+		return "", "", err
+	}
+	return accountNotice, firstIsolatedRunStamp, nil
 }
 
-func takeFirstRunNotice(paths configs.Paths) (string, bool, error) {
-	first, err := firstTime(paths, firstRunStamp)
-	if err != nil || !first {
+func showFirstRunNotice(paths configs.Paths, isolated bool, stderr io.Writer) error {
+	text, stamp, err := firstNotice(paths, isolated)
+	if err != nil || text == "" {
+		return err
+	}
+	if _, err := fmt.Fprintf(stderr, "zest: %s\n\n", text); err != nil {
+		return fmt.Errorf("writing the first-run notice to stderr: %w", err)
+	}
+	return markShown(paths, stamp)
+}
+
+func takeFirstRunNotice(paths configs.Paths, isolated bool) (string, bool, error) {
+	text, stamp, err := firstNotice(paths, isolated)
+	if err != nil || text == "" {
 		return "", false, err
 	}
-	return firstRunNotice, true, markShown(paths, firstRunStamp)
+	return text, true, markShown(paths, stamp)
 }
 
 func firstTime(paths configs.Paths, stampName string) (bool, error) {

@@ -56,6 +56,7 @@ type ApprovalRequest struct {
 	SessionRoot          string
 	SavedOutput          string
 	OutcomeUnknownRepeat bool
+	ToolChanged          bool
 	Autopilot            bool
 	Shell                Survey
 	Offer                Offer
@@ -70,6 +71,10 @@ type ApprovalRequest struct {
 	OverLimit            string
 	Warnings             []string
 	Waiting              func() int
+}
+
+func (r ApprovalRequest) MustAsk() bool {
+	return r.OutcomeUnknownRepeat || r.ToolChanged
 }
 
 func (r ApprovalRequest) Who() string {

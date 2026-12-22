@@ -13,14 +13,18 @@ const (
 	fileScheme  = "file://"
 	leadMarks   = "([<{`\"'"
 	trailMarks  = ".,;:!?)]>}`\"'"
+	quotes      = "\"'"
+	noBreaks    = "\u00a0\u202f\u2007"
 )
 
 func PromptImagePaths(prompt string) []string {
 	var paths []string
 	seen := map[string]bool{}
-	for word := range words(prompt) {
+	for word, quoted := range words(prompt) {
 		path, mention := strings.CutPrefix(word, mentionMark)
-		path = strings.TrimRight(strings.TrimLeft(path, leadMarks), trailMarks)
+		if !quoted {
+			path = trimMarks(path)
+		}
 		if path == "" || (!mention && !pathLike(path)) {
 			continue
 		}
@@ -33,15 +37,57 @@ func PromptImagePaths(prompt string) []string {
 	return paths
 }
 
+func trimMarks(path string) string {
+	return strings.TrimRight(strings.TrimLeft(path, leadMarks+noBreaks), trailMarks+noBreaks)
+}
+
+func Mention(path string) string {
+	plain := !strings.ContainsFunc(path, func(r rune) bool { return breaksWord(r) || r == '\\' })
+	if plain && trimMarks(path) == path {
+		return mentionMark + path
+	}
+	for _, quote := range quotes {
+		if !strings.ContainsRune(path, quote) {
+			return mentionMark + string(quote) + path + string(quote)
+		}
+	}
+	var b strings.Builder
+	b.WriteString(mentionMark)
+	for _, r := range path {
+		if breaksWord(r) || strings.ContainsRune(leadMarks+trailMarks+"\\", r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func MentionTyped(word string) string {
+	return strings.TrimLeft(strings.TrimPrefix(word, mentionMark), quotes)
+}
+
 func DroppedPaths(text string) ([]string, bool) {
 	var paths []string
 	for word := range words(text) {
-		if !strings.HasPrefix(word, "/") && !strings.HasPrefix(word, "~/") && !strings.HasPrefix(word, fileScheme) {
+		if !startsPath(word) {
 			return nil, false
 		}
 		paths = append(paths, fromFileURL(word))
 	}
 	return paths, len(paths) > 0
+}
+
+func DroppedPath(text string) (string, bool) {
+	path := strings.Trim(text, " \t\r\n")
+	return path, startsPath(path) && !strings.HasPrefix(path, fileScheme) && !strings.Contains(path, "\n")
+}
+
+func startsPath(word string) bool {
+	return strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~/") || strings.HasPrefix(word, fileScheme)
+}
+
+func breaksWord(r rune) bool {
+	return unicode.IsSpace(r) && !strings.ContainsRune(noBreaks, r)
 }
 
 func pathLike(word string) bool {
@@ -65,11 +111,11 @@ func fromFileURL(word string) string {
 	return rest
 }
 
-func words(text string) iter.Seq[string] {
-	return func(yield func(string) bool) {
+func words(text string) iter.Seq2[string, bool] {
+	return func(yield func(string, bool) bool) {
 		for i := 0; i < len(text); {
 			r, size := utf8.DecodeRuneInString(text[i:])
-			if unicode.IsSpace(r) {
+			if breaksWord(r) {
 				i += size
 				continue
 			}
@@ -83,17 +129,19 @@ func words(text string) iter.Seq[string] {
 				if end := closing(text, i+1, quote); end > 0 {
 					writeRunes(&b, text[i+1:end])
 					i = end + 1
-					if r, _ := utf8.DecodeRuneInString(text[i:]); i < len(text) && !unicode.IsSpace(r) {
+					quoted := true
+					if r, _ := utf8.DecodeRuneInString(text[i:]); i < len(text) && !breaksWord(r) {
 						i = skipWord(text, i, &b)
+						quoted = false
 					}
-					if !yield(b.String()) {
+					if !yield(b.String(), quoted) {
 						return
 					}
 					continue
 				}
 			}
 			i = skipWord(text, i, &b)
-			if !yield(b.String()) {
+			if !yield(b.String(), false) {
 				return
 			}
 		}
@@ -121,7 +169,7 @@ func closing(text string, from int, quote byte) int {
 func skipWord(text string, i int, b *strings.Builder) int {
 	for i < len(text) {
 		r, size := utf8.DecodeRuneInString(text[i:])
-		if unicode.IsSpace(r) {
+		if breaksWord(r) {
 			break
 		}
 		if r == '\\' && i+size < len(text) {

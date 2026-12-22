@@ -1,6 +1,7 @@
 package local
 
 import (
+	"bytes"
 	"sync"
 
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -14,6 +15,8 @@ type capture struct {
 	next    int
 	full    bool
 	total   int64
+	breaks  int64
+	open    bool
 	copies  *fullCopy
 }
 
@@ -51,7 +54,12 @@ func (f *fullCopy) add(p []byte, cut bool) {
 }
 
 func (c *capture) keep(p []byte) {
+	if len(p) == 0 {
+		return
+	}
 	c.total += int64(len(p))
+	c.breaks += int64(bytes.Count(p, []byte("\n")))
+	c.open = p[len(p)-1] != '\n'
 	if c.copies != nil {
 		c.copies.add(p, c.total > int64(c.headCap+c.ringCap))
 	}
@@ -88,5 +96,9 @@ func (c *capture) result() domain.Captured {
 	} else {
 		tail = append(tail, c.ring[:c.next]...)
 	}
-	return domain.Captured{Head: append([]byte(nil), c.head...), Tail: tail, Total: c.total}
+	lines := c.breaks
+	if c.open {
+		lines++
+	}
+	return domain.Captured{Head: append([]byte(nil), c.head...), Tail: tail, Total: c.total, Lines: lines}
 }

@@ -158,7 +158,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		Version:      zestVersion,
 		Sanitizer:    sanitizer,
 		Show: func(address string) error {
-			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %s:\n%s\n", name, signInWait, sanitizer.Sanitize(address))
+			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
@@ -180,6 +180,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	}
 	if err != nil {
 		*exitCode = agentdomain.ExitError
+		if ctx.Err() != nil {
+			*exitCode = agentdomain.ExitInterrupted
+		}
 		return err
 	}
 	if result.PageErr != nil {

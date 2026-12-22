@@ -93,6 +93,7 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 	if rn.deps.DoorCommands == nil {
 		return domain.DoorExecResult{}, errNoDoorCommands
 	}
+	rn.worked.Store(true)
 	ran, err := rn.deps.DoorCommands.Run(ctx, domain.DoorCommand{
 		CallID: scope.CallID, Argv: x.Argv, Root: rn.cfg.SessionRoot, Dir: x.Dir, Stdin: x.Stdin,
 		Timeout: x.Timeout, MaxOutputBytes: x.MaxOutputBytes, HardenGit: decision.HardenGit,
@@ -155,6 +156,9 @@ func (k *doorKeeper) File(ctx context.Context, scope domain.DoorScope, f domain.
 	}
 	asked := decision.Source != permission.SourceExtension || f.OverLimit != ""
 	if decision.Allowed {
+		if f.Write {
+			rn.worked.Store(true)
+		}
 		return domain.DoorFileAnswer{Asked: asked}, nil
 	}
 	use := domain.DoorUse{Entry: f.Entry, Door: door, Path: f.Path, Error: domain.DoorDenied, Message: refusalText(decision), Decision: string(decision.Source)}

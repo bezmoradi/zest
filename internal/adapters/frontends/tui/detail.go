@@ -8,16 +8,28 @@ import (
 )
 
 const (
-	detailKeys      = "↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close"
 	detailEmpty     = "no tool output yet in this session"
 	detailChrome    = 2
 	lastOutputTitle = "Last tool output"
 )
 
+var detailKeys = []string{
+	"↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl+O to close",
+	"↑↓ to scroll · Esc to close",
+	"Esc to close",
+}
+
 type detailView struct {
 	title string
 	lines []string
+	rows  []detailRow
+	width int
 	top   int
+}
+
+type detailRow struct {
+	line int
+	text string
 }
 
 type lastOutput struct {
@@ -41,8 +53,8 @@ func (m *model) openDetail() tea.Cmd {
 	if m.last == nil {
 		return m.setHint(detailEmpty, true)
 	}
-	text := expandTabs(m.sanitize(m.last.content))
-	m.detail = &detailView{title: m.reveal(m.last.title), lines: strings.Split(text, "\n")}
+	text := m.sanitize(m.last.content)
+	m.detail = &detailView{title: m.revealLine(m.last.title), lines: strings.Split(text, "\n")}
 	return nil
 }
 
@@ -53,7 +65,8 @@ func (m *model) detailRows() int {
 func (m *model) detailKey(stroke string) tea.Cmd {
 	d := m.detail
 	rows := m.detailRows()
-	last := max(len(d.lines)-rows, 0)
+	m.layOutDetail()
+	last := max(len(d.rows)-rows, 0)
 	switch stroke {
 	case "esc", "ctrl+o":
 		return m.closeDetail()
@@ -74,17 +87,51 @@ func (m *model) detailKey(stroke string) tea.Cmd {
 	return nil
 }
 
+func (m *model) layOutDetail() {
+	d := m.detail
+	if d.width == m.width {
+		return
+	}
+	topLine := 0
+	if d.top < len(d.rows) {
+		topLine = d.rows[d.top].line
+	}
+	d.rows, d.width = nil, m.width
+	wrap := glyphWrap + " "
+	for i, line := range d.lines {
+		if i == topLine {
+			d.top = len(d.rows)
+		}
+		spaced := spacedText(line)
+		spaced.marks = nil
+		pieces := exactRows(spaced.text, m.width, m.width-cellWidth(wrap))
+		start := 0
+		for n, piece := range pieces {
+			marks := spaced.rowMarks(start, piece, n > 0, n < len(pieces)-1)
+			start += len(piece)
+			parts := markedSpans(piece, marks, m.th.plain, m.th.muted)
+			if n > 0 {
+				parts = append([]span{{wrap, m.th.muted}}, parts...)
+			}
+			d.rows = append(d.rows, detailRow{line: i, text: spans(parts...)})
+		}
+	}
+}
+
 func (m *model) detailLines() []string {
+	m.layOutDetail()
 	d := m.detail
 	rows := m.detailRows()
-	d.top = min(d.top, max(len(d.lines)-rows, 0))
-	end := min(d.top+rows, len(d.lines))
+	d.top = min(d.top, max(len(d.rows)-rows, 0))
+	end := min(d.top+rows, len(d.rows))
 	th := m.th
-	lines := []string{fit(spans(span{d.title, th.strong}, span{separator + fmt.Sprintf("lines %d-%d of %d", d.top+1, end, len(d.lines)), th.muted}), m.width)}
-	for _, line := range d.lines[d.top:end] {
-		lines = append(lines, fit(line, m.width))
+	at := fmt.Sprintf("lines %d-%d of %d", d.rows[d.top].line+1, d.rows[end-1].line+1, len(d.lines))
+	title := fit(d.title, max(m.width-cellWidth(separator+at), 1))
+	lines := []string{fit(spans(span{title, th.strong}, span{separator + at, th.muted}), m.width)}
+	for _, row := range d.rows[d.top:end] {
+		lines = append(lines, row.text)
 	}
-	return append(lines, th.muted.Render(fit(detailKeys, m.width)))
+	return append(lines, th.muted.Render(firstFitting(detailKeys, m.width)))
 }
 
 func (m *model) closeDetail() tea.Cmd {

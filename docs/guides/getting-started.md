@@ -131,7 +131,7 @@ zest sessions list
 zest sessions rm 20261210-174347-66250a58
 ```
 
-`--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. `/model <id>` switches the model from the next request in the same session and, unless you answer `t` for this session only, saves it as the default for new sessions, and a resumed session continues with the model it last used; `--model` when you resume switches it the same way, while `model.id` in the config file doesn't. Only one Zest process can use a session at a time.
+`--continue` resumes the latest session for the current folder; `--resume <id>` resumes any session, and its commands run in the folder it was created in. `/model <id>` switches the model from the next request in the same session and, unless you choose `this session only`, saves it as the default for new sessions, and a resumed session continues with the model it last used; `--model` when you resume switches it the same way, while `model.id` in the config file doesn't. Only one Zest process can use a session at a time.
 
 If Zest stopped in the middle of an action, for example after a crash, resuming the session never runs that action again. An action that may or may not have happened is marked *outcome unknown*, and if the model asks for the same action again, Zest asks you even under autopilot. If a command from before the crash is still running, the UI asks whether to wait for it (`w`), terminate it (`t`, offered only when Zest can confirm it is the same process) or carry on (`c`); `--print` names the command and its process group, runs nothing and exits 1.
 
@@ -144,7 +144,15 @@ zest --print "list the TODO comments in this project"
 git diff | zest --print "write a commit message for this diff"
 ```
 
-The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait.
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait. When it adds piped input, it says how much on stderr, such as `zest: added 45 bytes from stdin to the prompt`.
+
+In a loop that reads a list, give Zest its own standard input; otherwise the first run takes the rest of the list as piped input and the loop ends after one file:
+
+```sh
+while read -r file; do
+  zest --print "summarize $file" </dev/null
+done < files.txt
+```
 
 Approvals in `--print`:
 

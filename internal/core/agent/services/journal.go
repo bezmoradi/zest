@@ -3,7 +3,9 @@ package services
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -28,13 +30,27 @@ func newRunID() string {
 	return hex.EncodeToString(b[:])
 }
 
+func (r *Runner) unsaved(err error) error {
+	if errors.Is(err, session.ErrJournalStopped) {
+		r.journalStopped.Store(true)
+		err = fmt.Errorf("%w; quit and run zest --resume %s to go on", err, r.cfg.SessionID)
+	}
+	return &unsavedError{err: err}
+}
+
+type unsavedError struct{ err error }
+
+func (e *unsavedError) Error() string { return "recording the session journal: " + e.err.Error() }
+
+func (e *unsavedError) Unwrap() error { return e.err }
+
 func (rn *run) record(e session.Entry) error {
 	if rn.deps.Journal == nil {
 		return nil
 	}
 	e.RunID = rn.id
 	if err := rn.deps.Journal.Append(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return rn.unsaved(err)
 	}
 	return nil
 }
@@ -45,7 +61,7 @@ func (rn *run) recordSync(e session.Entry) error {
 	}
 	e.RunID = rn.id
 	if err := rn.deps.Journal.AppendSync(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return rn.unsaved(err)
 	}
 	return nil
 }
@@ -76,7 +92,18 @@ func (*toolJournal) Close() error {
 }
 
 func journalEnd(err error) domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error()}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: err.Error()}
+}
+
+func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
+	if _, ok := errors.AsType[*unsavedError](err); ok {
+		if end.Unsaved != "" {
+			return end
+		}
+		end.Unsaved = err.Error()
+	}
+	end.Message += "; " + err.Error()
+	return end
 }
 
 func (rn *run) recordResult(callID string, out domain.Outcome) error {
@@ -246,12 +273,28 @@ func endRecord(end domain.RunEnd) session.Entry {
 	}}
 }
 
+func (r *Runner) root() *Runner {
+	for r.parent != nil {
+		r = r.parent
+	}
+	return r
+}
+
+func (r *Runner) noteUnsure(a permission.Action, status domain.OutcomeStatus) {
+	rec := actionRecord(a)
+	if !session.MayHaveRun(rec, resultStatuses[status]) {
+		return
+	}
+	root := r.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.unsure = append(root.unsure, rec)
+}
+
 func (rn *run) repeatsUnknown(a permission.Action) bool {
 	rec := actionRecord(a)
-	for _, u := range rn.cfg.AskAgain {
-		if session.SameAction(u, rec) {
-			return true
-		}
-	}
-	return false
+	root := rn.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return slices.ContainsFunc(root.unsure, func(u session.Action) bool { return session.SameAction(u, rec) })
 }

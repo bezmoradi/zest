@@ -23,11 +23,23 @@ func (r *Runner) budgetForRun() *domain.Budget {
 	if r.lent != nil {
 		return r.lent
 	}
-	if r.sharedBudget != nil {
-		r.sharedBudget.UseLimits(r.limits)
-		return r.sharedBudget
-	}
 	return domain.NewBudget(r.limits)
+}
+
+func (r *Runner) countFor(message *domain.Budget) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.messageBudget = message
+}
+
+func (r *Runner) lastMessageBudget() *domain.Budget {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.messageBudget == nil {
+		r.messageBudget = domain.NewBudget(r.limits)
+	}
+	r.messageBudget.UseLimits(r.limits)
+	return r.messageBudget
 }
 
 func (r *Runner) newRun(ctx context.Context) (*run, error) {

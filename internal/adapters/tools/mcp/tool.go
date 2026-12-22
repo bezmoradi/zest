@@ -45,6 +45,7 @@ type link struct {
 	session *sdk.ClientSession
 	private *private
 	broken  atomic.Bool
+	stray   *straySink
 }
 
 type toolIdentity struct {
@@ -206,7 +207,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true, TimedOutAfter: t.server.CallTimeout, TimeoutSetting: "mcp.servers." + t.server.Name + ".call_timeout_seconds"}, nil
 	case err != nil:
 		return t.failed(err), nil
 	}
@@ -220,6 +221,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		hooks.SaveOutput([]byte(full))
 	}
 	out := domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}
+	if truncated {
+		out.OutputLines = strings.Count(strings.TrimSuffix(full, "\n"), "\n") + 1
+	}
 	if hooks.Capture > 0 {
 		out.Raw = &domain.RawResult{
 			Source:         domain.SourceMCP,
@@ -239,16 +243,24 @@ func (t *Tool) failed(err error) domain.Outcome {
 	switch {
 	case overHTTP && unreachable(post):
 		t.link.broken.Store(true)
-		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off for the rest of the session", t.server.Name, t.remote, plain(err, t.link.private))
+		text = fmt.Sprintf("the MCP server %s couldn't be reached for the call to %s: %s, so the call never reached it; the server is off %s", t.server.Name, t.remote, plain(err, t.link.private), t.cfg.OffFor())
 	case overHTTP, errors.Is(err, sdk.ErrConnectionClosed):
 		t.link.broken.Store(true)
-		text = fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (the server stopped, or sent a reply too long to read), so it may have carried the call out; the server is off for the rest of the session", t.server.Name, t.remote)
+		why := "the server stopped, or sent a reply too long to read"
+		if t.link.stray.printed() {
+			why = straysOnStdout
+		}
+		text = fmt.Sprintf("the connection to the MCP server %s broke during the call to %s (%s), so it may have carried the call out; the server is off %s", t.server.Name, t.remote, why, t.cfg.OffFor())
 	}
 	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func (t *Tool) notSent() string {
-	return fmt.Sprintf("the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
+	off := t.cfg.OffFor()
+	if !t.cfg.PerSession {
+		off += ", which /new doesn't do"
+	}
+	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, off)
 }
 
 func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBlock {

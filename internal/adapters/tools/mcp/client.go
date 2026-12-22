@@ -65,6 +65,18 @@ type Config struct {
 	Secrets        []string
 	Version        string
 	Tracer         contracts.Tracer
+	PerSession     bool
+}
+
+func (c Config) OffFor() string {
+	if c.PerSession {
+		return "for this session"
+	}
+	return "until you start Zest again"
+}
+
+func (c *Client) OffFor() string {
+	return c.cfg.OffFor()
 }
 
 type State struct {
@@ -175,22 +187,32 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 		state.Err = err
 		return conn{}, state
 	}
+	stray := &straySink{}
+	if server.Command != "" {
+		transport = &watchedTransport{inner: transport, stray: stray}
+		stopWaiting := context.AfterFunc(start, func() {
+			if errors.Is(start.Err(), context.DeadlineExceeded) && cmd.Process != nil {
+				stray.leave(stopLeftovers(cmd.Process.Pid))
+			}
+		})
+		defer stopWaiting()
+	}
 	if c.cfg.Tracer != nil {
 		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)
 	if err == nil {
-		state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private})
+		state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 		if err != nil {
 			if cerr := (conn{session: session, cmd: cmd}).close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 			}
-			return conn{}, State{Server: server, Err: startError(start, server, private, err, stderr)}
+			return conn{}, State{Server: server, Err: startError(start, server, private, err, stderr, stray)}
 		}
 	}
 	if err != nil {
-		state.Err = startError(start, server, private, err, stderr)
+		state.Err = startError(start, server, private, err, stderr, stray)
 		if cmd != nil && cmd.Process != nil {
 			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
 		}
@@ -199,13 +221,17 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	return conn{session: session, cmd: cmd}, state
 }
 
-func startError(ctx context.Context, server Server, private *private, err error, stderr *tail) error {
+func startError(ctx context.Context, server Server, private *private, err error, stderr *tail, stray *straySink) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
 	switch {
+	case stray.printed():
+		err = errors.New(straysOnStdout)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
+		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
+	case folderMissing(server.Dir):
+		err = fmt.Errorf("it failed to start: its folder %s doesn't exist", server.Dir)
 	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
 		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
 	case server.Command != "" && errors.Is(err, fs.ErrPermission):
@@ -218,7 +244,15 @@ func startError(ctx context.Context, server Server, private *private, err error,
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
 	}
-	return err
+	return errors.Join(err, stray.leftover())
+}
+
+func folderMissing(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func (c *Client) transport(server Server, private *private) (sdk.Transport, *tail, *exec.Cmd, error) {

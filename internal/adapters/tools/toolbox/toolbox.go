@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -253,7 +254,11 @@ func (t *Tool) find(lookup permission.ToolboxLookup) string {
 		fmt.Fprintf(&b, "There are %d %s on %d pages, so page %d is empty.", len(found), what, pages, page)
 		return b.String()
 	case lookup.Operation == permission.ToolboxSearch:
-		fmt.Fprintf(&b, "%d %s match %q, best first; page %d of %d:\n", len(found), what, lookup.Query, page, pages)
+		match := "match"
+		if len(found) == 1 {
+			what, match = strings.Replace(what, "tools", "tool", 1), "matches"
+		}
+		fmt.Fprintf(&b, "%d %s %s %q, best first; page %d of %d:\n", len(found), what, match, lookup.Query, page, pages)
 	default:
 		fmt.Fprintf(&b, "%d %s; page %d of %d:\n", len(found), what, page, pages)
 	}
@@ -267,8 +272,15 @@ func (t *Tool) find(lookup permission.ToolboxLookup) string {
 	return b.String()
 }
 
+const tellingRunes = 3
+
 func queryWords(query string) []string {
-	return strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	words := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	telling := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return utf8.RuneCountInString(w) < tellingRunes })
+	if len(telling) == 0 {
+		return words
+	}
+	return telling
 }
 
 func matchScore(e Entry, words []string) int {

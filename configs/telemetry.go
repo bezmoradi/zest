@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -23,6 +24,20 @@ type Telemetry struct {
 	Endpoint       string
 	Headers        map[string]string
 	IncludeContent bool
+}
+
+func (t Telemetry) ChangedKeys(old Telemetry) []string {
+	var keys []string
+	if t.Endpoint != old.Endpoint {
+		keys = append(keys, telemetryEndpointKey)
+	}
+	if !maps.Equal(t.Headers, old.Headers) {
+		keys = append(keys, telemetryHeadersKey)
+	}
+	if t.IncludeContent != old.IncludeContent {
+		keys = append(keys, telemetryContentKey)
+	}
+	return keys
 }
 
 func (t Telemetry) HeaderNames() []string {

@@ -231,9 +231,22 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
 		}
-		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
+		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native], Runs: t.Runs, Build: t.Build})
 	}
 	return encodeLine(w)
+}
+
+func newerRoot(line []byte, err error) string {
+	if !errors.Is(err, domain.ErrNewerSchema) {
+		return ""
+	}
+	var h struct {
+		Root string `json:"root"`
+	}
+	if json.Unmarshal(line, &h) != nil {
+		return ""
+	}
+	return h.Root
 }
 
 func decodeHeader(line []byte) (domain.Header, error) {
@@ -245,7 +258,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		return domain.Header{}, fmt.Errorf("the first line is a %q record, not the header", env.Type)
 	}
 	if env.SchemaVersion > domain.SchemaVersion {
-		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d)", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
+		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d); run zest update to open it", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
 	}
 	if env.SchemaVersion < 1 {
 		return domain.Header{}, fmt.Errorf("the header has schema version %d", env.SchemaVersion)
@@ -297,7 +310,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
 			return domain.Header{}, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
 		}
-		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native, Runs: t.Runs, Build: t.Build})
 	}
 	return h, nil
 }
@@ -311,7 +324,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text, w.Typed, w.Note = &text, e.Typed, e.Note
+		w.Text, w.Typed, w.Note, w.ShellEnded = &text, e.Typed, e.Note, e.ShellEnded
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
 			return nil, err
@@ -333,7 +346,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Snapshot = e.CallID, e.Snapshot
 	case domain.RecordSnapshotBefore:
 		text := e.Text
-		w.Text, w.Snapshot = &text, e.Snapshot
+		w.Text, w.Snapshot, w.Repository = &text, e.Snapshot, e.Repository
 	case domain.RecordSnapshotAfter:
 		w.Snapshot = e.Snapshot
 		if e.Text != "" {
@@ -348,7 +361,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordUndo:
 		text := e.Text
 		w.Text, w.Undone = &text, e.Undo.ID
-		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked
+		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked, w.NotCovered = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked, e.Undo.NotCovered
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
 	case domain.RecordEditWriting:
@@ -812,7 +825,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		e.Text, e.Typed, e.Note = *w.Text, w.Typed, w.Note
+		e.Text, e.Typed, e.Note, e.ShellEnded = *w.Text, w.Typed, w.Note, w.ShellEnded
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
 			return domain.Entry{}, err
@@ -855,13 +868,13 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text != nil {
 			e.Text = *w.Text
 		}
-		e.Snapshot = w.Snapshot
+		e.Snapshot, e.Repository = w.Snapshot, w.Repository
 	case domain.RecordUndo:
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
 		}
 		e.Text = *w.Text
-		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked}
+		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked, NotCovered: w.NotCovered}
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")

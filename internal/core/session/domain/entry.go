@@ -84,6 +84,7 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
+	ShellEnded   bool
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string
@@ -102,6 +103,7 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 	Snapshot     string
+	Repository   string
 	Undo         UndoRecord
 	Extension    ExtensionRecord
 	Door         DoorRecord
@@ -430,6 +432,14 @@ func (t RecordType) CallRecord() bool {
 	switch t {
 	case RecordToolRequested, RecordToolRejected, RecordApprovalResolved, RecordToolStarted,
 		RecordToolLaunched, RecordEditWriting, RecordToolCompleted, RecordNotRun, RecordRecovery:
+		return true
+	}
+	return false
+}
+
+func (t RecordType) StartsCall() bool {
+	switch t {
+	case RecordToolRequested, RecordToolRejected, RecordNotRun:
 		return true
 	}
 	return false

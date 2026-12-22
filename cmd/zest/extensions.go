@@ -19,6 +19,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -302,11 +303,11 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 			continue
 		}
 		if err != nil {
-			return started, usageError{err.Error()}
+			return started, &refusedExtension{name: entry.Name, problem: err, configFile: cfg.Paths.File}
 		}
 		v := check.verdict(entry, loaded.Description)
 		if v.refused != nil {
-			return started, usageError{v.refused.Error()}
+			return started, &refusedExtension{name: entry.Name, problem: v.refused, configFile: cfg.Paths.File}
 		}
 		started.notices = append(started.notices, v.warnings...)
 		if v.notStarted != "" {
@@ -319,6 +320,28 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		}
 	}
 	return started, nil
+}
+
+type refusedExtension struct {
+	name       string
+	problem    error
+	configFile string
+	noClean    bool
+}
+
+func (e *refusedExtension) Error() string {
+	text := fmt.Sprintf("%v. To start without it, run zest extension off %s", e.problem, e.name)
+	if !e.noClean {
+		text += ", or start once with --clean"
+	}
+	if e.configFile != "" {
+		text += fmt.Sprintf(". It is set up in the file --config names, so add %s to a zest extension command", execution.CommandLine([]string{"--config", e.configFile}))
+	}
+	return text
+}
+
+func (e *refusedExtension) Unwrap() error {
+	return e.problem
 }
 
 func (s *startedExtensions) openFolders(cfg configs.Config, root string, isolated bool) error {

@@ -25,6 +25,7 @@ var (
 	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
 	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
 	errNoLongerFits     = errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way; summarize it with /compact, or start a new session (/new)")
+	errCompactedAlready = errors.New("nothing to compact yet: nothing was said since the last compaction")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
@@ -71,6 +72,15 @@ func (r *Runner) setLastEnd(end domain.RunEnd) {
 	defer r.mu.Unlock()
 	r.lastEnd = end.Reason.String()
 	r.lastResendable = end.Resendable
+	if end.Reason == domain.EndContextLimit {
+		r.noLongerFits = true
+	}
+}
+
+func (r *Runner) answerFits() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.noLongerFits = false
 }
 
 func (r *Runner) CanRetry() error {
@@ -116,6 +126,9 @@ func (r *Runner) CanCompact() error {
 	if len(r.messages) == 0 {
 		return ErrNothingToCompact
 	}
+	if r.resendBlocks && len(r.messages) == 1 && r.messages[0].Text() == "" {
+		return errCompactedAlready
+	}
 	if callsPending(r.messages) {
 		return ErrCallsPending
 	}
@@ -139,7 +152,7 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 		return refusedEnd(err)
 	}
 	defer r.setActiveRun("")
-	end := rn.compact(focus)
+	end := rn.compact(domain.HideKeysInProse(focus, r.cfg.HiddenKeys))
 	end.ExitCode = domain.ExitCodeFor(end)
 	return end
 }
@@ -229,7 +242,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.startAt(resp.Message)
 	rn.mu.Lock()
 	rn.contextUsed = 0
-	rn.lastEnd, rn.lastResendable = "", false
+	rn.lastEnd, rn.lastResendable, rn.noLongerFits = "", false, false
 	rn.mu.Unlock()
 	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
@@ -291,6 +304,7 @@ func (rn *run) sendBlocksIfDue() error {
 		return nil
 	}
 	if blocks := domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), session.RequestBlock(rn.asked)); blocks != "" {
+		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
 			return err
 		}
@@ -316,7 +330,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 				return end, false
 			}
 		}
-		return cancelledEnd(), false
+		return domain.CancelledEnd(), false
 	}
 	resp := conversation.Response{Stop: conversation.StopReason{Kind: conversation.StopCompactionFailed, Detail: err.Error()}}
 	if isProvider {

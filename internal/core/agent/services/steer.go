@@ -14,6 +14,7 @@ func (r *Runner) Steer(text string) bool {
 	if strings.TrimSpace(text) == "" {
 		return false
 	}
+	text = domain.HideKeysInProse(text, r.cfg.HiddenKeys)
 	return r.steerBuilder(text) || r.queueSteer(text)
 }
 

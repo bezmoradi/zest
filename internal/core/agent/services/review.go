@@ -49,6 +49,7 @@ func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.Re
 	}
 	defer r.setActiveRun("")
 	r.mu.Lock()
+	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys)
 	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)
 	r.mu.Unlock()
 	end := rn.review(req)
@@ -112,10 +113,11 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Refused: refusal.Text}
 		}
 		if rn.ctx.Err() != nil {
-			return domain.ReviewEnd{RunEnd: cancelledEnd()}
+			return domain.ReviewEnd{RunEnd: domain.CancelledEnd()}
 		}
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
+	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys)
 	reviewers, skipped := domain.SelectReviewers(rn.deps.ReviewPrompts, change)
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {
@@ -139,6 +141,10 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	}
 	rn.setReview(rv)
 	defer rn.setReview(nil)
+
+	if err := rn.reviewNotices(change, reviewers, req.Focus); err != nil {
+		return domain.ReviewEnd{RunEnd: outputError(err)}
+	}
 
 	var wg sync.WaitGroup
 	ids := make([]int, len(reviewers))
@@ -166,7 +172,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		return rv.failed(ids)
 	}
 	if rv.noneFinished(ids) {
-		return rv.halt(domain.ReviewStopped, cancelledEnd())
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd())
 	}
 	report := domain.ReviewReport{Change: change, Focus: req.Focus, Skipped: skipped, Judged: map[int]domain.Adjudication{}}
 	if len(reports) > 0 {
@@ -177,6 +183,12 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		report.Merged, report.MergeFailed = merged, failure
 		if failure != "" {
 			report.Unmerged = reports
+		}
+	}
+	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Merged.Findings)
+	if err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
+			return domain.ReviewEnd{RunEnd: outputError(err)}
 		}
 	}
 	rv.adjudicate(change, report.Merged.Findings, report.Judged)
@@ -197,12 +209,31 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	return rv.finish(report)
 }
 
+func (rn *run) reviewNotices(change domain.ReviewChange, reviewers []domain.ReviewerPrompt, focus string) error {
+	notices := []string{domain.ReviewStart(change, reviewers)}
+	if left := change.LeftOut(); left != "" {
+		notices = append(notices, "left out of the diff the reviewers get: "+left+".")
+	}
+	if domain.NamesOtherChange(focus) {
+		notices = append(notices, domain.ReviewFocusNotice(change, focus))
+	}
+	if rn.Autopilot() {
+		notices = append(notices, domain.ReviewAsksNotice)
+	}
+	for _, notice := range notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func baseName(c domain.ReviewChange) string {
 	if c.Uncommitted {
 		return "HEAD at " + c.Head
 	}
 	if c.Base == "" {
-		return "no base"
+		return ""
 	}
 	return c.Base + " at " + c.BaseCommit
 }
@@ -428,7 +459,7 @@ func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
 	case limit != domain.LimitNone:
 		return rv.halt(domain.ReviewAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
 	case rv.rn.ctx.Err() != nil:
-		return rv.halt(domain.ReviewStopped, cancelledEnd()), true
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd()), true
 	}
 	return domain.ReviewEnd{}, false
 }
@@ -554,6 +585,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
 	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
+	rv.progress.Partial = report.AnyFailed()
 	rv.progress.Summary = report.Summary(time.Since(rv.progress.Started), cost)
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()

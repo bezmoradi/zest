@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 )
 
 const (
@@ -55,14 +57,14 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	if keyEnv != "" {
 		s.APIKeyEnv = keyEnv
 	}
-	if s.KeySource, err = setting(table, "key_source", keySourceProblem); err != nil {
+	if s.KeySource, err = setting(table, "key_source", anyText); err != nil {
 		return Settings{}, err
 	}
 	base, err := setting(table, "base_url", anyText)
 	if err != nil {
 		return Settings{}, err
 	}
-	if base != "" {
+	if _, ok := table["base_url"]; ok {
 		if err := checkBaseURL(base); err != nil {
 			return Settings{}, fmt.Errorf("provider.%s.base_url is not usable: %w", Name, err)
 		}
@@ -74,7 +76,7 @@ func DecodeSettings(table map[string]any, getenv func(string) string) (Settings,
 	if raw, ok := table["max_retries"]; ok {
 		n, isInt := raw.(int64)
 		if !isInt || n < 0 || n > MaxRetries {
-			return Settings{}, fmt.Errorf("provider.%s.max_retries must be a whole number of retries from 0 (no retry) to %d, got %v", Name, MaxRetries, raw)
+			return Settings{}, fmt.Errorf("provider.%s.max_retries must be a whole number of retries from 0 (no retry) to %d, got %s", Name, MaxRetries, wire.Written(raw))
 		}
 		s.MaxRetries = int(n)
 	}
@@ -94,7 +96,7 @@ func setting(table map[string]any, key string, problem func(string) string) (str
 	}
 	value, isString := raw.(string)
 	if !isString {
-		return "", fmt.Errorf("provider.%s.%s must be a string, got %v", Name, key, raw)
+		return "", fmt.Errorf("provider.%s.%s must be a string, got %s", Name, key, wire.Written(raw))
 	}
 	if p := problem(value); p != "" {
 		return "", fmt.Errorf("provider.%s.%s %s, got %q", Name, key, p, value)
@@ -111,13 +113,6 @@ func keyEnvProblem(name string) string {
 		if !letter && (i == 0 || r < '0' || r > '9') {
 			return "must be an environment variable name: letters, digits and underscores, not starting with a digit"
 		}
-	}
-	return ""
-}
-
-func keySourceProblem(source string) string {
-	if source == "" {
-		return "must name a key source"
 	}
 	return ""
 }

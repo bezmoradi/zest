@@ -223,6 +223,9 @@ func projectPath(raw string) (string, error) {
 	case filepath.IsAbs(raw):
 		return "", errors.New(`"path" must be relative to the project`)
 	}
+	if err := toolinput.CheckPath(raw); err != nil {
+		return "", err
+	}
 	clean := filepath.ToSlash(filepath.Clean(raw))
 	if clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, ":") {
 		return "", errors.New(`"path" must name a file or folder inside the project`)

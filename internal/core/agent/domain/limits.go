@@ -7,11 +7,19 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
+const (
+	wakeHeld         = "a watched background command has news, but no turn starts for it"
+	WakeNoLongerFits = wakeHeld + ": the conversation no longer fits the model's context window. /compact makes room, and the model then gets the news; /new starts a new session."
+	WakeAfterStop    = wakeHeld + " now, because the last request didn't finish. The next turn, such as the one your next message starts, brings the model the news."
+)
+
 type Budget struct {
 	limits       Limits
 	turns        int
 	toolCalls    int
 	costMicroUSD int64
+	refusedCall  bool
+	repeated     bool
 }
 
 func NewBudget(limits Limits) *Budget {
@@ -30,10 +38,29 @@ func (b *Budget) BeforeRequest() LimitKind {
 }
 
 func (b *Budget) BeforeToolCall() LimitKind {
-	if b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls {
+	if b.toolCallsUsed() {
+		b.refusedCall = true
 		return LimitToolCalls
 	}
 	return b.costHit()
+}
+
+func (b *Budget) toolCallsUsed() bool {
+	return b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls
+}
+
+func (b *Budget) StopForRepeats() {
+	b.repeated = true
+}
+
+func (b *Budget) beforeWake() LimitKind {
+	if b.repeated {
+		return LimitRepeats
+	}
+	if b.refusedCall && b.toolCallsUsed() {
+		return LimitToolCalls
+	}
+	return b.BeforeRequest()
 }
 
 func (b *Budget) OverCost() bool {
@@ -112,6 +139,23 @@ func (b *Budget) Describe(kind LimitKind) string {
 	default:
 		return "the run stopped at a limit"
 	}
+}
+
+func (b *Budget) WakeRefusal() string {
+	why := ""
+	switch kind := b.beforeWake(); kind {
+	case LimitNone:
+		return ""
+	case LimitTurns:
+		why = fmt.Sprintf("reached its limit of model replies (%s = %d)", kind, b.limits.MaxTurns)
+	case LimitToolCalls:
+		why = fmt.Sprintf("reached its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
+	case LimitRepeats:
+		why = "stopped because the model kept repeating a tool call"
+	default:
+		why = fmt.Sprintf("reached its spending limit (%s = %s)", kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD))
+	}
+	return wakeHeld + ": since your last message, Zest has " + why + ". Your next message brings the model the news and starts a new count; /shells lists the commands."
 }
 
 func FormatMicroUSD(microUSD int64) string {

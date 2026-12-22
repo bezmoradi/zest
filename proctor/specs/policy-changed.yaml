@@ -655,17 +655,17 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.messages[0].content[0].text": Fixture prompt for pc07.
             "$.entries[0].body.messages[1].content[0].text": Fixture answer for pc07.
-            "$.entries[0].body.messages[2].content[0].text": "Resume pc07 ${run.id}"
           contains:
             "$.entries[1].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
             "$.entries[1].body.messages[-1].content[1].content": "Not run (no-approval-channel)"
+          matches: { "$.entries[0].body.messages[2].content[0].text": 'Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\. Files may have changed since your last turn, so read a file again before you rely on its content\.\n\nResume pc07 ${run.id}' }
       - id: resumed-journal
         do: files.read
         with: { root: state, path: "sessions/pc07-${run.id}.jsonl", format: lines }
         expect:
           matches:
             "$.lines[9]": '\{"seq":9,"id":"[0-9a-f]{16}","parent_id":"e8","time":"[^"]+","type":"policy_changed","trigger":"resume","allow":\[.*\],"autopilot":false\}'
-            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Resume pc07 ${run.id}".*'
+            "$.lines[10]": '\{"seq":10,.*"type":"user_message",.*"text":"Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\. Files may have changed since your last turn, so read a file again before you rely on its content\.\\n\\nResume pc07 ${run.id}",.*"typed":"Resume pc07 ${run.id}".*'
           excludes: { "$.lines[9]": "pc07-${run.id}-marker" }
 
   - id: pc-08-config-snapshot-autopilot

@@ -138,12 +138,14 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
 	}
 	if o.purpose != openFirst {
+		m.forgetSentImages()
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
 	switch {
 	case o.purpose == openFork:
+		m.keepResumedImages(msg.session)
 		m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:
 		m.next = ""
@@ -154,11 +156,15 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	case msg.session.Resumed:
 		m.keepSessionOnly()
 		m.commitResumed(msg.session)
+		m.keepResumedImages(msg.session)
+		if msg.session.Interrupted {
+			m.resume = suggestContinue
+		}
 	}
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
-	listen := m.listenWatch()
+	listen := tea.Batch(m.listenWatch(), m.waitOpened())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}
@@ -168,7 +174,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 			m.setInput(m.cfg.Prompt)
 			return listen
 		}
-		listen = tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
+		prompt := m.cfg.HideKeys(m.cfg.Prompt)
+		m.noteHiddenKey(m.cfg.Prompt, prompt)
+		listen = tea.Batch(listen, m.startRun(prompt, prompt, att))
 	}
 	return tea.Batch(listen, m.keyAfterOpen(o.then))
 }
@@ -300,7 +308,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {
-		return spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(text, m.width-4), m.th.warning})
+		return strings.Join(gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(text, m.width-4), m.th.warning), "\n")
 	})
 	if choice == session.ChoiceWait && m.opening != nil {
 		m.opening.waiting = fmt.Sprintf("waiting for process group %d to end", pgid)
@@ -345,7 +353,7 @@ func (m *model) folderSessions() ([]session.Summary, error) {
 	}
 	var mine []session.Summary
 	for _, s := range all {
-		if s.Root == m.session.Info.Root {
+		if s.Root == m.session.Info.Root || (s.Root == "" && s.Unreadable != "") {
 			mine = append(mine, s)
 		}
 	}
@@ -358,10 +366,8 @@ func (m *model) sessionCols(s session.Summary) []string {
 		when = s.LastActivity.UTC().Format(session.ListTime)
 	}
 	cols := []string{m.reveal(s.ID), when, m.friendlyModel(s.Model)}
-	if s.Unreadable != "" {
-		cols = append(cols, "("+m.sanitize(s.Unreadable)+")")
-	} else if s.ForkedFrom != "" {
-		cols = append(cols, "(fork of "+m.reveal(s.ForkedFrom)+")")
+	if note := s.Note(); note != "" {
+		cols = append(cols, "("+m.sanitize(note)+")")
 	}
 	return cols
 }
@@ -415,7 +421,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		if line, ok := typed[i]; ok {
 			text = line
 		} else if user {
-			text = session.StripContextBlocks(instructions.StripBlocks(text))
+			text = typedText(text)
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {
@@ -433,6 +439,10 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 	return all[len(all)-shown:], len(all) - shown
 }
 
+func typedText(sent string) string {
+	return session.StripContextBlocks(instructions.StripBlocks(sent))
+}
+
 func zestText(z session.ZestMessage) (pastText, bool) {
 	switch {
 	case z.Type == session.RecordOutputLimitContinue:
@@ -446,6 +456,13 @@ func zestText(z session.ZestMessage) (pastText, bool) {
 	return pastText{}, false
 }
 
+func tokensInContext(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return conversation.GroupDigits(n) + " tokens in context"
+}
+
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.friendlyModel(s.Info.Model)
@@ -454,9 +471,15 @@ func (m *model) commitResumed(s Session) {
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
 	}
+	size := tokensInContext(s.ContextTokens)
 	m.commit(func() string {
 		th := m.th
-		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		parts := []span{{"resumed session ", th.muted}, {id, th.accent}, {separator, th.muted}, {"model ", th.muted}, {model, th.plain}}
+		if size != "" {
+			parts = append(parts, span{separator, th.muted}, span{size, th.muted})
+		}
+		out := barred("  ", keyRows(parts, th.muted, m.width-2))
+		out[0] = "\n" + spans(span{glyphDone + " ", th.success.Bold(true)}) + strings.TrimPrefix(out[0], "  ")
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}

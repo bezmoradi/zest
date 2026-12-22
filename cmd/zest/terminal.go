@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"sync/atomic"
 
@@ -22,7 +23,42 @@ type terminalState struct {
 var (
 	savedTerminal atomic.Pointer[terminalState]
 	terminalModes atomic.Bool
+	promptOpen    atomic.Bool
 )
+
+type failureRecorder struct {
+	to  io.Writer
+	err error
+}
+
+func (r *failureRecorder) Write(p []byte) (int, error) {
+	n, err := r.to.Write(p)
+	if err != nil && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+func failedWrite(err error) bool {
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	return ok && pathErr.Op == "write"
+}
+
+func endEchoedKeyLine(stderr io.Writer) error {
+	f, ok := stderr.(*os.File)
+	if !ok || !term.IsTerminal(f.Fd()) || terminalModes.Load() || promptOpen.Load() {
+		return nil
+	}
+	now, err := unix.IoctlGetTermios(int(f.Fd()), getTermios)
+	if err != nil {
+		return fmt.Errorf("reading the terminal's settings: %w", err)
+	}
+	if now.Lflag&unix.ECHO == 0 {
+		return nil
+	}
+	_, err = io.WriteString(f, "\n")
+	return err
+}
 
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)

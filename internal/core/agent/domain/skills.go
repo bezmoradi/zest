@@ -12,6 +12,7 @@ type SkillEntry struct {
 	Description string
 	CommandOnly bool
 	Command     bool
+	Shadows     bool
 }
 
 func SkillClash(name string, commandOnly bool) string {
@@ -28,6 +29,15 @@ type Skills struct {
 	Notices       []string
 	UserFolder    string
 	ProjectFolder string
+}
+
+func (s Skills) Whose(name string) string {
+	for _, e := range s.Entries {
+		if e.Name == name && e.Shadows {
+			return " (yours; the project's is ignored)"
+		}
+	}
+	return ""
 }
 
 func (s Skills) Command(line string) (name, arguments string, ok bool) {

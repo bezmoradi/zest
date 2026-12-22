@@ -15,7 +15,7 @@ guest filter
 guest mem16 -tags bigdata -ldflags "-X main.variant=mem16"
 guest c-shared -buildmode=c-shared
 guest exec-undeclared -tags zestexec
-for variant in spin-slow unknown-kind all-kinds min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big keep-failures keep tag-a tag-b guard spin oom bad error exit3 too-long json-tools echo-input every-source hostile key-probe rm-hint check-warn check-block check-echo; do
+for variant in spin-slow unknown-kind all-kinds min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big keep-failures keep tag-a tag-b guard spin oom bad error exit3 too-long json-tools echo-input every-source hostile key-probe rm-hint check-warn check-block check-echo chatty; do
 	guest "$variant" -ldflags "-X main.variant=$variant"
 done
 guest doors-probe -ldflags "-X main.variant=doors-probe -X main.doors=env:GITHUB_TOKEN,clock,random"
@@ -28,6 +28,7 @@ guest exec-state -tags zestexec -ldflags "-X main.doors=exec,state"
 guest exec-state-v2 -tags zestexec -ldflags "-X main.doors=exec,state -X main.variant=v2"
 guest net-words -ldflags "-X main.doors=net.connect:*,net.listen:127.0.0.1,net.listen:*,http:netfake.test"
 guest words -ldflags "-X main.doors=files.read:{project},files.write:/srv/data,http:api.github.com,http:192.0.2.7,net.connect:db.internal.example,net.listen:[::1],net.listen:192.0.2.10,exec,env:GITHUB_TOKEN,state,model,user,clock,random"
+guest door-spaces -ldflags "-X 'main.doors=files.read:/srv/my  notes'"
 guest grants-same -ldflags "-X main.doors=files.read:{project},files.write:{project}"
 guest grants-nested -ldflags "-X main.doors=files.write:/tmp/zest-wx,files.read:/tmp/zest-wx/y"
 guest grants-home -ldflags "-X main.doors=files.write:~,files.read:{project}"

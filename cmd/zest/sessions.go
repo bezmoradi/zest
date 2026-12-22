@@ -83,10 +83,8 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
 		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sanitizer.Reveal(s.Root))
-		if s.Unreadable != "" {
-			line += "\t(" + sanitizer.Sanitize(s.Unreadable) + ")"
-		} else if s.ForkedFrom != "" {
-			line += "\t(fork of " + sanitizer.Reveal(s.ForkedFrom) + ")"
+		if note := s.Note(); note != "" {
+			line += "\t(" + sanitizer.Sanitize(note) + ")"
 		}
 		if _, err := fmt.Fprintln(w, line); err != nil {
 			*exitCode = agentdomain.ExitError

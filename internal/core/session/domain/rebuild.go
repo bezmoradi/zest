@@ -41,9 +41,13 @@ type Resumed struct {
 	BuilderUndo                  string
 	Policy                       *Policy
 	Undone                       bool
+	Worked                       bool
 }
 
-const contextLimitReason = "context_limit"
+const (
+	contextLimitReason = "context_limit"
+	finishedReason     = "finished"
+)
 
 type ZestMessage struct {
 	Type  RecordType
@@ -123,14 +127,15 @@ func (t *turn) pending() []PendingCall {
 }
 
 func Rebuild(entries []Entry) (Resumed, error) {
-	var r Resumed
+	r := Resumed{Unknown: unsureActions(entries)}
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
-	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
+	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}, runs: map[string]string{}}
 	undo := newTaskLog()
 	var builder []Entry
 	restartedAt := 0
+	begunRun := ""
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -146,6 +151,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	for _, e := range entries {
 		if e.Agent == AgentBuilder {
 			builder = append(builder, e)
+			undo.edited(e, undo.runs[e.ParentCallID])
 			if e.Type == RecordUserMessage {
 				r.BuilderUndo = ""
 			}
@@ -176,6 +182,13 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.Typed[len(r.History)] = e.Typed
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
+			if e.RunID != begunRun && !onlyContextBlocks(e) {
+				r.Worked = false
+			}
+			begunRun = e.RunID
+			if e.ShellEnded {
+				r.Worked = true
+			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
 			r.LastEnd = ""
@@ -193,17 +206,22 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
+			if r.LastEnd == finishedReason {
+				r.Worked = false
+			}
 			r.endSummary(e, summaries)
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			begunRun = e.RunID
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
 				continue
 			}
 			if len(e.Assistant.Web) > 0 {
+				r.Worked = true
 				if r.Web == nil {
 					r.Web = map[int][]conversation.WebCall{}
 				}
@@ -247,13 +265,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			undo.started(e, actions)
+			if e.Type == RecordToolStarted {
+				r.Worked = true
+			}
+			undo.edited(e, e.RunID)
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
-			}
-			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
-				if a, ok := actions[e.CallID]; ok {
-					r.Unknown = append(r.Unknown, a)
-				}
 			}
 		}
 	}
@@ -379,6 +396,7 @@ type nestedCalls struct {
 	order []string
 	calls map[string]*PendingCall
 	ended map[string]bool
+	runs  map[string]string
 }
 
 func (n *nestedCalls) apply(e Entry) error {
@@ -387,8 +405,13 @@ func (n *nestedCalls) apply(e Entry) error {
 	}
 	key := e.ParentCallID + "\x00" + e.CallID
 	p, seen := n.calls[key]
+	if seen && e.Type.StartsCall() && (n.ended[key] || n.runs[key] != e.RunID) {
+		seen = false
+		delete(n.ended, key)
+		n.order = slices.DeleteFunc(n.order, func(k string) bool { return k == key })
+	}
 	switch {
-	case !seen && e.Type != RecordToolRequested:
+	case !seen && !e.Type.StartsCall():
 		return fmt.Errorf("%w: record %d (%s) names call %s of %s before its tool_requested record", ErrDamaged, e.Seq, e.Type, e.CallID, e.ParentCallID)
 	case seen && e.Type == RecordToolRequested:
 		return fmt.Errorf("%w: record %d requests call %s of %s a second time", ErrDamaged, e.Seq, e.CallID, e.ParentCallID)
@@ -401,6 +424,7 @@ func (n *nestedCalls) apply(e Entry) error {
 	if !seen {
 		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
 		n.calls[key] = p
+		n.runs[key] = e.RunID
 		n.order = append(n.order, key)
 	}
 	if err := p.accepts(e); err != nil {
@@ -446,10 +470,12 @@ type taskLog struct {
 	open       map[string]bool
 	ran        map[string]bool
 	background map[string]string
+	runs       map[string]string
+	edits      map[string]string
 }
 
 func newTaskLog() taskLog {
-	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}}
+	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
 }
 
 func (u *taskLog) find(runID string) *Undoable {
@@ -464,7 +490,7 @@ func (u *taskLog) find(runID string) *Undoable {
 func (u *taskLog) apply(e Entry) {
 	switch e.Type {
 	case RecordSnapshotBefore:
-		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot})
+		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot, Repository: e.Repository})
 		u.open[e.RunID] = true
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
@@ -492,10 +518,29 @@ func (u *taskLog) apply(e Entry) {
 	}
 }
 
+func (u *taskLog) edited(e Entry, runID string) {
+	if e.Type == RecordToolRequested && e.Action.Kind == ActionEdit {
+		u.edits[e.CallID] = e.Action.Path
+	}
+	t := u.find(runID)
+	if t == nil {
+		return
+	}
+	switch {
+	case e.Type == RecordEditWriting:
+		t.Edited = append(t.Edited, u.edits[e.CallID])
+	case e.Type == RecordToolCompleted && e.Result.Status != ResultCompleted:
+		if i := slices.Index(t.Edited, u.edits[e.CallID]); i >= 0 {
+			t.Edited = slices.Delete(t.Edited, i, i+1)
+		}
+	}
+}
+
 func (u *taskLog) started(e Entry, actions map[string]Action) {
 	if e.Type != RecordToolStarted {
 		return
 	}
+	u.runs[e.CallID] = e.RunID
 	t := u.find(e.RunID)
 	if t == nil {
 		return

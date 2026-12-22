@@ -12,7 +12,9 @@ drivers:
   zest:
     official: cli
     policy:
-      defaults: { env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL] }
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         fixture:
           program: sh
@@ -233,6 +235,7 @@ drivers:
               runtime) XDG_RUNTIME_DIR=$here;;
               in-zest-home) ZEST_HOME=$base;;
               in-git) mkdir -p .git; cd .git; here=$PWD;;
+              sub) mkdir -p sub; cd sub; here=$PWD;;
               bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;
               case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
               *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
@@ -301,6 +304,58 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        ui-isolate:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; image=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate: not a folder name: $name" >&2; exit 64;; esac;
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$name" "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "%s"\n' "$image" >"$ZEST_HOME/config.toml";
+              cd "$name"; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        ui-isolate-gone-image:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; folder=$2; shift 2;
+              case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
+              real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; esac; fi" "if [ -e '$base/$name/slow' ] && [ \"\$1\" = run ]; then exec sleep 60; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
+              cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate-gone-image
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
             ZEST_BIN: "${instance.dir}/bin/zest"
         tty-isolate:
           program: /bin/sh

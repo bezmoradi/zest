@@ -72,7 +72,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
-		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, warns about risky allowlist entries, and checks\nmodel.id with one request for the provider's model list.",
+		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, checks that shell.executable is bash,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
 		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
@@ -81,10 +81,10 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, and a new ui.theme must load as starting Zest loads it,\nor nothing is written. Put -- before a value that starts with -.",
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it,\nand a new shell.executable must be bash, or nothing is written. Put -- before a\nvalue that starts with -.",
 		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return setConfig(stdout, exitCode, sources(), args[0], args[1])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return setConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -108,7 +108,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "add <list-key> <entry>",
 		Short: "Add one entry to a list in the config file",
-		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by hand.",
+		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by\nhand.",
 		Args:  exactArgs(2, "zest config add takes a list key and an entry, such as zest config add permissions.allow 'npm test'"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return addConfig(stdout, stderr, exitCode, sources(), args[0], args[1])
@@ -189,14 +189,14 @@ func settingText(s configs.Setting, sanitizer contracts.Sanitizer) string {
 	return sanitizer.Reveal(s.Value) + " (" + sanitizer.Reveal(s.Note) + ")"
 }
 
-func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
 	paths, err := configs.Locate(src)
 	if err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	if err := themeLoads(paths, key, value); err != nil {
+	if err := valueWorks(ctx, paths, key, value); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return errors.New(sanitizer.Reveal(err.Error()))
 	}
@@ -209,11 +209,15 @@ func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value 
 	return err
 }
 
-func themeLoads(paths configs.Paths, key, value string) error {
-	if key != themeKey || !configs.ValidThemeName(value) {
-		return nil
+func valueWorks(ctx context.Context, paths configs.Paths, key, value string) error {
+	var err error
+	switch {
+	case key == themeKey && configs.ValidThemeName(value):
+		_, err = loadTheme(newThemeFiles(paths), value)
+	case key == shellKey && configs.ValidShellName(value):
+		err = checkShell(ctx, value)
 	}
-	if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
+	if err != nil {
 		return errors.New(err.Error() + "; nothing was written")
 	}
 	return nil
@@ -306,6 +310,10 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
+	if err := checkShell(ctx, cfg.Shell); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
 	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, "", false)
 	if err == nil {
 		err = extensions.unavailable
@@ -332,7 +340,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), extensions.notices) {
+	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), hookWarnings(cfg, "", cfg.ShellRunner == configs.RunnerContainer, nil), extensions.notices) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

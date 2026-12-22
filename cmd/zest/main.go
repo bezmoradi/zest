@@ -164,6 +164,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 				quitWithDump(stderr)
 			}
 			received++
+			if s == os.Interrupt {
+				if err := endEchoedKeyLine(stderr); err != nil {
+					exitWith(agentdomain.ExitError, stderr, err.Error())
+				}
+			}
 			switch received {
 			case 1:
 				cancel()
@@ -186,13 +191,22 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	if err != nil {
 		return exitWith(agentdomain.ExitError, stderr, err.Error())
 	}
+	help := &failureRecorder{to: stdout}
+	root.SetOut(help)
 	root.SetArgs(args)
 	if err := root.ExecuteContext(ctx); err != nil {
 		failed := exitCode
-		if failed == agentdomain.ExitSuccess {
+		switch {
+		case failed != agentdomain.ExitSuccess:
+		case failedWrite(err):
+			failed = agentdomain.ExitError
+		default:
 			failed = agentdomain.ExitUsage
 		}
 		return exitWith(failed, stderr, newSanitizer().Reveal(err.Error()))
+	}
+	if help.err != nil {
+		return exitWith(agentdomain.ExitError, stderr, help.err.Error())
 	}
 	return exitCode
 }

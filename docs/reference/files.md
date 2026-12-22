@@ -9,7 +9,7 @@ Zest also reads your `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, and 
 
 A few small files sit next to those above:
 
-- In the state folder, `first-run-notice-shown`, `env-key-notice-shown` and `allowlist-offer-shown`: empty files that record that a one-time notice was shown. Delete one to see its notice again.
+- In the state folder, `first-run-notice-shown`, `first-isolated-run-notice-shown`, `env-key-notice-shown` and `allowlist-offer-shown`: empty files that record that a one-time notice was shown. Delete one to see its notice again.
 - Lock files, mode 0600: `config.toml.lock` beside the config file, `mcp-tokens.json.lock` beside the token file and `logs/zest.log.lock` (held while Zest decides whether to move a full `zest.log` aside, so two starts at once never both move it and lose the older log), which stay in place, and `sessions/<id>.lock` beside each journal, which `zest sessions rm` deletes with the session. A session holds its lock from the moment it opens, before its journal exists, and a session that ends without a journal deletes its lock and snapshots; each start of Zest deletes the lock file and snapshot folder of any session with no journal that no Zest process holds.
 - Temporary files that start with a dot, such as `.config.toml.tmp-*`, which exist only while Zest replaces a file. A copy of the key that an interrupted `zest key set` leaves behind is deleted by the next `zest key set` or `zest key rm` ([The API key](keys.md)).
 

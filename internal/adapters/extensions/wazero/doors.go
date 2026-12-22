@@ -102,6 +102,7 @@ type doorCall struct {
 	realRoot     string
 	files        fileLog
 	sockets      netHandles
+	asked        []string
 	refusedPaths map[string]experimentalsys.Errno
 	stateFull    bool
 	modelCalls   int
@@ -159,9 +160,10 @@ func (d *doorCall) handle(ctx context.Context, name string, data []byte) doorAns
 		return refused(domain.DoorFailed, "an earlier door use couldn't be recorded")
 	}
 	before := d.ops
+	d.asked = nil
 	answer := d.dispatch(ctx, name, data)
 	if answer.err != nil && answer.err.Code == domain.DoorBadRequest && d.ops == before {
-		return d.refuse(ctx, domain.DoorUse{Door: requestDoor(name, data), Error: domain.DoorBadRequest, Message: answer.err.Message})
+		return d.refuse(ctx, domain.DoorUse{Door: requestDoor(name, data), Argv: d.asked, Error: domain.DoorBadRequest, Message: answer.err.Message})
 	}
 	return answer
 }

@@ -25,6 +25,8 @@ specifications:
     path: specs/wasm-runtime.yaml
   - id: wasm-menu
     path: specs/wasm-menu.yaml
+  - id: wasm-refusals
+    path: specs/wasm-refusals.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print
@@ -143,6 +145,8 @@ specifications:
     path: specs/undo.yaml
   - id: undo-folders
     path: specs/undo-folders.yaml
+  - id: undo-plan
+    path: specs/undo-plan.yaml
   - id: snapshot-git
     path: specs/snapshot-git.yaml
   - id: fork

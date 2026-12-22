@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tetratelabs/wazero"
 
@@ -101,10 +103,25 @@ func (l *Loader) describe(ctx context.Context, name string, compiled wazero.Comp
 	return description, nil
 }
 
+const shownAnswerChars = 20
+
+func notJSON(answer []byte) error {
+	if len(answer) == 0 {
+		return errors.New("answered describe with nothing on standard output")
+	}
+	shown := []rune(strings.ToValidUTF8(string(answer[:min(len(answer), shownAnswerChars*utf8.UTFMax)]), "\uFFFD"))
+	mark := ""
+	if len(shown) > shownAnswerChars {
+		shown, mark = shown[:shownAnswerChars], "…"
+	}
+	quoted := strings.TrimSuffix(strconv.Quote(string(shown)), `"`) + mark + `"`
+	return fmt.Errorf("answered describe with %s, not with one JSON object alone: standard output is only for the answer, so print anything else to standard error", quoted)
+}
+
 func decodeDescribe(out []byte) (domain.ExtensionDescription, error) {
 	data := bytes.Trim(out, " \t\r\n")
 	if len(data) == 0 || data[0] != '{' {
-		return domain.ExtensionDescription{}, errors.New("answered describe with something other than one JSON object")
+		return domain.ExtensionDescription{}, notJSON(data)
 	}
 	var probe minRevisionProbe
 	if err := json.Unmarshal(data, &probe); err == nil && probe.Describe.MinRevision != nil && *probe.Describe.MinRevision > domain.ExtensionRevision {

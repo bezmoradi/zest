@@ -40,6 +40,13 @@ In Zed's `settings.json`, add Zest as a custom agent server, with the same key f
 
 Zed must speak ACP version 2; an older Zed shows the version error. Other editors that speak ACP version 2 take the same command and arguments.
 
+An editor started from the Dock or a launcher doesn't read your shell's startup files, so two things that work in your terminal can be missing there:
+
+- **The key.** A key variable set in `~/.zshrc` isn't there. Run `zest key set` once, which stores the key in Zest's key file.
+- **`PATH`.** Commands can fail with `command not found`, such as `go: command not found`. Give `command` the full path of `zest`, and add the `PATH` your terminal prints with `echo $PATH` to the server's `env` in the editor's settings.
+
+**Save your files before you send a prompt.** Zest reads and writes the files on disk, also when the editor offers access to its open files, so it doesn't see text you haven't saved, and saving an old version of a file over Zest's edit drops the edit.
+
 ## Signing in
 
 `initialize` advertises two sign-in methods:
@@ -65,7 +72,7 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 ## Prompts
 
-`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers the last 1,024 keys of the connection while `zest acp` runs, not across restarts, and forgets a session's keys when the session is deleted. A key is 1 to 255 characters, and a prompt's text at most 1 MiB; anything longer is refused with `-32602`.
+`session/prompt` answers with the user message's ID once Zest has added it to the conversation. A prompt sent while a run is active waits, and its answer waits with it, until the run ends; `session/cancel` drops such waiting prompts with `-32800`. A notice says that the prompt waits and that cancelling the run drops it. A prompt with an `idempotencyKey` that Zest already added, or is holding, isn't added again: the retry gets the same message ID. Zest remembers the last 1,024 keys of the connection while `zest acp` runs, not across restarts, and forgets a session's keys when the session is deleted. A key is 1 to 255 characters, and a prompt's text at most 1 MiB; anything longer is refused with `-32602`.
 
 | Content | What the model gets |
 |---|---|
@@ -77,7 +84,7 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 A prompt that by Zest's estimate can't fit in the model's context window even after compaction is refused with `-32602`, naming its estimated size and the window, and nothing is sent ([Compaction](config.md#compaction)).
 
-A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit: each reviewer, the merge and each adjudicator is a `tool_call_update` named `review`, kind `other`, titled `<name> reviewer`, `merge` or `adjudicator: <claim>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: The model gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
+A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message, and with a file or image in it, before or after the text, it is refused: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt that starts with another command of the terminal session, such as `/undo` or `/status`, sends nothing to the model and costs nothing, whatever text, file or image comes with it: it appears as its own user message, a `warning` notice says so and what to do instead: for most commands how to open the session in a terminal, where the command works (or, before the session's first message, that there is nothing to resume yet), for a command that needs no session of yours, such as `/settings` or `/hooks`, to run `zest` there (what `/settings`, `/permissions`, `/allowlist-defaults` and `/extensions` change applies here once the editor starts `zest acp` again), and for one the editor has its own way for, such as `/new`, `/model` or `/exit`, that way, and the session goes idle with `end_turn`. `/undo` there also takes back what a run in the editor changed. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit, and is refused with a file or image in it: each reviewer, the merge and each adjudicator is a `tool_call_update` named `review`, kind `other`, titled `<name> reviewer`, `merge` or `adjudicator: <claim>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: The model gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
 
 ## What the editor sees
 

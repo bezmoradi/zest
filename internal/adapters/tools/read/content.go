@@ -49,6 +49,7 @@ type window struct {
 	counted  bool
 	stop     stopReason
 	cutLines bool
+	cutToFit bool
 	maxLines int
 }
 
@@ -123,6 +124,10 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, 
 			continue
 		}
 		shown := numbered(line, text, cut)
+		if w.last == 0 && len(shown) > maxTextBytes {
+			text, w.cutToFit = fitted(line, text), true
+			shown = numbered(line, text, true)
+		}
 		w.stop = w.next(read.Limit, body.Len(), len(shown))
 		if w.stop != stopNone {
 			rest, counted, err := countLines(ctx, br)
@@ -141,13 +146,13 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, 
 			selected.WriteByte('\n')
 		}
 		w.last = line
-		w.cutLines = w.cutLines || cut
+		w.cutLines = w.cutLines || cut && !w.cutToFit
 	}
 	content, summary := w.describe(body.String(), read.Offset, t.cfg.MaxLineChars)
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
-		Truncated: w.stop == stopLines || w.stop == stopBytes || w.cutLines,
+		Truncated: w.stop == stopLines || w.stop == stopBytes || w.cutLines || w.cutToFit,
 		Summary:   summary,
 	}
 	if raw {
@@ -185,11 +190,15 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 	if !w.counted {
 		total = "at least " + total
 	}
+	unit := "lines"
+	if w.total == 1 {
+		unit = "line"
+	}
 	switch {
 	case w.total == 0:
 		return "[the file is empty]", "empty file"
 	case w.last == 0:
-		return fmt.Sprintf("[the file has %s lines, so offset %d is past its end]", total, offset),
+		return fmt.Sprintf("[the file has %s, so offset %d is past its end]", total+" "+unit, offset),
 			fmt.Sprintf("nothing at line %d of %s", offset, total)
 	}
 	lines := fmt.Sprintf("lines %d-%d of %s", w.first, w.last, total)
@@ -209,7 +218,10 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
 	if w.cutLines {
-		footer += fmt.Sprintf("; lines ending in %s were cut at %d characters", cutMarker, lineChars)
+		footer += fmt.Sprintf("; lines ending in %s were cut at %s", cutMarker, plural(lineChars, "character"))
+	}
+	if w.cutToFit {
+		footer += fmt.Sprintf("; line %d was cut to fit in 64 KiB", w.first)
 	}
 	return body + "\n[" + footer + "]", lines
 }
@@ -220,6 +232,14 @@ func numbered(line int, text []byte, cut bool) string {
 		marker = cutMarker
 	}
 	return fmt.Sprintf("%6d\t%s%s\n", line, text, marker)
+}
+
+func fitted(line int, text []byte) []byte {
+	room := maxTextBytes - len(numbered(line, nil, true))
+	for room > 0 && !utf8.RuneStart(text[room]) {
+		room--
+	}
+	return text[:room]
 }
 
 func readLine(ctx context.Context, br *bufio.Reader, maxRunes int) ([]byte, bool, error) {

@@ -21,6 +21,7 @@ import (
 const (
 	Name                  = "bash"
 	maxInputBytes         = 1 << 20
+	timeoutSetting        = "shell.timeout_seconds"
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`
@@ -169,9 +170,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		hardened, err := execution.HardenGit(env)
 		if err != nil {
 			return domain.Outcome{
-				Status:  domain.StatusFailed,
-				Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-				IsError: true,
+				Status:       domain.StatusFailed,
+				Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+				NeverStarted: true,
+				IsError:      true,
 			}, nil
 		}
 		env = hardened
@@ -210,16 +212,18 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
-			Status:  domain.StatusCancelled,
-			Content: "cancelled: the run was cancelled before the command started",
-			IsError: true,
+			Status:       domain.StatusCancelled,
+			Content:      "cancelled: the run was cancelled before the command started",
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
 	if err != nil {
 		return domain.Outcome{
-			Status:  domain.StatusFailed,
-			Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-			IsError: true,
+			Status:       domain.StatusFailed,
+			Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
 	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
@@ -259,6 +263,9 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
 	}
+	if out.Truncated {
+		out.OutputLines = int(res.Stdout.Lines + res.Stderr.Lines)
+	}
 	var b strings.Builder
 	if res.Signal == "" {
 		out.ExitCode = res.ExitCode
@@ -275,6 +282,7 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		b.WriteString("cancelled: the run was cancelled and the command was stopped\n")
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
+		out.TimedOutAfter, out.TimeoutSetting = timeout, timeoutSetting
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	}
