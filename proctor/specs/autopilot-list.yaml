@@ -5158,3 +5158,175 @@ scenarios:
         do: files.read
         with: { root: project, path: "al65-${run.id}/home/keep/a" }
         expect: { equal: { $.exists: true } }
+
+  - id: al-66-cloud-and-github-changes
+    name: "under --autopilot a terraform, tofu, kubectl, helm or gh command that can change something and an aws, gcloud or az command that deletes ask and name why, while those that only look, a dry run and --help run"
+    steps:
+      - id: terraform-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/terraform", "#!/bin/sh\necho terraform >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: terraform-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/terraform", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tofu-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/tofu", "#!/bin/sh\necho tofu >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tofu-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/tofu", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kubectl-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/kubectl", "#!/bin/sh\necho kubectl >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kubectl-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/kubectl", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/helm", "#!/bin/sh\necho helm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/helm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gh-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/gh", "#!/bin/sh\necho gh >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gh-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/gh", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/aws", "#!/bin/sh\necho aws >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/aws", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/gcloud", "#!/bin/sh\necho gcloud >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/gcloud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al66-${run.id}/work/bin/az", "#!/bin/sh\necho az >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al66-${run.id}/work/bin/az", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ./bin/terraform -chdir=infra apply -auto-approve" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; ./bin/tofu destroy" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ./bin/kubectl -n prod delete pod x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; ./bin/kubectl apply -f k8s --dry-run=none" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; ./bin/kubectl $VERB pod x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; echo pod/x | xargs ./bin/kubectl delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; bash -c './bin/helm --kube-context prod upgrade --install api .'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; ./bin/gh pr merge 12 --squash" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; ./bin/gh -R o/r repo delete --yes" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; ./bin/gh api -XDELETE repos/o/r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; ./bin/gh api repos/o/r/issues -f title=x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; ./bin/gh api graphql -f query='mutation{deleteIssue(input:{issueId:\"x\"}){clientMutationId}}'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; ./bin/aws --profile prod s3 rm s3://b --recursive" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; ./bin/aws s3 sync . s3://b --delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; ./bin/aws ec2 terminate-instances --instance-ids i-1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; ./bin/gcloud --project p compute instances delete x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; ./bin/az group delete -n x --yes" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/terraform plan -destroy" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/kubectl -n prod get pods" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/kubectl create deploy x --image=y --dry-run=client -o yaml" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/kubectl delete --help" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/helm template ." } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh pr -R o/r list" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh pr view 12 --json files" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh api \"repos/$NOTHING/pulls\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh api graphql -f query='query{viewer{login}}'" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/aws --profile prod s3 ls s3://b" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/aws s3 rm s3://b/a --dryrun" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/aws s3api list-objects --bucket delete-me" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances describe delete-me" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/az vm list -o table" } } }
+                  - { tool_use: { name: bash, input: { command: "grep -c . ran.log | grep -x 14" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al66-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes or destroys infrastructure: ./bin/terraform -chdir=infra apply -auto-approve"
+              - "autopilot asks: it can change a cluster: ./bin/kubectl -n prod delete pod x"
+              - "autopilot asks: it runs a command Zest can't read: ./bin/kubectl $VERB pod x"
+              - "autopilot asks: it can change something on GitHub: ./bin/gh pr merge 12 --squash"
+              - "autopilot asks: it deletes something in the cloud: ./bin/aws --profile prod s3 rm s3://b --recursive"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+            "$.entries[1].body.messages[2].content[11].is_error": true
+            "$.entries[1].body.messages[2].content[12].is_error": true
+            "$.entries[1].body.messages[2].content[13].is_error": true
+            "$.entries[1].body.messages[2].content[14].is_error": true
+            "$.entries[1].body.messages[2].content[15].is_error": true
+            "$.entries[1].body.messages[2].content[16].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+      - id: ran
+        do: files.read
+        with: { root: project, path: "al66-${run.id}/work/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["terraform\n", "kubectl\n", "helm\n", "gh\n", "aws\n", "gcloud\n", "az\n"] }

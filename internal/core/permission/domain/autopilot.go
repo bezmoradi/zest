@@ -226,7 +226,12 @@ func (s Spot) commandHold(name string, call Call) string {
 	case name == "git":
 		return s.gitHold(args, call)
 	case name == "gh":
-		return releaseHold(call)
+		if hold := releaseHold(call); hold != "" {
+			return hold
+		}
+		return cloudHold(name, call)
+	case cloudTools[name].looks != nil:
+		return cloudHold(name, call)
 	case publishers[name] != nil:
 		return publishHold(name, call)
 	case strings.HasPrefix(name, "mkfs"):
@@ -812,7 +817,7 @@ func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldDisk,
+		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))
