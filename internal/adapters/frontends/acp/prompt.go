@@ -53,7 +53,7 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 		return
 	}
 	wait := s.enqueue(j)
-	go func() {
+	a.requests.Go(func() {
 		defer cancel()
 		var out outcome
 		select {
@@ -68,7 +68,7 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 			return
 		}
 		a.conn.respond(id, promptResult{MessageID: out.messageID})
-	}()
+	})
 }
 
 func (a *Agent) promptJob(params jsontext.Value) (*job, *sess, error) {

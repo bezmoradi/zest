@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -27,6 +28,7 @@ const (
 	authStateOK    = "authenticated"
 	authStateNone  = "unauthenticated"
 	maxKeys        = 1024
+	requestGrace   = 5 * time.Second
 )
 
 type KeyState struct {
@@ -124,6 +126,7 @@ type Agent struct {
 	initialized  bool
 	otherSeen    bool
 	terminalAuth bool
+	requests     sync.WaitGroup
 
 	mu        sync.Mutex
 	stopped   bool
@@ -214,6 +217,22 @@ func (a *Agent) shutdown() {
 		wg.Go(s.close)
 	}
 	wg.Wait()
+	a.awaitRequests()
+}
+
+func (a *Agent) awaitRequests() {
+	answered := make(chan struct{})
+	go func() {
+		a.requests.Wait()
+		close(answered)
+	}()
+	timer := time.NewTimer(requestGrace)
+	defer timer.Stop()
+	select {
+	case <-answered:
+	case <-timer.C:
+		a.cfg.Logger.Warn(context.Background(), "ended while a request was still stopping", "waited", requestGrace.String())
+	}
 }
 
 func (a *Agent) handle(r readResult) {
@@ -281,7 +300,7 @@ func (a *Agent) request(env envelope) {
 		a.conn.fail(env.ID, duplicateID(env.ID))
 		return
 	}
-	go func() {
+	a.requests.Go(func() {
 		defer cancel()
 		result, err := h(ctx, env.Params)
 		a.conn.untrack(env.ID)
@@ -295,7 +314,7 @@ func (a *Agent) request(env envelope) {
 			return
 		}
 		a.conn.respond(env.ID, result)
-	}()
+	})
 }
 
 func (a *Agent) notification(method string, params jsontext.Value) {
