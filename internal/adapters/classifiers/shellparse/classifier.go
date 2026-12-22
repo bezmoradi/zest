@@ -10,6 +10,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/ignore"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
@@ -48,6 +49,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	links := contain.NewResolver()
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
 	home, homeSet := c.home()
+	out.Ignored = ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"])).Ignored
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)
 	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep

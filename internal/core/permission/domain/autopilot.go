@@ -91,6 +91,7 @@ type Spot struct {
 	Effort   *Effort
 	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
+	Ignored  func(path string) bool
 
 	unnamed map[placedWord]bool
 }
@@ -101,7 +102,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Ignored: seen.Ignored, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -220,7 +221,10 @@ func (s Spot) commandHold(name string, call Call) string {
 		if fed {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
-		return s.deletes(operands(args), call, nil)
+		if hold := s.deletes(operands(args), call, nil); hold != "" {
+			return hold
+		}
+		return s.ignoredHold(operands(args))
 	case name == "find":
 		return s.findHold(call)
 	case name == "git":
@@ -815,7 +819,7 @@ func AutopilotAlwaysAsks() []string {
 
 func autopilotHolds() []string {
 	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks,
+		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,

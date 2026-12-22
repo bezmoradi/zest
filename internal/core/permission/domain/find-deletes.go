@@ -173,7 +173,7 @@ func (s Spot) findHold(call Call) string {
 			}
 		}
 	}
-	return ""
+	return s.ignoredHold(starts)
 }
 
 func (s Spot) gitIsFolder(start string) bool {

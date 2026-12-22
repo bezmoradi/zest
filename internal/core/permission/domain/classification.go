@@ -76,6 +76,7 @@ type Classification struct {
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
+	Ignored    func(path string) bool
 }
 
 const (

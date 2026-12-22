@@ -57,6 +57,7 @@ components:
   tool-input:            { in: internal/adapters/tools/toolinput }
   contain:               { in: internal/adapters/contain }
   hide:                  { in: internal/adapters/hide }
+  ignore:                { in: internal/adapters/ignore }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -123,7 +124,7 @@ deps:
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, ignore, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]
@@ -144,7 +145,7 @@ deps:
     mayDependOn: [permission-domain, permission-ports, contracts]
     canUse: [x-sys]
   classifiers:
-    mayDependOn: [contain, permission-domain, permission-ports]
+    mayDependOn: [contain, ignore, permission-domain, permission-ports]
     canUse: [mvdan-sh]
   configs:
     mayDependOn: [conversation-domain, permission-domain]

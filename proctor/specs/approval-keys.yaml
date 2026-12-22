@@ -378,7 +378,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this", "Enter run it · n or Esc back · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this\n┃ session?\n", "Enter run it · n or Esc back · Ctrl+C stop"] }
       - id: s-confirmed
         do: zest.run
         wait: 1s
@@ -3259,7 +3259,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this"] }
+          contains: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this\n┃ session?"] }
       - id: esc
         do: zest.run
         wait: 1s
@@ -3272,7 +3272,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Run this command?", "y or Enter run · a always · s session"] }
-          excludes: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this"] }
+          excludes: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this\n┃ session?"] }
       - id: esc-runs-nothing
         do: files.read
         with: { root: project, path: "ak38-${run.id}" }
@@ -3288,7 +3288,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this", "Enter run it"] }
+          contains: { $.stdout_text: ["Run this command now, and don't ask again for this exact command in this\n┃ session?", "Enter run it"] }
       - id: one-enter-runs-nothing
         do: files.read
         with: { root: project, path: "ak38-${run.id}" }
