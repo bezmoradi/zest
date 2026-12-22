@@ -4659,3 +4659,428 @@ scenarios:
         expect:
           equal: { $.count: 3 }
 
+  - id: ins-65-long-text-comes-back-to-its-cursor
+    name: "a 12-line draft that Down brings back, a 12-line queued prompt that Up takes back and a long line in a window made narrower all show the end of the text and the cursor on it, at 40, 80 and 100 columns"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ins65-${run.id}/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-1-there
+        do: files.read
+        with: {"root": "project", "path": "ins65-${run.id}/a.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "a\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "First 40."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "until [ -e go ]; do sleep 0.1; done"}}}}, {"anthropic": {"text": "First 80."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "until [ -e go ]; do sleep 0.1; done"}}}}, {"anthropic": {"text": "First 100."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "until [ -e go ]; do sleep 0.1; done"}}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s40-${run.id}", "40", "40", "ins65-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-40-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: old-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s40-${run.id}", "old prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-40-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["First 40.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: draft-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s40-${run.id}", "draft line 1\ndraft line 2\ndraft line 3\ndraft line 4\ndraft line 5\ndraft line 6\ndraft line 7\ndraft line 8\ndraft line 9\ndraft line 10\ndraft line 11\ndraft line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: draft-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  draft line 12\n"]}}
+      - id: up-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["repeat", "s40-${run.id}", "12", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› old prompt\n"]}}
+      - id: down-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: down-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["draft line 5\n", "draft line 11\n", "cursor-row=  draft line 12\n"]}, "excludes": {"$.stdout_text": ["draft line 4\n"]}}
+      - id: clear-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: long-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s40-${run.id}", "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word the end"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the end\n"]}}
+      - id: narrow-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s40-${run.id}", "30", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  the end\n"]}}
+      - id: clear2-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "s40-${run.id}", "40", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: go-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s40-${run.id}", "slow prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-40-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
+      - id: queue-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s40-${run.id}", "queued line 1\nqueued line 2\nqueued line 3\nqueued line 4\nqueued line 5\nqueued line 6\nqueued line 7\nqueued line 8\nqueued line 9\nqueued line 10\nqueued line 11\nqueued line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-40-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "M-Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: queued line 1\n"]}}
+      - id: back-40
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s40-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued line 5\n", "queued line 11\n", "cursor-row=  queued line 12\n"]}, "excludes": {"$.stdout_text": ["queued line 4\n", "queued: "]}}
+      - id: start-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s80-${run.id}", "80", "40", "ins65-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-80-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: old-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s80-${run.id}", "old prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-80-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["First 80.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: draft-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s80-${run.id}", "draft line 1\ndraft line 2\ndraft line 3\ndraft line 4\ndraft line 5\ndraft line 6\ndraft line 7\ndraft line 8\ndraft line 9\ndraft line 10\ndraft line 11\ndraft line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: draft-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  draft line 12\n"]}}
+      - id: up-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["repeat", "s80-${run.id}", "12", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› old prompt\n"]}}
+      - id: down-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: down-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["draft line 5\n", "draft line 11\n", "cursor-row=  draft line 12\n"]}, "excludes": {"$.stdout_text": ["draft line 4\n"]}}
+      - id: clear-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: long-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s80-${run.id}", "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word the end"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the end\n"]}}
+      - id: narrow-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s80-${run.id}", "30", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  the end\n"]}}
+      - id: clear2-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "s80-${run.id}", "80", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: go-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s80-${run.id}", "slow prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-80-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
+      - id: queue-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s80-${run.id}", "queued line 1\nqueued line 2\nqueued line 3\nqueued line 4\nqueued line 5\nqueued line 6\nqueued line 7\nqueued line 8\nqueued line 9\nqueued line 10\nqueued line 11\nqueued line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-80-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "M-Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: queued line 1\n"]}}
+      - id: back-80
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s80-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s80-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued line 5\n", "queued line 11\n", "cursor-row=  queued line 12\n"]}, "excludes": {"$.stdout_text": ["queued line 4\n", "queued: "]}}
+      - id: start-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s100-${run.id}", "100", "40", "ins65-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-100-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: old-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s100-${run.id}", "old prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-100-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["First 100.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: draft-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s100-${run.id}", "draft line 1\ndraft line 2\ndraft line 3\ndraft line 4\ndraft line 5\ndraft line 6\ndraft line 7\ndraft line 8\ndraft line 9\ndraft line 10\ndraft line 11\ndraft line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: draft-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  draft line 12\n"]}}
+      - id: up-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["repeat", "s100-${run.id}", "12", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› old prompt\n"]}}
+      - id: down-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: down-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["draft line 5\n", "draft line 11\n", "cursor-row=  draft line 12\n"]}, "excludes": {"$.stdout_text": ["draft line 4\n"]}}
+      - id: clear-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: long-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s100-${run.id}", "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word the end"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the end\n"]}}
+      - id: narrow-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s100-${run.id}", "30", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  the end\n"]}}
+      - id: clear2-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "s100-${run.id}", "100", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: go-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s100-${run.id}", "slow prompt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-100-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
+      - id: queue-100
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s100-${run.id}", "queued line 1\nqueued line 2\nqueued line 3\nqueued line 4\nqueued line 5\nqueued line 6\nqueued line 7\nqueued line 8\nqueued line 9\nqueued line 10\nqueued line 11\nqueued line 12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-100-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "M-Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: queued line 1\n"]}}
+      - id: back-100
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s100-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back-100-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s100-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued line 5\n", "queued line 11\n", "cursor-row=  queued line 12\n"]}, "excludes": {"$.stdout_text": ["queued line 4\n", "queued: "]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0}}

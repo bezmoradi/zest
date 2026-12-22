@@ -347,6 +347,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.refreshPlaceholder()
 	m.syncMenu()
 	m.fitInput()
+	m.keepCursorInView()
 	return m, tea.Batch(cmd, m.flush())
 }
 
