@@ -269,8 +269,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  providerWirings[cfg.Provider].efforts,
 		Effort:        effortSwitch(provider),
-		Update:        func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
-		Attach:        attach,
+		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
+			return updateZest(ctx, os.Getenv, notify, progress)
+		},		Attach:        attach,
 		Notify:        notifier(cfg.Notify),
 		Notifier:      notifier,
 		Shells:        uiShellsFor(sessions),

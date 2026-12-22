@@ -26,7 +26,7 @@ func NewUpdater(source ports.ReleaseSource, assets ports.AssetSource, program po
 	return &Updater{checker: NewChecker(source, current), assets: assets, program: program, platform: platform}
 }
 
-func (u *Updater) Update(ctx context.Context) (domain.Outcome, error) {
+func (u *Updater) Update(ctx context.Context, downloading func(domain.Version) error) (domain.Outcome, error) {
 	if err := u.platform.CheckReleased(); err != nil {
 		return domain.Outcome{}, err
 	}
@@ -35,6 +35,9 @@ func (u *Updater) Update(ctx context.Context) (domain.Outcome, error) {
 		return outcome, err
 	}
 	if err := u.program.CheckWritable(); err != nil {
+		return outcome, err
+	}
+	if err := downloading(outcome.Latest); err != nil {
 		return outcome, err
 	}
 	listing, err := u.assets.Asset(ctx, outcome.Latest, domain.ChecksumsName, maxChecksumsSize)

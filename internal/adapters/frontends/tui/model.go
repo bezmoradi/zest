@@ -220,7 +220,8 @@ type model struct {
 	detail       *detailView
 	callCommands map[string]string
 	wideSymbols  bool
-	updating     bool
+	updating     *runningUpdate
+	installed    string
 
 	history []string
 	histPos int
@@ -394,6 +395,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case tea.KeyPressMsg:
+		if m.stopsUpdate(msg) {
+			return nil
+		}
 		return m.onKey(msg)
 	case tea.PasteMsg:
 		if m.approval != nil {
@@ -494,6 +498,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
 	case reviewDoneMsg:
 		return m.onReviewDone(msg.end)
+	case updateProgressMsg:
+		return m.onUpdateProgress(msg)
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil

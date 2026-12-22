@@ -100,7 +100,7 @@ type Config struct {
 	Settings      Settings
 	EffortLevels  []string
 	Effort        agentports.EffortSwitch
-	Update        func(notify func(string) error) (UpdateOutcome, error)
+	Update        Updater
 	Attach        Attacher
 	Notify        Notifier
 	Notifier      func(setting string) Notifier
