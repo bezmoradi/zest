@@ -262,6 +262,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notices:       notices,
 		Prompt:        prompt,
 		Kill:          kills.fire,
+		OpeningGrace:  openingGrace,
 		JobControl:    underJobControl,
 		Allowlist:     allowlist,
 		Theme:         theme,

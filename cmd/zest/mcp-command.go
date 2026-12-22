@@ -92,7 +92,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 			fmt.Fprintf(&b, "  %s\n", sanitizer.Sanitize(skipped))
 		}
 	}
-	closeErr := client.Close()
+	closeErr := client.Close(context.WithoutCancel(ctx))
 	if _, err := io.WriteString(stdout, b.String()); err != nil {
 		return err
 	}

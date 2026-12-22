@@ -4015,3 +4015,185 @@ scenarios:
         with: { root: state, path: "a85-${run.id}/server" }
         expect:
           equal: { $.text: "begun\nstopped\n" }
+  - id: acp-86-cancelled-start-stops-connected-servers
+    name: "$/cancel_request for a session/new with one MCP server connected and another still starting stops both at once, also when the connected one goes on after its standard input closes"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a86-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a86-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: connected
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a86-${run.id}/connected.sh"
+            - |-
+              trap 'echo stopped >>"$1/connected.log"; exit 0' TERM
+              zest-mcp-fake stdio --log "$1/connected.log"
+              sleep 60 &
+              wait
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connected-written
+        do: files.read
+        with: { root: state, path: "a86-${run.id}/connected.sh" }
+        expect: { contains: { $.text: "zest-mcp-fake stdio" } }
+      - id: slow
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a86-${run.id}/slow.sh"
+            - |-
+              trap 'echo stopped >>"$1/slow.log"; exit 0' TERM
+              until grep -q tools/list "$1/connected.log"; do sleep 0.1; done
+              sleep 0.5
+              echo begun >>"$1/slow.log"
+              sleep 60 &
+              wait
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-written
+        do: files.read
+        with: { root: state, path: "a86-${run.id}/slow.sh" }
+        expect: { contains: { $.text: "echo begun" } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a86-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "connected", "command": "/bin/sh", "args": ["${home}/connected.sh", "${home}"]}, {"type": "stdio", "name": "slow", "command": "/bin/sh", "args": ["${home}/slow.sh", "${home}"]}]}}},
+              {"exists": "${home}/slow.log"},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
+              {"wait": {"id": 2}, "as": "opened", "within_ms": 3000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a86-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a86-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.opened.error.code: -32800
+            $.stdout_json.got.opened.error.message: "Request cancelled: it was stopped before it finished"
+          absent: [$.stdout_json.error]
+      - id: slow-stopped
+        do: files.read
+        with: { root: state, path: "a86-${run.id}/slow.log" }
+        expect: { equal: { $.text: "begun\nstopped\n" } }
+      - id: connected-stopped
+        do: files.read
+        with: { root: state, path: "a86-${run.id}/connected.log" }
+        expect:
+          contains: { $.text: ["tools/list", "stopped"] }
+  - id: acp-87-closed-editor-leaves-no-server
+    name: "an editor that closes while a session/new has one MCP server connected and another still starting leaves neither running, also when the connected one ignores SIGTERM"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a87-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a87-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: connected
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a87-${run.id}/connected.sh"
+            - |-
+              trap '' TERM
+              zest-mcp-fake stdio --log "$1/connected.log"
+              turn=0
+              while [ "$turn" -lt 100 ]; do
+                echo running >>"$1/connected.turns"
+                sleep 0.2
+                turn=$((turn + 1))
+              done
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connected-written
+        do: files.read
+        with: { root: state, path: "a87-${run.id}/connected.sh" }
+        expect: { contains: { $.text: "zest-mcp-fake stdio" } }
+      - id: slow
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a87-${run.id}/slow.sh"
+            - |-
+              trap 'echo stopped >>"$1/slow.log"; exit 0' TERM
+              until grep -q tools/list "$1/connected.log"; do sleep 0.1; done
+              sleep 0.5
+              echo begun >>"$1/slow.log"
+              sleep 60 &
+              wait
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-written
+        do: files.read
+        with: { root: state, path: "a87-${run.id}/slow.sh" }
+        expect: { contains: { $.text: "echo begun" } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a87-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "connected", "command": "/bin/sh", "args": ["${home}/connected.sh", "${home}"]}, {"type": "stdio", "name": "slow", "command": "/bin/sh", "args": ["${home}/slow.sh", "${home}"]}]}}},
+              {"exists": "${home}/slow.log"},
+              {"close": true}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a87-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a87-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+      - id: slow-stopped
+        do: files.read
+        with: { root: state, path: "a87-${run.id}/slow.log" }
+        expect: { equal: { $.text: "begun\nstopped\n" } }
+      - id: turns
+        do: files.read
+        with: { root: state, path: "a87-${run.id}/connected.turns" }
+        expect: { contains: { $.text: "running" } }
+        save: { turns: $.text }
+      - id: connected-stopped
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "a87-${run.id}/connected.turns" }
+        expect: { equal: { $.text: "${turns}" } }

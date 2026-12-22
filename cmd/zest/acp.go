@@ -227,6 +227,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Models:       models,
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
+		RequestGrace: openingGrace,
 
 		TerminalCommand: tui.BuiltIn,
 		ResumeCommand:   host.resumeCommand,
@@ -668,7 +669,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 			forgetBackground()
 			var mcpErr error
 			if client != nil {
-				mcpErr = client.Close()
+				mcpErr = client.Close(context.WithoutCancel(ctx))
 			}
 			return errors.Join(shellsErr, mcpErr, runner.Close())
 		},

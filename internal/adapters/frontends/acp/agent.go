@@ -28,7 +28,6 @@ const (
 	authStateOK    = "authenticated"
 	authStateNone  = "unauthenticated"
 	maxKeys        = 1024
-	requestGrace   = 5 * time.Second
 )
 
 type KeyState struct {
@@ -105,6 +104,7 @@ type Config struct {
 	Models       []Model
 	EffortLevels []string
 	Provider     string
+	RequestGrace time.Duration
 
 	TerminalCommand func(name string) bool
 	ResumeCommand   func(id string) string
@@ -226,12 +226,12 @@ func (a *Agent) awaitRequests() {
 		a.requests.Wait()
 		close(answered)
 	}()
-	timer := time.NewTimer(requestGrace)
+	timer := time.NewTimer(a.cfg.RequestGrace)
 	defer timer.Stop()
 	select {
 	case <-answered:
 	case <-timer.C:
-		a.cfg.Logger.Warn(context.Background(), "ended while a request was still stopping", "waited", requestGrace.String())
+		a.cfg.Logger.Warn(context.Background(), "ended while a request was still stopping", "waited", a.cfg.RequestGrace.String())
 	}
 }
 

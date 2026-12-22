@@ -50,8 +50,9 @@ func (s *straySink) printed() bool {
 }
 
 type watchedTransport struct {
-	inner sdk.Transport
-	stray *straySink
+	inner   sdk.Transport
+	stray   *straySink
+	started func()
 }
 
 func (t *watchedTransport) Connect(ctx context.Context) (sdk.Connection, error) {
@@ -59,6 +60,7 @@ func (t *watchedTransport) Connect(ctx context.Context) (sdk.Connection, error) 
 	if err != nil {
 		return nil, err
 	}
+	t.started()
 	return &watchedConn{Connection: conn, stray: t.stray}, nil
 }
 

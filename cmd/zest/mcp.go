@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
@@ -13,6 +14,8 @@ import (
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
+
+const openingGrace = mcp.LongestStop + time.Second
 
 const mcpOffNotice = "MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none."
 
@@ -58,7 +61,7 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 func startServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer) (*mcp.Client, error) {
 	client := connectServers(ctx, cfg, servers, sanitizer, tracer)
 	if err := ctx.Err(); err != nil {
-		if cerr := client.Close(); cerr != nil {
+		if cerr := client.Close(ctx); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
 		}
 		return nil, err
@@ -112,7 +115,7 @@ func closeMCP(ctx context.Context, client *mcp.Client, logger contracts.Logger) 
 	if client == nil {
 		return
 	}
-	if err := client.Close(); err != nil {
+	if err := client.Close(ctx); err != nil {
 		logger.Error(ctx, "stopping the MCP servers failed", "error", err.Error())
 	}
 }
@@ -164,7 +167,7 @@ func (u *uiMCP) close(ctx context.Context, logger contracts.Logger) {
 	u.mu.Lock()
 	client := u.client
 	u.mu.Unlock()
-	closeMCP(ctx, client, logger)
+	closeMCP(context.WithoutCancel(ctx), client, logger)
 }
 
 func plural(n int, one, many string) string {

@@ -2211,6 +2211,103 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[4].content[0].content": ["the MCP server remote failed the call to echo: ", "run zest mcp login remote"] }
           excludes: { "$.entries[2].body.messages[4].content[0].content": ["rejected by transport", "sending \"tools"] }
+  - id: mcp-68-quit-leaves-no-server
+    name: "a terminal UI that SIGTERM ends while one MCP server is connected and another still starting leaves neither running, also when the connected one ignores SIGTERM"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp68-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: connected
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp68-${run.id}/connected.sh"
+            - |-
+              trap '' TERM
+              zest-mcp-fake stdio --log "$1/connected.log"
+              turn=0
+              while [ "$turn" -lt 100 ]; do
+                echo running >>"$1/connected.turns"
+                sleep 0.2
+                turn=$((turn + 1))
+              done
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connected-written
+        do: files.read
+        with: { root: state, path: "mcp68-${run.id}/connected.sh" }
+        expect: { contains: { $.text: "zest-mcp-fake stdio" } }
+      - id: slow
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp68-${run.id}/slow.sh"
+            - |-
+              trap 'echo stopped >>"$1/slow.log"; exit 0' TERM
+              until grep -q tools/list "$1/connected.log"; do sleep 0.1; done
+              sleep 0.5
+              echo begun >>"$1/slow.log"
+              kill -TERM "$PPID"
+              sleep 60 &
+              wait
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-written
+        do: files.read
+        with: { root: state, path: "mcp68-${run.id}/slow.sh" }
+        expect: { contains: { $.text: "echo begun" } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp68-${run.id}/config.toml"
+            - |-
+              schema_version = 1
+
+              [mcp.servers.connected]
+              command = "/bin/sh"
+              args = ["${home}/connected.sh", "${home}"]
+
+              [mcp.servers.slow]
+              command = "/bin/sh"
+              args = ["${home}/slow.sh", "${home}"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp68-${run.id}/config.toml" }
+        expect: { contains: { $.text: "mcp.servers.slow" } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.started: true } }
+      - id: quit
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: slow-stopped
+        do: files.read
+        with: { root: state, path: "mcp68-${run.id}/slow.log" }
+        expect: { equal: { $.text: "begun\nstopped\n" } }
+      - id: turns
+        do: files.read
+        with: { root: state, path: "mcp68-${run.id}/connected.turns" }
+        expect: { contains: { $.text: "running" } }
+        save: { turns: $.text }
+      - id: connected-stopped
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp68-${run.id}/connected.turns" }
+        expect: { equal: { $.text: "${turns}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

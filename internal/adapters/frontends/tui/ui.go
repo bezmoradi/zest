@@ -89,6 +89,7 @@ type Config struct {
 	Notices       []string
 	Prompt        string
 	Kill          func()
+	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
 	Theme         Theme
@@ -219,7 +220,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	var closeErr error
 	if o := m.opening; o != nil {
 		o.cancel()
-		if waitFor(o.done, shutdownGrace) && o.result != nil {
+		if waitFor(o.done, u.cfg.OpeningGrace) && o.result != nil {
 			closeErr = closeSession(*o.result)
 		}
 	}

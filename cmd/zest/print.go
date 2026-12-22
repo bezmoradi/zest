@@ -216,7 +216,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
 		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw))
-		defer closeMCP(ctx, client, logger)
+		defer closeMCP(context.WithoutCancel(ctx), client, logger)
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err
 		}
