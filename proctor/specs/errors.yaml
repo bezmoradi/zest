@@ -520,3 +520,138 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 529 }
+
+  - id: err-08-key-in-an-api-error
+    name: "an error in Anthropic's own format whose message repeats the API key, refused, failed or sent in the middle of the stream, shows [redacted] in the key's place, and so does a request ID that holds it: on screen, in JSON Lines, in the journal, in the log and in the trace"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err08-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 401, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: authentication_error, message: "invalid x-api-key proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 500, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: api_error, message: "failed with proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
+            - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
+            - { status: 400, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: print-home, args: ["Refuse for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "invalid x-api-key [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: failed
+        do: zest.run
+        with: { command: print-home, args: ["Fail for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "failed with [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: streamed
+        do: zest.run
+        with: { command: print-home, args: ["Break for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "broke on [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl-home, args: [--trace, "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
+          contains: { $.stdout_text: "bad header [redacted] for ${run.id}" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "[redacted]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "[redacted]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: log
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/logs/zest.log" }
+        expect: { equal: { $.exists: true }, excludes: { $.text: proctor-dummy-key-not-a-secret } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: err-09-key-in-an-openai-error
+    name: "with OpenAI, an error whose message repeats the API key, refused or sent in the middle of the stream, shows [redacted] in the key's place, and so does a request ID that holds it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err09-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 403, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: permission_error, message: "no access with proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: bad
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "bad header [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: forbidden
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Forbid for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "no access with [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: streamed
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Break for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "broke on [redacted] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
