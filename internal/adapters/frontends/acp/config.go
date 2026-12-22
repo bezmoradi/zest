@@ -98,7 +98,7 @@ func modeOption(current string) configOption {
 }
 
 func readOnlyOption(on bool) configOption {
-	current, about := "off", "Zest offers the model every tool, under the usual approval rules."
+	current, about := "off", "Zest offers the model every tool: it can run commands and edit files, as your approval rules and autopilot allow."
 	if on {
 		current, about = "on", "Zest offers the model only the tools that can't change anything: no command, edit, command tool, MCP tool or hook runs."
 	}

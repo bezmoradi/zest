@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An editor over ACP shows read-only mode's `off` as `it can run commands and edit files, as your approval rules and autopilot allow`; before, it said "under the usual approval rules", which isn't so with autopilot on.
 - The Provider row's refusal of a provider with no API key names steps that work: `run zest config set provider.name openai, then zest key set`, with `zest config unset model.id` between them when `model.id` is the other provider's model, or `set $OPENAI_API_KEY and start Zest again`; before, it said to run `zest key set` once the provider was chosen, which the refusal had just prevented.
 - `/permissions`' `Add a rule…` warns under the saved rule when it covers a command that always asks, such as `git *`, as `zest permissions add allow` does.
 - The `⚑` line of an extension tool that failed names the tool and the extension, `the tool jq of the extension json-tools failed: …`, as the call's result does; before, it said `the tool of json-tools failed`.

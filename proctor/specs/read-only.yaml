@@ -1015,3 +1015,51 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].content": "Watching bg1. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle."
             "$.entries[3].body.messages[6].content[1].content": "Stopped watching bg1. It keeps running until it ends, you stop it with shell_stop, or the session ends."
           length: { "$.entries[2].body.tools": 7 }
+
+  - id: ro-45-acp-off-names-autopilot
+    name: "over ACP with autopilot on, the read-only option's off value says commands and edits run as the approval rules and autopilot allow, not under the approval rules alone"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/ro45-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: there
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ro45-${run.id}/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-written
+        do: files.read
+        with: { root: project, path: "ro45-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "notes" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ro45-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"mode\", \"type\": \"id\", \"value\": \"autopilot\"}}},\n{\"wait\": {\"id\": 3}, \"as\": \"mode\"}\n]}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "ro45-${run.id}/script.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/ro45-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/ro45-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.got.mode.result.configOptions[?@.configId=='mode'].currentValue": autopilot
+            "$.stdout_json.got.mode.result.configOptions[?@.configId=='read_only'].currentValue": "off"
+            "$.stdout_json.got.mode.result.configOptions[?@.configId=='read_only'].options[0].description": "Zest offers the model every tool: it can run commands and edit files, as your approval rules and autopilot allow."
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
