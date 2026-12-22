@@ -175,12 +175,25 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-stopped-when-full:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-at-home:
           program: /bin/sh
           args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -1408,6 +1421,10 @@ drivers:
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
+              move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$v"; mv "$p" "$v";;
+              age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
+              at=$(($(date +%s) - v)); t=$(date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ);
+              aged=$(sed -E "s/\"20[0-9-]+T[0-9:.]+Z\"/\"$t\"/g" "$p"); printf '%s\n' "$aged" >"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
@@ -3212,6 +3229,20 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
         acp:
           program: zest-acp-client
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        acp-file-limit:
+          program: /bin/sh
+          args: [-c, 'trap "" XFSZ; ulimit -f "$1"; shift; exec zest-acp-client "$@"', acp-file-limit]
           kind: act
           targets: [model]
           extra_args: 3

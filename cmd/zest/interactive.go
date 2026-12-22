@@ -599,7 +599,7 @@ func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag str
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
 	if !session.ValidSessionID(id) {
-		return tui.Session{}, fmt.Errorf("%q is %w", s.sanitizer.Reveal(id), session.ErrInvalidID)
+		return tui.Session{}, fmt.Errorf("%s is %w", quoted(s.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := s.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(s.isolateOptions, s.cfg)})
 	if err != nil {
@@ -633,7 +633,7 @@ func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) Prompts(root string, limit int) ([]string, error) {
+func (s *uiSessions) Prompts(root string, limit int) ([]session.PastPrompt, error) {
 	prompts, skipped, err := s.store.Prompts(root, limit)
 	for _, e := range skipped {
 		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
@@ -742,6 +742,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		ContextTokens: started.State.Context,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
+		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,

@@ -193,7 +193,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	notice := session.UndoNotice(plan.Target, rec)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
-		return rec, errors.Join(err, fmt.Errorf("files went back, but the undo wasn't saved: %w", r.unsaved(jerr)))
+		return rec, errors.Join(err, fmt.Errorf("files went back, but the undo wasn't saved, so the model won't know of it: %w", r.unsaved(jerr)))
 	}
 	r.mu.Lock()
 	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
@@ -290,12 +290,10 @@ func (r *Runner) noteSnapshotFailure(err error) bool {
 	return true
 }
 
-func (r *Runner) takeUndoNotice() string {
+func (r *Runner) undoNotice() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingUndo
-	r.pendingUndo = ""
-	return text
+	return r.pendingUndo
 }
 
 func (r *Runner) Since(t time.Time) []session.Undoable {

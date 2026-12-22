@@ -100,5 +100,8 @@ func logRunEnd(ctx context.Context, logger contracts.Logger, what, session strin
 	if end.Limit != agentdomain.LimitNone {
 		args = append(args, "limit", string(end.Limit))
 	}
+	if end.Unsaved != "" {
+		args = append(args, "unsaved", end.Unsaved)
+	}
 	logger.Info(ctx, what, args...)
 }

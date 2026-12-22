@@ -102,7 +102,11 @@ func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
 		}
 		end.Unsaved = err.Error()
 	}
-	end.Message += "; " + err.Error()
+	if end.Message == end.Reason.String() {
+		end.Message = err.Error()
+	} else {
+		end.Message += "; " + err.Error()
+	}
 	return end
 }
 

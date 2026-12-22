@@ -926,6 +926,13 @@ The failure needs a file-size limit between the length of the journal's header a
 - Steps: run `zest --print hello` once with a dummy key and its own `ZEST_HOME`, and take the length of the first line of its session file. Start the terminal UI with the same folder and `RLIMIT_FSIZE` set to that length plus 40 bytes, such as with Python's `resource.setrlimit`, and send two prompts.
 - Expected: both errors give the reason, `file too large`, and end in `send the prompt again once that is fixed`; neither says `already created or released`.
 
+### HC-303: Ctrl+C between an approval and the command's start
+
+The gap between the answer to an approval and the command's start is a few milliseconds, so no specification can hit it on purpose.
+
+- Steps: with a dummy key, a simulator and a fresh `ZEST_HOME`, let the model ask for `sleep 30; touch started.txt`. At the approval, send `y` and Ctrl+C in one write, such as with `tmux send-keys y C-c`. Repeat it 20 times, then run `ps` and `/undo`.
+- Expected: each time the session shows `stopped`; no `sleep 30` runs, `started.txt` is never there, `/undo` offers no such task, and the next prompt is answered.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

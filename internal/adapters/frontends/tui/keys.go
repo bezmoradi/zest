@@ -31,7 +31,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.bufferTyped(k.Text)
 	}
 	flushed := m.flushTyped()
-	return tea.Batch(flushed, m.handleKey(k))
+	cmd := m.handleKey(k)
+	if m.histPos > 0 && m.input.Value() == "" {
+		m.histPos = 0
+	}
+	return tea.Batch(flushed, cmd)
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
@@ -294,7 +298,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
-			m.input.Reset()
+			m.emptyInput()
 			m.remember(trimmed)
 			return m.slash(trimmed, trimmed)
 		}
@@ -338,8 +342,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 			return nil
 		}
 	}
-	m.input.Reset()
-	m.pastes = nil
+	m.emptyInput()
 	m.menuClosed = ""
 	m.clearHint()
 	m.noteHiddenKey(typed, full)

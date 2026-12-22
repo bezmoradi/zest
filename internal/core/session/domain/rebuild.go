@@ -27,6 +27,7 @@ type Resumed struct {
 	Usage                        conversation.Usage
 	NoUserMessageSinceCompaction bool
 	Typed                        map[int]string
+	PromptSeqs                   map[int]int64
 	FromZest                     map[int]ZestMessage
 	Web                          map[int][]conversation.WebCall
 	Context                      int64
@@ -187,6 +188,10 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				}
 				r.Typed[len(r.History)] = e.Typed
 			}
+			if r.PromptSeqs == nil {
+				r.PromptSeqs = map[int]int64{}
+			}
+			r.PromptSeqs[len(r.History)] = e.Seq
 			sent := conversation.UserMessage(e.Text, e.Images)
 			sent.Web = e.Web
 			r.History = append(r.History, sent)

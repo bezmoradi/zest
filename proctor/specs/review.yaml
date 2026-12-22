@@ -7272,7 +7272,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: change-1
         do: zest.run
-        with: { command: fixture, args: [write, "project/rv78-${run.id}/notes.txt", "Plain notes rv58 ${run.id}.\n"] }
+        with: { command: fixture, args: [write, "project/rv78-${run.id}/notes.txt", "Plain notes rv78 ${run.id}.\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: repo-there
         do: files.read
@@ -7284,7 +7284,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { delay: 60s, anthropic: { text: "Report of the adversarial reviewer rv58 that never arrives." } }
+            - { delay: 60s, anthropic: { text: "Report of the adversarial reviewer rv78 that never arrives." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: security
@@ -7293,7 +7293,7 @@ scenarios:
         with:
           route: reviewer_security
           answers:
-            - { delay: 60s, anthropic: { text: "Report of the security reviewer rv58 that never arrives." } }
+            - { delay: 60s, anthropic: { text: "Report of the security reviewer rv78 that never arrives." } }
         expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
@@ -7437,7 +7437,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { tool_use: { id: "toolu_adv_rv58_${run.id}", name: read, input: { path: "no-such-adv-rv68.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_adv_rv68_${run.id}", name: read, input: { path: "no-such-adv-rv68.txt" } } } }
             - { anthropic: { text: "Report of the adversarial reviewer rv68.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | High | Notes leak rv68 | notes.txt:1 |\n" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -7447,7 +7447,7 @@ scenarios:
         with:
           route: reviewer_security
           answers:
-            - { anthropic: { tool_use: { id: "toolu_sec_rv58_${run.id}", name: bash, input: { command: "touch rv68-sec-${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_sec_rv68_${run.id}", name: bash, input: { command: "touch rv68-sec-${run.id}" } } } }
             - { anthropic: { text: "Report of the security reviewer rv68.\n\n## Findings table\n\nNo findings.\n" } }
         expect: { equal: { $.active: true } }
       - id: merge
@@ -7464,7 +7464,7 @@ scenarios:
         with:
           route: review_adjudicator
           answers:
-            - { anthropic: { tool_use: { id: "toolu_adj_rv58_${run.id}", name: read, input: { path: "no-such-adj-rv68.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_adj_rv68_${run.id}", name: read, input: { path: "no-such-adj-rv68.txt" } } } }
             - { anthropic: { text: "HOLDS\n\nThe file says so.\n" } }
         expect: { equal: { $.active: true } }
       - id: fix
@@ -7514,9 +7514,9 @@ scenarios:
           equal: { $.exists: true }
           contains:
             $.text:
-              - '"call_id":"toolu_adv_rv58_${run.id}","parent_call_id":"review-1","result":{"status":"rejected"'
-              - '"call_id":"toolu_adj_rv58_${run.id}","parent_call_id":"review-4","result":{"status":"rejected"'
-              - '"call_id":"toolu_sec_rv58_${run.id}","parent_call_id":"review-2","result":{"status":"not_run"'
+              - '"call_id":"toolu_adv_rv68_${run.id}","parent_call_id":"review-1","result":{"status":"rejected"'
+              - '"call_id":"toolu_adj_rv68_${run.id}","parent_call_id":"review-4","result":{"status":"rejected"'
+              - '"call_id":"toolu_sec_rv68_${run.id}","parent_call_id":"review-2","result":{"status":"not_run"'
       - id: again
         do: zest.run
         with:

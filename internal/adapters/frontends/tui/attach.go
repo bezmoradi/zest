@@ -15,6 +15,7 @@ type Attacher interface {
 	Dropped(text string) ([]conversation.Prepared, error)
 	Clipboard(ctx context.Context) (conversation.Prepared, error)
 	InPrompt(prompt string) ([]conversation.Prepared, error)
+	NamedIn(prompt string) []string
 	Check(images []conversation.Image) error
 }
 
@@ -26,11 +27,18 @@ type clipboardMsg struct {
 type attached struct {
 	images []conversation.Image
 	chips  []pastedText
+	byPath []pastedText
 	listed []string
+	last   int
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
 	return fmt.Sprintf("[image %d: %s, %s]", n, m.sanitize(img.Name), conversation.FormatSize(len(img.Data)))
+}
+
+func (m *model) imageChip(n int, img conversation.Image) pastedText {
+	label := m.imageLabel(n, img)
+	return pastedText{label: label, text: label, image: &img, number: n}
 }
 
 func (m *model) readClipboard() tea.Cmd {
@@ -70,11 +78,9 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.prunePastes()
 	labels := make([]string, 0, len(found))
 	for _, p := range found {
-		n := m.nextImageNumber()
-		img := p.Image
-		label := m.imageLabel(n, img)
-		m.pastes = append(m.pastes, pastedText{label: label, text: label, image: &img, number: n})
-		labels = append(labels, label)
+		chip := m.imageChip(m.nextImageNumber(), p.Image)
+		m.pastes = append(m.pastes, chip)
+		labels = append(labels, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			m.commitInfo([]span{{note, m.th.muted}})
 		}
@@ -83,13 +89,19 @@ func (m *model) insertImages(found []conversation.Prepared) {
 }
 
 func (m *model) nextImageNumber() int {
-	n := 1
-	for _, p := range m.pastes {
-		if p.image != nil && p.number >= n {
-			n = p.number + 1
-		}
+	last := max(m.lastImage, highestNumber(m.pastes), highestNumber(m.draft.chips))
+	for _, q := range m.queued {
+		last = max(last, q.att.last)
 	}
-	return n
+	return last + 1
+}
+
+func highestNumber(chips []pastedText) int {
+	highest := 0
+	for _, c := range chips {
+		highest = max(highest, c.number)
+	}
+	return highest
 }
 
 func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
@@ -101,6 +113,7 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 
 func (m *model) collect(text string) (attached, bool) {
 	var a attached
+	m.prunePastes()
 	for _, p := range m.pastes {
 		if p.image != nil && strings.Contains(text, p.label) {
 			a.chips = append(a.chips, p)
@@ -118,10 +131,16 @@ func (m *model) collect(text string) (attached, bool) {
 	}
 	for i, p := range found {
 		a.images = append(a.images, p.Image)
-		a.listed = append(a.listed, m.imageLabel(next+i, p.Image))
+		chip := m.imageChip(next+i, p.Image)
+		a.byPath = append(a.byPath, chip)
+		a.listed = append(a.listed, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			a.listed = append(a.listed, note)
 		}
+	}
+	a.last = highestNumber(a.chips)
+	if len(found) > 0 {
+		a.last = next + len(found) - 1
 	}
 	if err := m.cfg.Attach.Check(a.images); err != nil {
 		m.commitError(m.sanitize(err.Error()))

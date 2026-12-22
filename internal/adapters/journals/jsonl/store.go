@@ -770,6 +770,7 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 
 type historyPrompt struct {
 	at   time.Time
+	seq  int64
 	text string
 }
 
@@ -780,7 +781,7 @@ type historyJournal struct {
 	prompts      []historyPrompt
 }
 
-func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
+func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, error) {
 	if limit <= 0 {
 		return nil, nil, nil
 	}
@@ -806,16 +807,24 @@ func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
 	sort.Slice(journals, func(i, k int) bool {
 		return newerActivity(journals[i].lastActivity, journals[i].id, journals[k].lastActivity, journals[k].id)
 	})
-	var all []historyPrompt
+	type placed struct {
+		historyPrompt
+		session string
+	}
+	var all []placed
 	for _, j := range journals {
-		all = append(all, j.prompts...)
+		for _, p := range j.prompts {
+			all = append(all, placed{historyPrompt: p, session: j.id})
+		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
-	var out []string
+	var out []domain.PastPrompt
 	for _, p := range all {
-		if len(out) == 0 || out[len(out)-1] != p.text {
-			out = append(out, p.text)
+		if len(out) == 0 || out[len(out)-1].Text != p.text {
+			out = append(out, domain.PastPrompt{Text: p.text})
 		}
+		last := &out[len(out)-1]
+		last.Places = append(last.Places, domain.PromptPlace{Session: p.session, Seq: p.seq})
 	}
 	if len(out) > limit {
 		out = out[len(out)-limit:]
@@ -888,7 +897,7 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 			continue
 		}
 		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {
-			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: text})
 		}
 	}
 }

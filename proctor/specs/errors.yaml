@@ -569,3 +569,146 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
+  - id: err-41-key-in-a-stop-reason
+    name: "an answer that ends with a refusal whose explanation repeats the API key, or with an unknown stop reason that holds it, shows [redacted] in the key's place: on stderr, in JSON Lines and in the journal"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ${run.id} with proctor-dummy-key-not-a-secret"}},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"odd ${run.id} proctor-dummy-key-not-a-secret","stop_sequence":null},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41c","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ${run.id} with proctor-dummy-key-not-a-secret"}},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: jsonl, args: ["Stop with the key refused ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "declined ${run.id} with [redacted]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
+        save: { sid_refused: "$.stdout_json.records[0].session_id" }
+      - id: journal-refused
+        do: files.read
+        with: { root: state, path: "sessions/${sid_refused}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "declined ${run.id} with [redacted]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: odd
+        do: zest.run
+        with: { command: jsonl, args: ["Stop with the key odd ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": unexpected_stop }
+          contains: { $.stdout_text: "odd ${run.id} [redacted]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
+        save: { sid_odd: "$.stdout_json.records[0].session_id" }
+      - id: journal-odd
+        do: files.read
+        with: { root: state, path: "sessions/${sid_odd}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "odd ${run.id} [redacted]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: printed
+        do: zest.run
+        with: { command: print, args: ["Stop with the key printed ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5 }
+          contains: { $.stderr_text: "declined ${run.id} with [redacted]" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: err-42-key-in-an-openai-refusal
+    name: "with OpenAI, a refusal whose text repeats the API key shows [redacted] in the key's place, in JSON Lines and in the reason the journal keeps"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/err42-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err42-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err42-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","id":"msg_err42","role":"assistant","status":"completed","content":[{"type":"refusal","refusal":"declined ${run.id} with proctor-dummy-key-not-a-secret"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["err42-${run.id}", "Refuse with the key ${run.id}"], env: { ZEST_HOME: "${state}/err42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "declined ${run.id} with [redacted]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "err42-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["\"detail\":\"declined ${run.id} with [redacted]\"", "no tool ran: declined ${run.id} with [redacted]"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
