@@ -16,6 +16,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/acp"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
@@ -225,6 +226,8 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Models:       models,
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
+
+		TerminalCommand: tui.BuiltIn,
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
 	if err := agent.Serve(ctx); err != nil {

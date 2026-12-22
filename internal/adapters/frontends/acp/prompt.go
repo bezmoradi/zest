@@ -33,6 +33,11 @@ var localCommands = []availableCommand{
 	{Type: "command", Name: commandReview, Description: "Review this branch's change against main with several reviewers at once.", Input: &commandInput{Hint: "where the reviewers should start (optional)"}},
 }
 
+const (
+	waitsNotice    = "This message waits until the run that is active ends; if you cancel that run, send the message again."
+	terminalNotice = "/%s is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run zest --resume %s in a terminal."
+)
+
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 	ctx, cancel := context.WithCancel(a.ctx)
 	if !a.conn.track(id, cancel) {
@@ -207,6 +212,8 @@ func (s *sess) command(j *job) error {
 	if !ok {
 		if skill, arguments, found := s.host.Skills.Command(j.text); found {
 			j.skill, j.arguments = skill, arguments
+		} else if word := slashWord(j.text); s.a.cfg.TerminalCommand(word) {
+			s.notice("warning", fmt.Sprintf(terminalNotice, word, s.id))
 		}
 		return nil
 	}
@@ -234,16 +241,23 @@ func (s *sess) command(j *job) error {
 	return nil
 }
 
-func local(text string) (string, string, bool) {
+func slashWord(text string) string {
 	rest, ok := strings.CutPrefix(text, "/")
 	if !ok {
+		return ""
+	}
+	if end := strings.IndexFunc(rest, unicode.IsSpace); end >= 0 {
+		return rest[:end]
+	}
+	return rest
+}
+
+func local(text string) (string, string, bool) {
+	name := slashWord(text)
+	if name == "" {
 		return "", "", false
 	}
-	end := strings.IndexFunc(rest, unicode.IsSpace)
-	if end < 0 {
-		end = len(rest)
-	}
-	name, input := rest[:end], rest[end:]
+	input := text[len("/")+len(name):]
 	for _, c := range localCommands {
 		if c.Name == name {
 			return name, input, true

@@ -3491,3 +3491,208 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+  - id: acp-45-replay-order-and-names
+    name: "a replayed prompt with an image keeps its text before the image, and a replayed edit that was refused before approval keeps its title, kind and file, as they were live"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/a45-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/a45-${run.id}/f.txt", "one-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-4
+        do: files.read
+        with: { root: project, path: "a45-${run.id}/f.txt" }
+        expect:
+          contains: { $.text: "one-${run.id}" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "f.txt", "old_text": "absent", "new_text": "two"}}}}
+            - {"anthropic": {"text": "Failed ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a45-${run.id}/first.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Look for ${run.id}\"}, {\"type\": \"image\", \"mimeType\": \"image/png\", \"data\": \"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC\"}]}}}, {\"wait\": {\"id\": 3}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-7
+        do: files.read
+        with: { root: state, path: "a45-${run.id}/first.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: step-8
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a45-${run.id}/first.json", acp], env: { ZEST_HOME: "${state}/a45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          any: 
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: "Edit ${proj}/f.txt", params.update.kind: edit }
+        save: { sid: $.stdout_json.vars.sid }
+      - id: step-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a45-${run.id}/second.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\", \"replayFrom\": {\"type\": \"start\"}}}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"replay_complete\"}, \"as\": \"replayed\"}, {\"wait\": {\"id\": 2}}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-10
+        do: files.read
+        with: { root: state, path: "a45-${run.id}/second.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: step-11
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a45-${run.id}/second.json", acp], env: { ZEST_HOME: "${state}/a45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          any: 
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: user_message, "params.update.content[0].type": text, "params.update.content[0].text": "Look for ${run.id}", "params.update.content[1].type": image }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: "Edit ${proj}/f.txt", params.update.kind: edit, "params.update.locations[0].path": "${proj}/f.txt", params.update.status: failed }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+  - id: acp-46-link-shown-in-its-own-block
+    name: "the permission text for a read through a symbolic link shows the path it leads to in a code block that starts on its own line, so the reason after it isn't swallowed by the block"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/a46-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-3
+        do: zest.run
+        with: { command: fixture, args: ["path", "hostile/a46-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { out: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/a46-${run.id}/far.txt", "far-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: files.read
+        with: { root: hostile, path: "a46-${run.id}/far.txt" }
+        expect:
+          contains: { $.text: "far-${run.id}" }
+      - id: step-6
+        do: zest.run
+        with: { command: fixture, args: ["link", "project/a46-${run.id}/near.txt", "../../hostile/a46-${run.id}/far.txt"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-7
+        do: files.read
+        with: { root: project, path: "a46-${run.id}" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "read", "input": {"path": "near.txt"}}}}
+            - {"anthropic": {"text": "Read ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a46-${run.id}/s.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Read it for ${run.id}\"}]}}}, {\"wait\": {\"id\": 3}}, {\"answer\": {\"method\": \"session/request_permission\"}, \"choose\": \"reject_once\", \"as\": \"perm\"}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-10
+        do: files.read
+        with: { root: state, path: "a46-${run.id}/s.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: step-11
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a46-${run.id}/s.json", acp], env: { ZEST_HOME: "${state}/a46-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          contains: { $.stdout_json.got.perm.params.description: "\nIt is a link to:\n```\n${out}/far.txt\n```\nasks: outside the project" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+  - id: acp-47-undo-and-waiting-said
+    name: "a prompt that is a command of Zest's terminal session only, such as /undo, still goes to the model, with a notice that names where it works, and a prompt sent while a run is active gets a notice that it waits"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/a47-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer for ${run.id} arrives slowly.", stream: { pause: 300ms } } }
+            - {"anthropic": {"text": "Second ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a47-${run.id}/s.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First for ${run.id}\"}]}}}, {\"wait\": {\"id\": 3}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"/undo\"}]}}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle1\"}, {\"wait\": {\"id\": 4}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\", \"after\": \"idle1\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: files.read
+        with: { root: state, path: "a47-${run.id}/s.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: step-6
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a47-${run.id}/s.json", acp], env: { ZEST_HOME: "${state}/a47-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          contains: 
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "/undo is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run zest --resume " }
+            "$.stdout_json.messages[?@.params.update.severity=='info'].params.update.title": { some: "This message waits until the run that is active ends; if you cancel that run, send the message again." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }

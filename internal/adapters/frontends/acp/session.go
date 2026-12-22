@@ -150,29 +150,37 @@ func (s *sess) start() {
 }
 
 func (s *sess) enqueue(j *job) chan outcome {
-	wait := make(chan outcome, 1)
+	wait, behind := s.hold(j)
+	if behind {
+		s.notice("info", waitsNotice)
+	}
+	return wait
+}
+
+func (s *sess) hold(j *job) (wait chan outcome, behind bool) {
+	wait = make(chan outcome, 1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing {
 		wait <- outcome{err: sessionNotFound(s.id)}
-		return wait
+		return wait, false
 	}
 	if j.key != "" {
 		if id, ok := s.a.recallKey(s.id, j.key); ok {
 			wait <- outcome{messageID: id}
-			return wait
+			return wait, false
 		}
 		for _, other := range append([]*job{s.current}, s.queue...) {
 			if other != nil && other.key == j.key && !other.inserted {
 				other.waiters = append(other.waiters, wait)
-				return wait
+				return wait, false
 			}
 		}
 	}
 	j.waiters = append(j.waiters, wait)
 	s.queue = append(s.queue, j)
 	s.wake.Signal()
-	return wait
+	return wait, s.current != nil
 }
 
 func (s *sess) withdraw(wait chan outcome) {

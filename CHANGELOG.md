@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- In an editor, a prompt such as `/undo`, which only a terminal session carries out, gets a notice that says so, and a message sent during a run gets one that it waits. A replayed prompt keeps its text before its image, and a replayed edit that was refused keeps its file's name. The reason for a permission request no longer disappears into the code block of a link's path. [acp.md](docs/reference/acp.md) says what an editor started from the Dock lacks, and to save your files first.
 - A resumed session whose command tool changed since it started, in its command, description or inputs, says so, and the tool's next call asks, also under autopilot; before, the model started a new command by its old description without a word. Tools that are gone since are named in one notice.
 - A skill's file named `skill.md` is skipped with a notice on macOS too, where it worked by accident and then failed on Linux, and a `SKILL.md` over 64 KiB is named at the start, since the model gets only its first 64 KiB. When yours and the project's skill share a name, the `loaded skill` line says that yours ran; `/skills` shows the project's folder by its full path; and without `bash`, as in read-only mode, the model is told to leave a skill's scripts to you.
 - An `AGENTS.md` or skill file you have no permission to read is reported in plain words.
