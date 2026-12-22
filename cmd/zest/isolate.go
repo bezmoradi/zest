@@ -22,7 +22,7 @@ const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and /undo takes back only changes to files git doesn't ignore, so commit or stash first."
 	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
-	worktreeNotice      = "this folder is a linked git worktree of a repository outside it, which commands under --isolate can't see, so every git command they run fails."
+	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so every git command they run fails."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
 
@@ -73,7 +73,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	}
 	sh.runner = runner
 	sh.container, sh.containerHost = runner, host
-	if sh.linkedWorktree, err = runner.LinkedWorktree(); err != nil {
+	if sh.outsideRepo, err = runner.OutsideRepository(); err != nil {
 		sh.release()
 		return shell{}, fmt.Errorf(isolateRefusal, err)
 	}
@@ -144,13 +144,13 @@ func sharedFolders(getenv func(string) string) []string {
 	return out
 }
 
-func (sh shell) isolateNotices() []string {
+func (sh shell) isolateNotices(sanitizer contracts.Sanitizer) []string {
 	if sh.container == nil {
 		return nil
 	}
 	notices := []string{fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String(), sh.container.Image())}
-	if sh.linkedWorktree {
-		notices = append(notices, worktreeNotice)
+	if sh.outsideRepo != "" {
+		notices = append(notices, fmt.Sprintf(outsideRepoFormat, sanitizer.Reveal(sh.outsideRepo)))
 	}
 	return notices
 }

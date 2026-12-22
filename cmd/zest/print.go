@@ -175,7 +175,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return isolateExit(err), err
 	}
-	for _, text := range shell.isolateNotices() {
+	for _, text := range shell.isolateNotices(sanitizer) {
 		if err := printNotice(stderr, text); err != nil {
 			shell.release()
 			return agentdomain.ExitError, err

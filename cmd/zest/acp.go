@@ -605,7 +605,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 		entries = loaded.Entries
 	}
-	notices := slices.Concat(w.shell.isolateNotices(), h.startNotices)
+	notices := slices.Concat(w.shell.isolateNotices(h.sanitizer), h.startNotices)
 	for _, text := range hookNotices(h.cfg, w.Header.Root, w.shell.isolated) {
 		notices = append(notices, h.sanitizer.Sanitize(text))
 	}

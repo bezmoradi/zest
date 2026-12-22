@@ -415,20 +415,34 @@ func (r *Runner) announcePull(ctx context.Context) error {
 	return r.cfg.Pulling(filepath.Base(r.rt.Path), r.cfg.Image)
 }
 
-func (r *Runner) LinkedWorktree() (bool, error) {
-	dotGit := filepath.Join(r.root, ".git")
-	if mode, ok := r.gits[dotGit]; !ok || !mode.IsRegular() {
-		return false, nil
+func (r *Runner) OutsideRepository() (string, error) {
+	for dir := r.root; ; dir = filepath.Dir(dir) {
+		dotGit := filepath.Join(dir, ".git")
+		info, err := os.Stat(dotGit)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return "", fmt.Errorf("checking %s, which may be the repository the project is in: %w", dotGit, err)
+		case info.Mode().IsRegular():
+			gitdir, named, err := gitdirIn(dotGit)
+			if err != nil || !named {
+				return "", err
+			}
+			real, ok := contain.RealPath(gitdir)
+			if ok && contain.Within(r.root, real) {
+				return "", nil
+			}
+			return filepath.Clean(gitdir), nil
+		case looksLikeGitDir(dotGit):
+			if dir == r.root {
+				return "", nil
+			}
+			return dotGit, nil
+		}
+		if filepath.Dir(dir) == dir {
+			return "", nil
+		}
 	}
-	dir, named, err := gitdirIn(dotGit)
-	if err != nil || !named {
-		return false, err
-	}
-	real, ok := contain.RealPath(dir)
-	if !ok {
-		real = dir
-	}
-	return !contain.Within(r.root, real), nil
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {

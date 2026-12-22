@@ -216,7 +216,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		notices = append(notices, cleanNotice)
 	}
 	notices = append(notices, extensions.notices...)
-	notices = append(notices, firstShell.isolateNotices()...)
+	notices = append(notices, firstShell.isolateNotices(sanitizer)...)
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
 	}

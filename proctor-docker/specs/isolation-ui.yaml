@@ -128,7 +128,7 @@ scenarios:
         with: { command: isolate-at, args: ["iui03-${run.id}", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: this folder is a linked git worktree of a repository outside it, which commands under --isolate can't see, so every git command they run fails.\n" }
+          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under --isolate can't see, so every git command they run fails.\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -205,3 +205,112 @@ scenarios:
         expect:
           contains: { $.text: ["--isolate is on: ", "› "] }
           excludes: { $.text: ["reach anything your account can", "under --isolate only commands run in a container"] }
+  - id: iui-05-outside-repository-told
+    name: "under --isolate a project that is a git submodule, and one that is a subfolder of a repository, start with a notice that names the repository outside the project folder, and a project that holds its own repository starts without one"
+    steps:
+      - id: submodule
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-m/.git", "gitdir: ../.git/modules/m-${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: submodule-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-m/.git" }
+        expect:
+          equal: { $.text: "gitdir: ../.git/modules/m-${run.id}\n" }
+      - id: outer-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/HEAD", "ref: refs/heads/${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-head-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/HEAD" }
+        expect:
+          equal: { $.text: "ref: refs/heads/${run.id}\n" }
+      - id: outer-objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/objects/info/packs", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-objects-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/objects/info/packs" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: outer-refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-sub/.git/refs/heads/${run.id}", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: outer-refs-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-sub/.git/refs/heads/${run.id}" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: own-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/HEAD", "ref: refs/heads/${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-head-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/HEAD" }
+        expect:
+          equal: { $.text: "ref: refs/heads/${run.id}\n" }
+      - id: own-objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/objects/info/packs", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-objects-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/objects/info/packs" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: own-refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui05-${run.id}-plain/.git/refs/heads/${run.id}", "${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own-refs-written
+        do: files.read
+        with: { root: hostile, path: "iui05-${run.id}-plain/.git/refs/heads/${run.id}" }
+        expect:
+          equal: { $.text: "${run.id}\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: in-submodule
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-m", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under --isolate can't see, so every git command they run fails\\.\\n.*" }
+      - id: in-subfolder
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-sub", "sub", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under --isolate can't see, so every git command they run fails\\.\\n.*" }
+      - id: in-own
+        do: zest.run
+        with: { command: isolate-at, args: ["iui05-${run.id}-plain", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "--isolate is on: " }
+          excludes: { $.stderr_text: "git repository is outside it" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
