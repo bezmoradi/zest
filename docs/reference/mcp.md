@@ -108,11 +108,11 @@ What makes a value a credential:
 | Where it stands | It is a credential when |
 |---|---|
 | A sign-in | always: the access and refresh tokens, the client secret, the sign-in's code and verifier. The client ID is public. |
-| A parameter of the `url`, or a header | the last word of its name is `cookie`, `key`, `apikey`, `token`, `secret`, `password`, `passwd`, `pwd`, `passphrase`, `auth`, `authorization`, `authentication`, `jwt`, `bearer`, `credential`, `sig` or `signature`, or the plural of one except `tokens`, or its whole name is `code`. Words end at `-`, `_`, `.` and before a capital that follows a small letter, and letter case doesn't matter: `api_key`, `accessToken`, `X-Auth-Token` and `API_KEYS` count, `author`, `max_tokens`, `authType` and `country_code` don't. |
+| A parameter of the `url`, or a header | the last word of its name is `cookie`, `key`, `apikey`, `token`, `secret`, `password`, `passwd`, `pwd`, `pass`, `passcode`, `passphrase`, `pat`, `auth`, `authorization`, `authentication`, `jwt`, `bearer`, `assertion`, `credential`, `sig` or `signature`, or ends in `token`, `secret`, `password`, `apikey` or `accesskey`; or it is the plural of one of these, except a word that ends in `tokens`, which is nearly always a count; or its whole name is `code`. Words end at any sign that is neither a letter nor a digit and before a capital that follows a small letter, digits and signs at the end of the name don't count, and letter case doesn't matter: `api_key`, `accessToken`, `authtoken`, `X-Auth-Token`, `api_key_2`, `key[]` and `API_KEYS` count, `author`, `monkey`, `max_tokens`, `authType` and `country_code` don't. |
 | A part of such a header | it is a value of a `Cookie`; it follows the scheme of an `Authorization` header, or `Bearer`, `Basic`, `Token` or `ApiKey` in another one; it is a value in a list such as `Token token=…`; or it is the password of a `Basic` header, or the user name when the password is empty or ordinary by the next row. |
 | Any of these | never when it has 1 to 3 characters, counted without percent escapes, or is `true`, `false`, `none`, `null`, `oauth`, `oauth2`, `bearer` or `basic` in any letter case: such a value is ordinary, so `?auth=oauth` hides no `oauth` in a normal result. |
 
-The name decides, so `sort_key` and `project_key` count as credentials, and a key under a name that doesn't say so, such as `?k=…`, doesn't.
+The name decides, so `sort_key` and `project_key` count as credentials, and a key under a name that doesn't say so, such as `?k=…` or `?secretkey=…`, whose `key` is joined to the word before it, doesn't.
 
 How they are found:
 

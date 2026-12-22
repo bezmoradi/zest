@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -16,24 +17,31 @@ const (
 
 var (
 	credentialWords = []string{
-		"cookie", "key", "apikey", "token", "secret", "password", "passwd", "pwd", "passphrase",
-		"auth", "authorization", "authentication", "jwt", "bearer", "credential", "sig", "signature",
+		"cookie", "key", "apikey", "token", "secret", "password", "passwd", "pwd", "pass", "passcode", "passphrase", "pat",
+		"auth", "authorization", "authentication", "jwt", "bearer", "assertion", "credential", "sig", "signature",
 	}
-	commonValues = []string{"true", "false", "none", "null", "oauth", "oauth2", "bearer", "basic"}
-	keySchemes   = []string{"bearer", "basic", "token", "apikey"}
-	nameBreak    = regexp.MustCompile(`[-_.]+|(\p{Ll})(\p{Lu})`)
+	credentialEndings = []string{"token", "secret", "password", "apikey", "accesskey"}
+	commonValues      = []string{"true", "false", "none", "null", "oauth", "oauth2", "bearer", "basic"}
+	keySchemes        = []string{"bearer", "basic", "token", "apikey"}
+	nameBreak         = regexp.MustCompile(`[^\p{L}\p{N}]+|(\p{Ll})(\p{Lu})`)
 )
 
 func namesCredential(name string) bool {
 	if strings.EqualFold(name, wholeNameOnly) {
 		return true
 	}
-	words := strings.Fields(nameBreak.ReplaceAllString(name, "$1 $2"))
+	unnumbered := strings.TrimRightFunc(name, func(r rune) bool { return !unicode.IsLetter(r) })
+	words := strings.Fields(nameBreak.ReplaceAllString(unnumbered, "$1 $2"))
 	if len(words) == 0 {
 		return false
 	}
 	last := strings.ToLower(words[len(words)-1])
-	return last != countedTokens && slices.Contains(credentialWords, strings.TrimSuffix(last, "s"))
+	if strings.HasSuffix(last, countedTokens) {
+		return false
+	}
+	single := strings.TrimSuffix(last, "s")
+	return slices.Contains(credentialWords, last) || slices.Contains(credentialWords, single) ||
+		slices.ContainsFunc(credentialEndings, func(ending string) bool { return strings.HasSuffix(single, ending) })
 }
 
 func ordinaryValue(decoded string) bool {

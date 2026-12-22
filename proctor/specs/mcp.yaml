@@ -2719,6 +2719,59 @@ scenarios:
         with: { root: state, path: "mcp56-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call repeat {"how":"text"}'] } }
 
+  - id: mcp-66-joined-and-numbered-names
+    name: "a parameter of the address is a credential also when its name joins a word such as token, secret, password, apikey or accesskey to the word before it, ends in a number or in brackets, splits at another sign such as a colon, or ends in assertion, pat, pass or passcode; a name that ends in tokens or in a joined key, such as maxtokens or monkey, stays ordinary"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp66-${run.id}/fake.log", "--open", "--repeat"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp66-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?authtoken=kept00secret&x-authtoken=kept01secret&AUTHTOKEN=kept02secret&accesstoken=kept03secret&APIToken=kept04secret&APISecret=kept05secret&hapikey=kept06secret&accesskey=kept07secret&dbpassword=kept08secret&access_token1=kept09secret&api_key_2=kept10secret&apiKey2=kept11secret&token2=kept12secret&authtoken3=kept13secret&api:key=kept14secret&key[]=kept15secret&key[1]=kept16secret&saml_assertion=kept17secret&pat=kept18secret&pass=kept19secret&passcode=kept20secret&maxtokens=open00value&MAXTOKENS=open01value&authtokens=open02value&max_tokens_2=open03value&monkey=open04value&hotkey2=open05value&secretkey=open06value&password_hash=open07value&code2=open08value&bypass=open09value&author2=open10value"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__repeat, arguments: { how: text } } } } }
+            - { anthropic: { text: "Joined names for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--autopilot", "Joined names for ${run.id}"], env: { ZEST_HOME: "${state}/mcp66-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Joined names for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[-1].content[0].content": "asked for /mcp?authtoken=…&x-authtoken=…&AUTHTOKEN=…&accesstoken=…&APIToken=…&APISecret=…&hapikey=…&accesskey=…&dbpassword=…&access_token1=…&api_key_2=…&apiKey2=…&token2=…&authtoken3=…&api:key=…&key[]=…&key[1]=…&saml_assertion=…&pat=…&pass=…&passcode=…&maxtokens=open00value&MAXTOKENS=open01value&authtokens=open02value&max_tokens_2=open03value&monkey=open04value&hotkey2=open05value&secretkey=open06value&password_hash=open07value&code2=open08value&bypass=open09value&author2=open10value"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp66-${run.id}/fake.log" }
+        expect: { contains: { $.text: ['call repeat {"how":"text"}'] } }
+
   - id: mcp-57-ordinary-values
     name: "a value of 1 to 3 characters, counted without its percent escapes, and a common setting such as oauth, true or none are no credential even when the parameter's name says so: a tool whose name holds one is offered and a normal result keeps them, while a reported error shows … for them"
     steps:
