@@ -190,6 +190,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
+	sessions.providerTables = make(map[string]map[string]any, len(providerWirings))
+	maps.Copy(sessions.providerTables, cfg.User.Providers)
 	firstShell, _, err := sessions.shellFor(root)
 	if err != nil {
 		return isolateExit(err), err
@@ -271,7 +273,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Effort:        effortSwitch(provider),
 		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
 			return updateZest(ctx, os.Getenv, notify, progress)
-		},		Attach:        attach,
+		},
+		Attach:        attach,
 		Notify:        notifier(cfg.Notify),
 		Notifier:      notifier,
 		Shells:        uiShellsFor(sessions),
@@ -366,29 +369,30 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 }
 
 type uiSessions struct {
-	ctx        context.Context
-	cfg        configs.Config
-	extensions startedExtensions
-	auto       bool
-	readOnly   bool
-	clean      bool
-	cwd        string
-	store      *jsonl.Store
-	lifecycle  sessionports.Sessions
-	core       *agentservices.Sessions
-	kills      *killSwitch
-	sanitizer  contracts.Sanitizer
-	chooser    sessionports.RecoveryChooser
-	allowlist  *userConfig
-	prompter   permissionports.Prompter
-	asker      agentports.Questioner
-	sink       agentports.EventSink
-	logger     contracts.Logger
-	modelFlag  string
-	mcp        *uiMCP
-	provider   conversationports.Provider
-	configFile string
-	configPath string
+	ctx            context.Context
+	cfg            configs.Config
+	extensions     startedExtensions
+	auto           bool
+	readOnly       bool
+	clean          bool
+	cwd            string
+	store          *jsonl.Store
+	lifecycle      sessionports.Sessions
+	core           *agentservices.Sessions
+	kills          *killSwitch
+	sanitizer      contracts.Sanitizer
+	chooser        sessionports.RecoveryChooser
+	allowlist      *userConfig
+	prompter       permissionports.Prompter
+	asker          agentports.Questioner
+	sink           agentports.EventSink
+	logger         contracts.Logger
+	modelFlag      string
+	mcp            *uiMCP
+	provider       conversationports.Provider
+	configFile     string
+	providerTables map[string]map[string]any
+	configPath     string
 
 	mu               sync.Mutex
 	first            *sessionports.Opened

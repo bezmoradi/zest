@@ -1070,3 +1070,348 @@ scenarios:
         with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, "$.entries[0].status": 429 }
+
+  - id: kn-15-wrong-values-say-what-is-allowed
+    name: a value of the wrong type is shown as the file has it, a choice key lists its choices also for a value of the wrong type or an empty one, and an empty base_url or one with an impossible port is refused by zest config check and zest config set, which writes nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: retries-text
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-retries-text-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = \"5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: retries-text-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-retries-text-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\nmax_retries = \"5\"\n" } }
+      - id: check-retries-text
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-retries-text-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.anthropic.max_retries must be a whole number of retries from 0 (no retry) to 10, got \"5\"\n"] }
+      - id: retries-float
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-retries-float-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nmax_retries = 5.0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: retries-float-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-retries-float-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\nmax_retries = 5.0\n" } }
+      - id: check-retries-float
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-retries-float-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.openai.max_retries must be a whole number of retries from 0 (no retry) to 10, got 5.0\n"] }
+      - id: notify
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-notify-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nnotify = 5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notify-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-notify-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\nnotify = 5\n" } }
+      - id: check-notify
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-notify-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.notify must be a string, got 5: write \"auto\", \"bell\" or \"off\"\n"] }
+      - id: context
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-context-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncontext_usage = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: context-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-context-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\ncontext_usage = true\n" } }
+      - id: check-context
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-context-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["ui.context_usage must be a string, got true: write \"auto\", \"always\" or \"off\"\n"] }
+      - id: source-empty
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-source-empty-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-empty-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-source-empty-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"\"\n" } }
+      - id: check-source-empty
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-source-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.anthropic.key_source must be \"file\", \"env\" or \"keychain\", got \"\"\n"] }
+      - id: source-number
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-source-number-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nkey_source = 5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-number-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-source-number-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\nkey_source = 5\n" } }
+      - id: check-source-number
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-source-number-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.openai.key_source must be a string, got 5: write \"file\", \"env\" or \"keychain\"\n"] }
+      - id: url-empty
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-url-empty-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: url-empty-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-url-empty-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"\"\n" } }
+      - id: check-url-empty
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-url-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.anthropic.base_url is not usable: it is empty; leave the key out for the provider's own address\n"] }
+      - id: url-port
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-url-port-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nbase_url = \"https://localhost:99999/v1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: url-port-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-url-port-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\nbase_url = \"https://localhost:99999/v1\"\n" } }
+      - id: check-url-port
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-url-port-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.openai.base_url is not usable: 99999 isn't a port, which is 1 to 65535\n"] }
+      - id: url-port-zero
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-url-port-zero-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"https://localhost:0\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: url-port-zero-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-url-port-zero-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"https://localhost:0\"\n" } }
+      - id: check-url-port-zero
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-url-port-zero-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["provider.anthropic.base_url is not usable: 0 isn't a port, which is 1 to 65535\n"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn15-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/kn15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-empty
+        do: zest.run
+        with: { command: config-set, args: ["provider.anthropic.base_url", ""], env: { ZEST_HOME: "${state}/cfg/kn15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["it is empty; leave the key out", "nothing was written"] }
+      - id: set-port
+        do: zest.run
+        with: { command: config-set, args: ["provider.anthropic.base_url", "https://localhost:99999"], env: { ZEST_HOME: "${state}/cfg/kn15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["99999 isn't a port, which is 1 to 65535", "nothing was written"] }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "cfg/kn15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+
+
+  - id: kn-16-key-from-a-named-variable
+    name: provider.anthropic.api_key_env makes Zest read the key from the variable it names, also when ANTHROPIC_API_KEY is set, and say which one it used
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn16-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\napi_key_env = \"MY_ZEST_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/kn16-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\napi_key_env = \"MY_ZEST_KEY\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered with the named variable ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-env, args: ["MY_ZEST_KEY=proctor-dummy-key-not-a-secret", "ZEST_HOME=${state}/cfg/kn16-${run.id}", "Answer ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered with the named variable ${run.id}.\n" }
+          contains: { $.stderr_text: ["using the key from $MY_ZEST_KEY"] }
+          excludes: { $.stderr_text: ["$ANTHROPIC_API_KEY"] }
+      - id: unset
+        do: zest.run
+        with: { command: print-env, args: ["MY_ZEST_KEY=", "ZEST_HOME=${state}/cfg/kn16-${run.id}", "Never sent ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["MY_ZEST_KEY"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: kn-17-openai-address-and-key-source
+    name: provider.openai.base_url is where Zest sends the request when no variable overrides it, and provider.openai.key_source picks the key file or the variable
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: key
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn17-${run.id}/openai-api-key", "proctor-dummy-key-not-a-secret\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-written
+        do: files.read
+        with: { root: state, path: "cfg/kn17-${run.id}/openai-api-key" }
+        expect: { equal: { $.type: file, $.text: "proctor-dummy-key-not-a-secret\n" } }
+      - id: key-mode
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/cfg/kn17-${run.id}/openai-api-key", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-private
+        do: files.tree
+        with: { root: state, path: "cfg/kn17-${run.id}" }
+        expect: { equal: { "$.entries[0].mode": "0600" } }
+      - id: config-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn17-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:1/v1\"\nmax_retries = 0\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-file-written
+        do: files.read
+        with: { root: state, path: "cfg/kn17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:1/v1\"\nmax_retries = 0\nkey_source = \"file\"\n" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: from-file
+        do: zest.run
+        with: { command: print-env, args: ["OPENAI_BASE_URL=", "ZEST_HOME=${state}/cfg/kn17-${run.id}", "Ask ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["using the API endpoint http://127.0.0.1:1/v1 (from the config file)", "nothing accepted the connection at 127.0.0.1:1"] }
+      - id: config-env
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn17-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:1/v1\"\nmax_retries = 0\nkey_source = \"env\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-env-written
+        do: files.read
+        with: { root: state, path: "cfg/kn17-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nbase_url = \"http://127.0.0.1:1/v1\"\nmax_retries = 0\nkey_source = \"env\"\n" } }
+      - id: from-env
+        do: zest.run
+        with: { command: print-env, args: ["OPENAI_BASE_URL=", "ZEST_HOME=${state}/cfg/kn17-${run.id}", "Never sent ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["OPENAI_API_KEY"] }
+          excludes: { $.stderr_text: ["nothing accepted"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: kn-18-prompt-history-count
+    name: ui.prompt_history sets how many earlier prompts Up recalls, as 2 recalls the two newest of four saved ones and no older
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kn18-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nprompt_history = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/kn18-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\nprompt_history = 2\n" } }
+      - id: saved
+        do: zest.run
+        with: { command: fixture, args: ["sessions", "zest-home/keys/kn18-${run.id}/sessions", "4"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved-written
+        do: files.read
+        with: { root: state, path: "keys/kn18-${run.id}/sessions/kn18-${run.id}-4.jsonl" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Startup prompt 4 of" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "kn18-${run.id}", "100", "40", "kn18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: one
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: newest
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn18-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Startup prompt 4 of"] }
+      - id: two
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn18-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Startup prompt 3 of"] }
+      - id: more
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "kn18-${run.id}", "Up", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark-end
+        do: zest.run
+        with: { command: tmux, args: ["type", "kn18-${run.id}", "Z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-older
+        do: zest.run
+        with: { command: tmux-screen, args: ["kn18-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Startup prompt 3 of"] }
+          excludes: { $.stdout_text: ["Startup prompt 2 of", "Startup prompt 1 of"] }

@@ -120,18 +120,17 @@ type liveRender struct {
 }
 
 type model struct {
-	cfg           Config
-	pasted        time.Time
-	typed         []byte
-	shownView     *tea.View
-	sessions      Sessions
-	parent        context.Context
-	session       Session
-	next          string
-	sessionOnly   map[settingKind]string
-	limitOverride string
-	providerNext  string
-	home          string
+	cfg          Config
+	pasted       time.Time
+	typed        []byte
+	shownView    *tea.View
+	sessions     Sessions
+	parent       context.Context
+	session      Session
+	next         string
+	sessionOnly  map[settingKind]string
+	providerNext string
+	home         string
 
 	width, height   int
 	narrowWidth     int

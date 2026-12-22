@@ -128,13 +128,25 @@ func (s shell) stopBackground() error {
 	return nil
 }
 
+func unusableShell(err error) error {
+	return fmt.Errorf("%s: %w; Zest runs commands with bash: install it, or name one with zest config set %s <path>", shellKey, err, shellKey)
+}
+
+func checkShell(ctx context.Context, executable string) error {
+	runner := local.New(local.Config{Executable: executable})
+	if err := runner.CheckBash(ctx); err != nil {
+		return unusableShell(err)
+	}
+	return nil
+}
+
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch, logger contracts.Logger) (shell, error) {
 	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
 	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {
 		forget()
-		return shell{}, fmt.Errorf("finding the shell: %w", err)
+		return shell{}, unusableShell(err)
 	}
 	return shell{runner: runner, info: info, host: runner, forget: []func(){forget}}, nil
 }

@@ -384,7 +384,7 @@ func (m *model) costAndLimit() string {
 	if m.cfg.Settings == nil {
 		return cost
 	}
-	return cost + separator + m.readLimit()
+	return cost + separator + m.limitAndFile()
 }
 
 func (m *model) modelCommand(args []string) {
