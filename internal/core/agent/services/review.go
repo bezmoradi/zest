@@ -21,6 +21,7 @@ var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
 	rn           *run
+	change       domain.ReviewChange
 	focus        string
 	ctx          context.Context
 	stopAll      context.CancelFunc
@@ -133,7 +134,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
 	rv := &reviewRun{
-		rn: rn, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
+		rn: rn, change: change, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
 		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
 		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
 	}
@@ -489,7 +490,7 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 		if outcome == domain.ReviewAtLimit {
 			heading = "# Review stopped at the run's spending limit\n"
 		}
-		p, err := rv.save(heading + sanitizer.Prose(domain.ReviewRowsList(rv.rows())+domain.ReviewAppendix(done)))
+		p, err := rv.save(heading + rv.change.LeftOutLine(sanitizer.RevealLine) + sanitizer.Prose(domain.ReviewRowsList(rv.rows())+domain.ReviewAppendix(done)))
 		if err != nil {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the finished reports: " + err.Error()}
 		}

@@ -184,6 +184,14 @@ func (c ReviewChange) LeftOut(show func(string) string) string {
 	return strings.Join(groups, ", ")
 }
 
+func (c ReviewChange) LeftOutLine(show func(string) string) string {
+	left := c.LeftOut(show)
+	if left == "" {
+		return ""
+	}
+	return "\nLeft out of the diff the reviewers got: " + left + ".\n"
+}
+
 func (c ReviewChange) What() string {
 	switch {
 	case c.Uncommitted:

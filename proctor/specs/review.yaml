@@ -3279,7 +3279,7 @@ scenarios:
           equal: { $.count: 1 }
 
   - id: rv-17-ctrl-c-saves-finished
-    name: Ctrl+C during /review stops every reviewer and makes no new model request, saves the reports of the reviewers that had finished to the session's reviews folder and names the file, and sends nothing to the model
+    name: Ctrl+C during /review stops every reviewer and makes no new model request, saves the reports of the reviewers that had finished to the session's reviews folder and names the file, which says what the diff left out, and sends nothing to the model
     steps:
       - id: init
         do: zest.run
@@ -3300,6 +3300,10 @@ scenarios:
       - id: change-1
         do: zest.run
         with: { command: fixture, args: [write, "project/rv17-${run.id}/notes.txt", "Plain notes rv17 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv17-${run.id}/.env.rv17", "secret-of-${run.id}\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: repo-there
         do: files.read
@@ -3393,7 +3397,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "reviews/${review}" }
         expect:
-          contains: { $.text: ["# Review stopped by you\n\nWhen it stopped:\n\n- adversarial: 1 finding\n- security: stopped by you\n", "## adversarial\n\nReport of the adversarial reviewer rv17 ${run.id}, finished before the stop."] }
+          contains: { $.text: ["# Review stopped by you\n\nLeft out of the diff the reviewers got: 1 file whose name looks secret (.env.rv17).\n\nWhen it stopped:\n\n- adversarial: 1 finding\n- security: stopped by you\n", "## adversarial\n\nReport of the adversarial reviewer rv17 ${run.id}, finished before the stop."] }
           excludes: { $.text: ["never arrives", "## security"] }
 
   - id: rv-18-ctrl-c-stops-all-none-finished
