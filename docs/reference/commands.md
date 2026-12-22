@@ -439,6 +439,8 @@ SIGINT, SIGTERM and SIGHUP stop the run as Ctrl+C does; a second one stops the c
 
 Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
 
+A process a `bash` call leaves running with `&`, also under `nohup`, is stopped when the call's command ends, so a dev server has to run as a [background command](background-shells.md).
+
 | Variable | Value | Why |
 |---|---|---|
 | `AGENT` | `zest` | A script can tell that an agent runs it, and which one |

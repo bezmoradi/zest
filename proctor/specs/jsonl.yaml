@@ -472,7 +472,7 @@ tables:
       - [jsl-01-finished, finished, "echo done", 50, tool_use, 0, finished, 2]
       - [jsl-01-unexpected-stop, unexpected-stop, "echo never", 50, end_turn, 1, unexpected_stop, 1]
       - [jsl-01-unfinished-context, unfinished-context, "echo never", 50, model_context_window_exceeded, 5, context_limit, 1]
-      - [jsl-01-not-approved, not-approved, "sudo -n true", 50, tool_use, 3, finished, 2]
+      - [jsl-01-not-approved, not-approved, "git push --dry-run", 50, tool_use, 3, finished, 2]
       - [jsl-01-limit, limit, "echo one", 1, tool_use, 4, limit, 2]
       - [jsl-01-refused, refused, "echo never", 50, refusal, 5, refused, 1]
       - [jsl-01-ctrl-c, ctrl-c, "kill -INT $PPID; sleep 20", 50, tool_use, 130, cancelled, 1]

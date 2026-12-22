@@ -280,7 +280,6 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-loop:
           program: /bin/sh
@@ -288,7 +287,7 @@ drivers:
             - -c
             - >-
               set -u;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-loop: not a name in the project: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-loop: not a name in the project: $1" >&2; exit 64;; esac;
               while read -r file; do zest --print "Summarize $file"; echo "zest-exit=$?"; done <"$1"
             - print-loop
           kind: act
@@ -308,8 +307,8 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-commit: not a plain name: $1" >&2; exit 64;; esac;
-              export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-commit: not a plain name: $1" >&2; exit 64;; esac;
+              export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
               r="$PWD/../zest-home/$1"; git init -q "$r"; cd "$r"; echo changed >file; git add file; rc=0;
               git commit -q -m "$(git diff --cached | { c=0; zest --print "$2" || c=$?; echo "$c" >.git/zest-exit; })" || rc=$?;
               echo "zest-exit=$(cat .git/zest-exit)"; echo "commit-exit=$rc"; git log --all --format="subject=%s"
@@ -331,7 +330,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
               z=$(command -v zest); h="$PWD/$1"; k="$h/.config/zest"; if [ "$(uname -s)" = Darwin ]; then k="$h/.zest"; fi;
               mkdir -p "$k" "$h/work"; echo proctor-dummy-key-not-a-secret >"$k/api-key"; cd "$h/work";
               exec env -i GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM" HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
@@ -343,8 +342,6 @@ drivers:
           timeout: 60s
           env: [ZEST_RELEASES_URL]
           fixed_env:
-            HOME: "${instance.dir}/run/home"
-            ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-read-only-home:
           program: /bin/sh
@@ -364,7 +361,6 @@ drivers:
           env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         scratch-home:
           program: /bin/sh
@@ -392,7 +388,6 @@ drivers:
           timeout: 60s
           env: [ZEST_RELEASES_URL]
           fixed_env:
-            HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         update-broken:
           program: /bin/sh
@@ -400,7 +395,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-broken: not a plain name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-broken: not a plain name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               exec zest-split-proxy --archive "$2" -- "$UPDATE_DIRS/$1/zest" update
             - update-broken
@@ -424,8 +419,8 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $1" >&2; exit 64;; esac;
-              case $2 in '' | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $2" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $1" >&2; exit 64;; esac;
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-on-path: not a plain name: $2" >&2; exit 64;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               PATH="$UPDATE_DIRS/$1:$UPDATE_DIRS/$2:$PATH"; export PATH; exec zest update
             - update-on-path
@@ -447,7 +442,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-continue: not a plain name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-continue: not a plain name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
               exec "$UPDATE_DIRS/$1/zest" --print --continue "$2"
             - update-continue
@@ -755,7 +750,7 @@ drivers:
             - >-
               set -u;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-auto-sh-at: not a folder name: $name" >&2; exit 64;; esac;
               mkdir -p "$name" && cd "$name" || exit 65;
               zest --print --autopilot "$1"; echo zest-exit=$?
             - print-auto-sh-at
@@ -944,7 +939,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "ui-continue-at: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               cmd="stty cols 200 rows 50; exec zest --continue"; i=0;
               for a in "$@"; do i=$((i + 1)); eval "UI_A$i=\$a; export UI_A$i"; cmd="$cmd \"\$UI_A$i\""; done;
@@ -1136,7 +1131,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-ui: not a home name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-ui: not a home name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
               mkdir -p "$ZEST_HOME";
               cmd="stty cols 200 rows 50; exec zest";
@@ -1164,7 +1159,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-ui: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-ui: not a folder name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
               mkdir -p "$ZEST_HOME";
               z="$UPDATE_DIRS/$1/zest"; export z;
@@ -1194,7 +1189,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-print: not a home name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-print: not a home name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; shift;
               mkdir -p "$ZEST_HOME";
               exec zest --print "$@"
@@ -1216,7 +1211,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-file: not a home name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-file: not a home name: $1" >&2; exit 2;; esac;
               home="$RELEASE_HOMES/$1"; mkdir -p "$home";
               case $2 in
               stamp) printf '%s\n' "$3" >"$home/release-check";;
@@ -1238,7 +1233,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-copy: not a folder name: $1" >&2; exit 2;; esac;
               d="$UPDATE_DIRS/$1"; mkdir -p "$d";
               case $2 in
               plain) cp "$(command -v zest)" "$d/zest"; chmod 700 "$d/zest";;
@@ -1261,7 +1256,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-from: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-from: not a folder name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               d="$UPDATE_DIRS/$1";
               ZEST_RELEASES_URL=$2; export ZEST_RELEASES_URL;
@@ -1285,7 +1280,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update: not a folder name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               d="$UPDATE_DIRS/$1";
               case $2 in
@@ -1312,7 +1307,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-source: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-source: not a folder name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               scheme=$${ZEST_RELEASES_URL%%://*}; rest=$${ZEST_RELEASES_URL#*://};
               case $2 in
@@ -1339,7 +1334,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-version: not a folder name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "update-version: not a folder name: $1" >&2; exit 2;; esac;
               exec "$UPDATE_DIRS/$1/zest" version
             - zest-update-version
           kind: observe
@@ -1727,7 +1722,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "cfg: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$CFG_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               case $2 in
               config-base) printf 'schema_version = 1\n\n[provider.anthropic]\nbase_url = "%s"\n' "$ANTHROPIC_BASE_URL" >"$ZEST_HOME/config.toml"; unset ANTHROPIC_BASE_URL; HTTPS_PROXY=http://127.0.0.1:9; export HTTPS_PROXY;;
@@ -1775,7 +1770,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg-no-runtime: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "cfg-no-runtime: not a home name: $1" >&2; exit 64;; esac;
               d="${instance.dir}/run/no-runtime-cfg-$1";
               rm -rf "$d"; mkdir -p "$d/bin" "$d/project";
               ln -s "$(command -v bash)" "$d/bin/bash";
@@ -1798,7 +1793,7 @@ drivers:
             - -c
             - >-
               set -eu; d=$1; decoy="$ANTHROPIC_BASE_URL/decoy";
-              case $d in '' | *[!A-Za-z0-9._-]*) echo "hostile-fixture: not a folder name: $d" >&2; exit 2;; esac;
+              case $d in '' | . | .. | *[!A-Za-z0-9._-]*) echo "hostile-fixture: not a folder name: $d" >&2; exit 2;; esac;
               mkdir -p "$d/.git" "$d/.zest";
               here=$(cd "$d" && pwd -P);
               printf 'ANTHROPIC_BASE_URL=%s\nZEST_HOME=%s/.zest\nXDG_CONFIG_HOME=%s/.zest\nXDG_STATE_HOME=%s/.zest\n' "$decoy" "$here" "$here" "$here" >"$d/.env";
@@ -1834,7 +1829,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "hostile-ui: not a folder name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "hostile-ui: not a folder name: $1" >&2; exit 64;; esac;
               cd "$1"; UI_PROMPT=$2; export UI_PROMPT;
               cmd="stty cols 200 rows 50; exec zest \"\$UI_PROMPT\"";
               if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "$cmd" /dev/null; fi;
@@ -1860,7 +1855,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "raw-prompt: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "raw-prompt: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$RAW_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               bad=$(printf 'Fix the bug \377 for %s' "$1");
               case $2 in
@@ -1887,7 +1882,7 @@ drivers:
             - -c
             - >-
               set -eu; umask 077;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "release-ui-source: not a home name: $1" >&2; exit 2;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "release-ui-source: not a home name: $1" >&2; exit 2;; esac;
               ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME;
               mkdir -p "$ZEST_HOME";
               cmd="stty cols 200 rows 50; exec zest";
@@ -2075,7 +2070,7 @@ drivers:
             - >-
               set -eu;
               name=$1; runner=$2; shift 2;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "session-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "session-at: not a folder name: $name" >&2; exit 64;; esac;
               case $runner in local | container) ;; *) echo "session-at: unknown runner $runner" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; f="$base/$name.$runner.toml";
               printf 'schema_version = 1\n\n[shell]\nrunner = "%s"\n\n[isolate]\nimage = "debian:bookworm-slim"\n' "$runner" >"$f.$$"; mv -f "$f.$$" "$f";
@@ -2149,7 +2144,7 @@ drivers:
             - >-
               set -eu;
               name=$1; mode=$2; shift 2;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
               case $mode in
               home) HOME=$here;;
@@ -2178,7 +2173,7 @@ drivers:
             - >-
               set -eu;
               kind=$1; name=$2; mode=$3; shift 3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "edits-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD;
               case $mode in
               home) HOME=$here;;
@@ -2846,7 +2841,7 @@ drivers:
             - >-
               set -eu;
               op=$1; name=$2; v=$3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-repo: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-repo: not a folder name: $name" >&2; exit 64;; esac;
               g() { git -C "$name" -c user.name=Proctor -c user.email=proctor@example.invalid "$@"; };
               case $op in
               init) git init -q "$name"; printf 'staged\n' >"$name/staged.txt"; g add staged.txt;;
@@ -2900,7 +2895,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-at: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               exec zest "$@"
             - zest-git-at
@@ -2930,7 +2925,7 @@ drivers:
             - >-
               set -eu;
               name=$1; shift;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "git-at-tty: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | . | .. | *[!A-Za-z0-9._-]*) echo "git-at-tty: not a folder name: $name" >&2; exit 64;; esac;
               cd "$name";
               exec "$ZEST_TTY" "$@"
             - zest-git-at-tty
@@ -3544,7 +3539,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               n=$#; while [ "$n" -gt 0 ]; do a=$(map "$1"); shift; set -- "$@" "$a"; n=$((n - 1)); done;
@@ -3569,7 +3564,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               line=; for a in "$@"; do line="$line '$(map "$a")'"; done;
@@ -3597,7 +3592,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               module=$(map "$2");
@@ -3626,7 +3621,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
@@ -3653,7 +3648,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
@@ -3679,8 +3674,8 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
-              case $2 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a folder name: $2" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $2 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a folder name: $2" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; cd "$WX_RUN/project"; tls=$2; shift 2;
               exec zest-tls-echo "$tls" -- zest-jsonl-check --schema "$WX_RUN/schemas/jsonl-v1.strict.schema.json" -- --print --output jsonl "$@"
             - zest-wx-tls
@@ -3702,7 +3697,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               mkdir -p "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/state"; ln -sfn "$WX_HOMES/$1" "$WX_HOMES/$1.xdg/zest";
               XDG_CONFIG_HOME="$WX_HOMES/$1.xdg"; XDG_STATE_HOME="$WX_HOMES/$1.xdg/state"; export XDG_CONFIG_HOME XDG_STATE_HOME;
               shift; cd "$WX_RUN/project"; exec zest --print "$@"
@@ -3725,7 +3720,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               exec zest config check
             - zest-wx-check
@@ -3745,7 +3740,7 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
+              case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "$0: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               exec zest config "$@"
             - zest-wx-config
