@@ -807,7 +807,18 @@ scenarios:
         with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp14d-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["unknown key \"env\"", "mcp.servers.fake"] }
+          contains: { $.stderr_text: "unknown key \"env\" in [mcp.servers.fake]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login\n" }
+      - id: headers
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp14e-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.web]\nurl = "https://example.invalid/mcp"\nheaders = { Authorization = "secret-${run.id}" }\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: headers-refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp14e-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "unknown key \"headers\" in [mcp.servers.web]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login\n" }
+          excludes: { $.stderr_text: "secret-${run.id}" }
       - id: config-kept
         do: files.read
         with: { root: state, path: "mcp14d-${run.id}/config.toml" }
@@ -2040,12 +2051,12 @@ scenarios:
         with: { command: mcp-cmd-browser, args: ["login", "remote"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "zest: signing in to remote failed: " }
+          contains: { $.stderr_text: "zest: signing in to remote failed: token exchange failed: oauth2: \"invalid_client\"\n" }
           matches: { $.stdout_text: "To sign in to the MCP server remote, open this address; Zest tries to open it in your browser and waits up to 5 minutes:\\nhttp[^\\n]+\\n" }
       - id: one-try
         do: files.read
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
-        expect: { contains: { $.text: "authorized known-app" } }
+        expect: { matches: { $.text: "started http [^\\n]+\\nunauthorized request\\nauthorized known-app\\nrefused client known-app\\nunauthorized request\\n" } }
 
   - id: mcp-55-same-call-after-a-stop-asks
     name: under autopilot, an MCP call stopped with Ctrl+C asks when the model sends it again unchanged, since the server may have carried it out, and it still asks after the session is resumed
@@ -2187,6 +2198,34 @@ scenarios:
         expect:
           equal: { $.count: 6 }
           contains: { "$.entries[2].body.messages[4].content[0].content": "timed out", "$.entries[4].body.messages[8].content[0].content": "Not run (no-approval-channel)", "$.entries[5].body.messages[10].content[0].content": "slept 0 s" }
+
+  - id: mcp-57-silent-server-ends-at-its-limit
+    name: a server that never answers and doesn't stop when its input closes holds up the start for its start_timeout_seconds, not for the 5 seconds a stopping server gets on top
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/mcp57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/mcp57-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.silent]\ncommand = \"sleep\"\nargs = [\"45\"]\nstart_timeout_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "mcp57-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "silent: off: it didn't finish starting within 1 s; start_timeout_seconds in its config entry gives it longer\n" }
+          at_most: { $.duration_ms: 5000 }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "mcp57-${run.id}/config.toml" }
+        expect: { contains: { $.text: "start_timeout_seconds = 1" } }
 
 tables:
   - id: mcp-35-http-loopback-hosts
