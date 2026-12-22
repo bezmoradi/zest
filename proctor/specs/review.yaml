@@ -3606,7 +3606,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 2 done\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  … and 2 more running\n─{200}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 2 done\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  • [a-z-]+ +\$0\.00 +[0-9]+s  thinking\n  and 2 more running\n─{200}\n.*' }
           excludes: { $.stdout_text: ["adversarial ·", "security ·"] }
       - id: stop-all
         do: zest.run
@@ -6351,6 +6351,116 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 2 } }
+      - id: security-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: rv-57-stopping-keeps-its-spinner
+    name: "after Ctrl+C during /review, while a reviewer's command that ignores the stop signal is still running, the panel shows the spinner and stopping the review, with no dots after it, until the review has stopped"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv57-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: ["rename", "rv57-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: ["branch", "rv57-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv57-${run.id}/notes.txt", "Plain notes rv57 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; while :; do sleep 1; done" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with:
+          route: reviewer_security
+          answers:
+            - { delay: 60s, anthropic: { text: "Report of the security reviewer rv57 that never arrives." } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "40", "rv57-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "The adversarial reviewer asks: Run this command?" }
+      - id: approve
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: files.read
+        with: { root: project, path: "rv57-${run.id}/up.txt" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.text: "up\n" } }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopping
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) stopping the review\n.*' }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! review stopped by you", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "stopping the review" }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
       - id: security-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }

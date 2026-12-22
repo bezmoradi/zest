@@ -2318,7 +2318,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: hk-32-ui-add-and-remove-a-hook
-    name: /hooks opens a panel under its list whose first row, Add a hook…, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and remove it takes it out of the file
+    name: /hooks opens a panel under its list whose first row, Add a hook, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and remove it takes it out of the file
     steps:
       - id: server
         do: zest.start
@@ -2350,7 +2350,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit hooks · ↑↓ to move · Enter to choose · Esc to close\n› Add a hook…\n"] }
+          contains: { $.stdout_text: ["Edit hooks · ↑↓ to move · Enter to choose · Esc to close\n› Add a hook\n"] }
       - id: add
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Enter] }
@@ -2361,7 +2361,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add a hook…\n", "A TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]} · Enter to save · Esc to go back"] }
+          contains: { $.stdout_text: ["Add a hook\n", "A TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]} · Enter to save · Esc to go back"] }
       - id: type-bad
         do: zest.run
         with: { command: tmux, args: [type, "h32-${run.id}", '{event = "never", command = "true"}'] }
@@ -2416,7 +2416,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a hook…\n  hook          { event = \"turn_end\", command = [\"echo\", \"hk32\"] }\n"] }
+          contains: { $.stdout_text: ["› Add a hook\n  hook         { event = \"turn_end\", command = [\"echo\", \"hk32\"] }\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }

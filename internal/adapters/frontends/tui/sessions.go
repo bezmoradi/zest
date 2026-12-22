@@ -461,7 +461,7 @@ func (m *model) commitResumed(s Session) {
 		th := m.th
 		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
 		if earlier > 0 {
-			out = append(out, spans(span{"  " + ellipsis + " ", th.muted}, span{plural(earlier, "earlier message", "earlier messages"), th.muted}))
+			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}
 		for _, draw := range draws {
 			out = append(out, draw()...)

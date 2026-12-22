@@ -306,7 +306,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["\n› Add an extension\n"] }
       - id: key-5
         do: zest.run
         wait: 300ms
@@ -318,7 +318,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension…\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
       - id: key-7
         do: zest.run
         wait: 300ms
@@ -462,7 +462,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
       - id: pick-x
         do: zest.run
         wait: 300ms
@@ -491,7 +491,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n  x +on .*' }
+          matches: { $.stdout_text: '(?s).*Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n  x +on .*' }
       - id: close
         do: zest.run
         wait: 300ms

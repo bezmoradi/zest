@@ -366,7 +366,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: pm-06-ui-add-and-remove-a-rule
-    name: /permissions opens a panel under its report whose first row, Add a rule…, takes a command such as touch * and offers allow, deny and ask; the rule is saved in config.toml, reloaded at once, and the session runs a command it allows without asking; Enter on the rule asks before removing it, keep it changes nothing, and remove it takes it out of the file
+    name: /permissions opens a panel under its report whose first row, Add a rule, takes a command such as touch * and offers allow, deny and ask; the rule is saved in config.toml, reloaded at once, and the session runs a command it allows without asking; Enter on the rule asks before removing it, keep it changes nothing, and remove it takes it out of the file
     steps:
       - id: answer
         do: anthropic.respond
@@ -408,7 +408,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\n", "Enter on an entry removes it after asking; saved in the config file, then reloaded as /reload does"] }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n", "Enter on an entry removes it after asking; saved in the config file, then reloaded as /reload does"] }
       - id: add
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
@@ -419,7 +419,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add a rule…\n", "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"] }
+          contains: { $.stdout_text: ["Add a rule\n", "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"] }
       - id: type-rule
         do: zest.run
         with: { command: tmux, args: [type, "pm6-${run.id}", "touch *"] }
@@ -486,7 +486,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a rule…\n  allow         { prefix = [\"touch\"] }\n"] }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"touch\"] }\n"] }
       - id: pick-rule
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
@@ -508,7 +508,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow         { prefix = [\"touch\"] }\n"] }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow        { prefix = [\"touch\"] }\n"] }
       - id: pick-again
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
@@ -949,7 +949,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a rule…\n"] }
+          contains: { $.stdout_text: ["› Add a rule\n"] }
       - id: add
         do: zest.run
         wait: 300ms
@@ -1005,7 +1005,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a rule…\n  allow         { prefix = [\"git\"] }\n"] }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"git\"] }\n"] }
       - id: add-more
         do: zest.run
         wait: 300ms

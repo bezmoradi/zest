@@ -73,7 +73,7 @@ const (
 	extensionsTitle       = "Extensions"
 	extensionsAbout       = "Add, turn on or off, re-pin, clear or remove an extension in the panel below or with zest extension; a change is written to the config file at once and applies from the next session."
 	extensionsNone        = "No extensions in the config file: add one in the panel below or with zest extension add."
-	extensionAddLabel     = "Add an extension…"
+	extensionAddLabel     = "Add an extension"
 	extensionGoOn         = "\x00go-on"
 	extensionYes          = "yes"
 	extensionNo           = "no"
@@ -87,8 +87,8 @@ const (
 	extensionPathMax      = 4096
 	extensionNameMax      = 64
 	extensionToolsMax     = 1024
-	extensionWorking      = "working…"
-	extensionDataUnknown  = "…"
+	extensionWorking      = "working"
+	extensionDataUnknown  = "counting"
 	extensionNoKind       = "check at least one kind"
 	keysExtensionPath     = "The path of the .wasm module · Enter to go on · Esc to go back"
 	keysExtensionPinPath  = "The path of the new build · Enter to go on · Esc to go back"

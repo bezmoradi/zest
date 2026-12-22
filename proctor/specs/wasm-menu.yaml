@@ -50,14 +50,14 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
       - id: screen-10
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  x                   off   file changed since pinned · data 4.0 KiB\n"] }
+          contains: { $.stdout_text: ["\n  x                  off   file changed since pinned · data 4.0 KiB\n"] }
       - id: history-11
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }
@@ -87,7 +87,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension…\n  x "] }
+          contains: { $.stdout_text: ["› Add an extension\n  x "] }
       - id: key-16
         do: zest.run
         wait: 300ms
@@ -281,7 +281,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› "] }
-          excludes: { $.stdout_text: ["Add an extension…"] }
+          excludes: { $.stdout_text: ["Add an extension"] }
   - id: ext-88
     name: "at 80 columns, the /extensions Add flow with the Copy into Zest's folder checkbox on and off, and Re-pin of a copied entry with a new build's path, write config files and copies byte-identical to zest extension add --copy, add and pin --copy; the checkbox starts off, and no at the doors writes nothing"
     steps:
@@ -326,7 +326,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
       - id: key-56
         do: zest.run
         wait: 300ms
@@ -338,7 +338,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension…\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
       - id: key-58
         do: zest.run
         wait: 300ms
@@ -484,7 +484,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
       - id: key-85
         do: zest.run
         wait: 300ms
@@ -581,7 +581,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n"] }
       - id: key-104
         do: zest.run
         wait: 300ms
@@ -811,7 +811,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add an extension…\n"] }
+          contains: { $.stdout_text: ["› Add an extension\n"] }
       - id: add
         do: zest.run
         wait: 300ms
@@ -942,7 +942,7 @@ scenarios:
         with: { root: state, path: "wx/ext-197-${run.id}/config.toml" }
         expect: { equal: { $.text: "${seed}" } }
   - id: ext-186-menu-counts-data-later
-    name: "/extensions on an extension whose state folder holds 100,000 files prints its list without a data row and opens the panel at once, the entry showing data … until the folder is counted, then its size, which the entries fill to the 256 MiB cap"
+    name: "/extensions on an extension whose state folder holds 100,000 files prints its list without a data row and opens the panel at once, the entry showing data counting until the folder is counted, then its size, which the entries fill to the 256 MiB cap"
     steps:
       - id: config
         do: zest.run
@@ -988,14 +988,14 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension…\n", "\n  x                   off   file changed since pinned · data …\n"] }
+          contains: { $.stdout_text: ["Extensions · ↑↓ to move · Enter to choose · Esc to close\n› Add an extension\n", "\n  x                  off   file changed since pinned · data counting\n"] }
       - id: counted
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  x                   off   file changed since pinned · data 256 MiB (full)\n"] }
+          contains: { $.stdout_text: ["\n  x                  off   file changed since pinned · data 256 MiB (full)\n"] }
       - id: printed
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }
@@ -1003,3 +1003,97 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n    sha256       0000000000"] }
           excludes: { $.stdout_text: ["\n    data "] }
+
+  - id: ext-207-menu-shows-working
+    name: "while the /extensions panel clears a state folder that holds 100,000 files, it shows working, with no dots after it, until the clear is done"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-207-${run.id}", "x", "wasm:exec-state", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\", \"state\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: many
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many", "100000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/100000" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ext-207-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "off   file changed since pinned · data " }
+      - id: open-x
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: actions
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Clear data\n  Remove\n" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› no, change nothing\n  yes, delete its data\n" }
+      - id: clear-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: working
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nworking\n.*' }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ Cleared x: " }
+          excludes: { $.stdout_text: "\nworking\n" }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/100000" }
+        expect: { equal: { $.exists: false } }

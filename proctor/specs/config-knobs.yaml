@@ -884,7 +884,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["resumed session ", "  … 3 earlier messages\n", "Second answer kn11 for ${run.id}."] }
+          contains: { $.stdout_text: ["resumed session ", "  3 earlier messages\n", "Second answer kn11 for ${run.id}."] }
           excludes: { $.stdout_text: ["First answer kn11", "First prompt kn11", "Second prompt kn11"] }
       - id: requests
         do: anthropic.received

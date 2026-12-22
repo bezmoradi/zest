@@ -11,8 +11,8 @@ const (
 	ruleKeep         = "keep"
 	rulesTitle       = "Edit rules"
 	hooksTitle       = "Edit hooks"
-	addRuleLabel     = "Add a rule…"
-	addHookLabel     = "Add a hook…"
+	addRuleLabel     = "Add a rule"
+	addHookLabel     = "Add a hook"
 	ruleFieldMax     = 4096
 	panelRuleText    = "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"
 	panelHookText    = `A TOML inline table, such as {event = "turn_end", command = ["make", "check"]} · Enter to save · Esc to go back`

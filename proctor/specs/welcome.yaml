@@ -622,7 +622,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: wl-08-unchecked-key-stored
-    name: when the key check can't finish, here because the connection is reset, the welcome screen shows "checking…" while it runs, then stores the key anyway with a warning that names why it wasn't checked, and goes on to the model
+    name: when the key check can't finish, here because the connection is reset, the welcome screen shows "checking" while it runs, then stores the key anyway with a warning that names why it wasn't checked, and goes on to the model
     steps:
       - id: reset
         do: anthropic.fail
@@ -678,7 +678,7 @@ scenarios:
         eventually: { within: 3s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  checking…\n" }
+          contains: { $.stdout_text: "? API key  checking\n" }
           excludes: { $.stdout_text: ["characters", "? Model"] }
       - id: stored
         do: zest.run
@@ -772,7 +772,7 @@ scenarios:
         eventually: { within: 6s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "? API key  checking…\n" }
+          contains: { $.stdout_text: "? API key  checking\n" }
       - id: ctrl-c
         do: zest.run
         with: { command: tmux, args: [keys, "w9-${run.id}", C-c] }
@@ -784,7 +784,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "zest: setup stopped: what it already wrote stays, and nothing more was written" }
-          excludes: { $.stdout_text: ["Welcome to Zest", "checking…"] }
+          excludes: { $.stdout_text: ["Welcome to Zest", "checking"] }
       - id: exited
         do: zest.run
         with: { command: tmux-screen, args: ["w9-${run.id}"] }

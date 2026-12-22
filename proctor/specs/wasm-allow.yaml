@@ -255,7 +255,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\n  extension     \"x_x__run\"\n  extension     \"x_gone__run\"\nEnter on an entry removes it after asking;"] }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n  extension    \"x_x__run\"\n  extension    \"x_gone__run\"\nEnter on an entry removes it after asking;"] }
       - id: shown
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }

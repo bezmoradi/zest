@@ -203,7 +203,7 @@ These cover what `proctor-docker/specs/isolation-hardening.yaml` can't: CI runs 
 ### HC-27: Force quit in the terminal UI with a slow runtime (ISO-02, GO-F9)
 
 - Steps: put a `docker` script first on `PATH` that sleeps 10 s when its first argument is `rm` or `kill` and otherwise runs the real `docker` with the same arguments; start `zest --isolate`, have the model run `sleep 60`, and press Ctrl+C twice.
-- Expected: the UI closes at once on the second Ctrl+C instead of freezing; the terminal then shows `zest: stopping running commands and removing their containers...` until the script returns, then the shell prompt, and `docker ps -a --filter label=zest.call` is empty.
+- Expected: the UI closes at once on the second Ctrl+C instead of freezing; the terminal then shows `zest: stopping running commands and removing their containers` until the script returns, then the shell prompt, and `docker ps -a --filter label=zest.call` is empty.
 
 ### HC-28: Ctrl+C while recovery looks for a container on a hung runtime (ISO-05, GO-F2)
 
@@ -604,7 +604,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the real API shows that a real key passes and a made-up one gets a 401.
 
 - Steps: with a fresh `ZEST_HOME`, no key file and no `ANTHROPIC_API_KEY`, run `zest` and paste `sk-ant-api03-not-a-real-key`; then paste your real key; quit, remove the key file, turn the network off and paste your real key again.
-- Expected: the made-up key shows `checking…`, then `✗ Anthropic refused this key` and an empty field, and no key file exists; the real key shows `✓ API key  works, stored in the key file`; offline it shows `! API key  stored in the key file, not checked` and a reason naming the failed request, and the key file holds the key. Neither the screen nor Zest's log ever shows the key.
+- Expected: the made-up key shows `checking`, then `✗ Anthropic refused this key` and an empty field, and no key file exists; the real key shows `✓ API key  works, stored in the key file`; offline it shows `! API key  stored in the key file, not checked` and a reason naming the failed request, and the key file holds the key. Neither the screen nor Zest's log ever shows the key.
 
 ### HC-153: --trace in the terminal UI, across /new
 

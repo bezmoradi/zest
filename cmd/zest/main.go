@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	stoppingNotice      = "stopping running commands and removing their containers..."
+	stoppingNotice      = "stopping running commands and removing their containers"
 	stoppingNoticeAfter = time.Second
 	goroutineDumpExit   = 2
 	uiStopWait          = 2 * time.Second

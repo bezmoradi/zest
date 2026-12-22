@@ -18,7 +18,7 @@ import (
 
 const (
 	welcomeTitle    = "Welcome to Zest"
-	welcomeChecking = "checking…"
+	welcomeChecking = "checking"
 	welcomeRefused  = "%s refused this key"
 	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
 	welcomeLabel    = 8

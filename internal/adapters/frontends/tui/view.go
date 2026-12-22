@@ -208,7 +208,7 @@ func (m *model) runLines() []string {
 		return m.openingLines(frame)
 	}
 	if m.run.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})}
+		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
 	}
 	label := runLabelText(m.run.label)
 	if len(m.run.hooks) > 0 {
@@ -416,7 +416,7 @@ func (m *model) openingLines(frame string) []string {
 	th := m.th
 	o := m.opening
 	if o.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping" + ellipsis, th.warning})}
+		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
 	}
 	label := "opening the session"
 	if o.waiting != "" {

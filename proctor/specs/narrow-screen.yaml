@@ -431,7 +431,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nEdit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule…\nEnter on an entry removes it after asking; saved in the config file, then\nreloaded as /reload does\n"
+              - "\nEdit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\nEnter on an entry removes it after asking; saved in the config file, then\nreloaded as /reload does\n"
       - id: add
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -444,7 +444,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nAdd a rule…\nA command, such as npm test, or npm * for every npm command · Enter to go on ·\nEsc to go back\n›"
+              - "\nAdd a rule\nA command, such as npm test, or npm * for every npm command · Enter to go on ·\nEsc to go back\n›"
 
   - id: nw-07-model-lists-stack-below-70-columns
     name: on a 50-column window the /model picker and the welcome screen's model list put each model's description and whole price on rows of their own under its name, instead of cutting the price

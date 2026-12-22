@@ -142,7 +142,7 @@ func (m *model) reviewLines(frame string) []string {
 		}
 	}
 	if m.run.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping the review" + ellipsis, th.warning})}
+		return []string{spans(span{frame + " ", th.warning}, span{"stopping the review", th.warning})}
 	}
 	header := fit(spans(
 		span{frame + " ", th.accent},
@@ -202,7 +202,7 @@ func (m *model) reviewRows(p agentdomain.ReviewProgress, room int) []string {
 		out = append(out, m.reviewRowLine(r, now, cols))
 	}
 	if more > 0 {
-		out = append(out, spans(span{fmt.Sprintf("  %s and %d more running", ellipsis, more), m.th.muted}))
+		out = append(out, spans(span{fmt.Sprintf("  and %d more running", more), m.th.muted}))
 	}
 	return out
 }
