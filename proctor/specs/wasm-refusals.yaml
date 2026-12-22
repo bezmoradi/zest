@@ -416,3 +416,80 @@ scenarios:
         with: { root: state, path: "wx/ext-219-${run.id}/config.toml" }
         expect:
           equal: { $.exists: false }
+  - id: ext-223-refused-start-names-what-works
+    name: "when an extension stops a start, zest acp names only zest extension off, since it has no --clean, and a start with --config says to give zest extension that file too, since the extension isn't in the default one"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: proj
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-223-${run.id}", "x", "wasm:filter", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-223-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/ext-223b-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: other-written
+        do: files.read
+        with: { root: state, path: "wx/ext-223b-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n" }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/wx/ext-223-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "refused"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "wx/ext-223-${run.id}/script.json" }
+        expect:
+          contains: { $.text: "${run.id}" }
+      - id: editor
+        do: zest.run
+        with: { command: acp, args: ["zest-home/wx/ext-223-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/wx/ext-223-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.refused.error.code: -32602
+          matches: { $.stdout_json.got.refused.error.message: "Invalid params: extension x: /[^ ]*/filter\\.wasm changed since it was pinned \\([^)]*\\)\\. If you rebuilt it, run zest extension pin x; if you didn't, something else changed it\\. To start without it, run zest extension off x" }
+      - id: terminal
+        do: zest.run
+        with: { command: wx-print, args: ["ext-223b-${run.id}", "project", "--config=${state}/wx/ext-223-${run.id}/config.toml", "Never sent ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "To start without it, run zest extension off x, or start once with --clean. It is set up in the file --config names, so add --config ${state}/wx/ext-223-${run.id}/config.toml to a zest extension command\n" }
+      - id: off
+        do: zest.run
+        with: { command: wx, args: ["ext-223b-${run.id}", "off", "x", "--config", "${state}/wx/ext-223-${run.id}/config.toml"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: is-off
+        do: files.read
+        with: { root: state, path: "wx/ext-223-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "enabled = false" }

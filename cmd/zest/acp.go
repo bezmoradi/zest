@@ -349,6 +349,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root, h.iso.isolate)
+	if refused, ok := errors.AsType[*refusedExtension](err); ok {
+		refused.noClean = true
+	}
 	if err != nil {
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
