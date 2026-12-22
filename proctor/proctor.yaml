@@ -3222,6 +3222,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        acp-file-limit:
+          program: /bin/sh
+          args: [-c, 'trap "" XFSZ; ulimit -f "$1"; shift; exec zest-acp-client "$@"', acp-file-limit]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp-wire:
           program: zest-acp-client
           kind: observe
