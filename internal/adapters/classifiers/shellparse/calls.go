@@ -46,7 +46,7 @@ func (w *walker) stmt(s *syntax.Stmt, pipe int, stdin bool) {
 		switch {
 		case r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc || r.Op == syntax.WordHdoc:
 			stdin = true
-		case writesTo(r.Op) && r.Word != nil:
+		case writesFile(r):
 			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), AfterCd: w.afterCd})
 		}
 	}

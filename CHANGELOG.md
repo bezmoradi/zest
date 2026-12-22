@@ -278,6 +278,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Typing never answers an approval by accident: a prompt takes an answer only after a 400 ms pause in typing, and a letter only when no other follows it within 250 ms. Text typed at a prompt goes to your input, the prompt shows it as `your text`, Enter sends it as a steer and Esc goes back to the answers. Before, the `y` of "today" could run a command, holding `y` approved one prompt after another, and `no, use yarn instead` could add a command to the allowlist ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - Under autopilot, a `find` that could delete the project's `.git`, such as `find . -delete` or `find . -type f -delete`, asks; before, it ran. One whose tests keep it out of `.git`, such as `find . -name '*.o' -delete`, still runs.
 - Under autopilot, a write through a link whose target doesn't exist yet asks where it would write, such as `echo x >> bl` with `bl` leading to a missing `~/.bashrc` or git hook; before, it ran and made the file.
+- Under autopilot, `>&` with a file name, such as `echo x >& ~/.zshrc`, asks as `&>` does; before, it ran.
 
 ## 0.4.0 (2026-12-18)
 

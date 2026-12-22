@@ -1609,3 +1609,68 @@ scenarios:
           absent:
             - "$.entries[1].body.messages[2].content[7].is_error"
             - "$.entries[1].body.messages[2].content[8].is_error"
+
+  - id: al-33-both-streams-redirect
+    name: "under --autopilot >& with a file name is a write as &> is, so one to a home dot file or a git hook asks and writes nothing, while one into the project and 2>&1, 1>&2 and 3>&- run"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al33-${run.id}/home/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al33-${run.id}/work/.git/hooks/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo planted >& ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >&~/.bashrc" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted 1>& .git/hooks/pre-commit" } } }
+                  - { tool_use: { name: bash, input: { command: "echo both >& out.txt && ls missing 2>&1 | cat >> out.txt; echo dropped 1>&2; true 3>&-" } } }
+            - { anthropic: { text: "Streams for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al33-${run.id}", work, "Redirect for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Streams for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc;"
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.bashrc;"
+              - "autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit;"
+      - id: zshrc-not-made
+        do: files.read
+        with: { root: project, path: "al33-${run.id}/home/.zshrc" }
+        expect: { equal: { $.exists: false } }
+      - id: bashrc-not-made
+        do: files.read
+        with: { root: project, path: "al33-${run.id}/home/.bashrc" }
+        expect: { equal: { $.exists: false } }
+      - id: hook-not-made
+        do: files.read
+        with: { root: project, path: "al33-${run.id}/work/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: project-written
+        do: files.read
+        with: { root: project, path: "al33-${run.id}/work/out.txt" }
+        expect: { contains: { $.text: "both\n" } }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[3].is_error"

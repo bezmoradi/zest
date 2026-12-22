@@ -189,7 +189,7 @@ func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hin
 				found[h] = true
 			}
 		case *syntax.Redirect:
-			if writesTo(n.Op) {
+			if writesFile(n) {
 				if target, ok := wordText(n.Word); ok && outside(links, target, root) {
 					found[domain.HintWritesOutside] = true
 				}
@@ -206,12 +206,19 @@ func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hin
 	return out
 }
 
-func writesTo(op syntax.RedirOperator) bool {
-	switch op {
+func writesFile(r *syntax.Redirect) bool {
+	switch r.Op {
 	case syntax.RdrOut, syntax.AppOut, syntax.RdrInOut, syntax.RdrClob, syntax.AppClob, syntax.RdrAll, syntax.RdrAllClob, syntax.AppAll, syntax.AppAllClob:
-		return true
+		return r.Word != nil
+	case syntax.DplOut:
+		return r.Word != nil && !namesDescriptor(r.Word)
 	}
 	return false
+}
+
+func namesDescriptor(w *syntax.Word) bool {
+	target, literal := wordText(w)
+	return literal && strings.Trim(strings.TrimSuffix(target, "-"), "0123456789") == ""
 }
 
 func wordTexts(args []*syntax.Word) []string {
