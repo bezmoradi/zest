@@ -1598,3 +1598,371 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
+
+  - id: ba-17-command-opens-at-its-top
+    name: "a command whose lines just fit a 64 by 24 window opens at its first line and offers y only once its last line was shown, whether the folder it runs in takes one row or two"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word last" } } } }
+            - { anthropic: { text: "Never ran the first ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo second word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word last" } } } }
+            - { anthropic: { text: "Never ran the second ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "64", "24"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "first ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo first word"] }
+      - id: first-end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", End] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["word last\n", "┃ y or Enter run · a always · s session"] }
+      - id: first-deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran the first"] }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "second ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo second word"] }
+      - id: second-end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", End] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["word last\n", "┃ y or Enter run · a always · s session"] }
+      - id: second-deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran the second"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: ba-18-batch-opens-at-its-top
+    name: "a batch of two commands whose lines just fit a 76 by 24 window opens at its first line and offers y only once its last line was shown, whether the folder they run in takes one row or two"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho line-06" } } }, { tool_use: { name: bash, input: { command: "echo line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho first-${run.id}" } } }] } }
+            - { anthropic: { text: "Never ran the first ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho line-06" } } }, { tool_use: { name: bash, input: { command: "echo line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho line-06\necho second-${run.id}" } } }] } }
+            - { anthropic: { text: "Never ran the second ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "76", "24"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: first-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "first ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-single
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?"] }
+      - id: first-batch
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", b] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
+      - id: first-end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", End] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃   echo first-${run.id}\n", "┃ y or Enter allow these 2"] }
+      - id: first-deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran the first"] }
+      - id: second-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "second ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-single
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?"] }
+      - id: second-batch
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", b] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
+      - id: second-end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", End] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃   echo second-${run.id}\n", "┃ y or Enter allow these 2"] }
+      - id: second-deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran the second"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: ba-19-wider-window-skips-no-line
+    name: "a command read halfway in a narrow window opens at its first line again when the window grows wider, so y never comes with lines that were on no screen"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo line-01 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-02 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-03 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-04 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-05 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-06 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-07 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-08 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-09 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-10 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-11 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-12 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-13 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-14 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-15 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-16 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-17 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-18 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-19 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-20 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-21 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-22 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-23 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-24 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-25 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-26 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-27 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-28 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-29 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho line-30 wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide wide \necho ${run.id}" } } } }
+            - { anthropic: { text: "Never ran ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "40", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wide ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo line-01"] }
+      - id: down
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [repeat, "s-${run.id}", "20", Down] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: halfway
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ lines 21-"] }
+          excludes: { $.stdout_text: [line-01] }
+      - id: widen
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "120", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: from-the-top
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo line-01 wide", "┃ lines 1-"] }
+          excludes: { $.stdout_text: ["y or Enter"] }
+      - id: deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

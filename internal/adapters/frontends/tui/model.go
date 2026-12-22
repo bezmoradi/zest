@@ -369,6 +369,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.haveSize && !wasNarrow && m.narrowWidth > 0 {
 			redraw = tea.Sequence(tea.Raw(eraseScreen), tea.ClearScreen)
 		}
+		if a := m.approval; a != nil && !a.seenAll && width != m.width {
+			a.scroll = 0
+		}
 		m.width, m.height = width, max(msg.Height, 1)
 		m.markApprovalSeen()
 		m.haveSize = true

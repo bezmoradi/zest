@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A long approval always opens at its first line; before, a command, a batch or an MCP call that just fitted the window opened scrolled past its first lines, with `y` already working, and so could one read halfway before the window was made wider.
 - A draft or a queue taller than the window no longer leaves the cursor on the rule or the status line below the text you type, or copies of the screen in the scrollback: the input grows only as far as the window has room, and of the messages that wait above it at most five rows show, the last one counting the rest, such as `and 16 more waiting`.
 - `/fork`'s list gives each prompt one row again, with its first line cut to fit; before, one prompt of more than about 59 characters at 80 columns put every entry on three rows or more, and a long one pushed the title and the marked row off the screen.
 - An approval shows a change of spacing: spaces that end a removed or added line of an edit, or a line of a command, show as `·`, a tab there as `→`, and so does every tab of a removed and an added line that differ only in spacing; before, `all:` with and without a space after it looked the same.

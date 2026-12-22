@@ -15,8 +15,12 @@ import (
 const (
 	toApprove    = "scroll to the end to approve"
 	repaintPause = 80 * time.Millisecond
-	glyphEdit    = "✎"
-	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
+
+	approvalTitleRows = 1
+	scrollNoteRows    = 1
+
+	glyphEdit  = "✎"
+	repeatNote = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
 )
 
 type bodyLine struct {
@@ -388,16 +392,19 @@ func barred(bar string, rows []string) []string {
 }
 
 func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
+	inner := m.width - 2
 	total = len(m.approvalBody())
-	room := m.approvalRoom()
-	visible = room - 1 - len(keyRows(m.promptKeys(), m.th.rule, m.width-2)) - len(m.promptExtras("", m.width-2))
-	if visible < total {
-		visible--
+	seenKeys := len(keyRows(m.promptKeys(true), m.th.rule, inner))
+	unseenKeys := len(keyRows(m.promptKeys(false), m.th.rule, inner))
+	room := m.approvalRoom() - approvalTitleRows - len(m.promptExtras("", inner))
+	if total <= room-seenKeys {
+		return total, total, false
 	}
+	visible = room - max(seenKeys, unseenKeys) - scrollNoteRows
 	if visible < 1 {
 		return 0, total, true
 	}
-	return min(visible, total), total, false
+	return visible, total, false
 }
 
 func (m *model) markApprovalSeen() {
@@ -410,11 +417,7 @@ func (m *model) markApprovalSeen() {
 		return
 	}
 	a.scroll = min(max(a.scroll, 0), total-visible)
-	if !a.seenAll && a.scroll+visible >= total {
-		a.seenAll = true
-		visible, total, _ = m.approvalWindow()
-		a.scroll = total - visible
-	}
+	a.seenAll = a.seenAll || a.scroll+visible >= total
 }
 
 func (m *model) resetApprovalView() tea.Cmd {
@@ -466,9 +469,9 @@ func (m *model) approvalLines(room int) []string {
 		}
 		return rows[:max(room, 1)]
 	}
-	body := m.approvalBody()
+	top := min(a.scroll, total-visible)
 	lines := []string{title}
-	for _, l := range body[a.scroll : a.scroll+visible] {
+	for _, l := range m.approvalBody()[top : top+visible] {
 		if a.repaint {
 			lines = append(lines, bar)
 			continue
@@ -476,7 +479,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+spans(append([]span{l.lead}, l.parts...)...))
 	}
 	if visible < total {
-		at := fmt.Sprintf("lines %d-%d of %d", a.scroll+1, a.scroll+visible, total)
+		at := fmt.Sprintf("lines %d-%d of %d", top+1, top+visible, total)
 		keys := at + separator + "↑ ↓ PgUp PgDn End scroll"
 		notes := []string{keys, at + separator + "↑ ↓ to scroll", at}
 		if !a.seenAll {
@@ -485,11 +488,11 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+th.muted.Render(firstFitting(notes, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, barred(bar, keyRows(m.promptKeys(), m.th.rule, inner))...)
+	lines = append(lines, barred(bar, keyRows(m.promptKeys(a.seenAll), m.th.rule, inner))...)
 	return lines
 }
 
-func (m *model) promptKeys() []span {
+func (m *model) promptKeys(seenAll bool) []span {
 	a := m.approval
 	th := m.th
 	keyStyle, textStyle := th.strong, th.muted
@@ -522,7 +525,7 @@ func (m *model) promptKeys() []span {
 	if m.offersBatch() {
 		all = key("b", fmt.Sprintf("all %d", calls))
 	}
-	if !a.seenAll {
+	if !seenAll {
 		what := "read the whole command first"
 		if a.isEdit() {
 			what = "read the whole edit first"
