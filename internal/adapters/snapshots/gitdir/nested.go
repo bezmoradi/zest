@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 )
 
-func (r *Repo) dropNested(ctx context.Context, g *git, index string) error {
+func (r *Repo) dropNested(ctx context.Context, g *git) error {
 	if !r.indexRead {
-		if _, err := r.withoutNested(index); err != nil {
+		if _, err := r.withoutNested(filepath.Join(g.gitDir, "index")); err != nil {
 			return err
 		}
 	}

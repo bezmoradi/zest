@@ -44,7 +44,6 @@ var fixedSettings = []string{
 	"core.excludesFile=/dev/null",
 	"core.quotePath=false",
 	"gc.auto=0",
-	"advice.addEmbeddedRepo=false",
 	"init.defaultBranch=snapshots",
 	"core.sharedRepository=0600",
 }

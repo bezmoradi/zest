@@ -329,7 +329,7 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
-	if err := r.dropNested(ctx, g, index); err != nil {
+	if err := r.dropNested(ctx, g); err != nil {
 		return taken{}, err
 	}
 	r.indexRead = false
@@ -384,7 +384,7 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 func (r *Repo) addAll(ctx context.Context, g *git) (unseen []string, err error) {
 	var closed []string
 	for {
-		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", ".")
+		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
 			return nil, err
@@ -406,7 +406,8 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unseen []string, err error) 
 		if !fresh {
 			return nil, err
 		}
-		if err := r.writeExclude(g.gitDir, closed); err != nil {
+		r.indexRead = false
+		if err := errors.Join(r.writeExclude(g.gitDir, closed), r.dropNested(ctx, g)); err != nil {
 			return nil, err
 		}
 	}

@@ -21,6 +21,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - `/undo` takes back a folder that a task moved or deleted and then replaced by a link, inside the project or out of it, such as `mv docs real && ln -s real docs`; before, `/undo yes` deleted the link and the moved files and brought nothing back, or no `/undo` worked from then on.
 - When Zest can't work out what an undo changes, `/undo` names the task and the reason and says what to do; before, it showed only git's or the system's error.
+- `/undo` works in a project that holds a nested git repository beside a file git can't read or a repository without a commit; before, it was off for the whole session.
 - An endpoint that answers a model request with a web page or other foreign text and status 200, as a sign-in page or a wrong `base_url` does, is reported as `the answer isn't the API's format (HTTP 200)` with the start of that text, and the request isn't sent again; before, it read as a dropped connection.
 - Messages no longer show Go's own words for a tool call whose input is broken JSON (`the input isn't valid JSON at byte 2`), a cut-off theme file (`it isn't valid JSON: it ends too early`) and an instruction file that can't be opened. A tool with one field says `the only field is text`.
 - A home folder that doesn't exist, as some service users have, no longer gives two warnings about `AGENTS.md` on every run.
