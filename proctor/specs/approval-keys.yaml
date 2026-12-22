@@ -2910,6 +2910,155 @@ scenarios:
           contains: { $.stdout_text: ["left 1 command a crashed session started running", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Stop these commands a crashed session left running?"] }
 
+  - id: ak-36-a-row-that-comes-late
+    name: "when a second approval starts to wait, its row takes a line from an open prompt whose command just fit: the prompt then asks to read the whole command again, Enter runs nothing, and End brings the answer back"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ak36-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "ak36-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "ak36-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "ak36-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ak36-${run.id}/notes.txt", "Plain notes ak36 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "ak36-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: ": first\n: second\n: third\n: fourth\n: last of ak36" } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the adversarial command.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with:
+          route: reviewer_security
+          answers:
+            - { delay: 4s, anthropic: { tool_use: { name: bash, input: { command: "touch ak36-sec-${run.id}" } } } }
+            - { anthropic: { text: "Report of the security reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the security command.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "13", "ak36-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", ": first", ": last of ak36", "y or Enter run"] }
+          excludes: { $.stdout_text: ["waiting"] }
+      - id: row-came
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["1 more approval waiting", ": first", "lines 1-4 of 6", "↓ read the whole command first"] }
+          excludes: { $.stdout_text: ["y or Enter", ": last of ak36"] }
+      - id: enter-too-soon
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "↓ read the whole command first"] }
+      - id: end
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": last of ak36", "y or Enter run"] }
+          excludes: { $.stdout_text: ["read the whole command first"] }
+      - id: run
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The security reviewer asks: Run this command?", "touch ak36-sec-${run.id}"] }
+          excludes: { $.stdout_text: ["waiting"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+      - id: requests-security
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+      - id: review-ends
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+
 tables:
   - id: ak-04-sentences
     name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"

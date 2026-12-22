@@ -419,13 +419,13 @@ func (m *model) markApprovalSeen() {
 		return
 	}
 	a.scroll = min(max(a.scroll, 0), total-visible)
-	a.seenAll = a.seenAll || a.scroll+visible >= total
+	a.scrolled = a.scrolled || visible < total && a.scroll+visible >= total
 }
 
 func (m *model) resetApprovalView() tea.Cmd {
 	a := m.approval
 	a.scroll = 0
-	a.seenAll = false
+	a.scrolled = false
 	a.repaint = true
 	a.viewed = time.Now()
 	m.markApprovalSeen()
@@ -449,8 +449,12 @@ func (m *model) pageApproval(pages int) {
 }
 
 func (m *model) mayApprove() bool {
-	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && !tooSmall && m.narrowWidth == 0
+	return m.readAll() && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && m.narrowWidth == 0
+}
+
+func (m *model) readAll() bool {
+	visible, total, tooSmall := m.approvalWindow()
+	return !tooSmall && (m.approval.scrolled || visible >= total)
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -493,13 +497,13 @@ func (m *model) approvalLines(room int) []string {
 		at := fmt.Sprintf("lines %d-%d of %d", top+1, top+visible, total)
 		keys := at + separator + "↑ ↓ PgUp PgDn End scroll"
 		notes := []string{keys, at + separator + "↑ ↓ to scroll", at}
-		if !a.seenAll {
+		if !m.readAll() {
 			notes = append([]string{keys + separator + toApprove, at + separator + toApprove}, notes...)
 		}
 		lines = append(lines, bar+th.muted.Render(firstFitting(notes, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, barred(bar, keyRows(m.promptKeys(a.seenAll), m.th.rule, inner))...)
+	lines = append(lines, barred(bar, keyRows(m.promptKeys(m.readAll()), m.th.rule, inner))...)
 	return lines
 }
 

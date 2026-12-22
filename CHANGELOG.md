@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When `1 more approval waiting` appears and hides the last line of a command that had just fit, the prompt asks you to scroll before `y` works; before, `y` still ran it ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - *Stop these commands a crashed session left running?* stays until you answer it: an approval of the first run comes before it, and it comes back after. Before, that approval or the end of the run closed it, and the commands kept running without a word ([background-shells.md](docs/reference/background-shells.md)).
 - What you type right after `/read-only off` no longer answers *Leave read-only mode?*: like an approval, the question ignores the first keys, counts `y` or `n` only when it stands alone, and keeps other text as your draft. Before, the `y` in `try the tests` switched read-only mode off ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - PgDn, PgUp and Space in an approval prompt move by what its window shows less one line; before, in a short window they skipped lines, and `y` could approve lines that were never on screen ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).

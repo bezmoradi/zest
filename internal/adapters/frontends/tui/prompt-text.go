@@ -62,7 +62,7 @@ func (m *model) returnUnread(text string) {
 
 func (m *model) showPrompt(p *pendingApproval) {
 	p.quiet = time.Now()
-	p.scroll, p.seenAll = 0, false
+	p.scroll, p.scrolled = 0, false
 	p.draft = strings.TrimSpace(m.input.Value()) != ""
 	p.texting = p.draft && (m.leftTyping || time.Since(m.lastTyped) < freshDraft)
 	m.leftTyping = false
