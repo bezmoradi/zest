@@ -151,7 +151,11 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		return attemptResult{err: pe}
 	}
 	capped := wire.NewCappedReader(res.Body)
-	scanner := bufio.NewScanner(&activityReader{r: capped, timer: timer, idle: idleTimeout})
+	answer := bufio.NewReader(&activityReader{r: capped, timer: timer, idle: idleTimeout})
+	if note, foreign := wire.ForeignAnswer(answer, key.Redact, a.sanitizer.Sanitize); foreign {
+		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
+	}
+	scanner := bufio.NewScanner(answer)
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
 	sawDone := false
 	for asm.terminal == "" && scanner.Scan() {

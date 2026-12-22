@@ -3,10 +3,13 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
+
+const runCostKey = "agent.max_run_cost_usd"
 
 type ThemeInfo struct {
 	Name       string
@@ -99,6 +102,7 @@ func (m *model) reloadCommand(args []string) {
 	_, notifyKept := m.sessionOnly[settingNotify]
 	_, modelKept := m.sessionOnly[settingModel]
 	_, verbosityKept := m.sessionOnly[settingVerbosity]
+	_, limitKept := m.sessionOnly[settingLimit]
 	if r.Theme != m.theme && !themeKept {
 		now = append(now, "theme "+m.reveal(r.Theme.Name()))
 		m.setTheme(r.Theme)
@@ -141,6 +145,12 @@ func (m *model) reloadCommand(args []string) {
 	}
 	if modelKept && r.Model != "" && r.Model != m.session.Info.Model {
 		kept = append(kept, "model "+m.reveal(m.session.Info.Model)+" (the file says "+m.reveal(r.Model)+")")
+	}
+	if limitKept {
+		r.NextRequest = slices.DeleteFunc(r.NextRequest, func(key string) bool { return key == runCostKey })
+		if r.Limits.MaxRunCostMicroUSD != m.cfg.MaxRunCostMicroUSD {
+			kept = append(kept, limitChosen(m.cfg.MaxRunCostMicroUSD)+" (the file says "+dollarsPerRun(r.Limits.MaxRunCostMicroUSD)+")")
+		}
 	}
 	if len(kept) > 0 {
 		rows = append(rows, m.reloadRow("kept for this session only: ", kept))

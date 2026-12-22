@@ -105,6 +105,7 @@ func serveStdio(args []string) int {
 	flags := flag.NewFlagSet("stdio", flag.ContinueOnError)
 	logPath := flags.String("log", "", "append what happens to this file")
 	start := flags.String("start", "ok", "ok, exit, hang or garbage")
+	says := flags.String("says", "this is not JSON-RPC", "the line --start garbage prints on standard output")
 	toolPath := flags.String("tool", "", "read one tool's definition from this file at each tools/list, a JSON object on one line sent byte for byte, in place of the built-in tool of its name or after the built-in tools")
 	noise := flags.Int("stderr", 0, "write about this many bytes of 64-byte lines to stderr when it starts, at most 64 MiB")
 	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
@@ -160,7 +161,7 @@ func serveStdio(args []string) int {
 		if _, err := reader.ReadString('\n'); err != nil {
 			return 0
 		}
-		fmt.Println("this is not JSON-RPC")
+		fmt.Println(*says)
 		if _, err := io.Copy(io.Discard, reader); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}

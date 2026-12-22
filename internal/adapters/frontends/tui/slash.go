@@ -84,7 +84,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case "/settings":
 		m.settingsCommand(args)
 	case "/export":
-		m.exportCommand(args)
+		m.exportCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/update":
 		return m.updateCommand(args)
 	case queueCommandName:
@@ -385,7 +385,7 @@ func (m *model) costAndLimit() string {
 	if m.cfg.Settings == nil {
 		return cost
 	}
-	return cost + separator + m.readLimit()
+	return cost + separator + m.limitAndFile()
 }
 
 func (m *model) modelCommand(args []string) {

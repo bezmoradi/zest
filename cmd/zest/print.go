@@ -7,8 +7,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -29,6 +32,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
+	}
+	if _, err := symbolWidthSetting(os.Getenv); err != nil {
+		return agentdomain.ExitUsage, err
 	}
 	resuming := opts.resume != "" || opts.cont
 	cfg, err := loadConfig(opts.config)
@@ -151,7 +157,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw); terr != nil {
+		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
@@ -161,6 +167,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
+	}
+	if name := slashWord(prompt.text); tui.BuiltIn(name) {
+		return agentdomain.ExitUsage, fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
 	}
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
@@ -294,6 +303,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			}
 		}
 	}
+	for _, text := range hookNotices(cfg, root, opts.isolate) {
+		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	folder, err := store.OutputFolder(started.Header.SessionID)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -356,6 +370,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		logger.Info(ctx, "session model switched by --model", "session", info.ID, "model", opts.model)
 	}
+	if name := slashWord(prompt.text); name != "" {
+		if _, _, known := started.Skills.Command(prompt.text); !known {
+			if err := printNotice(stderr, fmt.Sprintf("no skill is named %s, so the prompt goes to the model as typed", name)); err != nil {
+				return agentdomain.ExitError, err
+			}
+		}
+	}
 	run, err := sentPrompt(ctx, started, prompt.text)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -405,6 +426,16 @@ func sessionRoot() (string, error) {
 		return "", fmt.Errorf("resolving the current folder: %w", err)
 	}
 	return root, nil
+}
+
+var leadingSlashWord = regexp.MustCompile(`^/([a-z0-9][a-z0-9-]*)(?:\s|$)`)
+
+func slashWord(prompt string) string {
+	m := leadingSlashWord.FindStringSubmatch(strings.TrimSpace(prompt))
+	if m == nil {
+		return ""
+	}
+	return m[1]
 }
 
 func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {

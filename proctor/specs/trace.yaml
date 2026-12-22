@@ -602,3 +602,70 @@ scenarios:
           equal: { $.exists: true, $.type: file }
           matches:
             $.text: '(?s).*\n\{[^\n]*"kind":"model_call"[^\n]*"provider":"anthropic","server_address":"${host}","server_port":${port},[^\n]*"response_id":"msg_sim_${seq}",[^\n]*"first_chunk_ms":[0-9]+,[^\n]*"reasoning_tokens":0,[^\n]*\}\n.*'
+
+  - id: tr-20-trace-names-its-file
+    name: "--trace ends with a line that names the trace file and says it holds prompts and file contents"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tr20-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tr20-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Traced ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["tr20-${run.id}", "--trace", "Trace ${run.id}"], env: { ZEST_HOME: "${state}/tr20-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: "(?s).*zest: --trace wrote /[^\\n]+; it holds your prompts and the contents of the files the model read, so read it before you share it\\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: tr-21-trace-line-is-sanitized
+    name: "the line that names the trace file shows a character in a folder's name that turns text around as a visible escape, so a path can't rewrite the terminal"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/tr21-${run.id}/a\u202eb/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "tr21-${run.id}/a\u202eb/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Traced ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["tr21-${run.id}", "--trace", "Trace ${run.id}"], env: { ZEST_HOME: "${state}/tr21-${run.id}/a\u202eb" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: --trace wrote " }
+          excludes: { $.stderr_text: "\u202e" }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }

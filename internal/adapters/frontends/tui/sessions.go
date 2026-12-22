@@ -158,7 +158,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
-	listen := m.listenWatch()
+	listen := tea.Batch(m.listenWatch(), m.waitOpened())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}

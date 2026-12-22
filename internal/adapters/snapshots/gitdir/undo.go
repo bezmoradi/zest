@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -121,7 +122,12 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 }
 
 func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoable) (*undoWork, error) {
+	var repository string
+	var repositoryErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { repository, repositoryErr = r.Repository(ctx) })
 	snap, err := r.take(ctx, g)
+	wg.Wait()
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +163,10 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 		return nil, err
 	}
 	w.plan = domain.PlanUndo(target, w.paths, w.since)
+	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
+		return nil, err
+	}
+	w.plan.RepositoryMoved = repositoryErr != nil || repository != target.Repository
 	return w, nil
 }
 
@@ -256,7 +266,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	rec := domain.UndoRecord{ID: shown.Target.ID, Left: s.left}
+	rec := domain.UndoRecord{ID: shown.Target.ID, Left: s.left, NotCovered: w.plan.NotCovered}
 	keeper := newFolderKeeper(p, w, s.folders)
 	openErr := keeper.openFor(s.restore, s.remove)
 	removed, removeErr := p.remove(s.remove, w.before)

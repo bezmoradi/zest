@@ -52,6 +52,8 @@ type Outcome struct {
 	Raw            *RawResult
 	Extension      *ExtensionRun
 	Report         *HandoffReport
+	Took           time.Duration
+	CostMicroUSD   int64
 }
 
 func (o Outcome) TimedOut() string {

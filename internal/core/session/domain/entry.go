@@ -102,6 +102,7 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 	Snapshot     string
+	Repository   string
 	Undo         UndoRecord
 	Extension    ExtensionRecord
 	Door         DoorRecord

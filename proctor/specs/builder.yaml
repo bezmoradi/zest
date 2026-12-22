@@ -1320,8 +1320,8 @@ scenarios:
         expect:
           equal: { $.count: 12, $.unmatched: 0 }
           contains:
-            "$.entries[5].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"First change ${run.id}\", so its file changes are gone. These files went back to how they were before it: keep.txt.", "Change keep.txt again bm24"]
-            "$.entries[9].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"Second change ${run.id}\", so its file changes are gone.", "Check keep.txt bm24"]
+            "$.entries[5].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"First change ${run.id}\". These files went back to how they were before it: keep.txt.", "Change keep.txt again bm24"]
+            "$.entries[9].body.messages[-1].content[0].text": ["Zest note: the user undid your earlier task \"Second change ${run.id}\".", "Check keep.txt bm24"]
           excludes:
             "$.entries[9].body.messages[-1].content[0].text": "First change ${run.id}"
 

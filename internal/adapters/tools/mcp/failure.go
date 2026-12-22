@@ -47,6 +47,9 @@ func plain(err error, address string) string {
 	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && wire.Code != rejectedByTransport {
 		return wire.Message
 	}
+	if signIn, ok := errors.AsType[*SignInError](err); ok {
+		return signIn.Error()
+	}
 	if code, ok := answeredStatus(err); ok {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))
 	}

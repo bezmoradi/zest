@@ -16,7 +16,7 @@ const (
 	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
 	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
 	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
-	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
 	detailCancelled     = "the approval prompt was cancelled"
 	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
 	detailInsideRead    = "a read inside the project"

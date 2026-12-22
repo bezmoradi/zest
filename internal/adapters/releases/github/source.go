@@ -79,6 +79,8 @@ func loopback(host string) bool {
 	return false
 }
 
+const lookingFormat = "looking for a newer release: %w"
+
 type wireRelease struct {
 	TagName    string `json:"tag_name"`
 	Draft      bool   `json:"draft"`
@@ -97,7 +99,7 @@ func (s *Source) Latest(ctx context.Context) (_ domain.Release, err error) {
 	req.Header.Set("User-Agent", userAgent)
 	res, err := s.client.Do(req)
 	if err != nil {
-		return domain.Release{}, err
+		return domain.Release{}, fmt.Errorf(lookingFormat, &ConnectionError{Err: err})
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
@@ -112,14 +114,14 @@ func (s *Source) Latest(ctx context.Context) (_ domain.Release, err error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBodySize+1))
 	if err != nil {
-		return domain.Release{}, err
+		return domain.Release{}, fmt.Errorf(lookingFormat, &ConnectionError{Err: err})
 	}
 	if len(body) > maxBodySize {
 		return domain.Release{}, ErrBodyTooLong
 	}
 	var wire wireRelease
 	if err := json.Unmarshal(body, &wire); err != nil {
-		return domain.Release{}, fmt.Errorf("%w: %w", ErrBody, err)
+		return domain.Release{}, ErrBody
 	}
 	return domain.Release{Tag: wire.TagName, Draft: wire.Draft, Prerelease: wire.Prerelease}, nil
 }

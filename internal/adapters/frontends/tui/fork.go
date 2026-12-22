@@ -25,6 +25,7 @@ type forkOpening struct {
 	from      string
 	undone    []string
 	left      []string
+	uncovered []string
 	cant      string
 	keptFiles bool
 }
@@ -102,7 +103,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 		m.showForkUndoFailure(done, msg.err)
 		return m.wakeIfDue()
 	}
-	f.undone, f.left = done.Changed, done.Left
+	f.undone, f.left, f.uncovered = done.Changed, done.Left, done.NotCovered
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
@@ -125,7 +126,7 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	for _, u := range after {
 		changes = append(changes, m.undoRow("Task", m.reveal(u.Line())+" · "+clockUTC(u.At), m.th.plain))
 	}
-	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; /fork " + n + " keep leaves the files as they are."
+	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; it takes back every file that changed while those tasks ran, so some may be your own, and it can't be undone. /fork " + n + " keep leaves the files as they are."
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})
 }
 
@@ -142,6 +143,9 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	}
 	if len(done.Left) > 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.reveal(strings.Join(done.Left, ", ")), m.th.warning)
+	}
+	if len(done.NotCovered) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, "not covered, still changed: "+m.reveal(strings.Join(done.NotCovered, ", ")), m.th.warning)
 	}
 	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
@@ -168,6 +172,9 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	if len(f.left) > 0 {
 		m.commitInfo([]span{{"left alone, changed since: " + m.reveal(strings.Join(f.left, ", ")), m.th.warning}})
+	}
+	if len(f.uncovered) > 0 {
+		m.commitInfo([]span{{"not covered, still changed: " + m.reveal(strings.Join(f.uncovered, ", ")), m.th.warning}})
 	}
 	if f.cant != "" {
 		m.commitWrapped(span{"  ", m.th.plain}, "can't be undone: "+f.cant, m.th.warning)

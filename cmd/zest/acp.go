@@ -380,7 +380,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		client = connectServers(h.ctx, cfg, servers, h.sanitizer, nil)
+		config := mcpConfig(h.ctx, cfg, servers, h.sanitizer, nil)
+		config.PerSession = true
+		client = mcp.Connect(h.ctx, config)
 		notices = append(notices, mcpNotices(client)...)
 		if err := registerMCP(client, registry); err != nil {
 			closeMCP(ctx, client, h.logger)
@@ -592,6 +594,9 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		entries = loaded.Entries
 	}
 	notices := slices.Concat(w.shell.isolateNotices(), h.startNotices)
+	for _, text := range hookNotices(h.cfg, w.Header.Root, w.shell.isolated) {
+		notices = append(notices, h.sanitizer.Sanitize(text))
+	}
 	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
 	if err != nil {
 		return fail(err)

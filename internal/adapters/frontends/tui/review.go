@@ -19,7 +19,6 @@ const (
 	reviewStopAll = "Ctrl+C to stop all"
 	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
 	reviewTitle   = "/review of "
-	reviewNoBase  = "no base"
 	reviewDoneFmt = "✓ %d done"
 	hintMergeStop = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
 	reviewGap     = "  "
@@ -65,7 +64,11 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
 		return tea.Batch(cmd, m.afterRun(false))
 	case p != nil && p.Outcome == agentdomain.ReviewFinished:
-		m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+		if p.Partial {
+			m.commitNotice(m.sanitize(p.Summary))
+		} else {
+			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
 	case p != nil && (p.Outcome == agentdomain.ReviewStopped || p.Outcome == agentdomain.ReviewAtLimit):
 		m.commitNotice(m.sanitize(p.Summary))
@@ -139,10 +142,13 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 func (m *model) reviewLines(frame string) []string {
 	th := m.th
 	p := m.review
-	what, base := "the change", reviewNoBase
+	what, base := "the change", ""
 	started := m.run.started
 	if p != nil {
-		what, base = m.sanitize(p.What), m.sanitize(p.Base)
+		what = m.sanitize(p.What)
+		if p.Base != "" {
+			base = "(base " + m.sanitize(p.Base) + ") "
+		}
 		if !p.Started.IsZero() {
 			started = p.Started
 		}
@@ -152,10 +158,10 @@ func (m *model) reviewLines(frame string) []string {
 	}
 	lead := cellWidth(frame + " ")
 	elapsed := elapsedSince(started)
-	named := reviewTitle + what + " (base " + base + ") " + elapsed
+	named := reviewTitle + what + " " + base + elapsed
 	shortWhat := fit(what, m.width-lead-cellWidth(reviewTitle+" "+elapsed))
 	short := []span{{reviewTitle + shortWhat + " ", th.plain}, {elapsed, th.muted}}
-	parts := []span{{reviewTitle + what + " ", th.plain}, {"(base " + base + ") ", th.muted}, {elapsed, th.muted}}
+	parts := []span{{reviewTitle + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
 	keys := reviewKeys
 	switch {
 	case cellWidth(named+separator+reviewKeys) <= m.width-lead:

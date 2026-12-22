@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -246,12 +247,28 @@ func endRecord(end domain.RunEnd) session.Entry {
 	}}
 }
 
+func (r *Runner) root() *Runner {
+	for r.parent != nil {
+		r = r.parent
+	}
+	return r
+}
+
+func (r *Runner) noteUnsure(a permission.Action, status domain.OutcomeStatus) {
+	rec := actionRecord(a)
+	if !session.MayHaveRun(rec, resultStatuses[status]) {
+		return
+	}
+	root := r.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.unsure = append(root.unsure, rec)
+}
+
 func (rn *run) repeatsUnknown(a permission.Action) bool {
 	rec := actionRecord(a)
-	for _, u := range rn.cfg.AskAgain {
-		if session.SameAction(u, rec) {
-			return true
-		}
-	}
-	return false
+	root := rn.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return slices.ContainsFunc(root.unsure, func(u session.Action) bool { return session.SameAction(u, rec) })
 }

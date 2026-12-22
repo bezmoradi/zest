@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
@@ -38,7 +42,7 @@ func startTrace(w *trace.Writer, sessionID, model, provider, root string) error 
 	return nil
 }
 
-func finishTrace(w *trace.Writer) error {
+func finishTrace(w *trace.Writer, stderr io.Writer, sanitizer contracts.Sanitizer) error {
 	if w == nil {
 		return nil
 	}
@@ -46,7 +50,13 @@ func finishTrace(w *trace.Writer) error {
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("--trace: the trace file %s may be incomplete: %w", path, err)
 	}
-	return nil
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("--trace: %w", err)
+	}
+	return printNotice(stderr, "--trace wrote "+sanitizer.Sanitize(path)+"; it holds your prompts and the contents of the files the model read, so read it before you share it")
 }
 
 func forgetUnsavedTrace(w *trace.Writer, store *jsonl.Store, paths configs.Paths, sessionID string) error {

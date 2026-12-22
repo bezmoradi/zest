@@ -54,6 +54,7 @@ type ReviewProgress struct {
 	Rows    []ReviewRow
 	Outcome ReviewOutcome
 	Summary string
+	Partial bool
 	Report  string
 	Path    string
 }

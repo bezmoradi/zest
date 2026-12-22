@@ -29,6 +29,12 @@ var (
 	ErrAssetTooLarge     = errors.New("the release asset is larger than Zest downloads")
 )
 
+type ConnectionError struct{ Err error }
+
+func (e *ConnectionError) Error() string { return e.Err.Error() }
+
+func (e *ConnectionError) Unwrap() error { return e.Err }
+
 type Assets struct {
 	base   *url.URL
 	client *http.Client
@@ -92,10 +98,10 @@ func (a *Assets) download(ctx context.Context, rawURL string, limit int64) (_ []
 	req.Header.Set("User-Agent", userAgent)
 	res, err := a.client.Do(req)
 	if err != nil {
-		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		if urlErr, ok := errors.AsType[*url.Error](err); ok && (errors.Is(err, ErrRedirectElsewhere) || errors.Is(err, ErrRedirectAgain)) {
 			return nil, urlErr.Err
 		}
-		return nil, err
+		return nil, &ConnectionError{Err: err}
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
@@ -113,7 +119,7 @@ func (a *Assets) download(ctx context.Context, rawURL string, limit int64) (_ []
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
-		return nil, err
+		return nil, &ConnectionError{Err: err}
 	}
 	if int64(len(body)) > limit {
 		return nil, fmt.Errorf("%w (%d bytes at most)", ErrAssetTooLarge, limit)
