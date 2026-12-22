@@ -64,6 +64,7 @@ When several apply, CLI-05's order decides: 130, 2, 1, 5, 4, 3, 0. "Interrupted"
 ## Provider errors
 
 - A stream that delivers nothing for 90 seconds (PRV-11) is `ErrorTransport`, like a dropped connection, so `--print` resends it once (`ResendableAfterStreamStart`). Both providers count a stream as started once the API answered 200, so a drop before the first token is resent too.
+- An answer with status 200 that is a web page or JSON rather than a stream of events is `ErrorMalformedStream`, and its message holds the start of that text, as an error answer's does; it is not resent.
 - The 60-minute total cap, across every try of one request, is `ErrorTimeout`, which is not resent.
 - Before a stream starts, both providers send a 408, 409, 429 or 5xx answer again up to twice (`provider.<name>.max_retries`, 0 to 10), as `x-should-retry` allows, after the answer's `retry-after` (`retry-after-ms`, seconds or an HTTP date) or a short backoff of at most 8 seconds. A `retry-after` of up to 60 seconds is waited out in full; a longer one ends the request at once, and the error's message says how long the API asks to wait.
 - The interactive UI and `zest acp` ask Anthropic to keep the prompt cache for an hour (`ttl: "1h"` on the top-level and the system prompt's `cache_control`), since a person often pauses longer than five minutes between prompts; `--print` keeps the default five minutes, which costs less to write.
