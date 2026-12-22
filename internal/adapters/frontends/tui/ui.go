@@ -43,6 +43,7 @@ type Session struct {
 	Interrupted   bool
 	History       []conversation.Message
 	Typed         map[int]string
+	PromptSeqs    map[int]int64
 	FromZest      map[int]session.ZestMessage
 	Web           map[int][]conversation.WebCall
 	Usage         conversation.Usage
@@ -72,7 +73,7 @@ type Sessions interface {
 	Resume(ctx context.Context, id string) (Session, error)
 	Fork(ctx context.Context, from string, at int64, notice string) (Session, error)
 	List() ([]session.Summary, error)
-	Prompts(root string, limit int) ([]string, error)
+	Prompts(root string, limit int) ([]session.PastPrompt, error)
 	Transcript(id string) (session.Loaded, error)
 }
 

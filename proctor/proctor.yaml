@@ -180,7 +180,7 @@ drivers:
           args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]

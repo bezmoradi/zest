@@ -10,6 +10,16 @@ import (
 
 var ErrNoForkPoint = errors.New("this session has no earlier prompt to fork from")
 
+type PromptPlace struct {
+	Session string
+	Seq     int64
+}
+
+type PastPrompt struct {
+	Text   string
+	Places []PromptPlace
+}
+
 type ForkPoint struct {
 	N      int
 	Seq    int64

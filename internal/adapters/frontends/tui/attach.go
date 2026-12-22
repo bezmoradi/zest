@@ -15,6 +15,7 @@ type Attacher interface {
 	Dropped(text string) ([]conversation.Prepared, error)
 	Clipboard(ctx context.Context) (conversation.Prepared, error)
 	InPrompt(prompt string) ([]conversation.Prepared, error)
+	NamedIn(prompt string) []string
 	Check(images []conversation.Image) error
 }
 
@@ -26,12 +27,18 @@ type clipboardMsg struct {
 type attached struct {
 	images []conversation.Image
 	chips  []pastedText
+	byPath []pastedText
 	listed []string
 	last   int
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
 	return fmt.Sprintf("[image %d: %s, %s]", n, m.sanitize(img.Name), conversation.FormatSize(len(img.Data)))
+}
+
+func (m *model) imageChip(n int, img conversation.Image) pastedText {
+	label := m.imageLabel(n, img)
+	return pastedText{label: label, text: label, image: &img, number: n}
 }
 
 func (m *model) readClipboard() tea.Cmd {
@@ -71,11 +78,9 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.prunePastes()
 	labels := make([]string, 0, len(found))
 	for _, p := range found {
-		n := m.nextImageNumber()
-		img := p.Image
-		label := m.imageLabel(n, img)
-		m.pastes = append(m.pastes, pastedText{label: label, text: label, image: &img, number: n})
-		labels = append(labels, label)
+		chip := m.imageChip(m.nextImageNumber(), p.Image)
+		m.pastes = append(m.pastes, chip)
+		labels = append(labels, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			m.commitInfo([]span{{note, m.th.muted}})
 		}
@@ -126,7 +131,9 @@ func (m *model) collect(text string) (attached, bool) {
 	}
 	for i, p := range found {
 		a.images = append(a.images, p.Image)
-		a.listed = append(a.listed, m.imageLabel(next+i, p.Image))
+		chip := m.imageChip(next+i, p.Image)
+		a.byPath = append(a.byPath, chip)
+		a.listed = append(a.listed, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			a.listed = append(a.listed, note)
 		}

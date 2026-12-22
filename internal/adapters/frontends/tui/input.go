@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -35,7 +36,7 @@ type pastedText struct {
 }
 
 type historyMsg struct {
-	prompts []string
+	prompts []session.PastPrompt
 	err     error
 }
 
@@ -154,12 +155,13 @@ func (m *model) onHistory(msg historyMsg) {
 		return
 	}
 	loaded := msg.prompts
-	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0].text {
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1].Text == m.history[0].text {
+		m.history[0].addPlaces(loaded[n-1].Places)
 		loaded = loaded[:n-1]
 	}
 	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
-	for _, text := range loaded {
-		past = append(past, pastPrompt{text: text})
+	for _, p := range loaded {
+		past = append(past, pastPrompt{text: p.Text, places: p.Places})
 	}
 	m.giveImages(past)
 	m.history = append(past, m.history...)
@@ -182,6 +184,7 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 		return
 	}
 	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
+		prompt.addPlaces(m.history[last].places)
 		m.history[last] = prompt
 		return
 	}
@@ -207,7 +210,7 @@ func (m *model) backToDraft() {
 }
 
 func (m *model) showsPastPrompt() bool {
-	return m.histPos > 0 && m.input.Value() == inputForm.Replace(m.history[len(m.history)-m.histPos].text)
+	return m.histPos > 0 && m.input.Value() == m.recalled
 }
 
 func (m *model) recall(older bool) (tea.Cmd, bool) {
@@ -231,12 +234,14 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 	}
 	m.histPos = pos
 	prompt := m.history[len(m.history)-pos]
-	m.input.SetValue(inputForm.Replace(prompt.text))
-	m.menuClosed = m.input.Value()
+	m.pastes = slices.Clone(prompt.chips)
+	m.input.SetValue(inputForm.Replace(m.withUnlabeled(prompt.text, prompt.unlabeled)))
+	m.recalled = m.input.Value()
+	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
-	return m.attachRecalled(prompt), true
+	return m.missingImage(prompt.text), true
 }
 
 func (m *model) onFirstRow() bool {

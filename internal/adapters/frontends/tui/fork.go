@@ -182,6 +182,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
-	m.setInput(f.point.Text)
-	m.pastes = m.labelledImages(f.point.Text, f.point.Images)
+	chips, others := m.labelledImages(f.point.Text, f.point.Images)
+	m.pastes = chips
+	m.setInput(m.withUnlabeled(f.point.Text, m.numberImages(others, m.nextImageNumber())))
 }

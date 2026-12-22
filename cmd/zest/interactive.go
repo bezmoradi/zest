@@ -633,7 +633,7 @@ func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) Prompts(root string, limit int) ([]string, error) {
+func (s *uiSessions) Prompts(root string, limit int) ([]session.PastPrompt, error) {
 	prompts, skipped, err := s.store.Prompts(root, limit)
 	for _, e := range skipped {
 		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
@@ -742,6 +742,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		ContextTokens: started.State.Context,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
+		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,

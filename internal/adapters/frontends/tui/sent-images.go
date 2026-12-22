@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const hintImageGone = " isn't attached: paste it, drop it or name the file with @ to send it again"
@@ -19,15 +20,34 @@ var (
 )
 
 type pastPrompt struct {
-	text  string
-	chips []pastedText
+	text      string
+	chips     []pastedText
+	unlabeled []pastedText
+	places    []session.PromptPlace
+}
+
+func (p *pastPrompt) addPlaces(places []session.PromptPlace) {
+	for _, place := range places {
+		if !slices.Contains(p.places, place) {
+			p.places = append(p.places, place)
+		}
+	}
+}
+
+func (p pastPrompt) sentAs(text string, place session.PromptPlace) bool {
+	return slices.ContainsFunc(p.places, func(own session.PromptPlace) bool {
+		if own.Session != place.Session {
+			return false
+		}
+		return own.Seq == place.Seq || own.Seq == 0 && strings.TrimSpace(p.text) == strings.TrimSpace(text)
+	})
 }
 
 func (m *model) forgetSentImages() {
 	m.resumedImages = nil
 	m.lastImage = 0
 	for i := range m.history {
-		m.history[i].chips = nil
+		m.history[i].chips, m.history[i].unlabeled = nil, nil
 	}
 }
 
@@ -40,22 +60,41 @@ func (m *model) keepResumedImages(s Session) {
 		if !ok {
 			text = typedText(msg.Text())
 		}
-		images := msg.Images()
-		chips := m.labelledImages(text, images)
-		m.lastImage = max(m.lastImage, highestNumber(chips)) + len(images) - len(chips)
-		if len(chips) > 0 {
-			m.resumedImages = append(m.resumedImages, pastPrompt{text: text, chips: chips})
+		chips, others := m.labelledImages(text, msg.Images())
+		if len(chips)+len(others) == 0 {
+			continue
 		}
+		m.lastImage = max(m.lastImage, highestNumber(chips))
+		unlabeled := m.numberImages(others, m.lastImage+1)
+		m.lastImage += len(unlabeled)
+		place := session.PromptPlace{Session: s.Info.ID, Seq: s.PromptSeqs[i]}
+		m.resumedImages = append(m.resumedImages, pastPrompt{text: text, chips: chips, unlabeled: unlabeled, places: []session.PromptPlace{place}})
 	}
 	m.giveImages(m.history)
+}
+
+func (m *model) numberImages(images []conversation.Image, from int) []pastedText {
+	chips := make([]pastedText, 0, len(images))
+	for i, img := range images {
+		chips = append(chips, m.imageChip(from+i, img))
+	}
+	return chips
+}
+
+func (m *model) shareWithFork(from, fork string) {
+	for i, p := range m.history {
+		if slices.ContainsFunc(p.places, func(place session.PromptPlace) bool { return place.Session == from }) {
+			m.history[i].addPlaces([]session.PromptPlace{{Session: fork}})
+		}
+	}
 }
 
 func (m *model) giveImages(prompts []pastPrompt) {
 	next := len(prompts)
 	for _, resumed := range slices.Backward(m.resumedImages) {
 		for i := next - 1; i >= 0; i-- {
-			if strings.TrimSpace(prompts[i].text) == strings.TrimSpace(resumed.text) {
-				prompts[i].chips = resumed.chips
+			if prompts[i].sentAs(resumed.text, resumed.places[0]) {
+				prompts[i].chips, prompts[i].unlabeled = resumed.chips, resumed.unlabeled
 				next = i
 				break
 			}
@@ -63,8 +102,9 @@ func (m *model) giveImages(prompts []pastPrompt) {
 	}
 }
 
-func (m *model) labelledImages(text string, images []conversation.Image) []pastedText {
+func (m *model) labelledImages(text string, images []conversation.Image) ([]pastedText, []conversation.Image) {
 	var chips []pastedText
+	var others []conversation.Image
 	places := imageLabelNumbers.FindAllStringSubmatchIndex(text, -1)
 	taken := map[int]bool{}
 	for _, img := range images {
@@ -84,22 +124,42 @@ func (m *model) labelledImages(text string, images []conversation.Image) []paste
 				continue
 			}
 			at = place[0]
-			chip = pastedText{label: label, text: label, image: &img, number: number}
+			chip = m.imageChip(number, img)
 			if !repeated {
 				break
 			}
 		}
-		if at >= 0 {
-			taken[at] = true
-			chips = append(chips, chip)
+		if at < 0 {
+			others = append(others, img)
+			continue
 		}
+		taken[at] = true
+		chips = append(chips, chip)
 	}
-	return chips
+	return chips, others
 }
 
-func (m *model) attachRecalled(prompt pastPrompt) tea.Cmd {
-	m.pastes = slices.Clone(prompt.chips)
-	for _, label := range imageLabels.FindAllString(prompt.text, -1) {
+func (m *model) withUnlabeled(text string, unlabeled []pastedText) string {
+	if len(unlabeled) == 0 {
+		return text
+	}
+	named := m.cfg.Attach.NamedIn(text)
+	for _, chip := range unlabeled {
+		if i := slices.Index(named, chip.image.Name); i >= 0 {
+			named = slices.Delete(named, i, i+1)
+			continue
+		}
+		m.pastes = append(m.pastes, chip)
+		if text = strings.TrimRight(text, inputBlanks); text != "" {
+			text += " "
+		}
+		text += chip.label
+	}
+	return text
+}
+
+func (m *model) missingImage(text string) tea.Cmd {
+	for _, label := range imageLabels.FindAllString(text, -1) {
 		if !m.attachedAs(label) {
 			return m.setHint(label+hintImageGone, true)
 		}

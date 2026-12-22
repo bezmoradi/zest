@@ -44,7 +44,7 @@ func (a *Attachments) File(path string) (conversation.Prepared, error) {
 	case err != nil:
 		return conversation.Prepared{}, fmt.Errorf("reading %s: %w", path, err)
 	}
-	p, err := conversation.PrepareImage(domain.HideKeysInProse(filepath.Base(path), a.keys), data, a.limits)
+	p, err := conversation.PrepareImage(a.shownName(path), data, a.limits)
 	if err != nil {
 		return conversation.Prepared{}, fmt.Errorf("%s %w", path, err)
 	}
@@ -65,6 +65,20 @@ func (a *Attachments) Clipboard(ctx context.Context) (conversation.Prepared, err
 
 func (a *Attachments) InPrompt(prompt string) ([]conversation.Prepared, error) {
 	return a.readAll(domain.PromptImagePaths(prompt))
+}
+
+func (a *Attachments) NamedIn(prompt string) []string {
+	var names []string
+	for _, path := range domain.PromptImagePaths(prompt) {
+		if _, err := a.files.ReadImage(path, conversation.MaxImageFileBytes); !notAnImage(err) {
+			names = append(names, a.shownName(path))
+		}
+	}
+	return names
+}
+
+func (a *Attachments) shownName(path string) string {
+	return domain.HideKeysInProse(filepath.Base(path), a.keys)
 }
 
 func (a *Attachments) Dropped(text string) ([]conversation.Prepared, error) {
