@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A project's git configuration can no longer start a program before you approve anything: when Zest reads the repository's `HEAD` and index beside a snapshot, git fetches nothing, so a missing object and a remote with its own `core.sshCommand` start nothing, and a snapshot no longer runs `git status` inside a repository nested in the project, whose clean filter then ran. A repository in which git doesn't answer delays a task by 5 seconds once, instead of holding it for good.
 - On a disk that takes `readme.md` and `Readme.md` for one name, as macOS does, `/undo yes` and `/fork <n> undo` leave a file alone that you edited after the task renamed it, or its folder, only in letter case, or that you made again in another letter case after the task deleted it; before, they overwrote it with the old content though the plan listed it under Leave alone. `/undo` beside a running background command compares names the same way.
 - `/undo` of a rename that changes only letter case no longer deletes the file when no name in the project's top folder has a letter with a case, such as `2024/` or a Japanese name.
+- `zest config set shell.executable`, `zest config check` and `/settings` refuse a shell that lies inside the project without running it, as starting Zest does; before, they ran the project's program to ask for its bash version.
 
 ## Unreleased
 
