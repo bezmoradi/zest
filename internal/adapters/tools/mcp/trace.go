@@ -62,7 +62,7 @@ func (c *tracedConn) note(direction string, msg jsonrpc.Message, err error) {
 	}
 	shown, hideErr := c.private.hideInMessage(data)
 	if hideErr != nil {
-		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", "hiding the server's secrets in the message for the trace: "+c.private.hide(hideErr.Error()))
+		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", "hiding what Zest sends the server in the message for the trace: "+c.private.hideAll(hideErr.Error()))
 		return
 	}
 	c.tracer.Trace("mcp", "server", c.server, "direction", direction, "message", shown)

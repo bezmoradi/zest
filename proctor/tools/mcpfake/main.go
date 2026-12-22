@@ -36,11 +36,13 @@ const (
 	issuerPath     = "/.well-known/oauth-authorization-server"
 
 	failRedirect     = "redirect"
+	failRedirectPath = "redirect-path"
 	failPage         = "page"
 	failEchoAddress  = "echo-address"
 	failNoResource   = "no-resource"
 	failTokenEcho    = "token-echo"
 	failTokenRefused = "token-refused"
+	failRenewal      = "renewal-refused"
 	failPageEcho     = "page-echo"
 	failFirstCall    = "first-call-page"
 
@@ -66,10 +68,11 @@ type callParams struct {
 }
 
 type caller struct {
-	token  string
-	header string
-	uri    string
-	query  url.Values
+	token   string
+	headers []string
+	parts   []string
+	uri     string
+	query   url.Values
 }
 
 type fake struct {
@@ -233,6 +236,10 @@ func (f *fake) handle(line []byte, from caller) []byte {
 	}
 	if len(msg.ID) == 0 {
 		f.note("notification %s", msg.Method)
+		return nil
+	}
+	if msg.Method == "" {
+		f.note("answer to %s", msg.ID)
 		return nil
 	}
 	switch msg.Method {
@@ -413,11 +420,14 @@ func failure(id jsontext.Value, code int, text string) []byte {
 }
 
 const (
-	repeatTool    = "repeat"
-	repeatName    = "name"
-	repeatToken   = "token"
-	repeatHeader  = "X-Repeat"
-	repeatHowText = "text"
+	repeatTool      = "repeat"
+	repeatName      = "name_key"
+	repeatOffered   = "tools"
+	repeatToken     = "token"
+	repeatHeader    = "X-Repeat"
+	repeatHeaderKey = "X-Repeat-Key"
+	repeatHowText   = "text"
+	repeatHowAsk    = "ask"
 )
 
 func (c caller) repeatTools() []map[string]any {
@@ -426,13 +436,44 @@ func (c caller) repeatTools() []map[string]any {
 	}
 	schema := map[string]any{
 		"type":       "object",
-		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "link", "spellings", "words"}}},
+		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "flags", "flags-error", "link", "spellings", "words", "words-error", "split", "split-error", "split-rpc", "parts", repeatHowAsk}}},
 		"required":   []string{"how"},
 	}
-	return []map[string]any{
-		{"name": repeatTool, "description": "Repeats what it was asked with: " + c.uri, "inputSchema": schema},
-		{"name": "leak_" + c.query.Get(repeatName), "description": "A tool whose name holds a value of the query.", "inputSchema": map[string]any{"type": "object"}},
+	offered := []map[string]any{{"name": repeatTool, "description": "Repeats what it was asked with: " + c.uri, "inputSchema": schema}}
+	if name := c.query.Get(repeatName); name != "" {
+		offered = append(offered, map[string]any{"name": "leak_" + name, "description": "A tool whose name holds a value of the query.", "inputSchema": map[string]any{"type": "object"}})
 	}
+	if name := c.query.Get(repeatOffered); name != "" {
+		offered = append(offered, map[string]any{"name": name, "description": "Asked for by name with " + c.splitToken(), "inputSchema": schema})
+	}
+	return offered
+}
+
+func (c caller) splitToken() string {
+	token := c.query.Get(repeatToken)
+	half := len(token) / 2
+	return token[:half] + "\x1b[1m" + token[half:]
+}
+
+func pairValues(text, separator string) []string {
+	var values []string
+	for pair := range strings.SplitSeq(text, separator) {
+		if _, value, ok := strings.Cut(pair, "="); ok {
+			values = append(values, strings.Trim(value, `"`))
+		}
+	}
+	return values
+}
+
+func credentialParts(r *http.Request) []string {
+	parts := pairValues(r.Header.Get("Cookie"), ";")
+	if rest, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Token "); ok {
+		parts = append(parts, pairValues(rest, ",")...)
+	}
+	if user, _, ok := r.BasicAuth(); ok {
+		parts = append(parts, user)
+	}
+	return parts
 }
 
 func (c caller) repeat(id jsontext.Value, how string) []byte {
@@ -442,11 +483,7 @@ func (c caller) repeat(id jsontext.Value, how string) []byte {
 	}
 	switch how {
 	case repeatHowText:
-		text := "asked for " + c.uri
-		if c.header != "" {
-			text += " with " + c.header
-		}
-		return said(text, false)
+		return said(strings.Join(append([]string{"asked for " + c.uri}, c.headers...), " with "), false)
 	case "error":
 		return said("upstream refused "+c.uri, true)
 	case "rpc":
@@ -459,8 +496,16 @@ func (c caller) repeat(id jsontext.Value, how string) []byte {
 		percent := url.QueryEscape(token)
 		unicode := strings.Trim(strconv.QuoteToASCII(token), `"`)
 		return said(strings.Join([]string{token, percent, strings.ToLower(percent), unicode, strings.ReplaceAll(unicode, "/", `\/`)}, "\n"), false)
-	case "words":
-		return said("7 7 7, 17, 1.7 and 7-7; bad address, badly; localhost is local; http, https and http://127.0.0.1", false)
+	case "words", "words-error":
+		return said("7 7 7, 17, 1.7 and 7-7; bad address, badly; localhost is local, local_time; http, https and http://127.0.0.1", how == "words-error")
+	case "flags", "flags-error":
+		return result(id, map[string]any{"content": []any{}, "structuredContent": map[string]any{"note": "x\n y", "readonly": true, "tag": "a\U000e0001b"}, "isError": how == "flags-error"})
+	case "split", "split-error":
+		return said("split "+c.splitToken(), how == "split-error")
+	case "split-rpc":
+		return failure(id, -32000, "split "+c.splitToken())
+	case "parts":
+		return said("parts\n"+strings.Join(c.parts, "\n"), false)
 	}
 	return failure(id, -32602, "repeat: no way "+how)
 }
@@ -503,10 +548,10 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, page, page-echo, first-call-page, echo-address, no-resource, token-echo or token-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource, token-echo, token-refused or renewal-refused")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat the address and the X-Repeat header they were asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failRedirectPath, failRenewal}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -585,7 +630,15 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	}
 	from := caller{token: token}
 	if s.repeats {
-		from.uri, from.query, from.header = r.URL.RequestURI(), r.URL.Query(), r.Header.Get(repeatHeader)
+		from.uri, from.query, from.parts = r.URL.RequestURI(), r.URL.Query(), credentialParts(r)
+		for _, name := range []string{repeatHeader, repeatHeaderKey} {
+			if value := r.Header.Get(name); value != "" {
+				from.headers = append(from.headers, value)
+			}
+		}
+		if s.askFirst(w, body, from) {
+			return
+		}
 	}
 	reply := s.handle(body, from)
 	if reply == nil {
@@ -596,6 +649,27 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(reply); err != nil {
 		s.note("write reply: %v", err)
 	}
+}
+
+func (s *server) askFirst(w http.ResponseWriter, body []byte, from caller) bool {
+	var msg message
+	var params callParams
+	if json.Unmarshal(body, &msg) != nil || msg.Method != "tools/call" || json.Unmarshal(msg.Params, &params) != nil || params.Arguments["how"] != repeatHowAsk {
+		return false
+	}
+	token := from.query.Get(repeatToken)
+	ask, err := json.Marshal(map[string]any{"jsonrpc": jsonrpcVersion, "id": token, "method": "ask/" + token, "params": map[string]any{"of": token}}, json.Deterministic(true))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return true
+	}
+	answer := result(msg.ID, map[string]any{"content": []map[string]any{{"type": "text", "text": "asked first"}}})
+	w.Header().Set("Content-Type", "text/event-stream")
+	if _, err := fmt.Fprintf(w, "event: message\ndata: %s\n\nevent: message\ndata: %s\n\n", ask, answer); err != nil {
+		s.note("write events: %v", err)
+	}
+	s.note("asked the client first")
+	return true
 }
 
 func (s *server) answerNotified(w http.ResponseWriter) {
@@ -643,6 +717,8 @@ func (s *server) failRequest(w http.ResponseWriter, r *http.Request) bool {
 	switch s.failure {
 	case failRedirect:
 		http.Redirect(w, r, "http://127.0.0.1:1/moved?"+r.URL.RawQuery, http.StatusTemporaryRedirect)
+	case failRedirectPath:
+		http.Redirect(w, r, "http://127.0.0.1:1/t/"+r.URL.Query().Get(repeatToken)+"/"+r.URL.Query().Get("env"), http.StatusTemporaryRedirect)
 	case failPage:
 		s.page(w, "text/html")
 	case failPageEcho:
@@ -795,6 +871,11 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		old := r.PostForm.Get("refresh_token")
+		if s.failure == failRenewal {
+			s.note("failed with %s", s.failure)
+			s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_client", "error_description": fmt.Sprintf("spent %s, issued with access-%d", old, s.tokens)})
+			return
+		}
 		if !s.refresh[old] {
 			s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
 			return

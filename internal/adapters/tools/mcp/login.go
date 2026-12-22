@@ -15,6 +15,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 const (
@@ -32,6 +34,7 @@ type SignInConfig struct {
 	ClientSecret string
 	Show         func(address string) error
 	Version      string
+	Sanitizer    contracts.Sanitizer
 }
 
 type SignInResult struct {
@@ -82,8 +85,8 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 	}()
 
-	private := newPrivate(cfg.Server)
-	private.add(cfg.ClientSecret)
+	private := newPrivate(cfg.Server, cfg.Sanitizer)
+	private.add(credential, cfg.ClientSecret)
 	client := &http.Client{Transport: notingTransport{base: newHTTPClient().Transport, private: private}}
 	var saved *newSignIn
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
@@ -100,7 +103,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			select {
 			case answer := <-answers:
 				if answer.result != nil {
-					private.add(answer.result.Code)
+					private.add(credential, answer.result.Code)
 				}
 				mu.Lock()
 				pages = append(pages, answer.page)

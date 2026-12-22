@@ -86,6 +86,7 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, fmt.Errorf("renewing the sign-in of server %s: %w", s.server, err)
 	}
+	s.private.addToken(tok)
 	s.current = tok
 	return tok, nil
 }
@@ -106,6 +107,7 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 	if err != nil {
 		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: s.private})}
 	}
+	s.private.addToken(tok)
 	if tok.AccessToken != s.last {
 		if err := s.save(tok); err != nil {
 			return nil, fmt.Errorf("saving the sign-in of server %s: %w", s.server, err)
@@ -127,6 +129,8 @@ func (c *Client) signIn(server Server, private *private) (auth.OAuthHandler, err
 	if !ok {
 		return handler, nil
 	}
+	private.addToken(creds.Token)
+	private.add(credential, creds.ClientSecret)
 	handler.source = &savedSource{
 		server:  server.Name,
 		url:     server.URL,

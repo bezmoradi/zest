@@ -1,42 +1,47 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
-	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"golang.org/x/oauth2"
 
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	hiddenAnywhereFrom = 16
-
 	formContentType  = "application/x-www-form-urlencoded"
 	maxSentFormBytes = 1 << 20
 )
 
-var secretFields = []string{"client_secret", "code", "code_verifier", "refresh_token"}
+var (
+	secretFields   = []string{"client_secret", "code", "code_verifier", "refresh_token"}
+	credentialName = regexp.MustCompile(`(?i:cookie|key|token|secret|password|auth(?:orization|entication)?)(?:[^a-z]|$)`)
+)
 
 type private struct {
-	address string
-	shown   []secret
-	mu      sync.Mutex
-	secrets []secret
+	sanitizer contracts.Sanitizer
+	address   string
+	shown     []string
+	mu        sync.Mutex
+	values    []sentValue
 }
 
-func newPrivate(server Server) *private {
-	p := &private{address: server.URL}
+func newPrivate(server Server, sanitizer contracts.Sanitizer) *private {
+	p := &private{sanitizer: sanitizer, address: server.URL}
 	for _, h := range server.Headers {
-		p.add(h.Value)
+		p.addHeader(h.Name, h.Value)
 	}
 	u, err := url.Parse(server.URL)
 	if err != nil || server.URL == "" {
@@ -45,59 +50,110 @@ func newPrivate(server Server) *private {
 	base := strings.TrimRight(conversation.ShownURL(server.URL), "?#"+hiddenMark)
 	for _, part := range []string{base, u.Scheme + "://" + u.Host, u.Host, u.Hostname(), "http://", "https://"} {
 		if part != "" {
-			p.shown = append(p.shown, newSecret(part, false))
+			p.shown = append(p.shown, part)
 		}
 	}
-	p.add(u.RawQuery, u.EscapedFragment(), u.Fragment)
-	for pair := range strings.SplitSeq(u.RawQuery, "&") {
-		name, value, named := strings.Cut(pair, "=")
-		if !named {
-			value = name
-		}
-		p.add(value)
-		if plain, err := url.QueryUnescape(value); err == nil {
-			p.add(plain)
+	for _, part := range []string{u.RawQuery, u.EscapedFragment()} {
+		p.add(ordinary, unescaped(part)...)
+		for pair := range strings.SplitSeq(part, "&") {
+			name, value, named := strings.Cut(pair, "=")
+			if !named {
+				p.add(ordinary, unescaped(name)...)
+				continue
+			}
+			kind := ordinary
+			if slices.ContainsFunc(unescaped(name), credentialName.MatchString) {
+				kind = credential
+			}
+			p.add(kind, unescaped(value)...)
 		}
 	}
 	return p
 }
 
-func (p *private) add(texts ...string) {
+func unescaped(text string) []string {
+	if plain, err := url.QueryUnescape(text); err == nil && plain != text {
+		return []string{text, plain}
+	}
+	return []string{text}
+}
+
+func (p *private) addHeader(name, value string) {
+	if !credentialName.MatchString(name) {
+		p.add(ordinary, value)
+		return
+	}
+	p.add(credential, value)
+	switch _, credentials, _ := strings.Cut(value, " "); http.CanonicalHeaderKey(name) {
+	case "Cookie":
+		p.add(credential, pairValues(value, ";")...)
+	case "Authorization", "Proxy-Authorization":
+		p.add(credential, credentials)
+		p.add(credential, pairValues(credentials, ",")...)
+		basic := http.Request{Header: http.Header{"Authorization": {value}}}
+		user, password, ok := basic.BasicAuth()
+		if ok && password == "" {
+			password = user
+		}
+		p.add(credential, unescaped(password)...)
+	}
+}
+
+func pairValues(text, separator string) []string {
+	var values []string
+	for pair := range strings.SplitSeq(text, separator) {
+		_, value, _ := strings.Cut(pair, "=")
+		if value = strings.Trim(value, `" `); strings.Trim(value, "=") != "" {
+			values = append(values, value)
+		}
+	}
+	return values
+}
+
+func (p *private) addToken(token *oauth2.Token) {
+	if token != nil {
+		p.add(credential, token.AccessToken, token.RefreshToken)
+	}
+}
+
+func (p *private) add(kind valueKind, texts ...string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, text := range texts {
-		if text != "" && !slices.ContainsFunc(p.secrets, func(s secret) bool { return s.text == text }) {
-			p.secrets = append(p.secrets, newSecret(text, utf8.RuneCountInString(text) < hiddenAnywhereFrom))
+		v := sentValue{text: text, kind: kind}
+		if strings.TrimSpace(text) != "" && !slices.Contains(p.values, v) {
+			p.values = append(p.values, v)
 		}
 	}
 }
 
-func (p *private) known() []secret {
+func (p *private) credentials() []sentValue {
+	return slices.DeleteFunc(p.all(), func(v sentValue) bool { return v.kind != credential })
+}
+
+func (p *private) all() []sentValue {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Clone(p.secrets)
+	return slices.Clone(p.values)
 }
 
-func (p *private) hide(text string) string {
-	if p.address != "" {
-		shown := conversation.ShownURL(p.address)
-		text = strings.ReplaceAll(text, p.address, shown)
-		text = strings.ReplaceAll(text, sentURL(p.address), shown)
+func (p *private) hideCredentials(text string) string {
+	return p.hide(text, p.credentials())
+}
+
+func (p *private) hideAll(text string) string {
+	return p.hide(text, p.all())
+}
+
+func (p *private) hide(text string, values []sentValue) string {
+	if len(values) == 0 {
+		return text
 	}
-	return hideIn(text, p.known(), p.shown)
-}
-
-func (p *private) hideLong(text string) string {
-	long := slices.DeleteFunc(p.known(), func(s secret) bool { return s.wholeWord })
-	return hideIn(text, long, nil)
-}
-
-func (p *private) hideURL(address string) string {
-	shown := conversation.ShownURL(address)
-	if address == p.address || address == sentURL(p.address) {
-		return shown
+	clean := p.sanitizer.Sanitize(text)
+	if hidden := hideIn(context.Background(), clean, values, p.shown); hidden != clean {
+		return hidden
 	}
-	return p.hideLong(shown)
+	return text
 }
 
 type notingTransport struct {
@@ -125,7 +181,7 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return resp, nil
 	}
 	mediaType, _, _ := strings.Cut(kind, ";")
-	return nil, errors.Join(&foreignAnswerError{mediaType: t.private.hide(strings.TrimSpace(mediaType))}, resp.Body.Close())
+	return nil, errors.Join(&foreignAnswerError{mediaType: t.private.hideAll(strings.TrimSpace(mediaType))}, resp.Body.Close())
 }
 
 func succeeded(status int) bool {
@@ -169,14 +225,7 @@ func (e *foreignAnswerError) Error() string {
 }
 
 func (p *private) note(req *http.Request) error {
-	_, credentials, _ := strings.Cut(req.Header.Get("Authorization"), " ")
-	p.add(credentials)
-	if _, password, ok := req.BasicAuth(); ok {
-		p.add(password)
-		if plain, err := url.QueryUnescape(password); err == nil {
-			p.add(plain)
-		}
-	}
+	p.addHeader("Authorization", req.Header.Get("Authorization"))
 	kind, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
 	if err != nil || kind != formContentType || req.GetBody == nil {
 		return nil
@@ -194,7 +243,7 @@ func (p *private) note(req *http.Request) error {
 		return err
 	}
 	for _, field := range secretFields {
-		p.add(form[field]...)
+		p.add(credential, form[field]...)
 	}
 	return body.Close()
 }

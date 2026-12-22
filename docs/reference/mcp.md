@@ -98,12 +98,17 @@ The model gets the tool's text, an image or audio as a short placeholder (Zest d
 
 ### Secrets a remote server repeats
 
-A remote server gets values that can be secret: the values in the query of its `url`, the headers an [editor](acp.md) sends with it, its sign-in's token, the client secret, and a sign-in's code and verifier. Where the server's or a library's text repeats one, Zest puts `…` in its place before anything else sees the text: in errors, tool results of every kind, tool descriptions and input schemas. So the value reaches neither the screen nor the model, the session file, an export, the [telemetry](telemetry.md) or an extension. In the [trace](trace.md) it is hidden in every message, sent or received.
+A remote server gets two kinds of value from Zest, and may repeat them in what it sends back. Zest puts `…` in place of a value it hides.
 
-- **Length.** A value of 16 characters or more is hidden anywhere. A shorter one, such as `7` or `local`, is hidden only where it stands as a word or number of its own, so `?env=local` hides `local` but not `localhost`, and `?v=1` hides `1` but not `1.5`. That applies to tool results too, so the model sees `…` for such a word: leave out of `url` a short value the server doesn't need.
-- **Spelling.** A value is found as it is, percent-encoded in capitals or small letters, and with JSON's escapes, such as `\/` and `\u00e9`. Of base64, only the credentials of a `Basic` `Authorization` header are found, exactly as Zest sends them.
+- **Credentials** are hidden everywhere, so they reach neither the screen nor the model, the session file, an export, the [telemetry](telemetry.md), an extension or the [trace](trace.md). They are the sign-in's access and refresh tokens, the client secret, a sign-in's code and verifier, and the values of parameters in the server's `url` and of headers an [editor](acp.md) sends whose name says cookie, key, token, secret, auth, authorization, authentication or password, in any letter case, such as `api_key`, `accessToken` or `X-Auth-Token`, but not `author` or `max_tokens`. Each value of a `Cookie` counts by itself, and so do the values in an `Authorization` header such as `Token token=…`, and the password of a `Basic` one, or its user name when the password is empty.
+- **Every other value** in the `url` or a header, such as `?env=local`, `?project_ref=…` or `?tools=…`, is hidden only in errors, in results the server marks as errors and in the trace. The server's normal results and its tools' names, descriptions and input schemas keep it, since the model may need it.
+
+How they are found:
+
+- **Length.** A credential is hidden wherever it stands, also inside a longer word and however short it is, so `?auth=1` hides every `1`: leave such a parameter out if the server doesn't need it. Any other value is hidden where it stands as a word or number of its own: `?env=local` hides `local` but not `localhost` or `local_time`, and `?v=1` hides `1` but not `1.5`.
+- **Spelling.** A value is found as Zest sends it, percent-encoded in capitals or small letters, and with JSON's escapes, such as `\/` and `\u00e9`, and an escape sequence inside it doesn't keep it from being found. A server that changes it in another way, such as with HTML's `&amp;`, `\x26`, JSON inside JSON or base64, or that splits it over two blocks of a result, gets it past Zest.
 - **The address.** Errors show the server's own scheme, host and path in full, and `…` for its query, also when a value of the query is a word of them. A key in the path is shown.
-- **Names.** A tool whose name holds a value of 16 characters or more is left out, with a notice. In an input schema, only the `description` and `title` texts hide shorter values, since the model has to send the other names and values back as they are.
+- **Names.** A tool whose name holds a credential is left out, with a notice.
 
 A program server gets no such values from Zest, so its text stays as it is, whatever its `env` holds.
 

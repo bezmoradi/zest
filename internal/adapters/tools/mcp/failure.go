@@ -14,6 +14,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/oauth2"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -59,7 +61,7 @@ func (e tracedError) Error() string {
 	if refused, ok := tokenRefusal(e.err, e.private); ok {
 		return refused
 	}
-	return e.private.hide(e.err.Error())
+	return e.private.hideAll(e.err.Error())
 }
 
 func (e tracedError) Unwrap() error {
@@ -105,13 +107,13 @@ func plain(err error, private *private) string {
 	}
 	post, sent := errors.AsType[*url.Error](err)
 	if sent && strings.HasPrefix(post.Err.Error(), redirectRefused) {
-		return fmt.Sprintf("it redirects to %s, which Zest doesn't follow; if you trust that address, set the server's url to it", private.hideURL(post.URL))
+		return fmt.Sprintf("it redirects to %s, which Zest doesn't follow; if you trust that address, set the server's url to it", private.hideAll(conversation.ShownURL(post.URL)))
 	}
 	if sent {
 		return requestProblem(post, private)
 	}
 	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && wire.Code != rejectedByTransport {
-		return private.hide(wire.Message)
+		return private.hideAll(wire.Message)
 	}
 	if code, ok := answeredStatus(err); ok {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))
@@ -123,7 +125,7 @@ func plain(err error, private *private) string {
 	if _, reason, ok := strings.Cut(text, afterRejection); ok {
 		text = reason
 	}
-	return private.hide(text)
+	return private.hideAll(text)
 }
 
 func closed(err error) bool {
@@ -131,7 +133,7 @@ func closed(err error) bool {
 }
 
 func requestProblem(post *url.Error, private *private) string {
-	shown := private.hideURL(post.URL)
+	shown := private.hideAll(conversation.ShownURL(post.URL))
 	if problem, viaProxy := proxyFailure(post); viaProxy {
 		return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, problem)
 	}
@@ -144,7 +146,7 @@ func requestProblem(post *url.Error, private *private) string {
 		}
 		return "Zest couldn't connect to " + shown
 	}
-	return fmt.Sprintf("the request to %s failed: %s", shown, private.hide(post.Err.Error()))
+	return fmt.Sprintf("the request to %s failed: %s", shown, private.hideAll(post.Err.Error()))
 }
 
 func tokenRefusal(err error, private *private) (string, bool) {
@@ -158,7 +160,7 @@ func tokenRefusal(err error, private *private) (string, bool) {
 	}
 	said := strings.TrimSpace(refused.ErrorCode + " " + refused.ErrorDescription)
 	if said != "" {
-		text += ": " + private.hide(said)
+		text += ": " + private.hideAll(said)
 	}
 	return text, true
 }
