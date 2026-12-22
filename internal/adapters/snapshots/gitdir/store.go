@@ -341,7 +341,7 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if err != nil {
 		return taken{}, err
 	}
-	if g.foldsCase {
+	if g.foldsCase || mayHaveAliases(idx.entries) {
 		if idx.entries, err = r.asSpelled(ctx, idx.entries); err != nil {
 			return taken{}, err
 		}

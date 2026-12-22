@@ -83,11 +83,19 @@ type undoWork struct {
 	paths  map[string]domain.PathChange
 	since  map[string]bool
 	listed map[string]bool
+	actual map[string]string
 	edited map[string]bool
 	made   map[string]bool
 	before *layout
 	after  *layout
 	now    *layout
+}
+
+func (w *undoWork) key(name string) string {
+	if actual, ok := w.actual[name]; ok {
+		name = actual
+	}
+	return w.git.key(name)
 }
 
 func (w *undoWork) asTheTaskLeftIt(folder string, mode fs.FileMode) bool {
@@ -102,7 +110,7 @@ func (w *undoWork) unlistedReplacement(p *project, name string) (bool, error) {
 	if err != nil || above == "" {
 		return false, err
 	}
-	return !w.listed[w.git.key(above)], nil
+	return !w.listed[w.key(above)], nil
 }
 
 func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
@@ -114,7 +122,7 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 	if err != nil {
 		return domain.UndoPlan{}, err
 	}
-	p, err := openProject(r.root)
+	p, err := openProject(r.root, g.foldsCase)
 	if err != nil {
 		return domain.UndoPlan{}, err
 	}
@@ -135,7 +143,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{git: g, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, edited: map[string]bool{}, made: map[string]bool{}}
+	w := &undoWork{git: g, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -173,21 +181,26 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 			}
 			continue
 		}
+		if c.newMode == absent {
+			if w.actual[name], err = p.spelled(name); err != nil {
+				return nil, err
+			}
+		}
 		w.paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
-		w.listed[g.key(name)] = true
-		w.made[g.key(name)] = w.made[g.key(name)] || c.oldMode == absent
+		w.listed[w.key(name)] = true
+		w.made[w.key(name)] = w.made[w.key(name)] || c.oldMode == absent
 	}
 	for name := range drifted {
 		if !domain.IsFolder(name) && !snap.hidden[name] {
-			w.since[g.key(name)] = true
+			w.since[w.key(name)] = true
 		}
 	}
-	if err := w.compareFolders(p); err != nil {
+	if err := errors.Join(w.compareFolders(p), w.keepSameFiles(p)); err != nil {
 		return nil, err
 	}
 	since := map[string]bool{}
 	for name := range w.paths {
-		since[name] = w.since[g.key(name)]
+		since[name] = w.since[w.key(name)]
 	}
 	inRepository := slices.Sorted(slices.Values(w.plan.InRepository))
 	w.plan = domain.PlanUndo(target, w.paths, since)
@@ -233,7 +246,7 @@ func (w *undoWork) compareFolders(p *project) error {
 				return err
 			}
 			if state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
-				w.since[w.git.key(name)] = true
+				w.since[w.key(name)] = true
 			}
 			continue
 		}
@@ -242,15 +255,15 @@ func (w *undoWork) compareFolders(p *project) error {
 			return err
 		}
 		if above != "" {
-			if key := w.git.key(above); !w.listed[key] || w.since[key] {
-				w.since[w.git.key(name)] = true
+			if key := w.key(above); !w.listed[key] || w.since[key] {
+				w.since[w.key(name)] = true
 			}
 			continue
 		}
 		if back, err := w.reappeared(p, name); err != nil {
 			return err
 		} else if back {
-			w.since[w.git.key(name)] = true
+			w.since[w.key(name)] = true
 		}
 	}
 	for name := range w.before.folders {
@@ -268,14 +281,14 @@ func (w *undoWork) compareFolders(p *project) error {
 		}
 		if state.kind == folderReal && state.mode != w.before.modes.of(name) {
 			w.paths[name] = domain.PathChange{}
-			w.since[w.git.key(name)] = w.now.has(name)
+			w.since[w.key(name)] = w.now.has(name)
 		}
 	}
 	return nil
 }
 
 func (w *undoWork) reappeared(p *project, name string) (bool, error) {
-	if !w.paths[name].NowAbsent || w.made[w.git.key(name)] {
+	if !w.paths[name].NowAbsent || w.made[w.key(name)] {
 		return false, nil
 	}
 	info, err := p.lstat(name)
@@ -287,6 +300,30 @@ func (w *undoWork) reappeared(p *project, name string) (bool, error) {
 	}
 	filled, err := p.isFilledFolder(name)
 	return filled && !w.after.has(name+"/"), err
+}
+
+func (w *undoWork) keepSameFiles(p *project) error {
+	kept := map[fileID]bool{}
+	for _, since := range []bool{true, false} {
+		for name, c := range w.paths {
+			if domain.IsFolder(name) || w.since[w.key(name)] != since || !since && (!c.WasAbsent || len(kept) == 0) {
+				continue
+			}
+			info, err := p.lstat(name)
+			if err != nil {
+				return err
+			}
+			if info == nil {
+				continue
+			}
+			if id, ok := identify(info); ok && since {
+				kept[id] = true
+			} else if ok && kept[id] {
+				w.since[w.key(name)] = true
+			}
+		}
+	}
+	return nil
 }
 
 func (p *project) splitOccupied(names []string) (free, occupied []string, err error) {
@@ -320,7 +357,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool) 
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	p, err := openProject(r.root)
+	p, err := openProject(r.root, g.foldsCase)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}

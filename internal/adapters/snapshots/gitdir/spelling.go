@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +25,74 @@ type spelling struct {
 	changed time.Time
 	names   map[string]bool
 	byFold  map[string]string
+	byFile  map[fileID][]string
+}
+
+var errSeveralNames = errors.New("several names of the folder are this file")
+
+type fileID struct {
+	device uint64
+	inode  uint64
+}
+
+func identify(info fs.FileInfo) (fileID, bool) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileID{}, false
+	}
+	return fileID{device: uint64(stat.Dev), inode: stat.Ino}, true
+}
+
+func newSpelling(listed []fs.DirEntry, foldsCase bool) spelling {
+	found := spelling{names: make(map[string]bool, len(listed)), byFold: map[string]string{}}
+	for _, e := range listed {
+		found.names[e.Name()] = true
+		if foldsCase {
+			found.byFold[folded(e.Name())] = e.Name()
+		}
+	}
+	return found
+}
+
+func (s *spelling) of(base string, lstat func(base string) (fs.FileInfo, error)) (string, error) {
+	if len(s.names) == 0 || s.names[base] {
+		return base, nil
+	}
+	if other, ok := s.byFold[folded(base)]; ok {
+		return other, nil
+	}
+	info, err := lstat(base)
+	if err != nil || info == nil {
+		return base, err
+	}
+	id, ok := identify(info)
+	if !ok {
+		return base, nil
+	}
+	if s.byFile == nil {
+		byFile := map[fileID][]string{}
+		for _, name := range slices.Sorted(maps.Keys(s.names)) {
+			other, err := lstat(name)
+			if err != nil {
+				return base, err
+			}
+			if other == nil {
+				continue
+			}
+			if id, ok := identify(other); ok {
+				byFile[id] = append(byFile[id], name)
+			}
+		}
+		s.byFile = byFile
+	}
+	switch same := s.byFile[id]; len(same) {
+	case 0:
+		return base, nil
+	case 1:
+		return same[0], nil
+	default:
+		return "", errSeveralNames
+	}
 }
 
 func folded(name string) string {
@@ -172,6 +241,12 @@ func (g *git) probedCase(ctx context.Context) (caseRule, error) {
 	return caseKept, nil
 }
 
+func mayHaveAliases(entries []indexEntry) bool {
+	return slices.ContainsFunc(entries, func(e indexEntry) bool {
+		return strings.ContainsFunc(e.name, func(c rune) bool { return c > unicode.MaxASCII })
+	})
+}
+
 func (r *Repo) asSpelled(ctx context.Context, entries []indexEntry) ([]indexEntry, error) {
 	folders := indexFolders(entries)
 	found := make([]spelling, len(folders))
@@ -190,35 +265,55 @@ func (r *Repo) asSpelled(ctx context.Context, entries []indexEntry) ([]indexEntr
 	respelled := map[string]string{rootFolder: "", "": ""}
 	for _, folder := range folders {
 		if folder != rootFolder {
-			respelled[folder] = r.spell(respelled, strings.TrimSuffix(folder, "/")) + "/"
+			name, err := r.spell(respelled, strings.TrimSuffix(folder, "/"))
+			if err != nil {
+				return nil, err
+			}
+			respelled[folder] = name + "/"
 		}
 	}
 	changed := false
 	for i, e := range entries {
-		if name := r.spell(respelled, e.name); name != e.name {
+		name, err := r.spell(respelled, e.name)
+		if errors.Is(err, errSeveralNames) {
+			entries[i].name, changed = "", true
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if name != e.name {
 			entries[i].name, changed = name, true
 		}
 	}
 	if changed {
+		entries = slices.DeleteFunc(entries, func(e indexEntry) bool { return e.name == "" })
 		slices.SortFunc(entries, func(a, b indexEntry) int { return strings.Compare(a.name, b.name) })
+		entries = slices.CompactFunc(entries, func(a, b indexEntry) bool { return a.name == b.name })
 	}
 	return entries, nil
 }
 
-func (r *Repo) spell(respelled map[string]string, name string) string {
+func (r *Repo) spell(respelled map[string]string, name string) (string, error) {
 	cut := strings.LastIndexByte(name, '/') + 1
 	folder, base := name[:cut], name[cut:]
 	listed := folder
 	if listed == "" {
 		listed = rootFolder
 	}
-	names := r.spelled[listed].names
-	if len(names) > 0 && !names[base] {
-		if other, ok := r.spelled[listed].byFold[folded(base)]; ok {
-			base = other
+	names := r.spelled[listed]
+	spelled, err := names.of(base, func(base string) (fs.FileInfo, error) {
+		info, err := lstatIn(r.root, folder+base)
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, nil
 		}
+		return info, err
+	})
+	if err != nil {
+		return "", err
 	}
-	return respelled[folder] + base
+	r.spelled[listed] = names
+	return respelled[folder] + spelled, nil
 }
 
 func (r *Repo) spellingIn(folder string) (spelling, error) {
@@ -239,10 +334,7 @@ func (r *Repo) spellingIn(folder string) (spelling, error) {
 	if err != nil {
 		return spelling{}, fmt.Errorf("listing the folder %s: %w", folder, err)
 	}
-	found := spelling{changed: info.ModTime(), names: make(map[string]bool, len(listed)), byFold: make(map[string]string, len(listed))}
-	for _, e := range listed {
-		found.names[e.Name()] = true
-		found.byFold[folded(e.Name())] = e.Name()
-	}
+	found := newSpelling(listed, r.caseRule == caseFolded)
+	found.changed = info.ModTime()
 	return found, nil
 }

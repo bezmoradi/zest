@@ -2,6 +2,7 @@ package gitdir
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"iter"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -116,16 +116,18 @@ type folderState struct {
 }
 
 type project struct {
-	root *os.Root
-	seen map[string]folderState
+	root   *os.Root
+	seen   map[string]folderState
+	listed map[string]*spelling
+	folds  bool
 }
 
-func openProject(dir string) (*project, error) {
+func openProject(dir string, foldsCase bool) (*project, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("opening the project folder: %w", err)
 	}
-	return &project{root: root, seen: map[string]folderState{}}, nil
+	return &project{root: root, seen: map[string]folderState{}, listed: map[string]*spelling{}, folds: foldsCase}, nil
 }
 
 func (p *project) close() error {
@@ -137,6 +139,7 @@ func (p *project) close() error {
 
 func (p *project) forget() {
 	clear(p.seen)
+	clear(p.listed)
 }
 
 func localPath(name string) string {
@@ -195,6 +198,38 @@ func (p *project) entries(folder string) ([]fs.DirEntry, error) {
 		return nil, fmt.Errorf("listing the folder %s: %w", folder, err)
 	}
 	return listed, nil
+}
+
+func (p *project) spelled(name string) (string, error) {
+	if info, err := p.lstat(name); err != nil || info == nil {
+		return name, err
+	}
+	actual := ""
+	for part := range strings.SplitSeq(strings.TrimSuffix(name, "/"), "/") {
+		parent := cmp.Or(actual, rootFolder)
+		names, ok := p.listed[parent]
+		if !ok {
+			listed, err := p.entries(parent)
+			if err != nil {
+				return name, err
+			}
+			found := newSpelling(listed, p.folds)
+			names = &found
+			p.listed[parent] = names
+		}
+		base, err := names.of(part, func(base string) (fs.FileInfo, error) { return p.lstat(actual + base) })
+		if errors.Is(err, errSeveralNames) {
+			return name, nil
+		}
+		if err != nil {
+			return name, err
+		}
+		actual += base + "/"
+	}
+	if domain.IsFolder(name) {
+		return actual, nil
+	}
+	return strings.TrimSuffix(actual, "/"), nil
 }
 
 func (p *project) replacedAbove(name string) (string, error) {
@@ -334,9 +369,6 @@ func (k *folderKeeper) open(folder string, need fs.FileMode) error {
 }
 
 func (k *folderKeeper) respell(names []string) error {
-	if !k.work.git.foldsCase {
-		return nil
-	}
 	var errs []error
 	seen := map[string]bool{}
 	for _, name := range names {
@@ -361,29 +393,17 @@ func (k *folderKeeper) respellFolder(parent, folder string) error {
 	if err != nil || state.kind != folderReal {
 		return err
 	}
-	listed, err := fs.ReadDir(k.root.FS(), filepath.ToSlash(localPath(parent)))
-	if err != nil {
-		return fmt.Errorf("listing the folder %s: %w", parent, err)
-	}
-	want := path.Base(folder)
-	spelled := ""
-	for _, e := range listed {
-		if e.Name() == want {
-			return nil
-		}
-		if folded(e.Name()) == folded(want) {
-			spelled = e.Name()
-		}
-	}
-	if spelled == "" {
-		return nil
+	spelled, err := k.spelled(folder)
+	if err != nil || spelled == folder {
+		return err
 	}
 	if err := k.open(parent, ownerAll); err != nil {
 		return err
 	}
-	if err := k.root.Rename(filepath.Join(localPath(parent), spelled), localPath(folder)); err != nil {
+	if err := k.root.Rename(localPath(spelled), localPath(folder)); err != nil {
 		return fmt.Errorf("giving the folder %s its name back: %w", folder, err)
 	}
+	clear(k.listed)
 	return nil
 }
 

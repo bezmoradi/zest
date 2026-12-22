@@ -99,7 +99,7 @@ func insideAny(folders []string, name string) bool {
 }
 
 func (w *undoWork) stillChanged(p *project, name string, c change) (bool, error) {
-	if domain.IsFolder(name) || c.oldMode == absent && !w.edited[w.git.key(name)] {
+	if domain.IsFolder(name) || c.oldMode == absent && !w.edited[w.key(name)] {
 		return false, nil
 	}
 	if above, err := p.replacedAbove(name); err != nil || above != "" {
