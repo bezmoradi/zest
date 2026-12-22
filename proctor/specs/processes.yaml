@@ -452,7 +452,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 3 s" }
 
   - id: prc-07-three-interrupts
-    name: a second Ctrl+C kills a command that ignores SIGTERM at once and a third is harmless, so the run ends with exit code 130, no process it started is left and nothing more is sent
+    name: a second Ctrl+C kills a command that outlasts SIGTERM at once, before the 2 seconds the first one gives it, and a third is harmless, so the run ends with exit code 130, no process it started is left and nothing more is sent
     steps:
       - id: answer
         do: anthropic.respond
@@ -460,7 +460,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM INT; (trap '' TERM INT; until [ -e prc07-${run.id}-release ]; do sleep 0.1; done; touch prc07-${run.id}-outlived) & touch prc07-${run.id}-started; while :; do sleep 0.2; done" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'trap \"\" TERM; kill -INT $PPID; sleep 1; touch prc07-${run.id}-survived' TERM; (trap '' TERM INT; until [ -e prc07-${run.id}-release ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch prc07-${run.id}-outlived) & touch prc07-${run.id}-started; for i in $(seq 300); do sleep 0.2; done" } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: start
@@ -478,11 +478,6 @@ scenarios:
         on: zest
         with: { signal: INT }
         expect: { equal: { $.running: true } }
-      - id: second
-        do: zest.signal
-        on: zest
-        with: { signal: INT }
-        expect: { present: [$.running] }
       - id: third
         do: zest.signal
         on: zest
@@ -493,6 +488,10 @@ scenarios:
         on: zest
         eventually: { within: 15s, every: 100ms }
         expect: { equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" } }
+      - id: killed-at-once
+        do: files.read
+        with: { root: project, path: "prc07-${run.id}-survived" }
+        expect: { equal: { $.exists: false } }
       - id: release
         do: zest.run
         with: { command: fixture, args: [write, "project/prc07-${run.id}-release", "go\n"] }
