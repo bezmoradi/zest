@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,7 +26,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -37,6 +38,9 @@ const (
 	movedPath      = "/moved-metadata"
 	movedHost      = "203.0.113.7"
 	issuerPath     = "/.well-known/oauth-authorization-server"
+	openidPath     = "/.well-known/openid-configuration"
+	rootPath       = "/.well-known/oauth-protected-resource"
+	withinPath     = "/mcp-within"
 
 	failRedirect     = "redirect"
 	failRedirectPath = "redirect-path"
@@ -55,6 +59,14 @@ const (
 	failBusyOnce     = "busy-once"
 	failDecoy        = "decoy-challenge"
 	failMoved        = "moved-metadata"
+	failStalled      = "renewal-stalled"
+	failKeptAccess   = "kept-access"
+	failWithin       = "redirect-within"
+
+	metadataDrop   = "drop"
+	metadataOrigin = "origin"
+	metadataOnce   = "-once"
+	queriedPlace   = "-query"
 
 	notifiedAccepted  = "accepted"
 	notifiedNoContent = "no-content"
@@ -565,6 +577,9 @@ type server struct {
 	bare      bool
 	described bool
 	query     string
+	metadata  map[string]string
+	atOrigin  bool
+	signInAt  string
 }
 
 func serveHTTP(args []string) int {
@@ -578,13 +593,20 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) or renewal-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token) or redirect-within (redirect an MCP request to another path of this server)")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
+	metadata := flags.String("metadata", "", "answer requests for metadata by place: a comma-separated list of PLACE:ANSWER, where PLACE is path or root (the resource's metadata), sign-in or openid (the sign-in's), each with -query for a request that has a query, and ANSWER is an HTTP status, one followed by -once for the first request only, drop (close the connection) or origin (name this server's origin as the resource)")
+	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
 	queryValues := flags.Int("query-values", 0, "print the address with a query of this many values, x to a run of that many, for a client whose hiding must take long")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+		return usageError()
+	}
+	answers, err := metadataAnswers(*metadata)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -610,9 +632,16 @@ func serveHTTP(args []string) int {
 		repeats:  *repeats,
 		queried:  *queried,
 		bare:     *bare,
+		metadata: answers,
+		atOrigin: slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
+		signInAt: "/authorize",
+	}
+	if *authorizeQuery != "" {
+		s.signInAt += "?" + *authorizeQuery
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
+	mux.HandleFunc(withinPath, s.mcp)
 	if *failure != failNoResource {
 		mux.HandleFunc("GET "+resourcePath, s.resource)
 	}
@@ -627,12 +656,64 @@ func serveHTTP(args []string) int {
 	mux.HandleFunc("POST /token-moved", s.tokenMoved)
 	s.note("started http %s", s.base)
 	fmt.Printf("listening on %s%s%s\n", s.base, mcpPath, longQuery(*queryValues))
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: s.answerMetadata(mux), ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.Serve(listener); err != nil {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func metadataAnswers(list string) (map[string]string, error) {
+	answers := map[string]string{}
+	if list == "" {
+		return answers, nil
+	}
+	for entry := range strings.SplitSeq(list, ",") {
+		place, answer, _ := strings.Cut(entry, ":")
+		if !slices.Contains([]string{"path", "root", "sign-in", "openid"}, strings.TrimSuffix(place, queriedPlace)) {
+			return nil, fmt.Errorf("no metadata place %q", place)
+		}
+		status, err := strconv.Atoi(strings.TrimSuffix(answer, metadataOnce))
+		if answer != metadataDrop && answer != metadataOrigin && (err != nil || status < 400 || status > 599) {
+			return nil, fmt.Errorf("no metadata answer %q", answer)
+		}
+		answers[place] = answer
+	}
+	return answers, nil
+}
+
+func (s *server) answerMetadata(next http.Handler) http.Handler {
+	places := map[string]string{resourcePath: "path", rootPath: "root", issuerPath: "sign-in", openidPath: "openid"}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		place, known := places[r.URL.Path]
+		if known && r.URL.RawQuery != "" {
+			place += queriedPlace
+		}
+		s.mu.Lock()
+		answer := s.metadata[place]
+		if strings.HasSuffix(answer, metadataOnce) {
+			delete(s.metadata, place)
+		}
+		s.mu.Unlock()
+		if !known || answer == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.note("answered %s metadata with %s", place, answer)
+		switch answer {
+		case metadataDrop:
+			panic(http.ErrAbortHandler)
+		case metadataOrigin:
+			s.json(w, http.StatusOK, map[string]any{"resource": s.base, "authorization_servers": []string{s.base}})
+			return
+		}
+		status, err := strconv.Atoi(strings.TrimSuffix(answer, metadataOnce))
+		if err != nil {
+			status = http.StatusInternalServerError
+		}
+		http.Error(w, "failing on purpose", status)
+	})
 }
 
 func longQuery(values int) string {
@@ -648,6 +729,12 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "only POST", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Path == withinPath {
+		s.note("asked within with Referer %q", r.Header.Get("Referer"))
+	} else if s.failure == failWithin {
+		http.Redirect(w, r, s.base+withinPath, http.StatusTemporaryRedirect)
 		return
 	}
 	if s.status != 0 {
@@ -831,6 +918,9 @@ func (s *server) resourceQuery() string {
 }
 
 func (s *server) resourceName() string {
+	if s.atOrigin {
+		return s.base
+	}
 	return s.base + mcpPath + s.resourceQuery()
 }
 
@@ -896,7 +986,7 @@ func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
 	}
 	meta := map[string]any{
 		"issuer":                                issuer,
-		"authorization_endpoint":                s.base + "/authorize",
+		"authorization_endpoint":                s.base + s.signInAt,
 		"token_endpoint":                        s.tokenAddress(),
 		"response_types_supported":              []string{"code"},
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
@@ -935,6 +1025,9 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if asked := q["resource"]; len(asked) > 1 {
+		q["resource"] = asked[len(asked)-1:]
+	}
 	s.mu.Lock()
 	known := s.clients[q.Get("client_id")]
 	s.mu.Unlock()
@@ -979,6 +1072,13 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_target", "error_description": "the resource must be the server's"})
 		return
 	}
+	renewing := r.PostForm.Get("grant_type") == "refresh_token"
+	if renewing && s.failure == failStalled {
+		s.note("renewal waits")
+		<-r.Context().Done()
+		s.note("renewal abandoned")
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.clientID != "" && (r.PostForm.Get("client_id") != s.clientID || r.PostForm.Get("client_secret") != s.secret) {
@@ -1018,6 +1118,9 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	s.tokens++
 	access, refresh := "access-"+strconv.Itoa(s.tokens), "refresh-"+strconv.Itoa(s.tokens)
+	if renewing && s.failure == failKeptAccess {
+		access = "access-1"
+	}
 	s.access[access] = time.Now().Add(s.life)
 	s.refresh[refresh] = true
 	s.note("token %s by %s for %s", access, r.PostForm.Get("grant_type"), strings.TrimPrefix(r.PostForm.Get("resource"), s.base))
