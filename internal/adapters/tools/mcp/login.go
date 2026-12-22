@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -150,10 +151,11 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	if err != nil {
 		return SignInResult{}, fmt.Errorf("setting up the sign-in: %w", err)
 	}
-	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: handler, DisableStandaloneSSE: true}
+	once := &oneSignIn{OAuthHandler: handler}
+	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: once, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, err)
+		return SignInResult{}, signInFailure(ctx, cfg.Server.Name, once.failure(), err)
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
@@ -170,6 +172,40 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		return SignInResult{}, err
 	}
 	return SignInResult{Tools: len(tools.Tools)}, nil
+}
+
+type oneSignIn struct {
+	auth.OAuthHandler
+	mu     sync.Mutex
+	failed error
+}
+
+func (o *oneSignIn) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.failed != nil {
+		return errors.Join(o.failed, resp.Body.Close())
+	}
+	o.failed = o.OAuthHandler.Authorize(ctx, req, resp)
+	return o.failed
+}
+
+func (o *oneSignIn) failure() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.failed
+}
+
+func signInFailure(ctx context.Context, server string, failed, err error) error {
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return fmt.Errorf("signing in to %s was stopped", server)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("signing in to %s ended: no answer came back from the browser in time", server)
+	case failed != nil:
+		return fmt.Errorf("signing in to %s failed: %s", server, strings.TrimRight(failed.Error(), ": \n"))
+	}
+	return fmt.Errorf("signing in to %s: %w", server, err)
 }
 
 func callbackHandler(answers chan<- callback) http.Handler {

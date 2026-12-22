@@ -462,6 +462,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	} else if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
 	}
+	if out.Status == domain.StatusTimedOut && a.prepared.Action.Kind == permission.ActionMCP {
+		rn.noteTimedOut(a.prepared.Action)
+	}
 	out.Raw = nil
 	if run := out.Extension; run != nil {
 		out.Extension = nil

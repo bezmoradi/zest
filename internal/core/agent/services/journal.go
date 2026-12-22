@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -246,9 +247,18 @@ func endRecord(end domain.RunEnd) session.Entry {
 	}}
 }
 
+func (r *Runner) noteTimedOut(a permission.Action) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.timedOut = append(r.timedOut, actionRecord(a))
+}
+
 func (rn *run) repeatsUnknown(a permission.Action) bool {
 	rec := actionRecord(a)
-	for _, u := range rn.cfg.AskAgain {
+	rn.mu.Lock()
+	unknown := slices.Concat(rn.cfg.AskAgain, rn.timedOut)
+	rn.mu.Unlock()
+	for _, u := range unknown {
 		if session.SameAction(u, rec) {
 			return true
 		}
