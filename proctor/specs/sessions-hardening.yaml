@@ -285,7 +285,7 @@ scenarios:
             - write
             - "zest-home/sh06-${run.id}/sessions/sh06-a.jsonl"
             - |
-              {"schema_version":5,"type":"header","session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
+              {"schema_version":5,"type":"header","web_access":true,"session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
         expect: { equal: { $.exit_code: 0 } }
       - id: notes
         do: zest.run
@@ -336,7 +336,7 @@ scenarios:
         save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: locked
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"web_access\":true,\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: locked-private

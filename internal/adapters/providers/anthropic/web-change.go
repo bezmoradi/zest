@@ -5,14 +5,13 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const betaToolChanges = "mid-conversation-tool-changes-2026-07-01"
 
-var fixedToolModels = []string{"claude-sonnet-5", "claude-3-", "claude-haiku-4-", "claude-sonnet-4-", "claude-opus-4", "claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-5", "claude-opus-4-6", "claude-opus-4-7"}
+var fixedToolModels = []string{"claude-mythos-preview", "claude-sonnet-5", "claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-6"}
 
 type toolReference struct {
 	Type string `json:"type"`
@@ -29,14 +28,8 @@ type webPlan struct {
 	after    map[int]bool
 }
 
-func changesTools(model string) bool {
-	return !slices.ContainsFunc(fixedToolModels, func(m string) bool {
-		return model == m || strings.HasSuffix(m, "-") && strings.HasPrefix(model, m) || strings.HasPrefix(model, m+"-20")
-	})
-}
-
 func planWeb(req domain.Request) webPlan {
-	if !changesTools(req.Model) {
+	if slices.Contains(fixedToolModels, req.Model) {
 		return webPlan{declared: req.WebNow()}
 	}
 	plan := webPlan{declared: req.WebAtStart(), after: map[int]bool{}}

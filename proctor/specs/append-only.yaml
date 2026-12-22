@@ -1784,3 +1784,95 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo28-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-29-incomplete-journals-refused
+    name: "a version 5 journal whose header has no web_access can't be resumed, and the reason names the field"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: journal-made
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo29-${run.id}/sessions/20261201-100000-0000aa29.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"session_id\":\"20261201-100000-0000aa29\",\"created\":\"2026-12-01T10:00:00Z\",\"root\":\"/tmp\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: journal-there
+        do: files.read
+        with: {"root": "state", "path": "apo29-${run.id}/sessions/20261201-100000-0000aa29.jsonl"}
+        expect: {"contains": {"$.text": "\"type\":\"header\""}}
+      - id: resume
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo29-${run.id}", "--resume", "20261201-100000-0000aa29", "Go on"], "env": {"ZEST_HOME": "${state}/apo29-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "the header lacks web_access"}}
+      - id: unchanged
+        do: files.read
+        with: {"root": "state", "path": "apo29-${run.id}/sessions/20261201-100000-0000aa29.jsonl"}
+        expect: {"matches": {"$.text": "[^\\n]*\"type\":\"header\"[^\\n]*\n"}}
+
+  - id: apo-30-models-without-tool-changes
+    name: "with web access turned off, Claude Opus 4.7, which takes no tool-change message, gets a tool list without the web tools, and Claude Opus 4.8, which takes one, gets the message and its tool list as before"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: on-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo30a-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-0-written
+        do: files.read
+        with: {"root": "state", "path": "apo30a-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n"}}
+      - id: first-0
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo30a-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo30a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: off-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo30a-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-0-written
+        do: files.read
+        with: {"root": "state", "path": "apo30a-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-7\"\n\n[web]\nenabled = false\n"}}
+      - id: second-0
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo30a-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo30a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: on-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo30b-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-8\"\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-1-written
+        do: files.read
+        with: {"root": "state", "path": "apo30b-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-8\"\n\n"}}
+      - id: first-1
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo30b-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo30b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: off-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo30b-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-4-8\"\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-1-written
+        do: files.read
+        with: {"root": "state", "path": "apo30b-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[model]\nid = \"claude-opus-4-8\"\n\n[web]\nenabled = false\n"}}
+      - id: second-1
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo30b-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo30b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[1].body.model": "claude-opus-4-7", "$.entries[3].body.model": "claude-opus-4-8", "$.entries[3].body.messages[3].role": "system", "$.entries[3].body.messages[3].content[0].type": "tool_removal"}, "length": {"$.entries[1].body.messages": 3}, "any": {"$.entries[0].body.tools": {"name": "web_search"}, "$.entries[3].body.tools": {"name": "web_search"}}, "none": {"$.entries[1].body.tools": [{"name": "web_search"}, {"name": "web_fetch"}]}}

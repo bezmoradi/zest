@@ -159,7 +159,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
-	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess, settings.Web), true) {
+	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess), true) {
 		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: domain.WebStaysOffNotice}); err != nil {
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
@@ -212,7 +212,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
-		WebDeclared:           webAtStart(sess, settings.Web),
+		WebDeclared:           webAtStart(sess),
 		Told:                  modeNamed(sess.State.Mode),
 		RestateMode:           sess.State.RestateMode,
 		DropThinking:          sess.State.DropThinking,
@@ -253,12 +253,8 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	return runner, nil
 }
 
-func webAtStart(sess Session, setting bool) bool {
-	declared := setting
-	if sess.Header.Web != conversation.WebUnchanged {
-		declared = sess.Header.Web == conversation.WebTurnedOn
-	}
-	return conversation.WebAtStart(sess.State.History, declared)
+func webAtStart(sess Session) bool {
+	return conversation.WebAtStart(sess.State.History, sess.Header.Web == conversation.WebTurnedOn)
 }
 
 func liveHistory(state session.Resumed) []conversation.Message {

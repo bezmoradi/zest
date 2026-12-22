@@ -324,6 +324,9 @@ func (r *Resumed) rebuildBuilder(entries []Entry, restartedAt int) error {
 	if err != nil {
 		return fmt.Errorf("the builder's records: %w", err)
 	}
+	if b.System == "" {
+		return fmt.Errorf("%w: the builder's records have no %s record", ErrDamaged, RecordBuilderStarted)
+	}
 	for _, p := range b.Pending {
 		p.Agent, p.ParentCallID = AgentBuilder, parents[p.Call.ID]
 		r.Pending = append(r.Pending, p)

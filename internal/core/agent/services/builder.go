@@ -237,9 +237,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
 		cfg.DropThinking = resumed.DropThinking
-		if resumed.System != "" {
-			cfg.System, cfg.Tools = resumed.System, resumed.Tools
-		}
+		cfg.System, cfg.Tools = resumed.System, resumed.Tools
 	} else if b.journal != nil {
 		b.journal.parent = callID
 		if err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {

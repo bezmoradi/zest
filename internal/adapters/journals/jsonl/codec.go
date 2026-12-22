@@ -317,6 +317,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
 		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
 	}
+	if w.WebAccess == nil && w.SchemaVersion == domain.SchemaVersion {
+		return domain.Header{}, errors.New("the header lacks web_access")
+	}
 	if problem := conversation.ModelProblem(w.Model); problem != "" {
 		return domain.Header{}, fmt.Errorf("the header's model %s", problem)
 	}
