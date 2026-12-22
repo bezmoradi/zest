@@ -493,3 +493,52 @@ scenarios:
         with: { root: state, path: "wx/ext-223-${run.id}/config.toml" }
         expect:
           contains: { $.text: "enabled = false" }
+  - id: ext-225-door-folder-spaces-kept
+    name: "at 80 columns, zest extension pin shows a folder's name with two spaces in it as it is, so the folder on the screen is the one that is granted"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-225-${run.id}", "x", "wasm:door-spaces", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-225-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: pin
+        do: zest.run
+        with: { command: tmux, args: ["pin-wx", "s-${run.id}", "80", "40", "ext-225-${run.id}", "x"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: doors
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  (new) read files in /srv/my  notes\n", "Allow all of these? [y/N]\n"] }
+      - id: yes
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: pinned
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Pinned extension x to "] }
+      - id: granted
+        do: files.read
+        with: { root: state, path: "wx/ext-225-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "\"files.read:/srv/my  notes\"" }

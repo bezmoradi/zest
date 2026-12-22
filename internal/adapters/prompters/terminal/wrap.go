@@ -30,23 +30,25 @@ func wrapLine(line string, cols int, width func(string) int) string {
 }
 
 func WrapWords(lead, text, indent string, cols int, width func(string) int) string {
-	trailing := ""
-	if strings.HasSuffix(text, " ") {
-		trailing = " "
-	}
 	var rows []string
-	row := lead
-	for word := range strings.FieldsSeq(text) {
-		switch {
-		case row == lead && len(rows) == 0, row == indent:
-			row += word
-		case width(row)+1+width(word) <= cols:
-			row += " " + word
-		default:
-			rows = append(rows, row)
-			row = indent + word
+	row, start := lead, true
+	for text != "" {
+		word := strings.TrimLeft(text, " ")
+		gap := text[:len(text)-len(word)]
+		if word == "" {
+			row += gap
+			break
 		}
+		if end := strings.IndexByte(word, ' '); end >= 0 {
+			word = word[:end]
+		}
+		text = text[len(gap)+len(word):]
+		if !start && gap != "" && width(row)+len(gap)+width(word) > cols {
+			rows = append(rows, row)
+			row, gap = indent, gap[1:]
+		}
+		row += gap + word
+		start = false
 	}
-	rows = append(rows, row+trailing)
-	return strings.Join(rows, "\n")
+	return strings.Join(append(rows, row), "\n")
 }
