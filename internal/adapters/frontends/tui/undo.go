@@ -22,6 +22,7 @@ const (
 	undoFolders   = "A path that ends in / is a folder, and only its permissions go back."
 	undoAskClean  = "/undo yes undoes it."
 	undoApart     = "No edit of the task touched these. They changed while it ran, so some may be your own"
+	undoKeeps     = "First, Zest moves each file it replaces or removes into this session's private folder and says where."
 	undoFinal     = "This can't be undone."
 	undoCommits   = "Commits and staged changes made since the task began stay as they are."
 	undoUnsure    = "Zest couldn't tell whether commits or staged changes were made since the task began; any stay as they are."
@@ -207,7 +208,11 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	case plan.RepositoryMoved:
 		closing += " " + undoCommits
 	}
-	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing + " " + undoCovers, last: last})
+	closing += " " + undoCovers
+	if plan.ReplacesFiles() {
+		closing += " " + undoKeeps
+	}
+	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing, last: last})
 }
 
 func (m *model) besideRows(plan session.UndoPlan) []reportRow {
@@ -300,7 +305,7 @@ func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 }
 
 func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err error) {
-	if err != nil && len(rec.Changed())+len(rec.Failed)+len(rec.Unchecked) == 0 {
+	if err != nil && len(rec.Changed())+len(rec.Failed)+len(rec.Unchecked)+rec.Kept.Count == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return
 	}
@@ -319,6 +324,9 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	}
 	if len(rec.NotCovered) > 0 {
 		details = append(details, span{"not covered, left as it is: " + m.pathList(rec.NotCovered), m.th.warning})
+	}
+	if rec.Kept.Count > 0 {
+		details = append(details, span{m.reveal(rec.Kept.Line()), m.th.muted})
 	}
 	if err == nil && rec.NothingBack() {
 		m.commitWrapped(span{"  ", m.th.plain}, "nothing of the task "+m.reveal(target.Named())+" went back; the next /undo offers the task before it", m.th.warning)

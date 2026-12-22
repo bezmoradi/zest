@@ -143,7 +143,6 @@ type undoWork struct {
 	made    map[string]bool
 	edited  map[string]bool
 	origins map[stamp]bool
-	holders map[string][]string
 	before  *layout
 	after   *layout
 	now     *layout
@@ -330,12 +329,15 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 
 func (w *undoWork) judge(p *project) error {
 	var old []string
-	for name := range w.paths {
-		is, err := w.isOld(p, name)
+	for name, c := range w.paths {
+		if domain.IsFolder(name) || !c.WasAbsent || !w.older(name) {
+			continue
+		}
+		info, err := p.lstat(name)
 		if err != nil {
 			return err
 		}
-		if is {
+		if info != nil {
 			old = append(old, name)
 		}
 	}
@@ -601,11 +603,28 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	rec := domain.UndoRecord{ID: shown.Target.ID, Left: s.left, NotCovered: slices.Sorted(slices.Values(slices.Concat(w.plan.NotCovered, w.plan.UncoveredPaths())))}
-	keeper := newFolderKeeper(p, w, s.folders)
+	slices.Sort(s.restore)
+	if err := finishStopped(g.gitDir, ""); err != nil {
+		return domain.UndoRecord{}, err
+	}
+	files, err := newKeeper(p, g.gitDir)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	record, err := startUndoing(g.gitDir, r.root, files.folder, s.restore)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	rec, err := r.apply(ctx, g, p, w, s, newFolderKeeper(p, w, files, record, s.folders), tell)
+	rec.Kept = files.kept()
+	return rec, errors.Join(err, record.end())
+}
+
+func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s undoSteps, keeper *folderKeeper, tell domain.UndoProgress) (domain.UndoRecord, error) {
+	rec := domain.UndoRecord{ID: w.plan.Target.ID, Left: s.left, NotCovered: slices.Sorted(slices.Values(slices.Concat(w.plan.NotCovered, w.plan.UncoveredPaths())))}
 	openErr := keeper.openFor(s.restore, s.remove)
 	progress := &undoProgress{total: len(s.restore) + len(s.remove), tell: tell}
-	removed, removeErr := p.remove(ctx, s.remove, w.before, progress)
+	removed, removeErr := keeper.remove(ctx, s.remove, progress)
 	p.forget()
 	free, occupied, occupiedErr := p.splitOccupied(s.restore)
 	s.restore, rec.Left = free, append(rec.Left, occupied...)
@@ -685,7 +704,7 @@ func (r *Repo) notBack(ctx context.Context, g *git, before *layout) (map[string]
 	return r.diff(ctx, g, before, final)
 }
 
-func (p *project) remove(ctx context.Context, names []string, before *layout, progress *undoProgress) (removed map[string]bool, err error) {
+func (k *folderKeeper) remove(ctx context.Context, names []string, progress *undoProgress) (removed map[string]bool, err error) {
 	removed = map[string]bool{}
 	var errs []error
 	dirs := map[string]bool{}
@@ -694,9 +713,16 @@ func (p *project) remove(ctx context.Context, names []string, before *layout, pr
 			break
 		}
 		progress.add(1)
-		if err := p.root.Remove(localPath(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		moved, err := k.files.keep(name)
+		if err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
 			continue
+		}
+		if moved == "" {
+			if err := k.root.Remove(localPath(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
+				continue
+			}
 		}
 		removed[name] = true
 		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
@@ -706,10 +732,10 @@ func (p *project) remove(ctx context.Context, names []string, before *layout, pr
 	ordered := slices.Sorted(maps.Keys(dirs))
 	slices.Reverse(ordered)
 	for _, dir := range ordered {
-		if before.has(dir + "/") {
+		if k.work.before.has(dir + "/") {
 			continue
 		}
-		entries, err := fs.ReadDir(p.root.FS(), dir)
+		entries, err := fs.ReadDir(k.root.FS(), dir)
 		if errors.Is(err, fs.ErrNotExist) || len(entries) > 0 {
 			continue
 		}
@@ -717,9 +743,9 @@ func (p *project) remove(ctx context.Context, names []string, before *layout, pr
 			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
 			continue
 		}
-		if err := p.root.Remove(filepath.FromSlash(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := k.root.Remove(filepath.FromSlash(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
 		}
 	}
-	return removed, errors.Join(errs...)
+	return removed, fewErrors(errs)
 }

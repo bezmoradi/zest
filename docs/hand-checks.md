@@ -846,6 +846,11 @@ A race between processes can't be made to happen on cue in a spec.
 - Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Enter, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
 - Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), while `/undo yes` works it says `/undo is working; Ctrl+C stops it`, or the count of files, and Enter and Ctrl+D only show that line again; Ctrl+C stops `/undo yes`, and only shows the line again while a plan or a fork works; the plan or the result appears once git finishes.
 
+### HC-290: /undo keeps files when the project is on another disk
+
+- Steps: on a Mac, `hdiutil create -size 300m -fs APFS -volname zesthc /tmp/zesthc.dmg`, attach it with `hdiutil attach /tmp/zesthc.dmg -mountpoint <empty folder>`, and make a project there with `a`, `b` and a link `l`. Have a task rewrite `a`, make `n`, replace `l` by another link and run `chmod 000 b`; then answer `/undo yes`. Repeat with the 300 MB disk filled by `dd` before `/undo yes`, and once with `kill -9` of Zest while `/undo yes` brings back about 1,000 files.
+- Expected: `a`, `b` with its mode, `l` and `n` go back or away, and the folder the result names holds the task's versions, with their modification times, `l` as a link. A full project disk loses nothing: what can't be written is named as still not as before. After the kill, the next start leaves no `.zest-undo-…` file in the project, and the next `/undo` finishes. Detach the disk with `hdiutil detach` and delete the image.
+
 ### HC-272: a watched shell that ends during a slow /undo
 
 - Steps: in the project of HC-271, have the model start `sleep 3; echo done` in the background and watch it, then at once type `/undo` and, after the plan, `/undo yes`, so the shell ends while each works; repeat with `/fork 1 undo` after two such tasks. Wait more than 4 seconds during each.

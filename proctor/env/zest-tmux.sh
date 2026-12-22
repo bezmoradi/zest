@@ -202,6 +202,10 @@ start-home | start-nokey | start-truecolor)
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	fi
 	;;
+kill)
+	[ $# -eq 0 ] || fail "usage: kill SESSION"
+	pkill -KILL -P "$(t display-message -p -t "$pane" '#{pane_pid}')"
+	;;
 type)
 	[ $# -eq 1 ] || fail "usage: type SESSION TEXT"
 	t send-keys -t "$pane" -l -- "$1"

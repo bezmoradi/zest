@@ -237,3 +237,5 @@ specifications:
     path: specs/undo-safety.yaml
   - id: undo-keeps
     path: specs/undo-keeps.yaml
+  - id: undo-kept
+    path: specs/undo-kept.yaml

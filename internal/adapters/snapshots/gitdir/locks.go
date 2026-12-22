@@ -14,16 +14,18 @@ func holdFolder(gitDir string, how int) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the snapshot folder: %w", err)
 	}
-	for {
-		err = syscall.Flock(int(folder.Fd()), how)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
+	if err := lockFile(folder, how); err != nil {
 		return nil, errors.Join(err, folder.Close())
 	}
 	return folder, nil
+}
+
+func lockFile(file *os.File, how int) error {
+	for {
+		if err := syscall.Flock(int(file.Fd()), how); !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
 }
 
 func clearStaleLocks(gitDir string) error {

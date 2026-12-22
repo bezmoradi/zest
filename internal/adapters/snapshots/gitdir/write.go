@@ -4,15 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"os/exec"
-	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,11 +19,9 @@ import (
 )
 
 const (
-	partPrefix    = ".zest-undo-"
-	partNameChars = 8
-	batchFiles    = 256
-	batchBytes    = 16 << 20
-	timePerFile   = 20 * time.Millisecond
+	batchFiles  = 256
+	batchBytes  = 16 << 20
+	timePerFile = 20 * time.Millisecond
 )
 
 func timeFor(files int) time.Duration {
@@ -116,6 +111,7 @@ func (u *undoProgress) add(files int) {
 
 type putBack struct {
 	name     string
+	part     string
 	mode     fs.FileMode
 	stored   storedFile
 	content  []byte
@@ -132,8 +128,8 @@ func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []str
 	errs := []error{k.respell(names), k.makeMissing(names)}
 	k.forget()
 	files := make([]putBack, 0, len(names))
-	for _, name := range slices.Sorted(slices.Values(names)) {
-		f := putBack{name: name, mode: k.work.before.modes.of(name), stored: k.work.before.files[name]}
+	for _, name := range names {
+		f := putBack{name: name, part: k.record.part(name), mode: k.work.before.modes.of(name), stored: k.work.before.files[name]}
 		if above, err := k.replacedAbove(name); err != nil || above != "" {
 			f.err = errors.Join(err, fmt.Errorf("%s isn't a folder now", above))
 		}
@@ -165,15 +161,15 @@ func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []str
 		progress.add(1)
 	}
 	if len(missing) > 0 && ctx.Err() == nil {
-		errs = append(errs, r.writeMissing(ctx, g, k.project, missing, written, progress))
+		errs = append(errs, r.writeMissing(ctx, g, k, missing, written, progress))
 	}
 	if ctx.Err() != nil {
 		return written, nil
 	}
-	return written, errors.Join(errs...)
+	return written, fewErrors(errs)
 }
 
-func (r *Repo) writeMissing(ctx context.Context, g *git, p *project, missing []*putBack, written map[string]bool, progress *undoProgress) error {
+func (r *Repo) writeMissing(ctx context.Context, g *git, k *folderKeeper, missing []*putBack, written map[string]bool, progress *undoProgress) error {
 	blobs, err := g.readBlobs(ctx)
 	if err != nil {
 		return err
@@ -191,14 +187,14 @@ func (r *Repo) writeMissing(ctx context.Context, g *git, p *project, missing []*
 			f := missing[next]
 			if f.content, f.err, gitErr = blobs.next(); gitErr != nil {
 				blobs.stop()
-				return errors.Join(append(errs, gitErr, blobs.close())...)
+				return errors.Join(fewErrors(errs), gitErr, blobs.close())
 			}
 			size += len(f.content)
 		}
 		batch := missing[first:next]
 		if err := inParallel(ctx, len(batch), func(i int) error {
 			if f := batch[i]; f.err == nil {
-				f.err = p.replace(*f)
+				f.err = k.replace(*f)
 				f.asBefore = f.err == nil
 			}
 			return nil
@@ -216,7 +212,7 @@ func (r *Repo) writeMissing(ctx context.Context, g *git, p *project, missing []*
 		r.written += len(batch)
 		progress.add(len(batch))
 	}
-	return errors.Join(append(errs, blobs.close())...)
+	return errors.Join(fewErrors(errs), blobs.close())
 }
 
 func (p *project) holdsStored(f putBack) (bool, error) {
@@ -231,6 +227,11 @@ func (p *project) holdsStored(f putBack) (bool, error) {
 		return false, nil
 	}
 	id, err := p.blobID(f.name, info)
+	if errors.Is(err, fs.ErrPermission) && info.Mode()&keptModeBits != f.mode {
+		if err = p.setFileMode(f.name, f.mode); err == nil {
+			id, err = p.blobID(f.name, info)
+		}
+	}
 	if errors.Is(err, fs.ErrPermission) {
 		return false, nil
 	}
@@ -254,28 +255,35 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 	return p.root.Chmod(localPath(name), mode)
 }
 
-func (p *project) replace(f putBack) (err error) {
-	part := localPath(path.Join(path.Dir(f.name), partPrefix+rand.Text()[:partNameChars]))
+func (k *folderKeeper) replace(f putBack) (err error) {
+	part := localPath(f.part)
 	defer func() {
 		if err == nil {
 			return
 		}
-		if rmErr := p.root.Remove(part); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		if rmErr := k.root.Remove(part); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 			err = errors.Join(err, rmErr)
 		}
 	}()
 	if f.stored.mode == linkEntry {
-		err = p.root.Symlink(string(f.content), part)
+		err = k.root.Symlink(string(f.content), part)
 	} else {
-		err = p.writePart(part, f.mode, f.content)
+		err = k.writePart(part, f.mode, f.content)
 	}
 	if err != nil {
 		return err
 	}
-	if err := p.removeEmptyFolder(f.name); err != nil {
+	if err := k.removeEmptyFolder(f.name); err != nil {
 		return err
 	}
-	return p.root.Rename(part, localPath(f.name))
+	moved, err := k.files.keep(f.name)
+	if err != nil {
+		return err
+	}
+	if err := k.root.Rename(part, localPath(f.name)); err != nil {
+		return errors.Join(err, k.files.giveBack(f.name, moved))
+	}
+	return nil
 }
 
 func (p *project) writePart(part string, mode fs.FileMode, content []byte) error {

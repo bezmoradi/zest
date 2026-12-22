@@ -118,6 +118,10 @@ func (p UndoPlan) Empty() bool {
 	return p.UndoPaths.Empty() && len(p.Uncovered) == 0
 }
 
+func (p UndoPlan) ReplacesFiles() bool {
+	return slices.ContainsFunc(slices.Concat(p.Restore, p.Remove, p.Conflicts), func(name string) bool { return !IsFolder(name) })
+}
+
 func (p UndoPlan) UncoveredPaths() []string {
 	names := make([]string, 0, len(p.Uncovered))
 	for _, u := range p.Uncovered {
@@ -191,6 +195,18 @@ func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore,
 
 type UndoProgress func(done, total int)
 
+type KeptFiles struct {
+	Count  int
+	Folder string
+}
+
+func (k KeptFiles) Line() string {
+	if k.Count == 1 {
+		return "kept the 1 file it replaced or removed in " + k.Folder
+	}
+	return fmt.Sprintf("kept the %d files it replaced or removed in %s", k.Count, k.Folder)
+}
+
 type UndoRecord struct {
 	ID          string
 	Restored    []string
@@ -200,6 +216,7 @@ type UndoRecord struct {
 	Failed      []string
 	Unchecked   []string
 	NotCovered  []string
+	Kept        KeptFiles
 }
 
 func (r UndoRecord) NothingBack() bool {
@@ -222,6 +239,7 @@ type UndoneSince struct {
 	Failed     []string
 	Unchecked  []string
 	NotCovered []string
+	Kept       []KeptFiles
 	Blocked    *CantUndoError
 }
 
@@ -231,6 +249,9 @@ func (u *UndoneSince) Add(r UndoRecord) {
 	u.Failed = append(u.Failed, r.Failed...)
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
 	u.AddNotCovered(r.NotCovered)
+	if r.Kept.Count > 0 {
+		u.Kept = append(u.Kept, r.Kept)
+	}
 }
 
 func (u *UndoneSince) AddNotCovered(names []string) {

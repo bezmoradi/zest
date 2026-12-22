@@ -2793,7 +2793,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  back as before: p/z/y\.txt\n\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  back as before: p/z/y\.txt\n  kept the 1 file it replaced or removed\s+in\s+[^›]*/kept/1\n\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n.*' }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -1445,6 +1445,21 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 30s
+        tree-sum:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              n=$(find . ! -type d | wc -l | tr -d " ");
+              t=$(find . -name ".zest-*" | wc -l | tr -d " ");
+              echo "$n files, $t of them temporary, sum $(find . ! -type d -exec cksum {} + | LC_ALL=C sort | cksum)"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
         print-home:
           program: zest
           args: [--print]

@@ -133,6 +133,7 @@ type folderState struct {
 }
 
 type project struct {
+	dir    string
 	root   *os.Root
 	seen   map[string]folderState
 	listed map[string]*spelling
@@ -144,7 +145,7 @@ func openProject(dir string, foldsCase bool) (*project, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the project folder: %w", err)
 	}
-	return &project{root: root, seen: map[string]folderState{}, listed: map[string]*spelling{}, folds: foldsCase}, nil
+	return &project{dir: dir, root: root, seen: map[string]folderState{}, listed: map[string]*spelling{}, folds: foldsCase}, nil
 }
 
 func (p *project) close() error {
@@ -286,13 +287,15 @@ func (p *project) setMode(name string, mode fs.FileMode) error {
 type folderKeeper struct {
 	*project
 	work   *undoWork
+	files  *keeper
+	record *undoing
 	wanted map[string]bool
 	final  map[string]fs.FileMode
 	made   map[string]bool
 }
 
-func newFolderKeeper(p *project, work *undoWork, wanted []string) *folderKeeper {
-	k := &folderKeeper{project: p, work: work, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
+func newFolderKeeper(p *project, work *undoWork, files *keeper, record *undoing, wanted []string) *folderKeeper {
+	k := &folderKeeper{project: p, work: work, files: files, record: record, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
 	for _, name := range wanted {
 		k.wanted[name] = true
 	}
@@ -359,6 +362,9 @@ func (k *folderKeeper) open(folder string, need fs.FileMode) error {
 			return nil
 		}
 	}
+	if err := k.record.opens(folder, state.mode|need, k.final[folder]); err != nil {
+		return err
+	}
 	return k.setMode(folder, state.mode|need)
 }
 
@@ -407,7 +413,10 @@ func (k *folderKeeper) makeMissing(names []string) error {
 		for folder := range foldersAbove(name) {
 			state, err := k.look(folder)
 			if err == nil && state.kind == folderMissing {
-				if err = k.root.Mkdir(localPath(folder), privateFolder); err == nil {
+				if err = k.record.opens(folder, privateFolder, k.work.before.modes.of(folder)); err == nil {
+					err = k.root.Mkdir(localPath(folder), privateFolder)
+				}
+				if err == nil {
 					delete(k.seen, folder)
 					k.made[folder], k.final[folder] = true, k.work.before.modes.of(folder)
 					continue

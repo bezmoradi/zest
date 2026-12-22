@@ -4,7 +4,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
-- `/undo` never deletes or replaces a file that is older than the task and of which it has no copy: one git ignored before the task changed `.gitignore`, or one the task moved in from an ignored folder, from outside the project or over a file of the project. The plan lists it under Not covered; before, `/undo yes` deleted it.
+- `/undo` and `/fork <n> undo` keep every file they remove or replace: before one goes, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/`, and the result says how many and where. The copies are deleted with the session. A file that can't be kept is left alone, with the reason.
+- `/undo` leaves alone a file that is older than the task: one git ignored before the task changed `.gitignore`, or one the task moved in from an ignored folder or from outside the project. The plan lists it under Not covered; before, `/undo yes` deleted it.
+- A Zest killed during an `/undo` leaves no `.zest-undo-…` file in the project for good: the next start there clears them and finishes the file it was at, and the next `/undo` brings back the rest.
 - `/undo` leaves alone a file you edited and then closed, such as with `chmod 000`, takes back one the task changed and closed, and never gives a file you closed before the task an older content; before, it could overwrite your edit or leave the task's change without a word.
 - `/undo` brings back very large deletions, such as 30,000 files, shows how many files are done, and stops on Ctrl+C; the next `/undo` takes back the rest. Before, it stopped after 20 seconds.
 - After an undo that couldn't put back everything, the next `/undo` offers only what is left; before, it listed Zest's own work as changed since the task.

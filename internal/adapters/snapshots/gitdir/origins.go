@@ -10,8 +10,6 @@ import (
 	"math"
 	"os"
 	"time"
-
-	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const clockStep = 10 * time.Millisecond
@@ -155,32 +153,4 @@ func (l *layout) origins() map[stamp]bool {
 		}
 	}
 	return found
-}
-
-func (w *undoWork) heldElsewhere(name string) bool {
-	if w.holders == nil {
-		w.holders = map[string][]string{}
-		for other, f := range w.before.files {
-			w.holders[f.id] = append(w.holders[f.id], other)
-		}
-	}
-	for _, holder := range w.holders[w.after.files[name].id] {
-		if _, changed := w.paths[holder]; w.since[w.key(holder)] || w.now.modes.unread(holder) || w.now.modes.closed(holder) {
-			continue
-		} else if !changed && w.now.files[holder] == w.before.files[holder] || changed && holder != name && !w.older(holder) {
-			return true
-		}
-	}
-	return false
-}
-
-func (w *undoWork) isOld(p *project, name string) (bool, error) {
-	if domain.IsFolder(name) || w.heldElsewhere(name) {
-		return false, nil
-	}
-	info, err := p.lstat(name)
-	if err != nil || info == nil {
-		return false, err
-	}
-	return w.older(name), nil
 }
