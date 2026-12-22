@@ -196,11 +196,13 @@ func (r *Runner) CheckBash(ctx context.Context) error {
 type versionOutput struct {
 	text    string
 	tooLong bool
+	stop    context.CancelFunc
 }
 
 func (o *versionOutput) Write(p []byte) (int, error) {
 	if len(o.text)+len(p) > maxVersionBytes {
 		o.tooLong = true
+		o.stop()
 		return 0, errVersionTooLong
 	}
 	o.text += string(p)
@@ -210,7 +212,7 @@ func (o *versionOutput) Write(p []byte) (int, error) {
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
-	var out versionOutput
+	out := versionOutput{stop: cancel}
 	cmd := exec.CommandContext(ctx, path, "-c", versionScript)
 	cmd.Env = []string{}
 	cmd.Stdout = &out

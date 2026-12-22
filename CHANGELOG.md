@@ -29,6 +29,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` still shows its plan when it can't check the other sessions of the folder, and says so. It no longer says that a session worked in the folder when it only couldn't read its journal, and it names one whose background command ended, or that undid a task and ran another prompt, while the task ran.
 - `/undo` no longer takes a disk that ignores letter case for one that keeps it when a file goes away while Zest finds out.
 - A trace gives the time git took to fail at reading the repository's `HEAD` and index for `/undo`; before, it gave the time of the whole plan.
+- A shell that ignores that nobody reads its output, and so kept Zest waiting 10 seconds, is refused within about a second as not bash.
 - An endpoint that answers a model request with a web page or other foreign text and status 200, as a sign-in page or a wrong `base_url` does, is reported as `the answer isn't the API's format (HTTP 200)` with the start of that text, and the request isn't sent again; before, it read as a dropped connection.
 - Messages no longer show Go's own words for a tool call whose input is broken JSON (`the input isn't valid JSON at byte 2`), a cut-off theme file (`it isn't valid JSON: it ends too early`) and an instruction file that can't be opened. A tool with one field says `the only field is text`.
 - A home folder that doesn't exist, as some service users have, no longer gives two warnings about `AGENTS.md` on every run.
