@@ -2653,6 +2653,173 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: ak-34-page-keys-skip-no-line
+    name: "PgDn and Space move an approval by what its window shows, so every line of a 15-line command stands on a screen before the prompt offers y, at 60x12, 40x16 and 100x10"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: ": step 01\n: step 02\n: step 03\n: step 04\n: step 05\n: step 06\n: step 07\n: step 08\n: step 09\n: step 10\n: step 11\n: step 12\n: step 13\n: step 14\n: step 15" } } } }
+            - { anthropic: { text: "Paged 1 for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: ": step 01\n: step 02\n: step 03\n: step 04\n: step 05\n: step 06\n: step 07\n: step 08\n: step 09\n: step 10\n: step 11\n: step 12\n: step 13\n: step 14\n: step 15" } } } }
+            - { anthropic: { text: "Paged 2 for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: ": step 01\n: step 02\n: step 03\n: step 04\n: step 05\n: step 06\n: step 07\n: step 08\n: step 09\n: step 10\n: step 11\n: step 12\n: step 13\n: step 14\n: step 15" } } } }
+            - { anthropic: { text: "Paged 3 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "60", "12", "ak34-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Show me lines for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", "read the whole command first"] }
+          excludes: { $.stdout_text: ["y or Enter"] }
+      - id: every-line-1
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "PageDown"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
+      - id: deny-1
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Paged 1 for"] }
+      - id: resize-2
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "40", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resized-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› "] }
+      - id: prompt-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Show me lines again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", "read the whole command first"] }
+          excludes: { $.stdout_text: ["y or Enter"] }
+      - id: every-line-2
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "Space"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
+      - id: deny-2
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Paged 2 for"] }
+      - id: resize-3
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "100", "10"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resized-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› "] }
+      - id: prompt-3
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Show me lines again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-3
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", "scroll to the end to approve"] }
+          excludes: { $.stdout_text: ["y or Enter"] }
+      - id: every-line-3
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "PageDown"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
+      - id: deny-3
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Paged 3 for"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
 tables:
   - id: ak-04-sentences
     name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"

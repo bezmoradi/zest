@@ -439,6 +439,11 @@ func (m *model) scrollApproval(delta int) {
 	m.markApprovalSeen()
 }
 
+func (m *model) pageApproval(pages int) {
+	visible, _, _ := m.approvalWindow()
+	m.scrollApproval(pages * max(visible-1, 1))
+}
+
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
 	return m.approval.seenAll && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && !tooSmall && m.narrowWidth == 0

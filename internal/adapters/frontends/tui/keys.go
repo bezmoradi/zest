@@ -572,9 +572,9 @@ func (m *model) scrollKey(stroke string) bool {
 	case "down", "j":
 		m.scrollApproval(1)
 	case "pgup":
-		m.scrollApproval(-max(m.height/2, 1))
+		m.pageApproval(-1)
 	case "pgdown", "space":
-		m.scrollApproval(max(m.height/2, 1))
+		m.pageApproval(1)
 	case "home":
 		m.scrollApproval(-1 << 30)
 	case "end":
