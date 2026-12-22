@@ -12,6 +12,7 @@ import (
 type lazyJournal struct {
 	mu       sync.Mutex
 	store    ports.JournalStore
+	dropped  func(id string)
 	reserved ports.Reservation
 	header   domain.Header
 	copied   []domain.Entry
@@ -100,6 +101,7 @@ func (j *lazyJournal) Close() error {
 		if err := j.reserved.Release(); err != nil {
 			return fmt.Errorf("deleting what session %s left without a prompt: %w", j.header.SessionID, err)
 		}
+		j.dropped(j.header.SessionID)
 		return nil
 	}
 	if err := j.journal.Close(); err != nil {
@@ -111,5 +113,6 @@ func (j *lazyJournal) Close() error {
 	if err := j.store.Remove(j.header.SessionID); err != nil {
 		return fmt.Errorf("deleting session %s, which got no prompt or review: %w", j.header.SessionID, err)
 	}
+	j.dropped(j.header.SessionID)
 	return nil
 }

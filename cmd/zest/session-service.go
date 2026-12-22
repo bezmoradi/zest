@@ -18,7 +18,7 @@ import (
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
 )
 
-func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cfg configs.Config) *sessionservices.Sessions {
+func newSessionLifecycle(ctx context.Context, store sessionports.JournalStore, iso isolateOptions, cfg configs.Config, logger contracts.Logger) *sessionservices.Sessions {
 	return sessionservices.NewSessions(sessionservices.SessionsConfig{
 		Store: store,
 		Inspector: func(root string) executionports.ProcessInspector {
@@ -27,6 +27,9 @@ func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cf
 		Files:         newFileEditor(),
 		Snapshots:     newSnapshots(cfg),
 		RetentionDays: cfg.RetentionDays,
+		Dropped: func(id string) {
+			logger.Info(ctx, "session dropped, since it got no prompt or review", "session", id)
+		},
 	})
 }
 

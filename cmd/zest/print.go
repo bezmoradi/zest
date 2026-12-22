@@ -93,7 +93,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg)
+	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
 	var opened sessionports.Opened
 	if resuming {
 		var code int

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `logs/zest.log` says when a session that got no prompt or review is dropped, such as one left with `/new`; before, its `session started` line had nothing after it and named a journal that didn't exist.
 - **Breaking:** `--continue` in a folder with no session to continue exits 2, as `--resume` with an ID no session has does; before, it exited 1. A script that tells the two apart by the exit code should expect 2.
 - `/undo`'s refusal while a background command still runs names what stops it, such as `stop it with /shells stop bg6`, and every one when several run; before, it said to stop it in `/shells`, which only lists them.
 - A refused or failed call gives its reason once, in the terminal UI and under `--print`: `rejected: missing.txt does not exist; …` instead of `rejected: read refused: missing.txt does not exist; …`, and the same for `edit`, `search`, `skill`, `notes`, the background shell tools and a call to a broken MCP server. The model still gets the full text.

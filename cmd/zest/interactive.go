@@ -116,7 +116,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg)
+	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
 	tw, err := newTraceWriter(opts.trace, cfg.Paths)
 	if err != nil {
 		return agentdomain.ExitError, err

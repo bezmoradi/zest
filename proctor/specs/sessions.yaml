@@ -725,3 +725,83 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ses-dropped-is-logged
+    name: "a session that got no prompt, left with /new or by quitting, is logged as dropped in zest.log, so its session started line doesn't point at a journal that never was"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sdrop-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "30", "sdrop-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: started
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'msg="session started"' }
+        save: { first: { from: $.text, capture: 'msg="session started" session=([0-9a-f-]+) ' } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-dropped
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'level=INFO msg="session dropped, since it got no prompt or review" session=${first}' }
+        save: { second: { from: $.text, capture: 'msg="session started"(?:[^\n]*\n)+?[^\n]*msg="session started" session=([0-9a-f-]+) ' } }
+      - id: new-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\nexit-code=0\n"] }
+      - id: second-dropped
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'level=INFO msg="session dropped, since it got no prompt or review" session=${second}' }

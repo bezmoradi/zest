@@ -180,7 +180,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		return agentdomain.ExitUsage, err
 	}
 	wiring := providerWirings[cfg.Provider]
-	lifecycle := newSessionLifecycle(store, opts.isolateOptions, cfg)
+	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
 	if err := applyRetention(ctx, lifecycle, cfg, "", logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}

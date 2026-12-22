@@ -17,6 +17,7 @@ type SessionsConfig struct {
 	Files         executionports.FileEditor
 	Snapshots     ports.SnapshotStore
 	RetentionDays int
+	Dropped       func(id string)
 }
 
 type Sessions struct {
@@ -63,7 +64,7 @@ func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (port
 		return nil, err
 	}
 	first := []domain.Entry{{Type: domain.RecordConfigSnapshot, Config: snapshot}}
-	return &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, first: first}, nil
+	return &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, first: first}, nil
 }
 
 func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Opened, error) {
@@ -76,7 +77,7 @@ func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Ope
 		e.Seq, e.ID, e.ParentID = int64(i+1), "", ""
 		loaded[i] = e
 	}
-	journal := &lazyJournal{store: s.cfg.Store, reserved: reserved, header: header, copied: entries}
+	journal := &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, copied: entries}
 	return ports.Opened{Loaded: domain.Loaded{Header: header, Entries: loaded}, Journal: journal}, nil
 }
 
