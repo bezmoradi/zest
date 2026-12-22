@@ -183,11 +183,15 @@ func providerDecoders() map[string]configs.ProviderDecoder {
 }
 
 func keyVariables(cfg configs.Config) []string {
+	return append(providerKeyVariables(cfg), otel.HeaderVariables...)
+}
+
+func providerKeyVariables(cfg configs.Config) []string {
 	vars := append([]string{cfg.APIKeyEnv}, cfg.OtherKeyEnvs...)
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
-	return append(vars, otel.HeaderVariables...)
+	return vars
 }
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {

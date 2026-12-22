@@ -1486,3 +1486,35 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: err-56-key-in-the-other-provider-s-variable
+    name: "an API error that repeats the value of the other provider's own key variable hides it, on stderr and in the session file, though the config file doesn't name that provider"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "bad proctor-other-key-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed
+        do: zest.run
+        with: {"command": "print-two-keys", "args": ["err56-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err56-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "bad [Zest's API key, hidden] for ${run.id}"}, "excludes": {"$.stderr_text": ["proctor-other-key-not-a-secret"]}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err56-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err56-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["bad [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-other-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}

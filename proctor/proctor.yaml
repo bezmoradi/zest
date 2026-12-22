@@ -201,6 +201,20 @@ drivers:
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-two-keys:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-two-keys: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-two-keys]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            OPENAI_API_KEY: proctor-other-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-stdin-file:
           program: /bin/sh
           args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
