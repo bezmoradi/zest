@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--bare-challenge] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -65,6 +65,8 @@ const (
 	maxHugeBytes   = 64 << 20
 
 	notedReplyBytes = 1 << 20
+
+	maxQueryValues = 59
 )
 
 type message struct {
@@ -580,8 +582,9 @@ func serveHTTP(args []string) int {
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
+	queryValues := flags.Int("query-values", 0, "print the address with a query of this many values, x to a run of that many, for a client whose hiding must take long")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -623,13 +626,22 @@ func serveHTTP(args []string) int {
 	mux.HandleFunc("POST /token", s.token)
 	mux.HandleFunc("POST /token-moved", s.tokenMoved)
 	s.note("started http %s", s.base)
-	fmt.Printf("listening on %s%s\n", s.base, mcpPath)
+	fmt.Printf("listening on %s%s%s\n", s.base, mcpPath, longQuery(*queryValues))
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.Serve(listener); err != nil {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func longQuery(values int) string {
+	query, separator := "", "?"
+	for length := 1; length <= values; length++ {
+		query += separator + strings.Repeat("x", length)
+		separator = "&"
+	}
+	return query
 }
 
 func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
