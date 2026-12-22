@@ -300,6 +300,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	saved.set(folder, started.Header.SessionID)
 
+	for _, text := range hookNotices(cfg, root, opts.isolate) {
+		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+			return agentdomain.ExitError, err
+		}
+	}
 	info := started.Info
 	info.ReadOnly = opts.readOnly || started.LeftReadOnly
 	if opts.auto {

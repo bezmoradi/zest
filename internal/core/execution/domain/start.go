@@ -10,10 +10,27 @@ import (
 
 const ArgsScript = `n=$1; shift; case $1 in */*) [ -e "$1" ];; *) command -v "$1" >/dev/null 2>&1;; esac || { printf '\n%s missing\n' "$n" >&2; exit 127; }; shopt -s execfail; exec "$@"; printf '\n%s\n' "$n" >&2; exit 127`
 
+const InsideHook = "ZEST_HOOK"
+
 var (
 	ErrCannotStart     = errors.New("the program couldn't start")
 	ErrProgramNotFound = errors.New("the program wasn't found")
 )
+
+func StartReason(err error, program string) string {
+	text := err.Error()
+	switch {
+	case errors.Is(err, ErrProgramNotFound):
+		return "its program wasn't found"
+	case strings.Contains(text, "bad interpreter"), strings.Contains(text, "required file not found"):
+		return "its program's first line names an interpreter that doesn't exist, which Windows line ends also cause"
+	case strings.Contains(text, "Is a directory"), strings.Contains(text, "is a directory"):
+		return "its program is a folder"
+	case strings.Contains(text, "Permission denied"):
+		return "its program isn't executable: chmod +x " + CommandLine([]string{program}) + " makes it so"
+	}
+	return "its program couldn't start"
+}
 
 func StartMarker() (string, error) {
 	var b [16]byte

@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,11 +15,12 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
 func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
 	ws.DoorCommands = bash.NewDoorCommands(bashConfig(cfg, root, sh, sanitizer))
-	if len(cfg.User.Hooks) == 0 {
+	if len(cfg.User.Hooks) == 0 || insideHook() {
 		return ws
 	}
 	for _, h := range cfg.User.Hooks {
@@ -24,6 +29,73 @@ func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh s
 	ws.HookRunner = bash.NewHooks(bashConfig(cfg, root, sh, sanitizer))
 	ws.RootSpellings = rootSpellings(root, ws.Hooks)
 	return ws
+}
+
+func insideHook() bool {
+	return os.Getenv(execution.InsideHook) == "1"
+}
+
+func hookNotices(cfg configs.Config, root string, inContainer bool) []string {
+	if len(cfg.User.Hooks) > 0 && insideHook() {
+		return []string{"a hook started this Zest, so none of your own hooks run in it"}
+	}
+	return hookWarnings(cfg, root, inContainer)
+}
+
+func hookWarnings(cfg configs.Config, root string, inContainer bool) []string {
+	names := ownToolNames()
+	for _, tool := range cfg.User.Tools {
+		names = append(names, tool.Name)
+	}
+	var warnings []string
+	for i, h := range cfg.User.Hooks {
+		where := fmt.Sprintf("hooks entry %d (%s)", i+1, h.Event)
+		for _, tool := range h.Tools {
+			same := func(name string) bool { return strings.EqualFold(name, tool) }
+			if at := slices.IndexFunc(names, same); at >= 0 && !slices.Contains(names, tool) {
+				warnings = append(warnings, fmt.Sprintf("%s never runs for the tool %q: Zest's tool is named %q, and capital letters count", where, tool, names[at]))
+			}
+		}
+		if h.ShellLine != "" || inContainer {
+			continue
+		}
+		if why := missingProgram(h.Command[0], root); why != "" {
+			warnings = append(warnings, where+" can't run: "+why+hookConsequence(h.Event))
+		}
+	}
+	return warnings
+}
+
+func hookConsequence(event string) string {
+	if event == configs.HookBeforeTool {
+		return ", so it blocks every call it covers"
+	}
+	return ""
+}
+
+func missingProgram(program, root string) string {
+	switch {
+	case strings.HasPrefix(program, "~"):
+		return fmt.Sprintf("its program %s wasn't found, since only a shell expands ~: write the whole path", program)
+	case filepath.IsAbs(program):
+	case !strings.Contains(program, "/"):
+		if _, err := exec.LookPath(program); errors.Is(err, exec.ErrNotFound) {
+			return fmt.Sprintf("its program %s wasn't found on PATH", program)
+		}
+		return ""
+	case root == "":
+		return ""
+	default:
+		program = filepath.Join(root, program)
+	}
+	info, err := os.Stat(program)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Sprintf("its program %s wasn't found", program)
+	case err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 == 0:
+		return fmt.Sprintf("its program %s isn't executable: chmod +x makes it so", program)
+	}
+	return ""
 }
 
 func rootSpellings(root string, hooks []agentdomain.Hook) []string {

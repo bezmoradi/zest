@@ -136,6 +136,11 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if err := rn.emit(domain.Event{Kind: domain.EventHookRun, CallID: in.CallID, Hook: r.run}); err != nil {
 			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
+		if text := r.run.IgnoredDecision(); text != "" {
+			if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: in.CallID, Text: text}); err != nil {
+				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+			}
+		}
 		if r.run.Status == domain.HookPassed || r.run.Status == domain.HookCancelled || r.run.Ran() || failClosed {
 			continue
 		}
