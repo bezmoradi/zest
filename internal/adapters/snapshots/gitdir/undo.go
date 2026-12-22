@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -121,7 +122,12 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 }
 
 func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoable) (*undoWork, error) {
+	var repository string
+	var repositoryErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { repository, repositoryErr = r.Repository(ctx) })
 	snap, err := r.take(ctx, g)
+	wg.Wait()
 	if err != nil {
 		return nil, err
 	}
@@ -160,8 +166,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
-	repository, err := r.Repository(ctx)
-	w.plan.RepositoryMoved = err != nil || repository != target.Repository
+	w.plan.RepositoryMoved = repositoryErr != nil || repository != target.Repository
 	return w, nil
 }
 
