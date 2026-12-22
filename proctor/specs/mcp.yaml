@@ -3086,7 +3086,9 @@ scenarios:
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp62-${run.id}/fake.log" }
-        expect: { contains: { $.text: ["authorized fake-client-1 for /mcp\n", "token access-1 by authorization_code for /mcp\n"] } }
+        expect:
+          contains: { $.text: ["authorized fake-client-1 for /mcp\n", "token access-1 by authorization_code for /mcp\n"] }
+          matches: { $.text: '(?s)unauthorized request\ndescribed as /mcp\nregistered fake-client-1\n.*' }
 
   - id: mcp-63-resource-with-its-query
     name: "zest mcp login signs in to a server whose metadata names it with the query of its address"
@@ -3127,7 +3129,9 @@ scenarios:
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp63-${run.id}/fake.log" }
-        expect: { contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] } }
+        expect:
+          contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] }
+          matches: { $.text: '(?s)unauthorized request\ndescribed as /mcp\?token=query-secret-${run.id}\nregistered fake-client-1\n.*' }
 
   - id: mcp-64-query-found-without-a-hint
     name: "zest mcp login signs in to a server whose metadata names it with the query of its address, also when the server's refusal doesn't say where that metadata is"
@@ -3168,7 +3172,9 @@ scenarios:
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp64-${run.id}/fake.log" }
-        expect: { contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] } }
+        expect:
+          contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] }
+          matches: { $.text: '(?s)unauthorized request\ndescribed as /mcp\?token=query-secret-${run.id}\nregistered fake-client-1\n.*' }
 
   - id: mcp-65-query-without-resource-metadata
     name: "zest mcp login signs in to a server whose address has a query and which has no metadata of its own, only that of the sign-in at its root"
@@ -3354,6 +3360,83 @@ scenarios:
         with: { root: state, path: "mcp69-${run.id}/fake.log" }
         expect: { contains: { $.text: ["authorized fake-client-1 for /mcp\n", "token access-1 by authorization_code for /mcp\n"] } }
 
+  - id: mcp-71-metadata-that-fails
+    name: "when the request for the metadata that says how to name a server whose address has a query fails, zest mcp login says so and signs in to nothing, instead of naming the server without its query"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp71-${run.id}/fake.log", "--resource-query", "--fail", "busy-metadata"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, base: { from: $.stdout_text, capture: 'listening on (http://[^/\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp71-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=query-secret-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undecided
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp71-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: couldn't tell how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp?… was answered HTTP 503 Service Unavailable; try again\n" }
+      - id: nothing-asked
+        do: files.read
+        with: { root: state, path: "mcp71-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: "failed with busy-metadata" }
+          excludes: { $.text: ["registered", "authorized fake"] }
+
+  - id: mcp-72-metadata-that-fails-once
+    name: "when only the first request for that metadata fails, zest mcp login still names the server with its query, as the metadata does"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp72-${run.id}/fake.log", "--resource-query", "--fail", "busy-once"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp72-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=query-secret-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp72-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp72-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp72-${run.id}/fake.log" }
+        expect: { contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says
@@ -3514,6 +3597,54 @@ tables:
       - ["mcp-42-page-echo", "page-echo", "page-echo", "it answered with \"text/…\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/…\", not as an MCP server does; check the server's url"]
       - ["mcp-42-address", "address", "echo-address", "bad address /mcp?…", "it failed to start: bad address /mcp?…"]
       - ["mcp-42-issuer", "issuer", "other-issuer", "failed to get authorization server metadata: metadata issuer \"${base}/other\" does not match issuer URL \"${base}\"", "it needs you to sign in: run zest mcp login s"]
+
+  - id: mcp-70-named-as-the-metadata-says
+    name: "zest mcp login names a server whose address has a query, or only a question mark, as its metadata does: it looks at the address the refusal gives for the Bearer scheme, then where such metadata belongs, and asks for it once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp70-${row.key}-${run.id}/fake.log", "--fail=${row.fail}", "--resource-query=${row.queried}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp70-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}${row.query}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp70-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp70-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp70-${row.key}-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["authorized fake-client-1 for ${row.named}\n", "token access-1 by authorization_code for ${row.named}\n"] }
+          matches: { $.text: '(?s)unauthorized request\ndescribed as [^\n]+\nregistered fake-client-1\n.*' }
+    columns: [case, key, fail, queried, query, named]
+    rows:
+      - [mcp-70-lost-hint, lost, lost-hint, "true", "?token=query-secret", "/mcp?token=query-secret"]
+      - [mcp-70-other-scheme, scheme, decoy-challenge, "false", "?token=query-secret", "/mcp"]
+      - [mcp-70-bare-mark, mark, "", "false", "?", "/mcp"]
 
   - id: mcp-43-token-refused
     name: "when the token request fails, zest mcp login shows its HTTP status and the error and description the server gave, with … for the client secret, the code and the verifier in them, and never the body"

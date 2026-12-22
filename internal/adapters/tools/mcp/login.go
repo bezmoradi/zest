@@ -87,7 +87,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 
 	private := newPrivate(cfg.Server, cfg.Sanitizer)
 	private.add(credential, cfg.ClientSecret)
-	client := &http.Client{Transport: notingTransport{base: newHTTPClient().Transport, private: private}}
+	client := &http.Client{Transport: askOnceTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}}
 	var saved *newSignIn
 	var resource string
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{

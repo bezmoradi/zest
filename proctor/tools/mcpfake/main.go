@@ -33,6 +33,7 @@ const (
 	jsonrpcVersion = "2.0"
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
+	decoyPath      = "/decoy-metadata"
 	issuerPath     = "/.well-known/oauth-authorization-server"
 
 	failRedirect     = "redirect"
@@ -47,6 +48,10 @@ const (
 	failFirstCall    = "first-call-page"
 	failTokenHost    = "token-host"
 	failIssuer       = "other-issuer"
+	failLostHint     = "lost-hint"
+	failBusyMetadata = "busy-metadata"
+	failBusyOnce     = "busy-once"
+	failDecoy        = "decoy-challenge"
 
 	notifiedAccepted  = "accepted"
 	notifiedNoContent = "no-content"
@@ -533,27 +538,28 @@ type grant struct {
 
 type server struct {
 	*fake
-	open     bool
-	status   int
-	base     string
-	life     time.Duration
-	clientID string
-	secret   string
-	mu       sync.Mutex
-	issued   int
-	tokens   int
-	clients  map[string]bool
-	codes    map[string]grant
-	access   map[string]time.Time
-	refresh  map[string]bool
-	moved    bool
-	failure  string
-	notified string
-	repeats  bool
-	paged    bool
-	queried  bool
-	bare     bool
-	query    string
+	open      bool
+	status    int
+	base      string
+	life      time.Duration
+	clientID  string
+	secret    string
+	mu        sync.Mutex
+	issued    int
+	tokens    int
+	clients   map[string]bool
+	codes     map[string]grant
+	access    map[string]time.Time
+	refresh   map[string]bool
+	moved     bool
+	failure   string
+	notified  string
+	repeats   bool
+	paged     bool
+	queried   bool
+	bare      bool
+	described bool
+	query     string
 }
 
 func serveHTTP(args []string) int {
@@ -567,12 +573,12 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token) or renewal-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query) or renewal-refused")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -604,6 +610,7 @@ func serveHTTP(args []string) int {
 	if *failure != failNoResource {
 		mux.HandleFunc("GET "+resourcePath, s.resource)
 	}
+	mux.HandleFunc("GET "+decoyPath, s.decoy)
 	mux.HandleFunc("GET "+issuerPath, s.issuer)
 	if *clientID == "" {
 		mux.HandleFunc("POST /register", s.register)
@@ -644,7 +651,10 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		challenge := "Bearer"
 		if !s.bare {
-			challenge = fmt.Sprintf(`Bearer resource_metadata="%s%s%s"`, s.base, resourcePath, s.resourceQuery())
+			challenge = fmt.Sprintf(`Bearer resource_metadata="%s%s%s"`, s.base, s.hintPath(), s.resourceQuery())
+		}
+		if s.failure == failDecoy {
+			challenge = fmt.Sprintf(`Decoy resource_metadata="%s%s", %s`, s.base, decoyPath, challenge)
 		}
 		w.Header().Set("WWW-Authenticate", challenge)
 		http.Error(w, "sign in first", http.StatusUnauthorized)
@@ -817,8 +827,33 @@ func (s *server) tokenAddress() string {
 	return s.base + "/token"
 }
 
+func (s *server) hintPath() string {
+	if s.failure == failLostHint {
+		return resourcePath + "/gone"
+	}
+	return resourcePath
+}
+
 func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	busy := s.failure == failBusyMetadata || s.failure == failBusyOnce && !s.described
+	s.described = true
+	s.mu.Unlock()
+	if busy {
+		s.note("failed with %s", s.failure)
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+		return
+	}
+	s.note("described as %s", mcpPath+s.resourceQuery())
 	s.json(w, http.StatusOK, map[string]any{"resource": s.resourceName(), "authorization_servers": []string{s.base}})
+}
+
+func (s *server) decoy(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	query := s.query
+	s.mu.Unlock()
+	s.note("asked for the decoy")
+	s.json(w, http.StatusOK, map[string]any{"resource": s.base + mcpPath + "?" + query, "authorization_servers": []string{s.base}})
 }
 
 func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {

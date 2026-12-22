@@ -7,18 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
-	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 )
 
-const (
-	maxResponseBytes     = 16 << 20
-	resourceMetadataPath = "/.well-known/oauth-protected-resource"
-)
+const maxResponseBytes = 16 << 20
 
 var ErrSignInNeeded = errors.New("it needs you to sign in")
 
@@ -58,43 +53,6 @@ func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.
 		return fmt.Errorf("reading the refusal of server %s: %w", s.server, err)
 	}
 	return &SignInError{Server: s.server, Editor: s.editor, Err: ErrSignInNeeded}
-}
-
-type signInHandler struct {
-	*auth.AuthorizationCodeHandler
-	client *http.Client
-}
-
-var _ auth.OAuthHandler = signInHandler{}
-
-func (h signInHandler) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
-	if req.URL.RawQuery != "" && !h.namedWithQuery(ctx, req.URL, resp.Header) {
-		req = req.Clone(ctx)
-		req.URL.RawQuery = ""
-	}
-	return h.AuthorizationCodeHandler.Authorize(ctx, req, resp)
-}
-
-func (h signInHandler) namedWithQuery(ctx context.Context, address *url.URL, header http.Header) bool {
-	challenges, err := oauthex.ParseWWWAuthenticate(header.Values("WWW-Authenticate"))
-	if err != nil {
-		return false
-	}
-	var places []string
-	for _, c := range challenges {
-		if place := c.Params["resource_metadata"]; place != "" {
-			places = append(places, place)
-		}
-	}
-	if len(places) == 0 {
-		wellKnown := *address
-		wellKnown.Path, wellKnown.RawPath = resourceMetadataPath+address.Path, ""
-		places = append(places, wellKnown.String())
-	}
-	return slices.ContainsFunc(places, func(place string) bool {
-		_, err := oauthex.GetProtectedResourceMetadata(ctx, place, address.String(), h.client)
-		return err == nil
-	})
 }
 
 type savedSource struct {
