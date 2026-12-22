@@ -117,7 +117,7 @@ func (k *keptFolder) take(p *project, t *takenFile) error {
 		}
 		reached = true
 		if info.IsDir() {
-			return leftAlone(dir.Remove(base))
+			return leftAlone(p.removeFolder(t.name))
 		}
 		folder, err := dir.Lstat(".")
 		if err != nil {
@@ -235,6 +235,10 @@ func (k *keptFolder) freePlace(name string) (string, error) {
 		}
 	}
 	return folder, os.MkdirAll(filepath.Dir(folder), privateFolder)
+}
+
+func isFilled(err error) bool {
+	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST)
 }
 
 func (k *keptFolder) holds(name string, wanted func(path string, info fs.FileInfo) (bool, error)) (bool, error) {

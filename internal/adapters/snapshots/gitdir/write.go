@@ -383,5 +383,5 @@ func (p *project) removeEmptyFolder(name string) error {
 			return err
 		}
 	}
-	return p.root.Remove(localPath(name))
+	return p.removeFolder(name)
 }

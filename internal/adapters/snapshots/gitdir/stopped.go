@@ -547,13 +547,8 @@ func (s *stoppedUndo) stillEmptied() ([]string, error) {
 }
 
 func (s *stoppedUndo) finishEmptied(folder string) error {
-	err := s.project.within(folder, func(dir *os.Root, base string) error {
-		if info, err := dir.Lstat(base); err != nil || !info.IsDir() {
-			return err
-		}
-		return dir.Remove(base)
-	})
-	if isGone(err) || errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) || errors.Is(err, fs.ErrPermission) {
+	err := s.project.removeFolder(folder)
+	if isGone(err) || isFilled(err) || errors.Is(err, fs.ErrPermission) {
 		return nil
 	}
 	return err

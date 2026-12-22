@@ -298,6 +298,16 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 	return work(dir, path.Base(name))
 }
 
+func (p *project) removeFolder(name string) error {
+	name = strings.TrimSuffix(name, "/")
+	return p.within(name, func(_ *os.Root, base string) error {
+		if err := syscall.Rmdir(p.pathBeside(name, base)); err != nil {
+			return &fs.PathError{Op: "rmdir", Path: name, Err: err}
+		}
+		return nil
+	})
+}
+
 func (p *project) pathBeside(name, other string) string {
 	return filepath.Join(p.dir, localPath(path.Dir(name)), other)
 }
@@ -498,7 +508,7 @@ func (k *folderKeeper) leave(name string) error {
 		}
 		if len(inside) == 0 {
 			delete(k.seen, name)
-			if err := k.root.Remove(localPath(name)); err != nil {
+			if err := k.removeFolder(name); err != nil {
 				return fmt.Errorf("removing the empty folder %s: %w", name, err)
 			}
 			return nil

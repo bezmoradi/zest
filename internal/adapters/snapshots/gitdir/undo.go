@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -805,7 +804,7 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
 			continue
 		}
-		if err := k.root.Remove(filepath.FromSlash(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
 		}
 	}
