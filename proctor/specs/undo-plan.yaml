@@ -835,7 +835,7 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[2].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"Edit for ${run.id}\". These files went back to how they were before it: app.js. Undo doesn't cover these files, so what your edits changed in them is still there: local.js. Read a file again before you rely on its content.\n\nWhat now ${run.id}"
+            "$.entries[2].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"Edit for ${run.id}\". These files went back to how they were before it: app.js. Undo doesn't cover these files and left them as they are: local.js. Read a file again before you rely on its content.\n\nWhat now ${run.id}"
       - id: journal-file
         do: files.tree
         with: { root: state, path: "keys/up07-${run.id}/sessions", depth: 1 }

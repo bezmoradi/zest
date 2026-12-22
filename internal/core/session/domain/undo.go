@@ -273,7 +273,7 @@ func (u UndoneSince) ForkNotice() string {
 	}
 	b.WriteString(".")
 	writeFileGroups(&b, u.Changed, u.Failed, u.Unchecked, u.Left, "")
-	writeNotCovered(&b, u.NotCovered, "that session's edits")
+	writeNotCovered(&b, u.NotCovered)
 	b.WriteString(" Read a file again before you rely on its content.")
 	return b.String()
 }
@@ -347,9 +347,9 @@ func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []stri
 	}
 }
 
-func writeNotCovered(b *strings.Builder, names []string, edits string) {
+func writeNotCovered(b *strings.Builder, names []string) {
 	if len(names) > 0 {
-		fmt.Fprintf(b, " Undo doesn't cover these files, so what %s changed in them is still there: %s.", edits, listed(names))
+		fmt.Fprintf(b, " Undo doesn't cover these files and left them as they are: %s.", listed(names))
 	}
 }
 
@@ -364,7 +364,7 @@ func UndoNotice(u Undoable, r UndoRecord) string {
 		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
 	}
 	writeFileGroups(&b, r.Changed(), r.Failed, r.Unchecked, r.Left, " before it")
-	writeNotCovered(&b, r.NotCovered, "your edits")
+	writeNotCovered(&b, r.NotCovered)
 	b.WriteString(" Read a file again before you rely on its content.")
 	return b.String()
 }
