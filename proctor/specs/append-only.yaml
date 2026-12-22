@@ -2418,3 +2418,116 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo37-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-38-builder-left-under-read-only
+    name: "builder mode turned off while read-only mode is on is said once read-only mode is off too, so the earlier builder block stops counting"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: builder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo38-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo38-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-12-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-13-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-14-${run.id}"}}, {"text": "Answer three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-15-${run.id}"}}, {"text": "Answer four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo38-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/keys/apo38-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo38-${run.id}", "--continue", "--read-only", "Second"], "env": {"ZEST_HOME": "${state}/keys/apo38-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo38-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo38-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = false\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo38-${run.id}", "160", "50", "apo38-${run.id}", "apo38-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: leave
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "/read-only off"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo38-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
+      - id: yes
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo38-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: yes-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: three
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo38-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: four
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "Fourth"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: four-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo38-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: four-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: said
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[3].body.messages[6].content[0].text": "Fourth"}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<read-only-mode>\nThe user turned read-only mode on before this prompt.", "$.entries[2].body.messages[4].content[0].text": ["<read-only-mode>\nThe user turned read-only mode off before this prompt.", "<builder-mode>\nThe user turned builder mode off before this prompt.", "Third"]}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo38-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
