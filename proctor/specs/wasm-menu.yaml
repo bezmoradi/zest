@@ -948,13 +948,69 @@ scenarios:
         do: zest.run
         with: { command: wx-cfg, args: ["ext-186-${run.id}", "x", "wasm:exec-state", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\", \"state\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: many
+      - id: many-a
         do: zest.run
-        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many", "100000"] }
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/a", "12500"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: last-made
+      - id: last-made-a
         do: files.read
-        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/100000" }
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/a/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-b
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/b", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-b
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/b/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-c
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/c", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-c
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/c/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-d
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/d", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-d
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/d/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-e
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/e", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-e
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/e/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-f
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/f", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-f
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/f/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-g
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/g", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-g
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/g/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-h
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-186-${run.id}/extensions/x/many/h", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-h
+        do: files.read
+        with: { root: state, path: "wx/ext-186-${run.id}/extensions/x/many/h/12500" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: server
         do: zest.start
@@ -1011,13 +1067,69 @@ scenarios:
         do: zest.run
         with: { command: wx-cfg, args: ["ext-207-${run.id}", "x", "wasm:exec-state", "0000000000000000000000000000000000000000000000000000000000000000", "grants = [\"exec\", \"state\"]\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: many
+      - id: many-a
         do: zest.run
-        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many", "100000"] }
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/a", "12500"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: last-made
+      - id: last-made-a
         do: files.read
-        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/100000" }
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/a/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-b
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/b", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-b
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/b/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-c
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/c", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-c
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/c/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-d
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/d", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-d
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/d/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-e
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/e", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-e
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/e/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-f
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/f", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-f
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/f/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-g
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/g", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-g
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/g/12500" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: many-h
+        do: zest.run
+        with: { command: fixture, args: ["files", "zest-home/wx/ext-207-${run.id}/extensions/x/many/h", "12500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-made-h
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/h/12500" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: server
         do: zest.start
@@ -1093,9 +1205,37 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "✓ Cleared x: " }
           excludes: { $.stdout_text: "\nworking\n" }
-      - id: gone
+      - id: gone-a
         do: files.read
-        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/100000" }
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/a/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-b
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/b/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-c
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/c/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-d
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/d/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-e
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/e/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-f
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/f/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-g
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/g/12500" }
+        expect: { equal: { $.exists: false } }
+      - id: gone-h
+        do: files.read
+        with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/h/12500" }
         expect: { equal: { $.exists: false } }
   - id: ext-208-menu-doors-scroll
     name: "at 60x16, the doors of a new build that don't fit are shown from the heading with how many lines there are, yes isn't offered and Enter changes nothing until the end was shown, and after that yes pins it"
