@@ -1666,6 +1666,62 @@ scenarios:
           length: { "$.entries[1].body.input": 3 }
           excludes: { "$.entries[1].body.input": oa29-secret }
 
+  - id: oa-40-search-without-text
+    name: "an OpenAI answer that ends with reasoning after a search goes back without that reasoning, which the API takes only with the item after it, while the search and the reasoning before it stay"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/oa40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/oa40-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["schema_version = 1\n"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "reasoning", "id": "rs_oa40_kept", "summary": [], "encrypted_content": "oa40-kept"}, {"type": "web_search_call", "id": "ws_oa40", "status": "completed", "action": {"type": "search", "query": "oa40 ${run.id}"}}, {"type": "reasoning", "id": "rs_oa40_trailing", "summary": [], "encrypted_content": "oa40-trailing"}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Second answer ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "First ${run.id}"], env: { ZEST_HOME: "${state}/keys/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: second
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "--continue", "Second ${run.id}"], env: { ZEST_HOME: "${state}/keys/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[?@.type=='assistant_text'].text": "Second answer ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.input[2].id": rs_oa40_kept, "$.entries[1].body.input[3].id": ws_oa40, "$.entries[1].body.input[4].content": "Second ${run.id}" }
+          length: { "$.entries[1].body.input": 5 }
+          excludes: { "$.entries[1].body.input": oa40-trailing }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message

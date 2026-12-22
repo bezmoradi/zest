@@ -215,21 +215,20 @@ func imagePart(img domain.Image) contentPart {
 	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
 }
 
-func saysNothing(m domain.Message) bool {
-	return !slices.ContainsFunc(m.Blocks, func(b domain.Block) bool {
-		if b.Kind != domain.BlockOpaque {
-			return b.Kind != domain.BlockText || strings.TrimSpace(b.Text) != ""
-		}
-		var item outputItem
-		return json.Unmarshal(b.Provider.Raw, &item) != nil || item.Type != "reasoning" && item.Type != "message"
-	})
+func saysNothing(b domain.Block) bool {
+	if b.Kind != domain.BlockOpaque {
+		return b.Kind == domain.BlockText && strings.TrimSpace(b.Text) == ""
+	}
+	var item outputItem
+	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == "reasoning" || item.Type == "message")
 }
 
 func appendAssistant(out []any, m domain.Message) []any {
-	if saysNothing(m) {
-		return out
+	blocks := m.Blocks
+	for len(blocks) > 0 && saysNothing(blocks[len(blocks)-1]) {
+		blocks = blocks[:len(blocks)-1]
 	}
-	for _, b := range m.Blocks {
+	for _, b := range blocks {
 		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
