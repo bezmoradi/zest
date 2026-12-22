@@ -385,12 +385,23 @@ func gitFolder(root, path string, spared func() bool) bool {
 }
 
 func (s Spot) gitHold(args []string, call Call) string {
+	written := args
+	addsWords := call.Args.Kind != InputNone && len(call.Replaced) == 0
+	if addsWords {
+		args = append(slices.Clone(args), AddedWord(foundPath), AddedWord(foundPath))
+	}
+	unread := func(word string) string {
+		if added(word) && addsWords {
+			return HoldOn(HoldGitUnread, shown(call.Wrapper))
+		}
+		return HoldOn(HoldGitUnread, word)
+	}
 	i := 0
 	for i < len(args) {
 		a := args[i]
 		switch {
 		case Unread(a):
-			return HoldOn(HoldGitUnread, a)
+			return unread(a)
 		case slices.Contains(gitValueFlags, a):
 			if a == gitFolderFlag {
 				call.Place = call.Enter(wordAt(args, i+1))
@@ -407,10 +418,12 @@ func (s Spot) gitHold(args []string, call Call) string {
 		return ""
 	}
 	sub, rest := args[i], args[i+1:]
-	subject := "git " + shown(args[i:])
+	subject := "git " + shown(written[min(i, len(written)):])
 	if slices.Contains(gitReadsWords, sub) {
-		if at := slices.IndexFunc(rest, Unread); at >= 0 {
-			return HoldOn(HoldGitUnread, rest[at])
+		if at := slices.IndexFunc(rest, func(a string) bool {
+			return Unread(a) && (!added(a) || strings.HasPrefix(Written(a), "-"))
+		}); at >= 0 {
+			return unread(rest[at])
 		}
 	}
 	switch sub {
@@ -447,7 +460,12 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "stash":
-		if ops := operands(rest); len(ops) > 0 && (ops[0] == "drop" || ops[0] == "clear") {
+		ops := operands(rest)
+		switch {
+		case len(ops) == 0:
+		case added(ops[0]):
+			return unread(ops[0])
+		case ops[0] == "drop" || ops[0] == "clear":
 			return HoldOn(HoldGitStash, subject)
 		}
 	case "branch":
@@ -501,6 +519,8 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 	switch {
 	case file == "-":
 		return ""
+	case Unread(file):
+		return HoldOn(HoldGitUnread, subject)
 	case file != "":
 		return s.WriteHold(Write{Path: file, Place: call.Place})
 	case global:

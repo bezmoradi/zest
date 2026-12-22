@@ -3739,6 +3739,95 @@ scenarios:
         with: { root: project, path: "al52-${run.id}/home/keep/a" }
         expect: { equal: { $.exists: true } }
 
+  - id: al-53-words-xargs-adds-to-git
+    name: "under --autopilot a word xargs adds to a git command counts as an operand with and without -I, so what loses nothing runs, while a subcommand or an option made from one asks in both forms"
+    steps:
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al53-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al53-${run.id}/work/list", "topic\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al53-${run.id}/work/bin/git", "#!/bin/sh\necho \"git\" >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al53-${run.id}/work/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; xargs ./bin/git < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; xargs ./bin/git -C < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; xargs env ./bin/git < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; xargs -I% ./bin/git % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; xargs ./bin/git stash < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; xargs -I% ./bin/git stash % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; xargs -I% ./bin/git branch -% < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; xargs -I% ./bin/git branch -D % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; xargs ./bin/git config < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; xargs -I% ./bin/git config a % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; xargs -I% ./bin/git config --file % a b < list" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs ./bin/git branch -d < list" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I{} ./bin/git branch -d {} < list" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I% ./bin/git reset % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I% ./bin/git config --get % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I% ./bin/git restore --staged % < list" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I% sh -c './bin/git branch -d %' < list" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al53-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "a git word Zest can't read: xargs ./bin/git"
+              - "a git word Zest can't read: %"
+              - "it deletes a git branch: git branch -D %"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al53-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }
+
   - id: al-54-facts-that-travel
     name: "under --autopilot a function is judged by each body it had, env NAME=value hands its value on, functions reach an inner shell, declare -n joins two names and an alias runs its text, so a download or a delete behind any of them asks, and eval's words show as you wrote them"
     steps:
