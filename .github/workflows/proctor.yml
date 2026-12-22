@@ -512,14 +512,21 @@ jobs:
           "$PROCTOR_BIN/proctor" report verdict "$RUNNER_TEMP/report/report-$GITHUB_RUN_ATTEMPT.json" \
             --github --needs "$NEEDS" --proctor-version "$VERSION" "$@"
 
-  macos:
-    name: Proctor on macOS (loopback, not authoritative)
+  macos-part:
+    name: Proctor on macOS, part ${{ matrix.part }} of ${{ strategy.job-total }}
     needs: [reuse]
     if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      PART: ${{ matrix.part }}
+      PARTS: ${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -536,13 +543,35 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: command -v tmux || brew install tmux
-      - name: Build Zest and run the main suite on loopback
-        run: make proctor PROCTOR_FLAGS="--report $RUNNER_TEMP/macos-report-$GITHUB_RUN_ATTEMPT.json"
+      - name: Choose this part's spec files
+        run: scripts/suite-part.sh plan "$PART" "$PARTS" "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/only"
+      - name: Build Zest and run this part of the main suite on loopback
+        run: make proctor PROCTOR_FLAGS="--only $(cat "$RUNNER_TEMP/only") --report $RUNNER_TEMP/macos-report-$PART-$GITHUB_RUN_ATTEMPT.json"
+      - name: The report holds every scenario of this part and no other
+        run: scripts/suite-part.sh check "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/macos-report-$PART-$GITHUB_RUN_ATTEMPT.json"
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: proctor-macos-report-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/macos-report-${{ github.run_attempt }}.json
+          name: proctor-macos-report-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-report-${{ matrix.part }}-${{ github.run_attempt }}.json
           retention-days: 14
           if-no-files-found: error
+
+  macos:
+    name: Proctor on macOS (loopback, not authoritative)
+    needs: [reuse, macos-part]
+    if: ${{ always() && needs.reuse.outputs.reuse != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every part of the suite passed on macOS
+        env:
+          PARTS: ${{ needs.macos-part.result }}
+        run: |
+          if [ "$PARTS" != success ]; then
+            echo "::error::The parts of the main suite on macOS ended with '$PARTS', not success."
+            exit 1
+          fi
+          echo "Every part of the main suite passed on macOS."
