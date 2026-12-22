@@ -4,7 +4,7 @@ import "strings"
 
 const (
 	asks                  = "asks: "
-	AsksRepeat            = asks + "it repeats an action whose outcome is unknown after a crash"
+	AsksRepeat            = asks + "it repeats an action whose outcome is unknown"
 	AsksNotPlain          = asks + "not one plain command, which your allowlist can't cover"
 	AsksQuotedWord        = asks + "a quoted word, which your allowlist never matches"
 	AsksPathTrap          = asks + "PATH could run a program from the project in place of the allowlisted one"
@@ -31,6 +31,14 @@ func AsksWithoutAutopilot(hold string) string {
 
 func AsksMCPNotAllowed(tool string) string {
 	return asks + "the MCP tool " + tool + " isn't always allowed"
+}
+
+func AsksToolChanged(tool string) string {
+	return asks + ToolChanged(tool)
+}
+
+func ToolChanged(tool string) string {
+	return "the command tool " + tool + " changed since this session started"
 }
 
 func AsksExtension(c ExtensionCall, outside []string) string {

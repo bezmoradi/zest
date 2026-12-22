@@ -17,6 +17,9 @@ type ToolSpec struct {
 	Native      NativeHint
 	ReadOnly    bool
 	Role        ToolRole
+	Runs        string
+	Opening     string
+	Build       string
 }
 
 type ToolRole int
@@ -67,6 +70,7 @@ type Response struct {
 
 type TextDelta struct {
 	Text    string
+	Apart   bool
 	Discard bool
 	Web     WebCall
 }

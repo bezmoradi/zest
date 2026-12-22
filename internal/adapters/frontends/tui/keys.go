@@ -15,11 +15,12 @@ import (
 )
 
 const (
-	hintRunActive  = "a run is in progress: wait for it, or press Ctrl+C to stop it"
-	hintQuit       = "press Ctrl+C again to quit"
-	hintStarting   = "a session is opening: wait for it, or press Ctrl+C to stop it"
-	hintSendOnOpen = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
-	hintQuitOnOpen = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
+	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintQuit             = "press Ctrl+C again to quit"
+	hintSameConversation = "the conversation goes on; /new starts a new one"
+	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"
+	hintSendOnOpen       = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
+	hintQuitOnOpen       = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
 )
 
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
@@ -62,6 +63,10 @@ func (m *model) flushTyped() tea.Cmd {
 
 func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		paste.Content = inputForm.Replace(paste.Content)
+		msg = paste
+	}
 	m.input, cmd = m.input.Update(msg)
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
@@ -153,15 +158,19 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			m.takeBack()
 			return nil
 		}
-		if m.onFirstRow() && m.recall(true) {
-			return nil
+		if m.onFirstRow() {
+			if cmd, ok := m.recall(true); ok {
+				return cmd
+			}
 		}
 	case "down":
-		if m.onLastRow() && m.recall(false) {
-			return nil
+		if m.onLastRow() {
+			if cmd, ok := m.recall(false); ok {
+				return cmd
+			}
 		}
 	}
-	if m.deletesChip(stroke) {
+	if m.deletes(stroke) {
 		return nil
 	}
 	if m.hint == hintQuit {
@@ -177,8 +186,22 @@ func erasesBack(stroke string) bool {
 	return stroke == "backspace" || stroke == "shift+backspace" || stroke == "ctrl+h"
 }
 
-func (m *model) deletesChip(stroke string) bool {
-	return erasesBack(stroke) && m.deleteChip(true) || (stroke == "delete" || stroke == "ctrl+d") && m.deleteChip(false)
+func (m *model) deletes(stroke string) bool {
+	switch stroke {
+	case "backspace", "shift+backspace", "ctrl+h":
+		return m.deleteUnit(true)
+	case "delete", "ctrl+d":
+		return m.deleteUnit(false)
+	case "ctrl+w", "alt+backspace", "ctrl+backspace":
+		return m.deleteWord(true)
+	case "alt+delete", "alt+d", "ctrl+delete":
+		return m.deleteWord(false)
+	case "ctrl+u":
+		m.leaveChip(true)
+	case "ctrl+k":
+		m.leaveChip(false)
+	}
+	return false
 }
 
 func (m *model) enterBreaksLine() bool {
@@ -202,6 +225,7 @@ func (m *model) continueLine() bool {
 	if col < 1 || col != len(line) || line[col-1] != '\\' {
 		return false
 	}
+	m.input.ClearSelection()
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return true
@@ -256,14 +280,23 @@ func commandLine(line string) bool {
 	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
 }
 
+func (m *model) noteHiddenKey(typed, sent string) {
+	if typed != sent {
+		m.commitNotice(agentdomain.KeyInPromptNotice)
+	}
+}
+
 func (m *model) submit(queue bool) tea.Cmd {
-	text := m.input.Value()
+	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
 			return m.showQueueUsage()
 		}
 		text, queue = message, true
 	}
+	typed := m.expandPastes(text)
+	raw := text
+	text, full := m.cfg.HideKeys(text), m.cfg.HideKeys(typed)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
@@ -278,8 +311,11 @@ func (m *model) submit(queue bool) tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(text); ok && (queue || commandLine(trimmed) || !m.steer(text, m.expandPastes(text), att)) {
-			m.queuePrompt(text, m.expandPastes(text), att)
+		if att, ok := m.collect(raw); ok {
+			m.noteHiddenKey(typed, full)
+			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
+				m.queuePrompt(text, full, att)
+			}
 		}
 		return nil
 	}
@@ -302,11 +338,10 @@ func (m *model) submit(queue bool) tea.Cmd {
 	var att attached
 	if !slash {
 		var ok bool
-		if att, ok = m.collect(text); !ok {
+		if att, ok = m.collect(raw); !ok {
 			return nil
 		}
 	}
-	full := m.expandPastes(text)
 	if !slash && m.session.Runner != nil {
 		if err := m.session.Runner.CanSend(agentdomain.Prompt{Text: full, Images: att.images}); err != nil {
 			m.commitError(m.sanitize(err.Error()))
@@ -317,6 +352,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	m.pastes = nil
 	m.menuClosed = ""
 	m.clearHint()
+	m.noteHiddenKey(typed, full)
 	if slash {
 		m.remember(trimmed)
 		return m.slash(trimmed, full)

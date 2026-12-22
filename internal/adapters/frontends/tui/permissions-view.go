@@ -6,8 +6,9 @@ import (
 
 const (
 	permissionsCommandName = "/permissions"
-	permissionsAbout       = "Add or remove a rule in the panel below or with zest permissions add and remove; a change made to the config file by hand applies after /reload."
-	permissionsAboutBusy   = "To add or remove a rule, send /permissions again once the run is over; a change made with zest permissions add or remove, or by hand, applies after /reload."
+	permissionsByHand      = " with zest permissions add and remove; a change made to the config file by hand applies after /reload."
+	permissionsAbout       = "Add or remove a rule in the panel below or" + permissionsByHand
+	permissionsDuringRun   = "Add or remove a rule here once the run ends, or" + permissionsByHand
 	allowedToolOK          = "ok"
 	allowedToolChanged     = "changed, will ask again"
 	mcpToolNotOffered      = "no running server offers it now"
@@ -72,11 +73,11 @@ func (m *model) permissionsCommand(args []string) {
 	for _, text := range permission.AutopilotAlwaysAsks() {
 		always = append(always, reportRow{cols: []span{{"autopilot", th.muted}}, value: []span{{text, th.plain}}})
 	}
-	about := permissionsAbout
+	closing := permissionsAbout
 	if m.run != nil {
-		about = permissionsAboutBusy
+		closing = permissionsDuringRun
 	}
-	m.commitReport(report{heading: "Permissions", groups: append(groups, always), closing: about})
+	m.commitReport(report{heading: "Permissions", groups: append(groups, always), closing: closing})
 	m.openRules(false)
 }
 

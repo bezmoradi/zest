@@ -102,6 +102,9 @@ func proxyFailure(post *url.Error) (string, bool) {
 }
 
 func plain(err error, private *private) string {
+	if signIn, ok := errors.AsType[*SignInError](err); ok {
+		return signIn.Error()
+	}
 	if refused, ok := tokenRefusal(err, private); ok {
 		return refused
 	}

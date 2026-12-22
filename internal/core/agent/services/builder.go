@@ -50,7 +50,7 @@ func (r *Runner) recordPendingBuilder() error {
 	}
 	if r.deps.Journal != nil {
 		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
+			return r.unsaved(err)
 		}
 	}
 	r.recordedBuilder = r.builderOn
@@ -234,6 +234,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Skills:                rn.cfg.Skills,
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		WaysOn:                rn.cfg.WaysOn,
 		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {
@@ -246,6 +247,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 	}
 	b.runner = NewRunner(deps, cfg)
 	b.runner.parent = rn.Runner
+	b.runner.changedTools = rn.changedTools
 	return b
 }
 

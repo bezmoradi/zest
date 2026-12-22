@@ -42,11 +42,13 @@ func (m *model) compactCommand(text string) tea.Cmd {
 
 func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 	cmd := m.onRunDone()
+	m.releaseIfFits()
 	if end.Reason == agentdomain.EndFinished {
 		m.commitDone([]span{{"conversation compacted; the full history stays saved", m.th.plain}})
 		return cmd
 	}
 	m.commitEnd(end)
+	m.resume = ""
 	return cmd
 }
 

@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,11 +91,13 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	client := &http.Client{Transport: metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}}
 	var saved *newSignIn
 	asking := &signInHandler{client: client}
+	once := &oneSignIn{}
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
 		RequestRefreshToken: true,
 		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+			once.asked = true
 			if problem := addressProblem(args.URL); problem != "" {
 				return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 			}
@@ -158,10 +161,11 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		return SignInResult{}, fmt.Errorf("setting up the sign-in: %w", err)
 	}
 	asking.library = handler
-	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: asking, DisableStandaloneSSE: true}
+	once.OAuthHandler = asking
+	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: once, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, private: private})
+		return SignInResult{}, signInFailure(ctx, cfg.Server.Name, private, once.failure(), err)
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
@@ -178,6 +182,41 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		return SignInResult{}, err
 	}
 	return SignInResult{Tools: len(tools.Tools)}, nil
+}
+
+type oneSignIn struct {
+	auth.OAuthHandler
+	mu     sync.Mutex
+	asked  bool
+	failed error
+}
+
+func (o *oneSignIn) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.asked && o.failed != nil {
+		return errors.Join(o.failed, resp.Body.Close())
+	}
+	o.failed = o.OAuthHandler.Authorize(ctx, req, resp)
+	return o.failed
+}
+
+func (o *oneSignIn) failure() error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.failed
+}
+
+func signInFailure(ctx context.Context, server string, private *private, failed, err error) error {
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return fmt.Errorf("signing in to %s was stopped", server)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("signing in to %s ended: no answer came back from the browser in time", server)
+	case failed != nil:
+		return fmt.Errorf("signing in to %s failed: %s", server, strings.TrimRight(plain(failed, private), ": \n"))
+	}
+	return fmt.Errorf("signing in to %s failed: %w", server, plainError{err: err, private: private})
 }
 
 func callbackHandler(answers chan<- callback) http.Handler {

@@ -23,6 +23,8 @@ type wireTool struct {
 	Description string `json:"description"`
 	InputSchema string `json:"input_schema"`
 	Native      string `json:"native,omitzero"`
+	Runs        string `json:"runs,omitzero"`
+	Build       string `json:"build,omitzero"`
 }
 
 type wireEnvelope struct {
@@ -47,6 +49,7 @@ type wireEntry struct {
 	Text        *string        `json:"text,omitzero"`
 	Typed       string         `json:"typed,omitzero"`
 	Note        string         `json:"note,omitzero"`
+	ShellEnded  bool           `json:"shell_ended,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`
@@ -89,6 +92,7 @@ type wireEntry struct {
 	Focus       string         `json:"focus,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
+	Repository  string         `json:"repository,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`
 	Restored    []string       `json:"restored,omitzero"`
 	Removed     []string       `json:"removed,omitzero"`
@@ -96,6 +100,7 @@ type wireEntry struct {
 	Left        []string       `json:"left,omitzero"`
 	Failed      []string       `json:"failed,omitzero"`
 	Unchecked   []string       `json:"unchecked,omitzero"`
+	NotCovered  []string       `json:"not_covered,omitzero"`
 }
 
 type wireAllow struct {

@@ -85,8 +85,17 @@ func (s *scan) walk(shown, real string, depth int) error {
 		}
 		s.visited[folder] = true
 		s.folders++
-		if _, err := os.Lstat(filepath.Join(folder, domain.SkillFileName)); err == nil {
+		name, err := skillFile(folder)
+		if err != nil {
+			s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: err})
+			continue
+		}
+		if name == domain.SkillFileName {
 			s.out.Folders = append(s.out.Folders, domain.SkillFolder{Found: found, Real: folder})
+			continue
+		}
+		if name != "" {
+			s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: fmt.Errorf("its file is named %s, and Zest reads only a file named exactly %s; rename it", name, domain.SkillFileName)})
 			continue
 		}
 		if depth < domain.MaxScanDepth {
@@ -96,6 +105,23 @@ func (s *scan) walk(shown, real string, depth int) error {
 		}
 	}
 	return nil
+}
+
+func skillFile(folder string) (string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return "", domain.PlainReadError(err)
+	}
+	other := ""
+	for _, e := range entries {
+		switch {
+		case e.Name() == domain.SkillFileName:
+			return e.Name(), nil
+		case strings.EqualFold(e.Name(), domain.SkillFileName):
+			other = e.Name()
+		}
+	}
+	return other, nil
 }
 
 func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
@@ -149,7 +175,7 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.
 	defer closeChecked(root, folder, &err)
 	f, err := root.OpenFile(filepath.FromSlash(file), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
-		return domain.Content{}, err
+		return domain.Content{}, domain.PlainReadError(err)
 	}
 	defer closeChecked(f, file, &err)
 	st, err := f.Stat()

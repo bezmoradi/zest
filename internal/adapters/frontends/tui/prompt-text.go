@@ -362,7 +362,7 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	if !m.deletesChip(stroke) {
+	if !m.deletes(stroke) {
 		cmd = m.editInput(k)
 	}
 	m.dropBlankText()
@@ -377,7 +377,7 @@ func (m *model) dropBlankText() {
 }
 
 func (m *model) lastLine(width int) string {
-	text := strings.TrimSpace(m.input.Value())
+	text := strings.TrimSpace(m.typedText())
 	above := strings.LastIndex(text, "\n")
 	line := m.prose(text[above+1:])
 	if above >= 0 {

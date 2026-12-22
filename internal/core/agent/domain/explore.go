@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -23,6 +24,8 @@ type ExploreResult struct {
 	Calls   []string
 	End     RunEnd
 	Limits  Limits
+	Took    time.Duration
+	Cost    int64
 }
 
 func ExploreHelperNumber(id string) (int, bool) {

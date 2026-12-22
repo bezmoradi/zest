@@ -65,7 +65,7 @@ func refusedByDecision(d permission.Decision) bool {
 }
 
 func cancelledCall() (domain.Outcome, *halt) {
-	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+	return notRun(domain.NotRunCancelled), &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 }
 
 func unnamedAction(call conversation.ToolCall) permission.Action {
@@ -395,6 +395,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if err := record(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
+	rn.worked.Store(true)
 	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, background: changes && prepared.Action.Background && rn.task != nil && rn.task.before != ""}, domain.Outcome{}, nil
 }
 
@@ -466,6 +467,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	} else if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
 	}
+	rn.noteUnsure(a.prepared.Action, out.Status)
 	out.Raw = nil
 	if run := out.Extension; run != nil {
 		out.Extension = nil
@@ -473,10 +475,18 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 			return out, haltFor(err)
 		}
 	}
+	if _, ok := errors.AsType[*unsavedError](err); ok {
+		return out, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+	}
 	if err != nil {
 		return out, &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}, rest: domain.NotRunInterrupted}
 	}
-	rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
+	if a.prepared.Action.Kind == permission.ActionEdit && out.Status == domain.StatusCompleted {
+		rn.noteEdited(a.prepared.Action.Edit.Path)
+	}
+	if !out.NeverStarted {
+		rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)
+	}
 	if out.Status == domain.StatusCompleted || out.Status == domain.StatusFailed {
 		sent, err := rn.enterFolders(a.prepared.Action)
 		if err != nil {
@@ -485,9 +495,10 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		out.Instructions = sent
 	}
 	if rn.ctx.Err() != nil {
-		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return out, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	h := rn.afterTool(a.call, a.prepared, &out)
+	out.SinceEdit = nil
 	if h == nil && rn.builderLimit != domain.LimitNone {
 		h = &halt{end: rn.limitEnd(rn.builderLimit), rest: domain.NotRunLimit}
 	}
@@ -503,7 +514,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 		return nil
 	}
 	if path != "" && out.Truncated {
-		out.SavedNote = domain.SavedOutputNote(path, cut)
+		out.SavedNote, out.SavedPath = domain.SavedOutputNote(path, cut), path
 	}
 	return nil
 }
@@ -516,6 +527,7 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 		SessionRoot:          rn.cfg.SessionRoot,
 		SavedOutput:          rn.cfg.SavedOutput,
 		OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
+		ToolChanged:          rn.changedTools.has(prepared.Tool),
 		Autopilot:            autopilot,
 		Warnings:             warnings,
 		Later:                func() []permission.ApprovalRequest { return rn.lookahead(later, autopilot) },
@@ -523,6 +535,9 @@ func (rn *run) decide(callID string, prepared domain.PreparedCall, autopilot boo
 	decision, err := rn.deps.Approver.Decide(rn.ctx, req)
 	switch {
 	case err == nil:
+		if req.ToolChanged && decision.Allowed {
+			rn.changedTools.reviewed(prepared.Tool)
+		}
 		return decision, nil
 	case errors.Is(err, permission.ErrNoChannel):
 		return permission.Decision{Source: permission.SourceNoChannel, Detail: err.Error()}, nil

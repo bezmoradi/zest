@@ -97,6 +97,36 @@ func SameAction(a, b Action) bool {
 	return false
 }
 
+func MayHaveRun(a Action, status ResultStatus) bool {
+	switch status {
+	case ResultOutcomeUnknown:
+		return true
+	case ResultTimedOut, ResultCancelled:
+		return a.Kind == ActionMCP
+	}
+	return false
+}
+
+func unsureActions(entries []Entry) []Action {
+	var unsure []Action
+	requested := map[string]Action{}
+	for _, e := range entries {
+		status := ResultStatus("")
+		switch {
+		case e.Type == RecordToolRequested:
+			requested[e.CallID] = e.Action
+		case e.Type == RecordToolCompleted:
+			status = e.Result.Status
+		case e.Type == RecordRecovery && !e.Recovery.Pending:
+			status = e.Recovery.Result.Status
+		}
+		if a, ok := requested[e.CallID]; ok && MayHaveRun(a, status) {
+			unsure = append(unsure, a)
+		}
+	}
+	return unsure
+}
+
 type RunningCall struct {
 	CallID       string
 	ParentCallID string

@@ -26,11 +26,13 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE"
+	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
 	exitRefused    = 3
+	exitOutlived   = 4
 	jsonrpcVersion = "2.0"
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
@@ -111,6 +113,7 @@ type fake struct {
 }
 
 func main() {
+	endAfter(longestLife)
 	os.Exit(run(os.Args[1:]))
 }
 
@@ -123,12 +126,21 @@ func run(args []string) int {
 		return serveStdio(args[1:])
 	case "http":
 		return serveHTTP(args[1:])
+	case "grpc":
+		return serveGRPC(args[1:])
 	case "browse":
 		return browse(args[1:])
 	case "expire":
 		return expire(args[1:])
 	}
 	return usageError()
+}
+
+func endAfter(life time.Duration) {
+	time.AfterFunc(life, func() {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: stopped by itself after %s\n", life)
+		os.Exit(exitOutlived)
+	})
 }
 
 func usageError() int {
@@ -159,6 +171,7 @@ func serveStdio(args []string) int {
 	flags := flag.NewFlagSet("stdio", flag.ContinueOnError)
 	logPath := flags.String("log", "", "append what happens to this file")
 	start := flags.String("start", "ok", "ok, exit, hang or garbage")
+	says := flags.String("says", "this is not JSON-RPC", "the line --start garbage prints on standard output")
 	toolPath := flags.String("tool", "", "read one tool's definition from this file at each tools/list, a JSON object on one line sent byte for byte, in place of the built-in tool of its name or after the built-in tools")
 	noise := flags.Int("stderr", 0, "write about this many bytes of 64-byte lines to stderr when it starts, at most 64 MiB")
 	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
@@ -214,7 +227,7 @@ func serveStdio(args []string) int {
 		if _, err := reader.ReadString('\n'); err != nil {
 			return 0
 		}
-		fmt.Println("this is not JSON-RPC")
+		fmt.Println(*says)
 		if _, err := io.Copy(io.Discard, reader); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
@@ -586,6 +599,7 @@ func serveHTTP(args []string) int {
 	flags := flag.NewFlagSet("http", flag.ContinueOnError)
 	logPath := flags.String("log", "", "append what happens to this file")
 	addr := flags.String("addr", "127.0.0.1:0", "address to listen on")
+	ownLife := flags.Duration("life", longestLife, "stop by itself after this long, at most 4m")
 	life := flags.Int("token-life", 3600, "seconds an access token lasts")
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
@@ -601,7 +615,7 @@ func serveHTTP(args []string) int {
 	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
 	queryValues := flags.Int("query-values", 0, "print the address with a query of this many values, x to a run of that many, for a client whose hiding must take long")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	answers, err := metadataAnswers(*metadata)
@@ -654,6 +668,7 @@ func serveHTTP(args []string) int {
 	mux.HandleFunc("GET /authorize", s.authorize)
 	mux.HandleFunc("POST /token", s.token)
 	mux.HandleFunc("POST /token-moved", s.tokenMoved)
+	endAfter(*ownLife)
 	s.note("started http %s", s.base)
 	fmt.Printf("listening on %s%s%s\n", s.base, mcpPath, longQuery(*queryValues))
 	srv := &http.Server{Handler: s.answerMetadata(mux), ReadHeaderTimeout: 10 * time.Second}
@@ -1235,4 +1250,34 @@ func placeText(out []byte, args map[string]any) ([]byte, string) {
 		copy(out[int(offset):], s)
 	}
 	return out, ""
+}
+
+var http2Settings = []byte{0, 0, 0, 4, 0, 0, 0, 0, 0}
+
+func serveGRPC(args []string) int {
+	if len(args) != 0 {
+		return usageError()
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	fmt.Printf("listening on http://%s\n", listener.Addr())
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+			return 1
+		}
+		go answerHTTP2(conn)
+	}
+}
+
+func answerHTTP2(conn net.Conn) {
+	_, readErr := conn.Read(make([]byte, 64<<10))
+	_, writeErr := conn.Write(http2Settings)
+	if err := errors.Join(readErr, writeErr, conn.Close()); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: grpc: %v\n", err)
+	}
 }

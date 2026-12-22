@@ -37,6 +37,9 @@ func (Source) ProjectRoot(_ context.Context, sessionRoot string) (string, error)
 
 func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.Content, err error) {
 	root, err := os.OpenRoot(loc.Base)
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.Content{}, domain.ErrNotFound
+	}
 	if err != nil {
 		return domain.Content{}, err
 	}
@@ -67,7 +70,7 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 		if link {
 			return domain.Content{}, errors.New("it is a symbolic link to a file that doesn't exist")
 		}
-		return domain.Content{}, err
+		return domain.Content{}, domain.PlainReadError(err)
 	}
 	defer closeChecked(f, loc.Rel, &err)
 	st, err := f.Stat()

@@ -290,7 +290,7 @@ func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...strin
 				return d.err("unknown key %q%s; keys are case-sensitive: did you mean %q?", k, where, a)
 			}
 		}
-		return d.err("unknown key %q%s; it takes %s", k, where, plainList(allowed))
+		return d.err("unknown key %q%s; it takes %s", k, where, PlainList(allowed))
 	}
 	return nil
 }
@@ -371,10 +371,22 @@ func (d *userDecoder) text(table map[string]any, key string) (string, bool, erro
 	return s, true, nil
 }
 
+func notText(raw any, choices []string) string {
+	return "must be a string, got " + show(raw) + ": write " + orList(choices)
+}
+
+func ValidShellName(exe string) bool {
+	return exe != "" && len(exe) <= maxExecutableBytes && !strings.ContainsFunc(exe, unicode.IsControl)
+}
+
 func (d *userDecoder) choice(table map[string]any, key string, choices ...string) (string, error) {
-	s, ok, err := d.text(table, key)
-	if err != nil || !ok {
-		return "", err
+	raw, ok := table[key]
+	if !ok {
+		return "", nil
+	}
+	s, isString := raw.(string)
+	if !isString {
+		return "", d.err("%s %s", key, notText(raw, choices))
 	}
 	if !slices.Contains(choices, s) {
 		return "", d.err("%s must be %s, got %q", key, orList(choices), s)
@@ -520,7 +532,7 @@ func (d *userDecoder) shell(doc map[string]any) error {
 		return prefixed(err, "shell.")
 	}
 	if ok {
-		if exe == "" || len(exe) > maxExecutableBytes || strings.ContainsFunc(exe, unicode.IsControl) {
+		if !ValidShellName(exe) {
 			return d.err("shell.executable must be a program name or path of 1 to %d bytes with no control characters, got %q", maxExecutableBytes, exe)
 		}
 		d.user.Shell = exe
@@ -795,7 +807,7 @@ func show(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-func plainList(items []string) string {
+func PlainList(items []string) string {
 	switch len(items) {
 	case 0:
 		return "nothing"

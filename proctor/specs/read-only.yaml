@@ -588,7 +588,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while [ $i -lt 450 ]; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
             - { anthropic: { text: "Started for ${run.id}." } }
             - anthropic:
                 content:
@@ -927,7 +927,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while [ $i -lt 450 ]; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
             - { anthropic: { text: "Started for ${run.id}." } }
             - anthropic:
                 content:

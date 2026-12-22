@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -169,7 +170,11 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	}
 
 	asm := &assembler{onText: onText}
-	events := newSSEReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
+	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
+	if note, foreign := wire.ForeignAnswer(answer, key.Redact, a.sanitizer.Sanitize); foreign {
+		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
+	}
+	events := newSSEReader(answer)
 	for !asm.stopped {
 		ev, err := events.next()
 		if t.firstEvent == 0 {

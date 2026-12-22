@@ -495,6 +495,7 @@ scenarios:
                 event: message_stop
                 data: {"type":"message_stop"}
 
+            - { anthropic: { text: "Between answer cc04 for ${run.id}" } }
             - headers: { Content-Type: text/event-stream }
               text: |+
                 event: message_start
@@ -618,6 +619,22 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "conversation compacted" }
+      - id: between
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Between question cc04 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: between-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: between-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Between answer cc04 for ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
       - id: paste-lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact Keep the paste cc04 for ${run.id}: "] }
@@ -643,11 +660,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.count: 3, $.unmatched: 0 }
+          equal: { $.count: 4, $.unmatched: 0 }
           contains:
-            "$.entries[2].body.compaction.instructions": "<focus>\nKeep the paste cc04 for ${run.id}: paste one cc04 ${run.id}\npaste two\npaste three cc04\npaste four\npaste five cc04\n</focus>"
+            "$.entries[3].body.compaction.instructions": "<focus>\nKeep the paste cc04 for ${run.id}: paste one cc04 ${run.id}\npaste two\npaste three cc04\npaste four\npaste five cc04\n</focus>"
           excludes:
-            "$.entries[2].body.compaction.instructions": "[pasted text"
+            "$.entries[3].body.compaction.instructions": "[pasted text"
       - id: quit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }

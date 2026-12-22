@@ -128,6 +128,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if result.Helper != "" {
 		out.WithoutID = strings.ReplaceAll(out.Content, result.Helper, "the helper")
 	}
+	out.Took, out.CostMicroUSD = result.Took, result.Cost
 	return out, nil
 }
 

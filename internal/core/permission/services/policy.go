@@ -15,7 +15,7 @@ const (
 	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
 	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
 	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
-	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
 	detailCancelled     = "the approval prompt was cancelled"
 	detailStopped       = "cancelled while Zest was judging it"
 	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
@@ -172,7 +172,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if p.cfg.NeverAsks != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(req.Notice, p.cfg.NeverAsks)}, nil
 	}
-	if !req.OutcomeUnknownRepeat {
+	if !req.MustAsk() {
 		if d, ok := p.automatic(ctx, &req); ok {
 			return d, nil
 		}
@@ -505,7 +505,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	answer, err := p.prompter.Ask(ctx, req)
 	switch {
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
-		return cancelled(req.Reason), nil
+		decision := cancelled(req.Reason)
+		decision.Prompted = true
+		return decision, nil
 	case errors.Is(err, domain.ErrNoChannel):
 		return noChannel(req, p.autopilotWouldRun(req)), nil
 	case err != nil:
@@ -580,7 +582,7 @@ func (p *Policy) allowedMeanwhile(ctx context.Context, req domain.ApprovalReques
 			return d, true
 		}
 	}
-	if req.OutcomeUnknownRepeat {
+	if req.MustAsk() {
 		return domain.Decision{}, false
 	}
 	return p.automatic(ctx, &req)
@@ -633,7 +635,7 @@ func cancelled(reason string) domain.Decision {
 }
 
 func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
-	return !req.OutcomeUnknownRepeat && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
+	return !req.MustAsk() && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
 }
 
 func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
@@ -654,6 +656,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 	switch {
 	case req.OutcomeUnknownRepeat:
 		return domain.AsksRepeat
+	case req.ToolChanged:
+		return domain.AsksToolChanged(req.Action.Tool)
 	case req.Asker != "" && p.Autopilot():
 		return domain.AsksReviewer
 	case a.Kind == domain.ActionCommand:

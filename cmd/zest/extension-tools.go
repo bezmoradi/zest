@@ -38,7 +38,7 @@ func (t *extensionTool) Spec() conversation.ToolSpec {
 	if t.holds.BuilderOnly() {
 		role = conversation.RoleHands
 	}
-	return conversation.ToolSpec{Name: t.Name(), Description: t.tool.Description, InputSchema: t.tool.InputSchema, ReadOnly: true, Role: role}
+	return conversation.ToolSpec{Name: t.Name(), Description: t.tool.Description, InputSchema: t.tool.InputSchema, ReadOnly: true, Role: role, Build: t.ext.SHA256}
 }
 
 type hookKeeper struct {

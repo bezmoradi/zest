@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,7 +15,7 @@ import (
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
-func newAttachments(cfg configs.Config) (*agentservices.Attachments, error) {
+func newAttachments(ctx context.Context, cfg configs.Config) (*agentservices.Attachments, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q", cfg.Provider)
@@ -25,7 +26,7 @@ func newAttachments(cfg configs.Config) (*agentservices.Attachments, error) {
 		Getenv:   os.Getenv,
 		LookPath: exec.LookPath,
 	})
-	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images(), os.TempDir()), nil
+	return agentservices.NewAttachments(files.Reader{}, reader, wiring.images(), os.TempDir(), hiddenKeys(ctx, cfg)), nil
 }
 
 func printImages(attach *agentservices.Attachments, flagged []string, typed string) ([]conversation.Prepared, error) {

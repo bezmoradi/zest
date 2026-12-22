@@ -25,6 +25,9 @@ func (d *doorCall) exec(ctx context.Context, data []byte) doorAnswer {
 	if err := strict(data, &req); err != nil {
 		return badRequest(err)
 	}
+	if req.Argv != nil {
+		d.asked = *req.Argv
+	}
 	if req.Argv == nil || len(*req.Argv) == 0 || (*req.Argv)[0] == "" {
 		return refused(domain.DoorBadRequest, "argv needs at least the program's name")
 	}

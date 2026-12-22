@@ -4,15 +4,18 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 var ErrNoForkPoint = errors.New("this session has no earlier prompt to fork from")
 
 type ForkPoint struct {
-	N    int
-	Seq  int64
-	Time time.Time
-	Text string
+	N      int
+	Seq    int64
+	Time   time.Time
+	Text   string
+	Images []conversation.Image
 }
 
 func (p ForkPoint) FirstLine() string {
@@ -33,12 +36,12 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		out = append(out, ForkPoint{N: len(out) + 1, Seq: e.Seq, Time: e.Time, Text: text})
+		out = append(out, ForkPoint{N: len(out) + 1, Seq: e.Seq, Time: e.Time, Text: text, Images: e.Images})
 	}
 	return out
 }
 
-func ForkEntries(entries []Entry, at int64, undone string) []Entry {
+func ForkEntries(entries []Entry, at int64, undone string, forkedAt time.Time) []Entry {
 	var out []Entry
 	runs := map[string]bool{}
 	pending, later := "", ""
@@ -67,5 +70,5 @@ func ForkEntries(entries []Entry, at int64, undone string) []Entry {
 		}
 		out = append(out, e)
 	}
-	return append(out, Entry{Type: RecordForked, Text: JoinNotices(JoinNotices(pending, later), undone)})
+	return append(out, Entry{Type: RecordForked, Time: forkedAt, Text: JoinNotices(JoinNotices(pending, later), undone)})
 }

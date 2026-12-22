@@ -103,6 +103,9 @@ type Config struct {
 	Models       []Model
 	EffortLevels []string
 	Provider     string
+
+	TerminalCommand func(name string) bool
+	ResumeCommand   func(id string) string
 }
 
 type InvalidError struct {
