@@ -802,7 +802,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
       - id: pin
         do: zest.run
-        with: { command: wx, args: ["ext-89-${run.id}", pin, t, --copy, "wasm:exec", --grant, exec] }
+        with: { command: wx, args: ["ext-89-${run.id}", pin, t, --copy, "wasm:exec", --grant, exec, --yes] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "permission denied" }
@@ -823,6 +823,268 @@ scenarios:
         expect:
           contains: { $.text: "sha256 = \"${pin}\"" }
           excludes: { $.text: "name = \"u\"" }
+  - id: ext-199-pin-script-needs-yes
+    name: "without a terminal, zest extension pin of a new build that asks for no doors is refused with exit code 2, naming --yes, and writes nothing"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-199-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-199-${run.id}", x, "run:zest-home/wx-mod-199-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-199-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [keep, "zest-home/wx-mod-199-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-199-${run.id}", "pin", "x"] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with --yes; build not trusted; nothing was written\n" } }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-199-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${seed}" } }
+  - id: ext-200-pin-script-with-yes
+    name: "without a terminal, zest extension pin --yes trusts a new build that asks for no doors, and pinning the same build again says it is already pinned and needs no flag"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-200-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-200-${run.id}", x, "run:zest-home/wx-mod-200-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-200-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [keep, "zest-home/wx-mod-200-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-200-${run.id}", "pin", "x", "--yes"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Pinned extension x to " }
+        save: { build: { from: $.stdout_text, capture: 'sha256     ([0-9a-f]{64})' } }
+      - id: matches
+        do: zest.run
+        with: { command: wx, args: ["ext-200-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "x  on\n" }
+          excludes: { $.stdout_text: "changed since pinned" }
+      - id: again
+        do: zest.run
+        with: { command: wx, args: ["ext-200-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "x is already pinned to " }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/ext-200-${run.id}/config.toml" }
+        expect: { contains: { $.text: "sha256 = \"${build}\"" } }
+  - id: ext-201-pin-script-grant-without-yes
+    name: "without a terminal, zest extension pin with every door granted but no --yes is refused with exit code 2, naming --yes, and writes nothing"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-201-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-201-${run.id}", x, "run:zest-home/wx-mod-201-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-201-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [exec-state, "zest-home/wx-mod-201-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-201-${run.id}", "pin", "x", "--grant", "exec", "--grant", "state"] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: without a terminal, confirm the new build with --yes; build not trusted; nothing was written\n" } }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-201-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${seed}" } }
+  - id: ext-202-pin-script-yes-without-grant
+    name: "without a terminal, --yes doesn't stand in for --grant: zest extension pin --yes of a build that asks for two doors is refused with exit code 2, naming the flag for each door, and writes nothing"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-202-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-202-${run.id}", x, "run:zest-home/wx-mod-202-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-202-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [exec-state, "zest-home/wx-mod-202-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-202-${run.id}", "pin", "x", "--yes"] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no --grant confirms: exec, state; without a terminal, confirm each: --grant 'exec' --grant 'state'; doors not confirmed; nothing was written\n" } }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-202-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${seed}" } }
+  - id: ext-203-pin-script-names-everything
+    name: "without a terminal, zest extension pin with neither --yes nor the door's --grant names both in one message and writes nothing"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-203-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-203-${run.id}", x, "run:zest-home/wx-mod-203-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-203-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [exec, "zest-home/wx-mod-203-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-203-${run.id}", "pin", "x"] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door exec; without a terminal, confirm it with --grant 'exec', and the new build with --yes; doors not confirmed; nothing was written\n" } }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-203-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${seed}" } }
+  - id: ext-204-pin-script-with-both
+    name: "without a terminal, zest extension pin with --yes and every door granted trusts the new build"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-204-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-204-${run.id}", x, "run:zest-home/wx-mod-204-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-204-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [exec-state, "zest-home/wx-mod-204-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["ext-204-${run.id}", "pin", "x", "--yes", "--grant", "exec", "--grant", "state"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Pinned extension x to " }
+        save: { build: { from: $.stdout_text, capture: 'sha256     ([0-9a-f]{64})' } }
+      - id: matches
+        do: zest.run
+        with: { command: wx, args: ["ext-204-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "x  on\n" }
+          excludes: { $.stdout_text: "changed since pinned" }
+      - id: again
+        do: zest.run
+        with: { command: wx, args: ["ext-204-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "x is already pinned to " }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/ext-204-${run.id}/config.toml" }
+        expect: { contains: { $.text: "sha256 = \"${build}\"" } }
+  - id: ext-205-pin-yes-in-a-terminal
+    name: "in a terminal, zest extension pin --yes is refused with exit code 2, since Zest shows the new build and asks there, and writes nothing"
+    steps:
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [filter, "zest-home/wx-mod-205-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-205-${run.id}", x, "run:zest-home/wx-mod-205-${run.id}/mod.wasm", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: seed
+        do: files.read
+        with: { root: state, path: "wx/ext-205-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { seed: $.text }
+      - id: new-build
+        do: zest.run
+        with: { command: wx-copy, args: [keep, "zest-home/wx-mod-205-${run.id}/mod.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pin
+        do: zest.start
+        as: pin
+        with: { command: wx-tty, args: ["ext-205-${run.id}", pin, x, --yes] }
+        expect: { equal: { $.started: true } }
+      - id: refused
+        do: zest.output
+        on: pin
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: "zest: --yes is for runs without a terminal; here Zest shows the new build and asks" }
+          excludes: { $.stdout_text: "Trust this build?" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-205-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${seed}" } }
+  - id: ext-206-model-pin-yes-asks
+    name: "zest extension pin with --yes run by the model asks under autopilot too, so with nobody to answer it doesn't run"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest extension pin ext206-${run.id} --yes" } } } }
+            - { anthropic: { text: "Pin tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: [--autopilot, "Pin it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: zest extension always asks; " }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: zest extension always asks" }
   - id: ext-194-pin-no-doors
     name: zest extension pin in a terminal of a new build that asks for no doors asks whether to trust the build, not to allow all of no doors, and on n says the build isn't trusted and writes nothing
     steps:

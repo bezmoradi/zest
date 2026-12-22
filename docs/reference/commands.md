@@ -91,7 +91,7 @@ A server name that isn't in the config file, or `login` for a server Zest starts
 | Command | What it does |
 |---|---|
 | `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Load a WebAssembly module, check it, list the doors it asks for and ask to allow all of them (without a terminal, `--grant` must name exactly those doors), then add it to the config file. `<kinds>` is one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`. `--copy` keeps Zest's own copy of the module in `<config folder>/extensions/`. |
-| `zest extension pin <name> [--copy <path>] [--grant <door>]...` | Trust a new build: show the pinned and new hash, the module's path and modification time and every door, new ones marked, and ask. `--copy <path>` replaces Zest's copy with the file at `<path>`. |
+| `zest extension pin <name> [--copy <path>] [--grant <door>]... [--yes]` | Trust a new build: show the pinned and new hash, the module's path and modification time and every door, new ones marked, and ask. Without a terminal, `--yes` confirms the new build, beside a `--grant` for each door. `--copy <path>` replaces Zest's copy with the file at `<path>`. |
 | `zest extension off <name>`, `on <name>` | Turn an extension off, or check it against its pin and grants and turn it back on. |
 | `zest extension clear <name>` | Empty the extension's `state` folder and keep the extension; waits up to 10 s for a session running it. |
 | `zest extension remove <name>` | Remove the entry, its `state` folder, and Zest's copy of the module, never your own file. |

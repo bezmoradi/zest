@@ -114,7 +114,7 @@ scenarios:
           contains: { $.stdout_text: ["✓ Pinned extension x to"] }
       - id: wx-20
         do: zest.run
-        with: { command: wx, args: ["ext-77c-${run.id}", "pin", "x", "--grant", "exec", "--grant", "state"] }
+        with: { command: wx, args: ["ext-77c-${run.id}", "pin", "x", "--grant", "exec", "--grant", "state", "--yes"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: read-21
         do: files.read
@@ -538,7 +538,7 @@ scenarios:
         save: { copy2: $.sha256 }
       - id: wx-94
         do: zest.run
-        with: { command: wx, args: ["ext-88-${run.id}", "pin", "exec-state", "--copy", "wasm:exec-state", "--grant", "exec", "--grant", "state"] }
+        with: { command: wx, args: ["ext-88-${run.id}", "pin", "exec-state", "--copy", "wasm:exec-state", "--grant", "exec", "--grant", "state", "--yes"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: read-95
         do: files.read
@@ -550,7 +550,7 @@ scenarios:
         expect: { equal: { $.sha256: "${copy1}" } }
       - id: wx-97
         do: zest.run
-        with: { command: wx, args: ["ext-88-${run.id}", "pin", "exec-state", "--copy", "wasm:exec-state-v2", "--grant", "exec", "--grant", "state"] }
+        with: { command: wx, args: ["ext-88-${run.id}", "pin", "exec-state", "--copy", "wasm:exec-state-v2", "--grant", "exec", "--grant", "state", "--yes"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: read-98
         do: files.read

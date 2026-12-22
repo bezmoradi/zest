@@ -34,6 +34,7 @@ const (
 	shortHashDigits   = 12
 	nextSessionLine   = "applies from the next session"
 	doorsNotConfirmed = "doors not confirmed; nothing was written"
+	buildNotTrusted   = "build not trusted; nothing was written"
 	mibBytes          = 1 << 20
 )
 
@@ -57,7 +58,9 @@ doors instead, once for each door the module asks for.`
 	extensionPinLong = `zest extension pin trusts a new build of an extension: it loads the module as
 it is now, or with --copy the file at that path, shows the pinned and the new
 hash and every door it asks for, marking new ones, and asks, even when no door
-is new, since a new build is new code. Yes writes the new hash and doors.`
+is new, since a new build is new code. Yes writes the new hash and doors.
+Without a terminal, --yes confirms the new build instead, and --grant each door
+it asks for; one doesn't replace the other.`
 	extensionOnLong = `zest extension on loads the module and checks it against its pin and its
 doors, then turns the extension on. A changed file or a door not granted is
 refused: zest extension pin trusts the new build.`
@@ -73,7 +76,13 @@ says what it deleted.`
 what it is used for, its doors, its module and short hash, whether the file
 changed since it was pinned, and the size of its data.`
 	grantUsage = "confirm this `door` with no terminal; once per door"
+	yesUsage   = "confirm the new build with no terminal"
 )
+
+type scriptAnswers struct {
+	grants []string
+	yes    bool
+}
 
 type extensionManager struct {
 	ctx       context.Context
@@ -156,18 +165,19 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	addCmd.Flags().StringArrayVar(&add.grants, "grant", nil, grantUsage)
 	cmd.AddCommand(addCmd)
 	var pinCopy string
-	var pinGrants []string
+	var pinAnswers scriptAnswers
 	pinCmd := &cobra.Command{
 		Use:   "pin <name> [flags]",
 		Short: "Trust a new build: show its hash and doors, confirm, and pin it",
 		Long:  extensionPinLong,
 		Args:  exactArgs(1, "zest extension pin takes the name of one extension"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return m(cmd).pin(args[0], pinCopy, pinGrants)
+			return m(cmd).pin(args[0], pinCopy, pinAnswers)
 		},
 	}
 	pinCmd.Flags().StringVar(&pinCopy, "copy", "", "take the new build from this `path` into Zest's copy")
-	pinCmd.Flags().StringArrayVar(&pinGrants, "grant", nil, grantUsage)
+	pinCmd.Flags().StringArrayVar(&pinAnswers.grants, "grant", nil, grantUsage)
+	pinCmd.Flags().BoolVar(&pinAnswers.yes, "yes", false, yesUsage)
 	cmd.AddCommand(pinCmd)
 	for _, on := range []bool{true, false} {
 		use, short, long := "on <name>", "Turn an extension back on, after checking it still matches its pin", extensionOnLong
@@ -265,7 +275,7 @@ func (m *extensionManager) add(path string, o addOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, o.grants, false); err != nil {
+	if err := m.confirm(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil, scriptAnswers{grants: o.grants}, false); err != nil {
 		return err
 	}
 	return m.finishAdd(plan)
@@ -356,17 +366,20 @@ func confirmWords(doors []permission.Door, pin bool) confirmation {
 	case len(doors) > 0:
 		return confirmation{question: "Allow all of these?", yes: "yes, allow all of these", declined: doorsNotConfirmed}
 	case pin:
-		return confirmation{question: "Trust this build?", yes: "yes, trust it", declined: "build not trusted; nothing was written"}
+		return confirmation{question: "Trust this build?", yes: "yes, trust it", declined: buildNotTrusted}
 	}
 	return confirmation{question: "Add it?", yes: "yes, add it", declined: "not confirmed; nothing was written"}
 }
 
-func (m *extensionManager) confirm(heading string, doors, old []permission.Door, grants []string, pin bool) error {
+func (m *extensionManager) confirm(heading string, doors, old []permission.Door, answers scriptAnswers, pin bool) error {
 	if !isTerminal(m.stdin) {
-		return m.matchGrants(doors, grants)
+		return m.matchAnswers(doors, answers, pin)
 	}
-	if len(grants) > 0 {
+	if len(answers.grants) > 0 {
 		return m.refuse("--grant is for runs without a terminal; here Zest shows the doors and asks")
+	}
+	if answers.yes {
+		return m.refuse("--yes is for runs without a terminal; here Zest shows the new build and asks")
 	}
 	if !pin && len(doors) == 0 {
 		return nil
@@ -409,8 +422,9 @@ func joinDoors(doors []permission.Door) string {
 	return strings.Join(names, ", ")
 }
 
-func (m *extensionManager) matchGrants(doors []permission.Door, grants []string) error {
-	given, err := permission.ParseDoors(grants)
+func (m *extensionManager) matchAnswers(doors []permission.Door, answers scriptAnswers, pin bool) error {
+	unconfirmed := pin && !answers.yes
+	given, err := permission.ParseDoors(answers.grants)
 	if err != nil {
 		return m.refuse("--grant: %v; %s", err, doorsNotConfirmed)
 	}
@@ -419,13 +433,20 @@ func (m *extensionManager) matchGrants(doors []permission.Door, grants []string)
 		for i, door := range missing {
 			flags[i] = fmt.Sprintf("--grant '%s'", door)
 		}
-		if len(missing) == 1 {
-			return m.refuse("the module asks for the door %s; without a terminal, confirm it with %s; %s", missing[0], flags[0], doorsNotConfirmed)
+		build := ""
+		if unconfirmed {
+			build = ", and the new build with --yes"
 		}
-		return m.refuse("the module asks for %d doors no --grant confirms: %s; without a terminal, confirm each: %s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), doorsNotConfirmed)
+		if len(missing) == 1 {
+			return m.refuse("the module asks for the door %s; without a terminal, confirm it with %s%s; %s", missing[0], flags[0], build, doorsNotConfirmed)
+		}
+		return m.refuse("the module asks for %d doors no --grant confirms: %s; without a terminal, confirm each: %s%s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), build, doorsNotConfirmed)
 	}
 	if extra := permission.UngrantedDoors(given, doors); len(extra) > 0 {
 		return m.refuse("--grant %s names a door the module doesn't ask for; %s", extra[0], doorsNotConfirmed)
+	}
+	if unconfirmed {
+		return m.refuse("without a terminal, confirm the new build with --yes; %s", buildNotTrusted)
 	}
 	return nil
 }
@@ -635,12 +656,12 @@ type pinPlan struct {
 	heading  string
 }
 
-func (m *extensionManager) pin(name, copyFrom string, grants []string) error {
+func (m *extensionManager) pin(name, copyFrom string, answers scriptAnswers) error {
 	plan, pinned, err := m.planPin(name, copyFrom)
 	if err != nil || pinned {
 		return err
 	}
-	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, grants, true); err != nil {
+	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, answers, true); err != nil {
 		return err
 	}
 	return m.finishPin(plan)
