@@ -211,9 +211,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
-			Status:  domain.StatusCancelled,
-			Content: "cancelled: the run was cancelled before the command started",
-			IsError: true,
+			Status:       domain.StatusCancelled,
+			Content:      "cancelled: the run was cancelled before the command started",
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
 	if err != nil {
