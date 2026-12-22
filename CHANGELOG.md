@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - While `/settings` checks that a new `shell.executable` is bash, the screen stays alive and says so, and Esc stops the check; before, a program that didn't answer froze Zest for 10 seconds. A program that keeps printing is refused at once as not bash.
 - In `/undo`'s plan, a background command that is still running no longer stands under `No edit of the task touched these`.
 - When git can't read the repository's `HEAD` or index, `/undo`'s plan says that Zest couldn't tell whether commits were made since the task began, instead of that they were, and a trace holds git's reason (`error`).
+- `/undo overwrite` that can put nothing back, such as after a link replaced the task's folder, says so, and so does the note to the model; before, both said the task was undone.
 
 ## Unreleased
 

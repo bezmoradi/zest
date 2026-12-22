@@ -212,6 +212,13 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	if len(rec.NotCovered) > 0 {
 		details = append(details, span{"not covered, still changed: " + m.reveal(strings.Join(rec.NotCovered, ", ")), m.th.warning})
 	}
+	if err == nil && rec.NothingBack() {
+		m.commitWrapped(span{"  ", m.th.plain}, "nothing of the task "+m.reveal(target.Named())+" went back; the next /undo offers the task before it", m.th.warning)
+		for _, d := range details {
+			m.commitWrapped(span{"  ", m.th.plain}, d.text, d.style)
+		}
+		return
+	}
 	if err == nil && rec.Finished() {
 		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}
 		for _, d := range details {

@@ -999,7 +999,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo overwrite\n✓ undid the task \"Change uf07 ${run.id}\"\n  left alone: d/, d/f.txt, d/new.txt\n" }
+          contains: { $.stdout_text: "\n› /undo overwrite\n  nothing of the task \"Change uf07 ${run.id}\" went back; the next /undo offers the task before it\n  left alone: d/, d/f.txt, d/new.txt\n" }
       - id: link-kept
         do: files.read
         with: { root: project, path: "uf07-${run.id}/d" }
@@ -1846,7 +1846,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo overwrite\n✓ undid the task \"Change uf14 ${run.id}\"\n  left alone: d/f.txt\n" }
+          contains: { $.stdout_text: "\n› /undo overwrite\n  nothing of the task \"Change uf14 ${run.id}\" went back; the next /undo offers the task before it\n  left alone: d/f.txt\n" }
       - id: link-kept
         do: files.read
         with: { root: project, path: "uf14-${run.id}/d" }

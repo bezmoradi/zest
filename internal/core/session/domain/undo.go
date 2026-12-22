@@ -236,9 +236,12 @@ func writeNotCovered(b *strings.Builder, names []string, edits string) {
 
 func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
-	if r.Finished() {
+	switch {
+	case r.NothingBack():
+		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but none of its file changes went back.", u.Named())
+	case r.Finished():
 		fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s.", u.Named())
-	} else {
+	default:
 		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
 	}
 	writeFileGroups(&b, r.Changed(), r.Failed, r.Unchecked, r.Left, " before it")
