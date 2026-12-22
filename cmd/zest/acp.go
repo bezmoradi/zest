@@ -209,6 +209,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		allowlist:    newUserConfig(cfg),
 		startNotices: start,
 		shells:       map[string]shell{},
+		starting:     map[string]chan struct{}{},
 		tracer:       tel.tracer(nil),
 	}
 	var models []acp.Model
@@ -271,8 +272,9 @@ type acpHost struct {
 	allowlist    *userConfig
 	startNotices []string
 
-	mu     sync.Mutex
-	shells map[string]shell
+	mu       sync.Mutex
+	shells   map[string]shell
+	starting map[string]chan struct{}
 }
 
 var _ acp.Host = (*acpHost)(nil)
@@ -304,12 +306,41 @@ func (h *acpHost) Delete(id string) error {
 }
 
 func (h *acpHost) shellFor(ctx context.Context, root string) (shell, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if sh, ok := h.shells[root]; ok {
-		return sh, nil
+	for {
+		h.mu.Lock()
+		if sh, ok := h.shells[root]; ok {
+			h.mu.Unlock()
+			return sh, nil
+		}
+		started, busy := h.starting[root]
+		if !busy {
+			started = make(chan struct{})
+			h.starting[root] = started
+		}
+		h.mu.Unlock()
+		if !busy {
+			return h.startShell(ctx, root, started)
+		}
+		select {
+		case <-started:
+		case <-ctx.Done():
+			return shell{}, ctx.Err()
+		}
 	}
-	sh, err := selectShell(ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
+}
+
+func (h *acpHost) startShell(ctx context.Context, root string, started chan struct{}) (_ shell, err error) {
+	var sh shell
+	defer func() {
+		h.mu.Lock()
+		delete(h.starting, root)
+		if err == nil {
+			h.shells[root] = sh
+		}
+		h.mu.Unlock()
+		close(started)
+	}()
+	sh, err = selectShell(ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
 		h.logger.Info(h.ctx, text)
 		return nil
 	}, h.logger)
@@ -326,7 +357,6 @@ func (h *acpHost) shellFor(ctx context.Context, root string) (shell, error) {
 			h.logger.Warn(h.ctx, leftoverLine(leftovers, h.sanitizer))
 		}
 	}
-	h.shells[root] = sh
 	return sh, nil
 }
 

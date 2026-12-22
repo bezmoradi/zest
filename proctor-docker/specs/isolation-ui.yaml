@@ -814,3 +814,149 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0 }
+  - id: iui-12-editor-folders-download-apart
+    name: "in an editor under --isolate, a session/new in a second folder starts while the first folder's still waits for the image, and $/cancel_request ends it while the first goes on and opens"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui12-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"exists": "@folder@/run-b", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "second", "within_ms": 10000},
+              {"create": "@folder@/arrived-a"},
+              {"wait": {"id": 2}, "as": "first", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.second.error.code: -32800
+            $.stdout_json.got.second.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.first.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+  - id: iui-13-editor-started-folder-opens-during-a-download
+    name: "in an editor under --isolate, a new session in a folder that already has one opens while another folder waits for the image"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui13-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"create": "@folder@/arrived-b"},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"wait": {"id": 2}, "as": "started", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/new", "params": {"cwd": "@folder@/b"}}},
+              {"wait": {"id": 4}, "as": "again", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "waiting", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.waiting.error.code: -32800
+            $.stdout_json.got.waiting.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.started.result.sessionId: "[0-9a-f-]+"
+            $.stdout_json.got.again.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
+  - id: iui-14-editor-one-start-for-each-folder
+    name: "in an editor under --isolate, requests for one folder share one start: $/cancel_request ends one that waits for it at once, one takes over when the request that started it is cancelled, and nothing is left running"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: played
+        do: zest.run
+        with:
+          command: acp-gone-image
+          args:
+            - "iui14-${run.id}"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 3}}},
+              {"wait": {"id": 3}, "as": "waiting", "within_ms": 10000},
+              {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
+              {"wait": {"id": 2}, "as": "starting", "within_ms": 10000},
+              {"create": "@folder@/arrived-a"},
+              {"wait": {"id": 4}, "as": "opened", "within_ms": 10000}
+              ]}
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.got.waiting.error.code: -32800
+            $.stdout_json.got.waiting.error.message: "Request cancelled: it was stopped before it finished"
+            $.stdout_json.got.starting.error.code: -32800
+            $.stdout_json.got.starting.error.message: "Request cancelled: it was stopped before it finished"
+          matches:
+            $.stdout_json.got.opened.result.sessionId: "[0-9a-f-]+"
+          absent: [$.stdout_json.error]
+      - id: nothing-left
+        do: files.read
+        with: { root: hostile, path: "iui14-${run.id}/left" }
+        expect:
+          equal: { $.text: "ended\nended\nremoved\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0 }
