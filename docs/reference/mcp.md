@@ -141,7 +141,7 @@ Zest finds out how to name the server and where to sign in from metadata at the 
 | Any other error, such as 401, 403 or 404 | No metadata there: Zest goes on to the next address. The specification has clients try the addresses in order, and [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728#section-3.2) gives an error answer no meaning of its own; metadata is there to be read before signing in, and a server that guards every path answers 401 or 403 also where it has none. |
 | 200 without usable metadata, such as a web page or metadata that names something else | For the server's own metadata, Zest goes on to the next address. For the sign-in's, the sign-in stops and gives the reason. |
 
-With no metadata at any of them, Zest names the server by its `url` without the query and looks for the sign-in at the server's own root.
+With no metadata at any of them, Zest names the server by its `url` without the query and looks for the sign-in at the server's own root. When the server answers the MCP request itself with 403, and not to ask for more scopes, `zest mcp login` says so and asks for no metadata.
 
 `zest mcp login` checks that it can use the token file before anything else, so a damaged one stops it before the browser opens.
 

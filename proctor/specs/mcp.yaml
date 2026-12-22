@@ -3926,6 +3926,42 @@ scenarios:
           contains: { $.text: ["call slow", "renewal abandoned"] }
           excludes: { $.text: ["call echo"] }
 
+  - id: mcp-80-refused-with-403
+    name: "zest mcp login says so when the server itself answers 403, also when the server's metadata can't be read"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp80-${run.id}/fake.log", "--status", "403", "--metadata", "path-query:503,root-query:503"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp80-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=query-secret-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp80-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: it answered HTTP 403 Forbidden\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp80-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["answered HTTP 403"] }
+          excludes: { $.text: ["metadata with"] }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

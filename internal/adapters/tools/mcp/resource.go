@@ -18,7 +18,10 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const resourceMetadataPath = "/.well-known/oauth-protected-resource"
+const (
+	resourceMetadataPath = "/.well-known/oauth-protected-resource"
+	scopeRefused         = "insufficient_scope"
+)
 
 type signInHandler struct {
 	library  *auth.AuthorizationCodeHandler
@@ -43,6 +46,9 @@ func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *
 	challenges, err := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
 	if err != nil {
 		return errors.Join(fmt.Errorf("reading how the server asks for a sign-in: %w", err), resp.Body.Close())
+	}
+	if resp.StatusCode == http.StatusForbidden && refusal(challenges) != scopeRefused {
+		return h.library.Authorize(ctx, req, resp)
 	}
 	answers := &metadataAnswers{purpose: namingServer, byAddress: map[string]metadataAnswer{}}
 	ctx = context.WithValue(ctx, metadataKey{}, answers)
@@ -69,6 +75,15 @@ func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *
 		return err
 	}
 	return nil
+}
+
+func refusal(challenges []oauthex.Challenge) string {
+	for _, c := range challenges {
+		if strings.EqualFold(c.Scheme, "Bearer") && c.Params["error"] != "" {
+			return c.Params["error"]
+		}
+	}
+	return ""
 }
 
 type resourcePlace struct {
