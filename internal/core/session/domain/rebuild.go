@@ -127,7 +127,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
-	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}}
+	nested := nestedCalls{calls: map[string]*PendingCall{}, ended: map[string]bool{}, runs: map[string]string{}}
 	undo := newTaskLog()
 	var builder []Entry
 	restartedAt := 0
@@ -379,6 +379,7 @@ type nestedCalls struct {
 	order []string
 	calls map[string]*PendingCall
 	ended map[string]bool
+	runs  map[string]string
 }
 
 func (n *nestedCalls) apply(e Entry) error {
@@ -387,7 +388,7 @@ func (n *nestedCalls) apply(e Entry) error {
 	}
 	key := e.ParentCallID + "\x00" + e.CallID
 	p, seen := n.calls[key]
-	if n.ended[key] && e.Type.StartsCall() {
+	if seen && e.Type.StartsCall() && (n.ended[key] || n.runs[key] != e.RunID) {
 		seen = false
 		delete(n.ended, key)
 		n.order = slices.DeleteFunc(n.order, func(k string) bool { return k == key })
@@ -406,6 +407,7 @@ func (n *nestedCalls) apply(e Entry) error {
 	if !seen {
 		p = &PendingCall{Call: conversation.ToolCall{ID: e.CallID, Name: e.Tool}, ParentCallID: e.ParentCallID, State: StateNone}
 		n.calls[key] = p
+		n.runs[key] = e.RunID
 		n.order = append(n.order, key)
 	}
 	if err := p.accepts(e); err != nil {
