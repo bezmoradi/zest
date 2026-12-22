@@ -94,6 +94,7 @@ type Repo struct {
 	spelled   map[string]spelling
 	nested    []string
 	indexRead bool
+	caseRule  caseRule
 
 	asking     sync.Mutex
 	unanswered error
@@ -112,12 +113,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		return nil, err
 	}
 	gitDir := filepath.Join(r.store, r.id)
-	folds, err := foldsCase(r.root)
-	if err != nil {
-		return nil, err
-	}
 	g := newGit(path, gitDir, r.root, r.env)
-	g.foldsCase = folds
 	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
@@ -128,6 +124,9 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		r.forgetIndex()
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
+	}
+	if err := r.decideCase(ctx, g); err != nil {
+		return nil, err
 	}
 	if err := r.writeExclude(gitDir, nil); err != nil {
 		return nil, err

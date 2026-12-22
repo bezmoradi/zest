@@ -8,12 +8,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 )
 
-const probedNames = 64
+const (
+	probedNames   = 64
+	probedFolders = 64
+)
 
 type spelling struct {
 	changed time.Time
@@ -39,29 +44,131 @@ func otherCase(name string) string {
 	}, name)
 }
 
-func foldsCase(root string) (folds bool, err error) {
-	dir, err := os.Open(root)
-	if err != nil {
-		return false, fmt.Errorf("opening the project folder: %w", err)
-	}
-	defer func() { err = errors.Join(err, dir.Close()) }()
-	names, err := dir.Readdirnames(probedNames)
-	if err != nil && len(names) == 0 {
-		return false, nil
-	}
-	for _, name := range names {
-		other := otherCase(name)
-		if !strings.EqualFold(other, name) || other == name || slices.Contains(names, other) {
-			continue
+type caseRule int
+
+const (
+	caseUnknown caseRule = iota
+	caseKept
+	caseFolded
+)
+
+func probeCase(root string) (caseRule, error) {
+	folders := []string{root}
+	for i := 0; i < len(folders) && i < probedFolders; i++ {
+		rule, inside, err := probeNames(folders[i])
+		if err != nil && i == 0 {
+			return caseUnknown, fmt.Errorf("opening the project folder: %w", err)
 		}
-		info, err := os.Lstat(filepath.Join(root, name))
 		if err != nil {
 			continue
 		}
-		same, err := os.Lstat(filepath.Join(root, other))
-		return err == nil && os.SameFile(info, same), nil
+		if rule == caseUnknown && i == 0 {
+			rule = probeRootName(root)
+		}
+		if rule != caseUnknown {
+			return rule, nil
+		}
+		folders = append(folders, inside...)
 	}
-	return false, nil
+	return caseUnknown, nil
+}
+
+func probeNames(folder string) (rule caseRule, inside []string, err error) {
+	dir, err := os.Open(folder)
+	if err != nil {
+		return caseUnknown, nil, err
+	}
+	defer func() { err = errors.Join(err, dir.Close()) }()
+	entries, err := dir.ReadDir(probedNames)
+	if err != nil && len(entries) == 0 {
+		return caseUnknown, nil, nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	for _, e := range entries {
+		if !slices.Contains(names, otherCase(e.Name())) {
+			if rule := probeName(folder, e.Name()); rule != caseUnknown {
+				return rule, nil, nil
+			}
+		}
+		if e.IsDir() {
+			inside = append(inside, filepath.Join(folder, e.Name()))
+		}
+	}
+	return caseUnknown, inside, nil
+}
+
+func probeRootName(root string) caseRule {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return caseUnknown
+	}
+	above := filepath.Dir(real)
+	inside, err := os.Lstat(real)
+	if err != nil {
+		return caseUnknown
+	}
+	outside, err := os.Lstat(above)
+	if err != nil || !sameDevice(inside, outside) {
+		return caseUnknown
+	}
+	return probeName(above, filepath.Base(real))
+}
+
+func sameDevice(a, b fs.FileInfo) bool {
+	x, known := a.Sys().(*syscall.Stat_t)
+	y, alsoKnown := b.Sys().(*syscall.Stat_t)
+	return known && alsoKnown && x.Dev == y.Dev
+}
+
+func probeName(folder, name string) caseRule {
+	other := otherCase(name)
+	if other == name || !strings.EqualFold(other, name) {
+		return caseUnknown
+	}
+	info, err := os.Lstat(filepath.Join(folder, name))
+	if err != nil {
+		return caseUnknown
+	}
+	same, err := os.Lstat(filepath.Join(folder, other))
+	switch {
+	case err == nil && os.SameFile(info, same):
+		return caseFolded
+	case err == nil || errors.Is(err, fs.ErrNotExist):
+		return caseKept
+	}
+	return caseUnknown
+}
+
+func (r *Repo) decideCase(ctx context.Context, g *git) error {
+	if r.caseRule == caseUnknown {
+		rule, err := probeCase(r.root)
+		if err != nil {
+			return err
+		}
+		if rule == caseUnknown {
+			if rule, err = g.probedCase(ctx); err != nil {
+				return err
+			}
+		}
+		r.caseRule = rule
+	}
+	g.foldsCase = r.caseRule == caseFolded
+	g.caseSetting = []string{"-c", "core.ignoreCase=" + strconv.FormatBool(g.foldsCase)}
+	return nil
+}
+
+func (g *git) probedCase(ctx context.Context) (caseRule, error) {
+	out, err := g.run(ctx, nil, "config", "--type=bool", "--default=false", "--get", "core.ignoreCase")
+	if err != nil {
+		return caseUnknown, err
+	}
+	if strings.TrimSpace(string(out)) == "true" {
+		return caseFolded, nil
+	}
+	return caseKept, nil
 }
 
 func (r *Repo) asSpelled(ctx context.Context, entries []indexEntry) ([]indexEntry, error) {
