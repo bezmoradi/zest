@@ -1293,6 +1293,62 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel)"
           excludes: { "$.entries[1].body": ["old_text matched", "e26-config-${run.id}"] }
 
+  - id: edt-28-home-shorthand
+    name: "a model's edit, read or search whose path is ~ or starts with ~/ is refused before anything runs, saying which paths work, and creates no folder, while ./~/ reaches a folder really named ~ and a name that only starts with ~ still works"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "~/e28-${run.id}/no.txt", "old_text": "", "new_text": "no\n"} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: {"path": "~/e28-${run.id}.txt"} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: {"name": "*.txt", "path": "~"} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "./~/e28-${run.id}.txt", "old_text": "", "new_text": "yes\n"} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "~e28-${run.id}.txt", "old_text": "", "new_text": "own name\n"} } }
+            - { anthropic: { text: "Tried paths for e28 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Try paths for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried paths for e28 ${run.id}.\n" }
+      - id: no-folder
+        do: files.read
+        with: { root: project, path: "~/e28-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: in-folder
+        do: files.read
+        with: { root: project, path: "~/e28-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "yes\n" } }
+      - id: own-name
+        do: files.read
+        with: { root: project, path: "~e28-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "own name\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for edit, so nothing ran: \"path\" starts with ~, which stands for the home folder only in a shell: give a path relative to the project, or an absolute one; ./~ is a file or folder really named ~"
+            "$.entries[2].body.messages[4].content[0].content": "invalid input for read, so nothing ran: \"path\" starts with ~, which stands for the home folder only in a shell: give a path relative to the project, or an absolute one; ./~ is a file or folder really named ~"
+            "$.entries[3].body.messages[6].content[0].content": "invalid input for search, so nothing ran: \"path\" starts with ~, which stands for the home folder only in a shell: give a path relative to the project, or an absolute one; ./~ is a file or folder really named ~"
+            "$.entries[4].body.messages[8].content[0].content": "created ~/e28-${run.id}.txt"
+            "$.entries[5].body.messages[10].content[0].content": "created ~e28-${run.id}.txt"
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why

@@ -41,10 +41,16 @@ func (m *model) exportCommand(args []string) {
 		m.commitUsage("usage: /export [<file>], with at most one file name")
 		return
 	}
+	file := strings.Join(args, "")
 	id := m.session.Info.ID
 	name := filepath.Join(m.cfg.ExportFolder, "zest-"+id+exportExtension)
-	if len(args) == 1 {
-		name = withExportExtension(args[0])
+	if file != "" {
+		inHome, err := fromHome(file)
+		if err != nil {
+			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
+			return
+		}
+		name = withExportExtension(inHome)
 	}
 	if strings.HasSuffix(name, string(os.PathSeparator)) {
 		m.commitError(m.reveal(name) + " names a folder; /export <file> needs a file name")
@@ -59,7 +65,7 @@ func (m *model) exportCommand(args []string) {
 		m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 		return
 	}
-	if len(args) == 0 {
+	if file == "" {
 		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
 			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 			return
@@ -77,6 +83,18 @@ func (m *model) exportCommand(args []string) {
 	default:
 		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
 	}
+}
+
+func fromHome(file string) (string, error) {
+	rest, inHome := strings.CutPrefix(file+"/", "~/")
+	if !inHome {
+		return file, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("finding the home folder that ~ stands for: %w", err)
+	}
+	return strings.TrimRight(home, "/") + "/" + strings.TrimSuffix(rest, "/"), nil
 }
 
 func withExportExtension(name string) string {
