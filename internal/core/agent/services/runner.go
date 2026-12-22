@@ -530,7 +530,7 @@ func (rn *run) turns() domain.RunEnd {
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
-			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
+			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(resp.Stop.Detail)})
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
@@ -673,7 +673,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 
 func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
-		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
+		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
 	}
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
 		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}

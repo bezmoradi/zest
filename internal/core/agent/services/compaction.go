@@ -32,12 +32,12 @@ var (
 	ErrBusy             = errors.New("a run is active")
 )
 
-func contextLimitMessage(detail string) string {
+func (rn *run) contextLimitMessage(detail string) string {
 	msg := "the conversation no longer fits the model's context window; no tool ran"
 	if detail != "" {
 		msg += "; " + detail
 	}
-	return msg + ". Summarize it with /compact in an interactive session, or start a new session (/new)"
+	return msg + rn.cfg.WaysOn.FullContext
 }
 
 func onDemandFailedMessage(stop conversation.StopReason) string {

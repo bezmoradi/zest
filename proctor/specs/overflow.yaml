@@ -16,7 +16,7 @@ scenarios:
         with: { command: print-auto, args: ["Overflow ovf01 for ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_text: "" }
-          contains: { $.stderr_text: [context_limit, "prompt is too long", "/compact", "/new"] }
+          contains: { $.stderr_text: [context_limit, "prompt is too long", "/compact", "/new", "Open the session in a terminal, where /compact summarizes it and /new starts a new one"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -129,6 +129,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: [context_limit, "prompt is too long", "/compact", "/new"] }
+          matches: { $.stdout_text: '(?s).*Summarize(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+with(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+/compact,(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+or(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+new(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+session(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+\(/new\).*' }
       - id: run-ended
         do: zest.output
         on: zest
