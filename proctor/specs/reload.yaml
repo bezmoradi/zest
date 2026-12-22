@@ -821,7 +821,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ config reloaded\n  waits for a restart of Zest: provider.openai.max_retries\n"] }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n  applies when you switch to that provider: provider.openai.max_retries\n"] }
           excludes: { $.stdout_text: ["provider.*"] }
       - id: config-empty-table
         do: zest.run
