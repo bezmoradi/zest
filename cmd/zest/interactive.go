@@ -225,6 +225,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
+	for _, text := range hookNotices(cfg, root, opts.isolate) {
+		notices = append(notices, sanitizer.Sanitize(text))
+	}
 	notices = append(notices, release.start...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {

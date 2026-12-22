@@ -54,11 +54,28 @@ One line of JSON and a newline. The field names are those of Claude Code's hook 
 {"hook_event_name":"before_tool","session_id":"20261211-101500-1a2b3c4d","cwd":"/work/proj","tool_name":"bash","tool_use_id":"toolu_01","tool_input":{"command":"rm -rf build"},"action":{"kind":"command","command":"rm -rf build"}}
 ```
 
-An `after_tool` hook gets the same input a `before_tool` hook got for the call, not the call's result: read the files it changed. Claude Code's other fields, such as `transcript_path`, `permission_mode` and `tool_response`, aren't there, and Zest reads nothing a hook prints on stdout as a decision: only the exit status counts.
+A `tool_input` holds Zest's own fields, which differ from Claude Code's, so change these names in a script written for it:
+
+| Claude Code | Zest |
+|---|---|
+| `file_path` (`Read`, `Edit`, `Write`) | `path` (`read`, `edit`) |
+| `old_string`, `new_string` | `old_text`, `new_text`; an empty `old_text` creates the file |
+| `glob` (`Grep`) | `name` (`search`) |
+| `run_in_background` (`Bash`) | `background` (`bash`) |
+
+A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, so refuse a call that has a `path` and no `real_path`.
+
+To guard files, leave `tools` out: `tools = ["bash"]` covers `bash` and an extension's `exec` door alone, and an edit, a command tool or an MCP tool can change the same file.
+
+An `after_tool` hook gets the same input a `before_tool` hook got for the call, not the call's result: read the files it changed. Claude Code's other fields, such as `transcript_path`, `permission_mode` and `tool_response`, aren't there, and Zest reads nothing a hook prints on stdout as a decision: only the exit status counts. A `before_tool` hook that prints a decision to deny, block or ask as JSON and exits 0 lets the call go on, and a warning says so.
+
+A process a hook leaves running with `&` is stopped when the hook ends, so start a watcher yourself.
+
+A hook runs with `ZEST_HOOK=1` in its environment. A Zest started with it, such as by a `turn_end` hook that runs `zest --print`, runs none of your hooks and says so, so it can't start itself again and again.
 
 ## What a hook's result does
 
-A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found or couldn't start, it ran past its timeout, or a signal ended it.
+A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there says so, which Windows line ends also cause), it ran past its timeout, or a signal ended it.
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
@@ -75,6 +92,10 @@ Unlike Claude Code, where only exit code 2 blocks, every non-zero exit code coun
 Zest sends the model back at most 3 times for one user message. When a `turn_end` hook fails a fourth time, the run stops with reason `error` and exit code 1, and the message says which hook still failed.
 
 `turn_end` hooks don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
+
+## Before a hook runs
+
+The start of a session and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
 
 ## Where you see hook runs
 
