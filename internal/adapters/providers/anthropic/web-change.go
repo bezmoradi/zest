@@ -9,7 +9,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const betaToolChanges = "mid-conversation-tool-changes-2026-07-01"
+const betaToolChanges = "inline-tools-2026-09-15"
 
 var fixedToolModels = []string{"claude-mythos-preview", "claude-sonnet-5", "claude-sonnet-4-6", "claude-opus-4-7", "claude-opus-4-6"}
 

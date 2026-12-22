@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Switching web access in the middle of a conversation uses the beta header Anthropic recommends for the Claude API, `inline-tools-2026-09-15`.
 - When an endpoint of your own refuses a request after web access was switched in the middle of a conversation, without saying why, the error says that this may be the reason and how to go on: `/new`, or web access back on.
 - In a project with an `AGENTS.md`, a first prompt that holds a `</project-instructions>` line stays whole in the session opened again, with Up, in `/fork`, `/export` and an editor's title; before, everything up to that line was missing there.
 - After a compaction in the middle of a run, `/review` gives its reviewers only the prompts you typed, and `/fork` and `/export` show only those; before, a session opened again gave the reviewers the text Zest had sent again, `AGENTS.md` included, as a prompt of yours, and could show it as one.

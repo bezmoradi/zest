@@ -157,7 +157,7 @@ scenarios:
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.messages[8]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[2].body.messages[3]": "${m1x3}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[3].body.messages[5]": "${m2x5}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<web-access>\nThe user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01"}, "excludes": {"$.entries[0].headers.anthropic-beta[0]": "mid-conversation-tool-changes"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.messages[8]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[2].body.messages[3]": "${m1x3}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[3].body.messages[5]": "${m2x5}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<web-access>\nThe user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "excludes": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo03-${run.id}/sessions", "depth": 1}
@@ -1225,7 +1225,7 @@ scenarios:
       - id: removed
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[2].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[2].role": "system", "$.entries[1].body.messages[2].content[0].type": "tool_removal", "$.entries[1].body.messages[2].content[0].tool.name": "web_search", "$.entries[1].body.messages[2].content[1].type": "tool_removal", "$.entries[1].body.messages[2].content[1].tool.name": "web_fetch", "$.entries[2].body.messages[2]": "${change}"}, "contains": {"$.entries[1].body.messages[1].content[0].text": ["<web-access>\nThe user turned web access off", "Second"], "$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[2].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[2].role": "system", "$.entries[1].body.messages[2].content[0].type": "tool_removal", "$.entries[1].body.messages[2].content[0].tool.name": "web_search", "$.entries[1].body.messages[2].content[1].type": "tool_removal", "$.entries[1].body.messages[2].content[1].tool.name": "web_fetch", "$.entries[2].body.messages[2]": "${change}"}, "contains": {"$.entries[1].body.messages[1].content[0].text": ["<web-access>\nThe user turned web access off", "Second"], "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo19-${run.id}/sessions", "depth": 1}
@@ -1651,7 +1651,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `mid-conversation-tool-changes-2026-07-01` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: first
@@ -1669,7 +1669,7 @@ scenarios:
       - id: second
         do: zest.run
         with: {"command": "ext-print", "args": ["apo26-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo26-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["mid-conversation-tool-changes-2026-07-01", "start a new session (/new) without them, or turn web access back on with zest config set web.enabled true"]}, "excludes": {"$.stderr_text": "rejected compaction"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "start a new session (/new) without them, or turn web access back on with zest config set web.enabled true"]}, "excludes": {"$.stderr_text": "rejected compaction"}}
       - id: on
         do: zest.run
         with: {"command": "fixture", "args": ["write", "zest-home/apo26-${run.id}/config.toml", "schema_version = 1\n\n"]}
@@ -1685,7 +1685,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"contains": {"$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[2].headers.anthropic-beta[0]": "mid-conversation-tool-changes"}, "equal": {"$.count": 3, "$.unmatched": 0}}
+        expect: {"contains": {"$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[2].headers.anthropic-beta[0]": "inline-tools"}, "equal": {"$.count": 3, "$.unmatched": 0}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo26-${run.id}/sessions", "depth": 1}
