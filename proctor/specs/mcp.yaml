@@ -1849,6 +1849,45 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
           excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
 
+  - id: mcp-61-split-key-across-result-cut
+    name: Zest's API key, split by a terminal escape, in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp61-${run.id}/config.toml", 'schema_version = 1\n\n[shell]\nmax_output_bytes = 4096\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp61-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_output_bytes = 4096" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 10000, text: "proctor-dummy-\e[0mkey-not-a-secret", at: [2040, 7938] } } } } }
+            - { anthropic: { text: "Huge reply seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Call huge for ${run.id}"], env: { ZEST_HOME: "${state}/mcp61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
+          excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
+
   - id: mcp-37-broken-server-call-keeps-its-line
     name: "once a program server's connection broke, a later call refused because of it shows its own line, the server, the tool and its arguments, before its rejected line, so it doesn't read as a second result of the call before"
     steps:

@@ -2772,3 +2772,43 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+
+  - id: bm-40-split-key-across-the-cut-of-a-diff
+    name: "a build_diff longer than Zest shows, with API keys all through it that a terminal escape splits, shows no part of a key where it is cut"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/bm40-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "bm40-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Fill it", "tasks": [{"id": "1", "task": "Fill it", "done_when": "it is done"}]}}}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "yes \"$(printf 'proctor-dummy-\\033[0mkey-not-a-secret')\" | head -n 12000 > big.txt"}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "big.txt"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"text": "Built."}}, {"anthropic": {"tool_use": {"name": "build_diff", "input": {}}}}, {"anthropic": {"text": "Done ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["bm40-${run.id}", "--autopilot", "Fill the file"], "env": {"ZEST_HOME": "${state}/bm40-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done ${run.id}.\n"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "bm40-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "bm40-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": "the diff is longer than 256 KiB"}, "excludes": {"$.text": "+pro"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}

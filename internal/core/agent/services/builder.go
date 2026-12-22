@@ -146,7 +146,7 @@ func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("taking a snapshot of the project: %w", err)
 	}
 	diff, err := rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
-	return domain.HideKeys(diff, rn.cfg.HiddenKeys), err
+	return rn.hideAsShown(diff), err
 }
 
 type builderStart int

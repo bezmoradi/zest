@@ -363,7 +363,7 @@ func (k *doorKeeper) show(scope domain.DoorScope, u domain.DoorUse) error {
 		k.mu.Unlock()
 		return nil
 	}
-	text := domain.ExtensionShown(line)
+	text := k.rn.extensionShown(line)
 	if u.Refused() {
 		i := slices.IndexFunc(r.refusals, func(f doorRefusal) bool { return f.text == text })
 		if i < 0 {

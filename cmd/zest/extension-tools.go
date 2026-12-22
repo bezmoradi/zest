@@ -110,7 +110,7 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 		if !ok {
 			return agentdomain.Outcome{}, err
 		}
-		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideKeys(failure.Detail, t.keys))
+		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideAsShown(failure.Detail, func(text string) string { return agentdomain.HideKeys(text, t.keys) }, t.sanitizer.Sanitize))
 		why := t.sanitizer.Sanitize(run.Detail)
 		return agentdomain.Outcome{
 			Status:    agentdomain.StatusFailed,

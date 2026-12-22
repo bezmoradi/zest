@@ -97,7 +97,7 @@ func (rn *run) failedRun(e domain.ActiveExtension, kind, callID string, err erro
 	if !ok {
 		return run, err
 	}
-	run.Reason, run.Detail = failure.Reason, domain.ExtensionShown(domain.HideKeys(failure.Detail, rn.cfg.HiddenKeys))
+	run.Reason, run.Detail = failure.Reason, rn.extensionShown(failure.Detail)
 	return run, nil
 }
 
@@ -196,7 +196,7 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 			out, h := rn.blockCall(call, prepared, run, warned, text)
 			return out, h, nil, true
 		}
-		run.Message = domain.ExtensionShown(domain.HideKeys(reply.Message, rn.cfg.HiddenKeys))
+		run.Message = rn.extensionShown(reply.Message)
 		switch reply.Action {
 		case domain.CheckWarn:
 			run.Status = domain.RunWarned
@@ -381,4 +381,12 @@ func (rn *run) saveOriginal(callID, content string) (string, error) {
 		return "", errors.Join(err, w.Close())
 	}
 	return path, w.Close()
+}
+
+func (rn *run) extensionShown(text string) string {
+	return domain.ExtensionShown(rn.hideAsShown(text))
+}
+
+func (rn *run) hideAsShown(text string) string {
+	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, rn.cfg.HiddenKeys) }, rn.deps.Sanitizer.Sanitize)
 }

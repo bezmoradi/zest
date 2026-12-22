@@ -189,7 +189,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	blocks := render(res)
 	parts := make([]string, len(blocks))
 	for i, b := range blocks {
-		blocks[i].Text = string(hide.Bytes([]byte(b.Text), t.cfg.Secrets, domain.HiddenKey))
+		blocks[i].Text = domain.HideAsShown(b.Text, t.withoutKeys, t.cfg.Sanitizer.Sanitize)
 		parts[i] = blocks[i].Text
 	}
 	full := strings.Join(parts, "\n")
@@ -279,6 +279,10 @@ func resource(r *sdk.ResourceContents) string {
 		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Blob)
 	}
 	return fmt.Sprintf("[the resource %s, %s, %d bytes of binary data, not shown]", r.URI, r.MIMEType, len(r.Blob))
+}
+
+func (t *Tool) withoutKeys(text string) string {
+	return string(hide.Bytes([]byte(text), t.cfg.Secrets, domain.HiddenKey))
 }
 
 func (t *Tool) capped(text string) (string, bool) {
