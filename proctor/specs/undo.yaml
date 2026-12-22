@@ -4124,7 +4124,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+yes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+undoes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
+          matches: { $.stdout_text: '(?s).*Restore(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }
       - id: yes
         do: zest.stdin
         on: zest
