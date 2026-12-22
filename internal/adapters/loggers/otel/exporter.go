@@ -181,7 +181,7 @@ func (x metricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetri
 	return nil
 }
 
-func (e *Exporter) Destinations() string { return e.plan.destinations() }
+func (e *Exporter) FromEnvironment() string { return e.plan.fromEnvironment() }
 
 func plainFailure(detail string) string {
 	switch {
