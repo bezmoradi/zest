@@ -75,7 +75,7 @@ func (m *model) takeMCPResult(callID string, o agentdomain.Outcome) bool {
 	if own != "" {
 		lines = strings.Count(strings.TrimSuffix(own, "\n"), "\n") + 1
 	}
-	text := "completed" + separator + lineCount(max(lines, o.OutputLines))
+	text := "completed" + separator + lineCount(printedLines(o, lines))
 	if o.Truncated {
 		text += ", output truncated"
 	}

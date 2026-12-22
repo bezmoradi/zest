@@ -44,6 +44,13 @@ func succeeded(o agentdomain.Outcome) bool {
 	return o.Status == agentdomain.StatusCompleted && o.HasExitCode && o.ExitCode == 0
 }
 
+func printedLines(o agentdomain.Outcome, kept int) int {
+	if o.OutputLines > 0 {
+		return o.OutputLines
+	}
+	return kept
+}
+
 func lineCount(n int) string {
 	if n == 0 {
 		return "no output"

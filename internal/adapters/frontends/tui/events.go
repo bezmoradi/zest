@@ -367,7 +367,7 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 	for i, line := range output {
 		output[i] = expandTabs(m.sanitize(line))
 	}
-	total := max(len(output), o.OutputLines)
+	total := printedLines(o, len(output))
 	shown, earlier := output, 0
 	ok := succeeded(o)
 	if ok && m.cfg.Verbosity == VerbosityMinimal {
