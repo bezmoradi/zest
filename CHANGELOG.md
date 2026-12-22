@@ -1,6 +1,9 @@
 # Changelog
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
+
+## Unreleased
+
 - A draft or a queue taller than the window no longer leaves the cursor on the rule or the status line below the text you type, or copies of the screen in the scrollback: the input grows only as far as the window has room, and of the messages that wait above it at most five rows show, the last one counting the rest, such as `and 16 more waiting`.
 - `/fork`'s list gives each prompt one row again, with its first line cut to fit; before, one prompt of more than about 59 characters at 80 columns put every entry on three rows or more, and a long one pushed the title and the marked row off the screen.
 - An approval shows a change of spacing: spaces that end a removed or added line of an edit, or a line of a command, show as `·`, a tab there as `→`, and so does every tab of a removed and an added line that differ only in spacing; before, `all:` with and without a space after it looked the same.
@@ -19,9 +22,6 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/queue` alone during a run shows its usage with `✗` and empties the input, as it does with no run; two queued prompts brought back are `the queued prompts`; `/permissions` during a run no longer points at a panel that isn't there; `/help` lists `@`; and an image attached again after Ctrl+U is `image 1`, not `image 2`.
 - Ctrl+Z takes the input box away and `fg` draws it once, below what the shell printed; before, a dead copy stayed on the screen and `fg` overwrote the shell's last lines.
 - A terminal whose Unicode width mode was on before Zest has it on again after Zest exits or is suspended; before, joined emoji drew too wide in the shell afterwards.
-
-## Unreleased
-
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.
 - After a first run's welcome screen, resizing the window keeps what the welcome screen settled, such as a key Zest couldn't check or that no spending limit is set; before, the resize printed only the session again and dropped it.
 - `Add an extension` in `/extensions` checks `command_check`'s tool names when you enter them and keeps what you typed, and its hint names only tools `command_check` can have; before, it suggested `bash,read`, refused `read` only after you had accepted the doors, and started over. `zest extension add` also refuses such a name before it asks about the doors.
