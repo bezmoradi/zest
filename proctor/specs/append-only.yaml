@@ -1997,3 +1997,99 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo32-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-33-start-date-kept
+    name: "a session that goes on after midnight keeps the date it started on: the stored system prompt and tools are sent word for word, and the new message says when the session was opened again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "hostile/apo33-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo33-${run.id}/sessions/20260102-100000-0000aa33.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa33\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02. Kept as sent.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": false}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Before midnight\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Answered.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "apo33-${run.id}/sessions/20260102-100000-0000aa33.jsonl"}
+        expect: {"contains": {"$.text": "This session started on 2026-01-02. Kept as sent."}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: next
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo33-${run.id}", "--continue", "After midnight"], "env": {"ZEST_HOME": "${state}/apo33-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.system[0].text": "This session started on 2026-01-02. Kept as sent.", "$.entries[0].body.tools[0].name": "read", "$.entries[0].body.messages[0].content[0].text": "Before midnight"}, "length": {"$.entries[0].body.tools": 1, "$.entries[0].body.messages": 3}, "contains": {"$.entries[0].body.messages[2].content[0].text": ["opened this session again on 20", "After midnight"]}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo33-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-34-key-removed
+    name: "a key hidden in a message stays hidden there after its file is removed, so the earlier message, the system prompt and the tools go out as they were sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo34-${run.id}/openai-api-key", "proctor-removed-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/apo34-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-there
+        do: files.read
+        with: {"root": "state", "path": "apo34-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo34-${run.id}", "First with proctor-removed-key-not-a-secret inside"], "env": {"ZEST_HOME": "${state}/apo34-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "hid the API key in your message"}}
+      - id: removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "zest-home/apo34-${run.id}/openai-api-key", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-gone
+        do: files.read
+        with: {"root": "state", "path": "apo34-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": false}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo34-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo34-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: kept
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "one": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${one}"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret", "$.entries[1].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo34-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
