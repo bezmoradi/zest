@@ -3086,6 +3086,88 @@ scenarios:
         with: { root: state, path: "a62-${run.id}/fake.log" }
         expect: { contains: { $.text: 'call repeat {"how":"parts"}' } }
 
+  - id: acp-63-lists-and-key-schemes
+    name: "in a header of its own name whose name says it is a credential, a value of a name=value list shows as … when a result repeats it alone if its name in the list says so, with or without a scheme before the list, and the list's other values stay; a key sent as Key <key> or Api-Key <key> shows as … too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a63-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a63-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --open, --repeat] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: edtok__repeat, arguments: { how: parts } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: edbas__repeat, arguments: { how: parts } } } } }
+            - { anthropic: { text: "Heard the lists for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a63-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "edtok", "url": "${url}", "headers": [{"name": "X-Sentry-Auth", "value": "Sentry sentry_key=listed-key-value, sentry_version=7, sentry_client=raven-client"}, {"name": "x-litellm-api-key", "value": "Api-Key hyphen-key-value"}, {"name": "X-Api-Key", "value": "Key plain-key-value"}]}, {"type": "http", "name": "edbas", "url": "${url}", "headers": [{"name": "X-Sentry-Auth", "value": "sentry_client=raven-client,sentry_key=\"bare-key-value\""}]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Ask for the lists for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm"},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm2"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a63-${run.id}/script.json" }
+        expect: { contains: { $.text: "edtok" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a63-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          contains: { $.stdout_text: "parts" }
+          excludes: { $.stdout_text: ["listed-key", "hyphen-key", "plain-key", "bare-key"] }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[-1].content[0].content": "parts\n…\n7\nraven-client\n\"…\"\n\"…\""
+            "$.entries[2].body.messages[-1].content[0].content": "parts\nraven-client\n…"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "a63-${run.id}/fake.log" }
+        expect: { contains: { $.text: 'call repeat {"how":"parts"}' } }
+
   - id: acp-34-wrong-arguments
     name: zest acp with an argument other than setup, or a flag whose job the editor does, such as --autopilot or -p, exits 2 at once saying why, in Zest's words rather than cobra's unknown command or flag, and speaks no protocol
     steps:

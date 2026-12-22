@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"mime"
 	"net/http"
 	"net/textproto"
@@ -80,17 +81,22 @@ func (p *private) addHeader(name, value string) {
 	}
 	p.add(credential, value)
 	if http.CanonicalHeaderKey(name) == "Cookie" {
-		for _, cookie := range pairValues(value, ";") {
+		for _, cookie := range pairs(value, ";") {
 			p.addEscaped(cookie)
 		}
 		return
 	}
-	credentials, ok := schemeCredentials(name, value)
-	if !ok {
-		return
+	scheme, credentials, ok := splitScheme(value)
+	if ok && (authorizes(name) || keyScheme(scheme)) {
+		p.add(credential, credentials)
 	}
-	p.add(credential, credentials)
-	p.add(credential, pairValues(credentials, ",")...)
+	if ok && authorizes(name) {
+		for _, part := range pairs(credentials, ",") {
+			p.add(credential, part)
+		}
+	} else {
+		p.addNamed(value)
+	}
 	if user, password, ok := basicPair(value); ok {
 		p.add(credential, password)
 		if ordinaryValue(password) {
@@ -99,9 +105,22 @@ func (p *private) addHeader(name, value string) {
 	}
 }
 
+func (p *private) addNamed(value string) {
+	if scheme, list, ok := splitScheme(value); ok && !strings.ContainsAny(scheme, "=,") {
+		value = list
+	}
+	for name, part := range pairs(value, ",") {
+		kind := ordinary
+		if namesCredential(name) {
+			kind = credential
+		}
+		p.add(kind, part)
+	}
+}
+
 func (p *private) addTokenRequest(authorization string) {
 	p.add(credential, authorization)
-	if credentials, ok := schemeCredentials("Authorization", authorization); ok {
+	if _, credentials, ok := splitScheme(authorization); ok {
 		p.add(credential, credentials)
 	}
 	if _, password, ok := basicPair(authorization); ok {
@@ -109,15 +128,16 @@ func (p *private) addTokenRequest(authorization string) {
 	}
 }
 
-func pairValues(text, separator string) []string {
-	var values []string
-	for pair := range strings.SplitSeq(text, separator) {
-		_, value, _ := strings.Cut(pair, "=")
-		if value = strings.Trim(value, `" `); strings.Trim(value, "=") != "" {
-			values = append(values, value)
+func pairs(text, separator string) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for pair := range strings.SplitSeq(text, separator) {
+			name, value, _ := strings.Cut(pair, "=")
+			value = strings.Trim(value, `" `)
+			if strings.Trim(value, "=") != "" && !yield(strings.TrimSpace(name), value) {
+				return
+			}
 		}
 	}
-	return values
 }
 
 func (p *private) addToken(token *oauth2.Token) {

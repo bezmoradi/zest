@@ -22,7 +22,7 @@ var (
 	}
 	credentialEndings = []string{"token", "secret", "password", "apikey", "accesskey"}
 	commonValues      = []string{"true", "false", "none", "null", "oauth", "oauth2", "bearer", "basic"}
-	keySchemes        = []string{"bearer", "basic", "token", "apikey"}
+	keySchemes        = []string{"bearer", "basic", "token", "apikey", "api-key", "key"}
 	nameBreak         = regexp.MustCompile(`[^\p{L}\p{N}]+|(\p{Ll})(\p{Lu})`)
 )
 
@@ -56,10 +56,12 @@ func splitScheme(value string) (scheme, credentials string, ok bool) {
 	return value[:at], strings.TrimLeft(value[at:], " \t"), true
 }
 
-func schemeCredentials(name, value string) (string, bool) {
-	scheme, credentials, ok := splitScheme(value)
-	anyScheme := strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Proxy-Authorization")
-	return credentials, ok && (anyScheme || slices.Contains(keySchemes, strings.ToLower(scheme)))
+func authorizes(name string) bool {
+	return strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Proxy-Authorization")
+}
+
+func keyScheme(scheme string) bool {
+	return slices.Contains(keySchemes, strings.ToLower(scheme))
 }
 
 func basicPair(value string) (user, password string, ok bool) {

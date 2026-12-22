@@ -483,6 +483,7 @@ func credentialParts(r *http.Request) []string {
 	if user, _, ok := r.BasicAuth(); ok {
 		parts = append(parts, user)
 	}
+	parts = append(parts, pairValues(strings.TrimPrefix(r.Header.Get("X-Sentry-Auth"), "Sentry "), ",")...)
 	for _, name := range []string{"X-Litellm-Api-Key", "X-Api-Key"} {
 		if words := strings.Fields(r.Header.Get(name)); len(words) > 0 {
 			parts = append(parts, strconv.Quote(words[len(words)-1]))
@@ -568,7 +569,7 @@ func serveHTTP(args []string) int {
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
 	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token) or renewal-refused")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
-	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
+	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
