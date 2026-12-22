@@ -27,6 +27,7 @@ const (
 var (
 	folderChanges = []string{"cd", "pushd", "popd"}
 	printers      = []string{"echo", "printf"}
+	printfBreaks  = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
 )
 
 type visit struct {
@@ -592,7 +593,30 @@ func (w *walker) printedText(stage *syntax.Stmt) string {
 	if words[0] == "--" || strings.HasPrefix(words[0], "-") && strings.Trim(words[0][1:], echoFlags) == "" {
 		words = words[1:]
 	}
+	if printed, ok := printedStrings(words); ok {
+		return printed
+	}
 	return shownInput(strings.ReplaceAll(strings.Join(words, " "), `\n`, "\n"))
+}
+
+func printedStrings(words []string) (string, bool) {
+	format := printfBreaks.Replace(words[0])
+	pieces := strings.Split(format, "%s")
+	if len(words) < 2 || len(pieces) < 2 || strings.TrimSpace(strings.Join(pieces, "")) != "" {
+		return "", false
+	}
+	var b strings.Builder
+	for values := words[1:]; len(values) > 0 && b.Len() <= maxShownInput; {
+		for _, piece := range pieces[:len(pieces)-1] {
+			b.WriteString(piece)
+			if len(values) > 0 {
+				b.WriteString(values[0])
+				values = values[1:]
+			}
+		}
+		b.WriteString(pieces[len(pieces)-1])
+	}
+	return shownInput(b.String()), true
 }
 
 func shownInput(text string) string {

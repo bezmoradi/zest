@@ -268,7 +268,8 @@ func (u *unwrapper) command(call Call, start int) {
 	case name == "trap":
 		u.open = true
 		if !call.Read {
-			u.script(inner.script(TrapText(call.Words)))
+			text, _ := ReadTrap(call.Words)
+			u.script(inner.script(text))
 		}
 	case slices.Contains(lineReaders, name):
 		u.script(inner.script(lineOptions.arguments(call.Words[1:]).last(optScript)))
@@ -291,11 +292,6 @@ func (u *unwrapper) command(call Call, start int) {
 		}
 		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
 	}
-}
-
-func TrapText(words []string) string {
-	text, _ := ReadTrap(words)
-	return text
 }
 
 func ReadTrap(words []string) (text string, onlyAtExit bool) {
@@ -362,7 +358,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				return false
 			case optSplit:
 				u.open = true
-				u.script(call.script(append([]string{name, option.value}, words[min(i+width, len(words)):]...)...))
+				split := call.script(append([]string{name, option.value}, words[min(i+width, len(words)):]...)...)
+				split.Written = shown(words)
+				u.script(split)
 				return false
 			case optFolder:
 				call.Place = call.Enter(option.value)

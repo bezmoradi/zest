@@ -264,7 +264,8 @@ func (s Spot) commandHold(name string, call Call) string {
 
 func (c Call) ownText() []string {
 	if ProgramKey(c.Words[0]) == "trap" {
-		return []string{TrapText(c.Words)}
+		text, _ := ReadTrap(c.Words)
+		return []string{text}
 	}
 	return c.Words[1:]
 }
@@ -712,8 +713,10 @@ func PipeHold(steps []Step) string {
 			if command.runByUV() {
 				name = "uv"
 			}
-			if run := readShell(name, command.Words[1:]); slices.Contains(shells, name) && (run.command && command.Args.Kind == InputDownload || run.readsInput() && !namesUnclearly(run.script)) {
-				return HoldOn(HoldDownloadShell, from.By+" | "+name)
+			if slices.Contains(shells, name) {
+				if run := readShell(name, command.Words[1:]); run.idle == runsProgram && (run.command && command.Args.Kind == InputDownload || run.readsInput() && !namesUnclearly(run.script)) {
+					return HoldOn(HoldDownloadShell, from.By+" | "+name)
+				}
 			}
 			if p, ok := command.program(); ok && p.fromInput && !namesUnclearly(p.script) {
 				return HoldOn(HoldDownloadProgram, from.By+" | "+name)
