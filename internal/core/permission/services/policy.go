@@ -178,7 +178,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		if p.autopilotRuns(req) {
 			return domain.Decision{Allowed: true, Source: domain.SourceAutopilot}, nil
 		}
-		if req.Autopilot && !p.cfg.RootHoldsHome {
+		if p.autopilotApplies(req) {
 			req.Reason = p.hold(req)
 		}
 	}
@@ -197,7 +197,7 @@ func (p *Policy) extensionExec(ctx context.Context, req domain.ApprovalRequest) 
 		return domain.Decision{Allowed: true, Source: domain.SourceExtensionExec, Detail: detailExtensionExec}, nil
 	}
 	if req.Reason == "" {
-		req.Reason = hold
+		req.Reason = p.holdReason(req, hold)
 	}
 	if p.cfg.NeverAsks != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: detailNobodyAnswers, Reason: req.Reason}, nil
@@ -221,7 +221,7 @@ func (p *Policy) batchable(req domain.ApprovalRequest) bool {
 }
 
 func (p *Policy) autopilotRuns(req domain.ApprovalRequest) bool {
-	return req.Autopilot && !p.cfg.RootHoldsHome && p.hold(req) == ""
+	return p.autopilotApplies(req) && p.hold(req) == ""
 }
 
 func (p *Policy) hold(req domain.ApprovalRequest) string {

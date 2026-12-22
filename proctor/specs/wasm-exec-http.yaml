@@ -1011,3 +1011,156 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ext-196-off
+    name: "with autopilot off, the reason under an exec door's approval prompt starts with asks:, for a command that always asks"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/e196-off-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e196-off-${run.id}.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "push" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "e196-off-${run.id}.txt"} } } }
+            - { anthropic: { text: "Asked e196 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-196-off-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "40", "e196-off-${run.id}", "--config=../zest-home/wx/ext-196-off-${run.id}/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Ask e196"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "git push", "asked by the extension x (a filter on read)"] }
+          matches: { $.stdout_text: '(?s).*\n┃ asks: git push always asks\n.*' }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Asked e196 ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+
+  - id: ext-196-on
+    name: "with autopilot on, the reason under an exec door's approval prompt starts with autopilot asks:, for a command that always asks"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/e196-on-${run.id}.txt", "exec {\"argv\":[\"git\",\"push\"]}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-made
+        do: files.read
+        with: { root: project, path: "e196-on-${run.id}.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "push" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "e196-on-${run.id}.txt"} } } }
+            - { anthropic: { text: "Asked e196 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-196-on-${run.id}", "x", "wasm:door-exec", "pin", "grants = [\"exec\"]\noutput_filter = { tools = [\"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "40", "e196-on-${run.id}", "--config=../zest-home/wx/ext-196-on-${run.id}/config.toml", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Ask e196"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "git push", "asked by the extension x (a filter on read)"] }
+          matches: { $.stdout_text: '(?s).*\n┃ autopilot asks: git push always asks\n.*' }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Asked e196 ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

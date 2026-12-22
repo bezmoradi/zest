@@ -23,6 +23,10 @@ func AsksBecause(why string) string {
 	return asks + why
 }
 
+func AsksWithoutAutopilot(hold string) string {
+	return AsksBecause(strings.TrimPrefix(hold, autopilotAsks))
+}
+
 func AsksMCPNotAllowed(tool string) string {
 	return asks + "the MCP tool " + tool + " isn't always allowed"
 }

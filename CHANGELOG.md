@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The line that says why an extension's `exec`, `files.write` or `files.read` door asks starts with `asks:` while autopilot is off and with `autopilot asks:` only while it is on, as every other approval does ([commands.md](docs/reference/commands.md#why-zest-asks)); before, `exec` and `files.write` named autopilot also when it was off, and an open of a secret-looking file didn't when it was on.
 - `logs/zest.log` says when a session that got no prompt or review is dropped, such as one left with `/new`; before, its `session started` line had nothing after it and named a journal that didn't exist.
 - **Breaking:** `--continue` in a folder with no session to continue exits 2, as `--resume` with an ID no session has does; before, it exited 1. A script that tells the two apart by the exit code should expect 2.
 - `/undo`'s refusal while a background command still runs names what stops it, such as `stop it with /shells stop bg6`, and every one when several run; before, it said to stop it in `/shells`, which only lists them.
