@@ -150,7 +150,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "sg03-${run.id}/logs/zest.log" }
         expect:
-          matches: { $.text: '(?s).* level=WARN msg="a stopped snapshot left files behind" session=${sid} error="[^\n]*deleting what it had copied failed: [^\n]*/snapshots/${sid}/stuck[^\n]*permission denied"\n.*' }
+          matches: { $.text: '(?s).* level=WARN msg="a snapshot or an undo left something to clear up" session=${sid} error="[^\n]*deleting what it had copied failed: [^\n]*/snapshots/${sid}/stuck[^\n]*permission denied"\n.*' }
 
   - id: sgit-04-no-fetch-from-a-promisor
     name: "a repository whose index names a folder git would fetch, from a remote whose ssh command is a program of the project, starts no program before the first approval, nor at /undo and /undo yes"

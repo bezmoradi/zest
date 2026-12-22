@@ -19,7 +19,7 @@ import (
 
 func logLeftFiles(ctx context.Context, logger contracts.Logger) func(string, error) {
 	return func(sessionID string, err error) {
-		logger.Warn(context.WithoutCancel(ctx), "a stopped snapshot left files behind", "session", sessionID, "error", err.Error())
+		logger.Warn(context.WithoutCancel(ctx), "a snapshot or an undo left something to clear up", "session", sessionID, "error", err.Error())
 	}
 }
 
