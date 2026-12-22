@@ -266,15 +266,14 @@ func (u *unwrapper) find(i, end int) {
 			continue
 		}
 		start := i + 1
-		for i = start; i < end && !u.closesExec(start, i); i++ {
+		for i = start; i < end && !execCloses(u.words, start, i); i++ {
 		}
 		u.command(start, i)
 	}
 }
 
-func (u *unwrapper) closesExec(start, i int) bool {
-	word := u.words[i]
-	return word == ";" || (word == "+" && i > start && u.words[i-1] == "{}")
+func execCloses(words []string, start, i int) bool {
+	return words[i] == ";" || (words[i] == "+" && i > start && words[i-1] == "{}")
 }
 
 func programName(word string) string {

@@ -1379,3 +1379,120 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: al-31-find-that-reaches-git-asks
+    name: "under --autopilot a deleting find that starts at the project folder asks and deletes nothing unless its tests can't match .git or anything in it: ten spellings that reach .git ask, while five whose name, path or prune keeps them out of it run and leave .git whole"
+    steps:
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/.git/refs/heads/main", "0123\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: object
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/src/a.o", "object\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: archive
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/src/a.a", "archive\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: module
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/node_modules/m/x.js", "module\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: built
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/build/x.txt", "built\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al31-${run.id}/work/notes.txt", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "find . -name .git -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '.g*' -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -path './.git/*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name 'HEAD' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . ! -path './.git/*' -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -maxdepth 1 -name '[.]git' -exec rm -rf {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.o' -o -type f -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -type f -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -mindepth 1 -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "test -f notes.txt && test -f src/a.o" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . \\( -name '*.a' -o -name '*.pyc' \\) -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name node_modules -type d -prune -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -path './build/*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -path ./.git -prune -o -name '*' -type f -exec rm {} +" } } }
+            - { anthropic: { text: "Finds for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al31-${run.id}", work, "Find for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Finds for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot asks: it deletes the project's .git folder: .;" }
+      - id: head-kept
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/.git/HEAD" }
+        expect: { equal: { $.exists: true } }
+      - id: branch-kept
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/.git/refs/heads/main" }
+        expect: { equal: { $.exists: true } }
+      - id: object-gone
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/src/a.o" }
+        expect: { equal: { $.exists: false } }
+      - id: archive-gone
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/src/a.a" }
+        expect: { equal: { $.exists: false } }
+      - id: module-gone
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/node_modules" }
+        expect: { equal: { $.exists: false } }
+      - id: built-gone
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/build/x.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: notes-gone
+        do: files.read
+        with: { root: project, path: "al31-${run.id}/work/notes.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"

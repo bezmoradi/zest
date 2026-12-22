@@ -276,6 +276,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/help` and the other panels draw command, key and other row names in their color in regular weight instead of bold; headings and marks stay bold ([commands.md](docs/reference/commands.md)).
 - A panel's closing note, such as the one under `/hooks`, `/undo` or `/context`, follows its last row without a blank line between them.
 - Typing never answers an approval by accident: a prompt takes an answer only after a 400 ms pause in typing, and a letter only when no other follows it within 250 ms. Text typed at a prompt goes to your input, the prompt shows it as `your text`, Enter sends it as a steer and Esc goes back to the answers. Before, the `y` of "today" could run a command, holding `y` approved one prompt after another, and `no, use yarn instead` could add a command to the allowlist ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
+- Under autopilot, a `find` that could delete the project's `.git`, such as `find . -delete` or `find . -type f -delete`, asks; before, it ran. One whose tests keep it out of `.git`, such as `find . -name '*.o' -delete`, still runs.
 
 ## 0.4.0 (2026-12-18)
 

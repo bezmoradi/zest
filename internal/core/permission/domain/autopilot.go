@@ -170,10 +170,10 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 		if slices.ContainsFunc(before, func(w []string) bool { return len(w) > 0 && ProgramKey(w[0]) == "xargs" }) {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
-		return s.deletes(operands(args), call.AfterCd, false)
+		return s.deletes(operands(args), call.AfterCd, nil)
 	case name == "find":
 		if findDeletes(args) {
-			return s.deletes(findPaths(args), call.AfterCd, true)
+			return s.deletes(findPaths(args), call.AfterCd, func(start string) bool { return findSparesGit(args, start) })
 		}
 	case name == "git":
 		return s.gitHold(args, call)
@@ -191,7 +191,7 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 		}
 		return s.writesHold(ddTargets(args), call)
 	case slices.Contains(fileWriters, name):
-		if hold := s.deletes(deletedBy(name, args), call.AfterCd, false); hold != "" {
+		if hold := s.deletes(deletedBy(name, args), call.AfterCd, nil); hold != "" {
 			return hold
 		}
 		return s.writesHold(writeTargets(name, args), call)
@@ -222,19 +222,19 @@ func operands(args []string) []string {
 
 func findDeletes(args []string) bool {
 	for i, a := range args {
-		if a == "-delete" {
+		if a == "-delete" || slices.Contains(findRunsCommand, a) && i+1 < len(args) && deletesFiles(args[i+1]) {
 			return true
-		}
-		if slices.Contains(findRunsCommand, a) && i+1 < len(args) {
-			if name := ProgramKey(args[i+1]); name == "rm" || name == "rmdir" {
-				return true
-			}
 		}
 	}
 	return false
 }
 
-func findPaths(args []string) []string {
+func deletesFiles(program string) bool {
+	name := ProgramKey(program)
+	return name == "rm" || name == "rmdir"
+}
+
+func findStarts(args []string) (int, int) {
 	i := 0
 	for i < len(args) && (args[i] == "-H" || args[i] == "-L" || args[i] == "-P" || strings.HasPrefix(args[i], "-O") || args[i] == "-D") {
 		if args[i] == "-D" {
@@ -242,21 +242,24 @@ func findPaths(args []string) []string {
 		}
 		i++
 	}
-	var paths []string
-	for ; i < len(args); i++ {
-		a := Written(args[i])
-		if strings.HasPrefix(a, "-") || a == "(" || a == "!" {
+	first := min(i, len(args))
+	for i = first; i < len(args); i++ {
+		if a := Written(args[i]); strings.HasPrefix(a, "-") || a == "(" || a == "!" {
 			break
 		}
-		paths = append(paths, args[i])
 	}
-	if len(paths) == 0 {
-		return []string{"."}
-	}
-	return paths
+	return first, i
 }
 
-func (s Spot) deletes(paths []string, afterCd, find bool) string {
+func findPaths(args []string) []string {
+	first, end := findStarts(args)
+	if first == end {
+		return []string{"."}
+	}
+	return args[first:end]
+}
+
+func (s Spot) deletes(paths []string, afterCd bool, sparesGit func(start string) bool) string {
 	for _, p := range paths {
 		if Unread(p) {
 			return HoldOn(HoldDeleteUnread, p)
@@ -273,7 +276,7 @@ func (s Spot) deletes(paths []string, afterCd, find bool) string {
 		}
 		reached := s.deleted(abs, p)
 		for _, path := range []string{abs, reached} {
-			if root, inside := s.projectOf(path); inside && gitFolder(root, path, find) {
+			if root, inside := s.projectOf(path); inside && gitFolder(root, path, func() bool { return sparesGit != nil && sparesGit(p) }) {
 				return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
 			}
 		}
@@ -340,19 +343,19 @@ func same(a, b string) bool {
 	return within(a, b) && within(b, a)
 }
 
-func gitFolder(root, path string, find bool) bool {
+func gitFolder(root, path string, spared func() bool) bool {
 	rel, err := filepath.Rel(FoldName(filepath.Clean(root)), FoldName(path))
 	if err != nil {
 		return true
 	}
 	if rel == "." {
-		return !find
+		return !spared()
 	}
 	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 	if SameName(first, ".git") {
 		return true
 	}
-	return !find && strings.HasPrefix(first, ".") && strings.ContainsAny(first, globChars)
+	return strings.HasPrefix(first, ".") && strings.ContainsAny(first, globChars)
 }
 
 func (s Spot) gitHold(args []string, call Call) string {
