@@ -401,18 +401,14 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: scratch-home, args: [read-only, "cli16-${run.id}", "Never sent for ${run.id}"] }
+        with: { command: print-read-only-home, args: ["Never sent for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          matches: { $.stderr_text: 'zest: [^\n]*/cli16-${run.id}/\.[^\n]*permission denied[^\n]*\n' }
+          equal: { $.exit_code: 1, $.stdout_text: "left in the home folder: 0\n" }
+          matches: { $.stderr_text: 'zest: [^\n]*/\.(?:zest|local|config)[^\n]*: permission denied\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", text_contains: "${run.id}" }
         expect: { equal: { $.count: 0 } }
-      - id: nothing-made
-        do: files.tree
-        with: { root: state, path: "cli16-${run.id}" }
-        expect: { equal: { $.count: 3 } }
 
 tables:
   - id: cli-15-flag-values-plain

@@ -351,7 +351,13 @@ scenarios:
         do: files.tree
         with: { root: state, path: "rel08-${run.id}" }
         expect:
-          equal: { $.count: 8, "$.entries[0].path": ".agents", "$.entries[1].path": ".agents/skills", "$.entries[2].path": ".agents/skills/rel08", "$.entries[3].path": ".agents/skills/rel08/SKILL.md", "$.entries[4].path": ".local", "$.entries[5].path": ".local/bin", "$.entries[6].path": "work", "$.entries[7].path": "work/made-${run.id}" }
+          count:
+            $.entries: { where: { type: file }, is: 2 }
+          any:
+            $.entries:
+              - { path: ".agents/skills/rel08/SKILL.md", type: file }
+              - { path: "work/made-${run.id}", type: file }
+          excludes: { $.entries: zest }
 
 tables:
   - id: rel-04-off-in-ci

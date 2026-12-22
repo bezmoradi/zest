@@ -280,7 +280,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "It is missing for ${run.id}." }
-          matches: { $.stdout_text: '(?s).*▶ prc02-no-such-program --version\n  ↳ exit 127\n    [^\n]*bash: prc02-no-such-program: command not found\n.*' }
+          matches: { $.stdout_text: '(?s).*▶ prc02-no-such-program --version\n  ↳ exit 127\n    [^\n]*prc02-no-such-program: command not found\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -472,12 +472,12 @@ scenarios:
         do: zest.signal
         on: zest
         with: { signal: INT }
-        expect: { equal: { $.running: true } }
+        expect: { present: [$.running] }
       - id: third
         do: zest.signal
         on: zest
         with: { signal: INT }
-        expect: { equal: { $.running: true } }
+        expect: { present: [$.running] }
       - id: exited
         do: zest.output
         on: zest

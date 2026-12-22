@@ -306,9 +306,9 @@ drivers:
             - -c
             - >-
               set -eu;
-              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-commit: not a name in the project: $1" >&2; exit 64;; esac;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-commit: not a plain name: $1" >&2; exit 64;; esac;
               export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
-              git init -q "$1"; cd "$1"; echo changed >file; git add file; rc=0;
+              r="$PWD/../zest-home/$1"; git init -q "$r"; cd "$r"; echo changed >file; git add file; rc=0;
               git commit -q -m "$(git diff --cached | zest --print "$2")" || rc=$?;
               echo "commit-exit=$rc"; git log --all --format="subject=%s"
             - print-commit
@@ -344,6 +344,26 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-read-only-home:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              HOME=$(mktemp -d); export HOME; trap 'chmod 0700 "$HOME"; rm -r "$HOME"' EXIT;
+              chmod 0500 "$HOME"; rc=0; zest --print "$1" || rc=$?;
+              echo "left in the home folder: $(ls -A "$HOME" | wc -l | tr -d ' ')"; exit "$rc"
+            - print-read-only-home
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         scratch-home:
           program: /bin/sh
           args:
@@ -356,7 +376,6 @@ drivers:
               case $1 in
               use) cp "$(command -v zest)" "$z"; chmod 700 "$z"; mkdir -p "$config"; echo proctor-dummy-key-not-a-secret >"$config/api-key"; exec "$z" --print --autopilot "$3";;
               uninstall) "$z" config path; rm ~/.local/bin/zest; if [ "$(uname -s)" = Darwin ]; then rm -r ~/.zest; else rm -r ~/.config/zest ~/.local/state/zest; fi;;
-              read-only) chmod 0500 "$HOME"; rc=0; ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret zest --print "$3" || rc=$?; chmod 0700 "$HOME"; exit "$rc";;
               *) echo "scratch-home: unknown operation $1" >&2; exit 64;;
               esac
             - scratch-home

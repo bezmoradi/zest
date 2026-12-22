@@ -775,7 +775,6 @@ scenarios:
       - id: interrupt
         do: zest.signal
         on: update
-        wait: 2s
         with: { signal: INT }
         expect: { equal: { $.running: true } }
       - id: exited
