@@ -36,6 +36,10 @@ type fileID struct {
 	inode  uint64
 }
 
+func (id fileID) inIndex() fileID {
+	return fileID{device: uint64(uint32(id.device)), inode: uint64(uint32(id.inode))}
+}
+
 func identify(info fs.FileInfo) (fileID, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {

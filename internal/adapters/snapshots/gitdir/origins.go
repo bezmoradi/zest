@@ -7,12 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
-const clockStep = 10 * time.Millisecond
+const (
+	clockStep    = 10 * time.Millisecond
+	lastTakeFile = "last-take"
+)
+
+var errLastTakeFormat = errors.New("the record of the last snapshot has a format Zest can't read")
 
 type freshFile struct {
 	name string
@@ -30,20 +39,20 @@ func (r *Repo) noteOrigins(reading modeReading, found []seenFile, fresh []freshF
 	if r.seen == nil {
 		return
 	}
-	known := make(map[fileID]int64, len(r.seenFiles))
+	known := make(map[fileID]bool, len(r.seenFiles))
 	origins := map[fileID]stamp{}
 	for i, f := range r.seenFiles {
 		if !f.known {
 			continue
 		}
-		known[f.id] = f.born
+		known[f.id.inIndex()] = true
 		if origin := r.lastModes[r.seen[i].name].origin; origin != (stamp{}) {
-			origins[f.id] = origin
+			origins[f.id.inIndex()] = origin
 		}
 	}
 	for _, f := range fresh {
-		born, seen := known[f.file.id]
-		if !f.file.known || seen && f.file.born <= born {
+		id := f.file.id.inIndex()
+		if !f.file.known || known[id] {
 			continue
 		}
 		since := f.file.oldest()
@@ -53,16 +62,15 @@ func (r *Repo) noteOrigins(reading modeReading, found []seenFile, fresh []freshF
 		if replaced := r.lastModes[f.name].origin; replaced != (stamp{}) {
 			since = min(since, replaced.at)
 		}
-		delete(origins, f.file.id)
 		if since < r.takenAt.UnixNano() {
-			origins[f.file.id] = stamp{at: since, inode: f.file.id.inode}
+			origins[id] = stamp{at: since, inode: f.file.id.inode}
 		}
 	}
 	if len(origins) == 0 {
 		return
 	}
 	mark := func(name string, f seenFile) {
-		origin, ok := origins[f.id]
+		origin, ok := origins[f.id.inIndex()]
 		if !f.known || !ok {
 			return
 		}
@@ -81,25 +89,87 @@ func (r *Repo) noteOrigins(reading modeReading, found []seenFile, fresh []freshF
 	}
 }
 
-func (r *Repo) recallLastTake(index string) error {
-	info, err := os.Stat(index)
+func (r *Repo) recallLastTake(ctx context.Context, g *git, index string) error {
+	last, err := readLastTake(g.gitDir)
+	if errors.Is(err, errLastTakeFormat) {
+		r.left(r.id, err)
+		return nil
+	}
+	if err != nil || last.id == "" {
+		return err
+	}
+	idx, err := readIndex(index)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("reading the snapshot index: %w", err)
+		return err
 	}
-	last, err := readIndex(index)
+	l, err := r.layoutOf(ctx, g, last.id)
 	if err != nil {
 		return err
 	}
-	files := make([]seenFile, len(last.entries))
-	for i, e := range last.entries {
-		id := fileID{device: uint64(binary.BigEndian.Uint32(e.stat[deviceOffset:])), inode: uint64(binary.BigEndian.Uint32(e.stat[inodeOffset:]))}
-		files[i] = seenFile{known: true, id: id, born: math.MaxInt64}
+	if err := l.list(ctx, g); err != nil {
+		return err
 	}
-	r.seen, r.seenFiles, r.seenAt, r.takenAt = last.entries, files, 0, info.ModTime()
+	idx.entries = slices.DeleteFunc(idx.entries, func(e indexEntry) bool { return l.files[e.name] == storedFile{} })
+	files := make([]seenFile, len(idx.entries))
+	for i, e := range idx.entries {
+		id := fileID{device: uint64(binary.BigEndian.Uint32(e.stat[deviceOffset:])), inode: uint64(binary.BigEndian.Uint32(e.stat[inodeOffset:]))}
+		files[i] = seenFile{known: true, id: id}
+	}
+	r.seen, r.seenFiles, r.seenAt, r.lastModes = idx.entries, files, 0, l.modes
+	r.takenAt, r.ignored = last.at, last.ignored
 	return nil
+}
+
+type lastTake struct {
+	id      string
+	at      time.Time
+	ignored map[string]int64
+}
+
+func (r *Repo) writeLastTake(gitDir, id string) error {
+	body := []byte(id + "\x00" + strconv.FormatInt(r.takenAt.UnixNano(), 10) + "\x00")
+	for _, name := range slices.Sorted(maps.Keys(r.ignored)) {
+		body = append(body, strconv.FormatInt(r.ignored[name], 10)+" "+name+"\x00"...)
+	}
+	path := filepath.Join(gitDir, lastTakeFile)
+	if err := os.WriteFile(path+".part", body, keptFileMode); err != nil {
+		return fmt.Errorf("recording the snapshot: %w", err)
+	}
+	if err := os.Rename(path+".part", path); err != nil {
+		return fmt.Errorf("recording the snapshot: %w", err)
+	}
+	return nil
+}
+
+func readLastTake(gitDir string) (lastTake, error) {
+	body, err := os.ReadFile(filepath.Join(gitDir, lastTakeFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return lastTake{}, nil
+	}
+	if err != nil {
+		return lastTake{}, fmt.Errorf("reading the record of the last snapshot: %w", err)
+	}
+	fields := strings.Split(strings.TrimSuffix(string(body), "\x00"), "\x00")
+	if len(fields) < 2 {
+		return lastTake{}, errLastTakeFormat
+	}
+	at, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil {
+		return lastTake{}, errLastTakeFormat
+	}
+	last := lastTake{id: fields[0], at: time.Unix(0, at), ignored: map[string]int64{}}
+	for _, field := range fields[2:] {
+		since, name, found := strings.Cut(field, " ")
+		at, err := strconv.ParseInt(since, 10, 64)
+		if err != nil || !found {
+			return lastTake{}, errLastTakeFormat
+		}
+		last.ignored[name] = at
+	}
+	return last, nil
 }
 
 func (r *Repo) ignoredSince(name string) (int64, bool) {

@@ -381,7 +381,7 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	}
 	r.indexRead = false
 	if r.seen == nil {
-		if err := r.recallLastTake(index); err != nil {
+		if err := r.recallLastTake(ctx, g, index); err != nil {
 			return taken{}, err
 		}
 	}
@@ -424,6 +424,9 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 		id += modesSeparator + blob
 	}
 	r.ignored, r.takenAt, r.written = ignored, time.Now(), 0
+	if err := r.writeLastTake(g.gitDir, id); err != nil {
+		return taken{}, err
+	}
 	return taken{id: id, index: idx}, nil
 }
 
