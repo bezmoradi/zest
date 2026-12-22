@@ -35,7 +35,9 @@ var localCommands = []availableCommand{
 
 const (
 	waitsNotice    = "This message waits until the run that is active ends; if you cancel that run, send the message again."
-	terminalNotice = "/%s is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run %s in a terminal."
+	terminalNotice = "/%s is a command of Zest's terminal session, so nothing was sent to the model. To use it, %s."
+	resumeAdvice   = "close this session in the editor and run %s in a terminal"
+	startAdvice    = "run zest in this folder in a terminal; this session has no message yet, so there is nothing to resume"
 )
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
@@ -208,12 +210,13 @@ func (s *sess) command(j *job) error {
 	if !j.firstText {
 		return nil
 	}
-	name, input, ok := local(j.text)
+	line := strings.TrimLeftFunc(j.text, unicode.IsSpace)
+	name, input, ok := local(line)
 	if !ok {
-		if skill, arguments, found := s.host.Skills.Command(j.text); found {
+		if skill, arguments, found := s.host.Skills.Command(line); found {
 			j.skill, j.arguments = skill, arguments
-		} else if word := slashWord(j.text); s.a.cfg.TerminalCommand(word) {
-			s.notice("warning", fmt.Sprintf(terminalNotice, word, s.a.cfg.ResumeCommand(s.id)))
+		} else if word := slashWord(line); s.a.cfg.TerminalCommand(word) {
+			j.kind, j.command = jobTerminal, word
 		}
 		return nil
 	}
@@ -239,6 +242,17 @@ func (s *sess) command(j *job) error {
 	}
 	j.kind, j.focus = jobCompact, focus
 	return nil
+}
+
+func (s *sess) terminalNotice(command string) string {
+	s.mu.Lock()
+	sent := s.users > 0
+	s.mu.Unlock()
+	advice := startAdvice
+	if sent {
+		advice = fmt.Sprintf(resumeAdvice, s.a.cfg.ResumeCommand(s.id))
+	}
+	return fmt.Sprintf(terminalNotice, command, advice)
 }
 
 func slashWord(text string) string {

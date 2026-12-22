@@ -309,6 +309,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `turn_end` hooks no longer run after a run that ran no command, edited no file and used no tool, so a question doesn't wait for `make check` and can't fail because of it. A turn that a watched background command starts, and a `/retry` of a run that did something, still run them ([hooks.md](docs/reference/hooks.md#when-turn_end-hooks-run)).
 - When an `after_tool` hook, such as a formatter, changes or removes the file the model just edited, the edit's result tells the model so; before, its next edit could fail on text that was no longer there ([hooks.md](docs/reference/hooks.md#what-a-hooks-result-does)).
 - In the terminal UI, the turns a watched background command starts count toward your last message's limits of replies, tool calls and cost; before, each one had a full limit of its own, so one message could spend many times `agent.max_run_cost_usd`. At the limit Zest starts no further turn, says why, leaves the commands running and gives the model their news with your next message ([background-shells.md](docs/reference/background-shells.md#how-the-model-uses-them)).
+- In an editor, a command that works only in the terminal, such as `/undo` or `/status`, sends nothing to the model and costs nothing: a notice says so and how to open the session in a terminal. Before, it went to the model as a paid message ([acp.md](docs/reference/acp.md)).
 
 ## 0.4.0 (2026-12-18)
 
