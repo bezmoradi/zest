@@ -7,11 +7,10 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 
@@ -19,8 +18,8 @@ import (
 )
 
 const (
-	hiddenMark       = "…"
-	wholeWordBelow   = 4
+	hiddenAnywhereFrom = 16
+
 	formContentType  = "application/x-www-form-urlencoded"
 	maxSentFormBytes = 1 << 20
 )
@@ -29,8 +28,9 @@ var secretFields = []string{"client_secret", "code", "code_verifier", "refresh_t
 
 type private struct {
 	address string
+	shown   []secret
 	mu      sync.Mutex
-	secrets []string
+	secrets []secret
 }
 
 func newPrivate(server Server) *private {
@@ -39,8 +39,14 @@ func newPrivate(server Server) *private {
 		p.add(h.Value)
 	}
 	u, err := url.Parse(server.URL)
-	if err != nil {
+	if err != nil || server.URL == "" {
 		return p
+	}
+	base := strings.TrimRight(conversation.ShownURL(server.URL), "?#"+hiddenMark)
+	for _, part := range []string{base, u.Scheme + "://" + u.Host, u.Host, u.Hostname(), "http://", "https://"} {
+		if part != "" {
+			p.shown = append(p.shown, newSecret(part, false))
+		}
 	}
 	p.add(u.RawQuery, u.EscapedFragment(), u.Fragment)
 	for pair := range strings.SplitSeq(u.RawQuery, "&") {
@@ -56,61 +62,42 @@ func newPrivate(server Server) *private {
 	return p
 }
 
-func (p *private) add(secrets ...string) {
+func (p *private) add(texts ...string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, secret := range secrets {
-		if secret != "" && !slices.Contains(p.secrets, secret) {
-			p.secrets = append(p.secrets, secret)
+	for _, text := range texts {
+		if text != "" && !slices.ContainsFunc(p.secrets, func(s secret) bool { return s.text == text }) {
+			p.secrets = append(p.secrets, newSecret(text, utf8.RuneCountInString(text) < hiddenAnywhereFrom))
 		}
 	}
+}
+
+func (p *private) known() []secret {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.secrets)
 }
 
 func (p *private) hide(text string) string {
 	if p.address != "" {
 		shown := conversation.ShownURL(p.address)
-		for _, address := range writtenForms(p.address, sentURL(p.address)) {
-			text = strings.ReplaceAll(text, address, shown)
-		}
+		text = strings.ReplaceAll(text, p.address, shown)
+		text = strings.ReplaceAll(text, sentURL(p.address), shown)
 	}
-	p.mu.Lock()
-	forms := writtenForms(p.secrets...)
-	p.mu.Unlock()
-	for _, form := range forms {
-		text = hideForm(text, form)
-	}
-	return text
+	return hideIn(text, p.known(), p.shown)
+}
+
+func (p *private) hideLong(text string) string {
+	long := slices.DeleteFunc(p.known(), func(s secret) bool { return s.wholeWord })
+	return hideIn(text, long, nil)
 }
 
 func (p *private) hideURL(address string) string {
-	return p.hide(conversation.ShownURL(address))
-}
-
-func hideForm(text, form string) string {
-	if len(form) >= wholeWordBelow {
-		return strings.ReplaceAll(text, form, hiddenMark)
+	shown := conversation.ShownURL(address)
+	if address == p.address || address == sentURL(p.address) {
+		return shown
 	}
-	word := regexp.MustCompile(`(^|[^\pL\pN])` + regexp.QuoteMeta(form) + `($|[^\pL\pN])`)
-	return word.ReplaceAllString(text, "${1}"+hiddenMark+"${2}")
-}
-
-func writtenForms(secrets ...string) []string {
-	markup := strings.NewReplacer("&", `\u0026`, "<", `\u003c`, ">", `\u003e`)
-	var forms []string
-	for _, secret := range secrets {
-		for _, form := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret)} {
-			quoted := strconv.Quote(form)
-			quoted = quoted[1 : len(quoted)-1]
-			forms = append(forms, form, quoted, markup.Replace(quoted))
-		}
-	}
-	slices.SortFunc(forms, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(b) - len(a)
-		}
-		return strings.Compare(a, b)
-	})
-	return slices.Compact(forms)
+	return p.hideLong(shown)
 }
 
 type notingTransport struct {

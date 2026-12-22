@@ -2244,6 +2244,7 @@ tables:
     rows:
       - ["mcp-42-redirect", "redirect", "redirect", "it redirects to http://127.0.0.1:1/moved?…, which Zest doesn't follow; if you trust that address, set the server's url to it", "it failed to start: it redirects to http://127.0.0.1:1/moved?…, which Zest doesn't follow; if you trust that address, set the server's url to it"]
       - ["mcp-42-page", "page", "page", "it answered with \"text/html\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/html\", not as an MCP server does; check the server's url"]
+      - ["mcp-42-page-echo", "page-echo", "page-echo", "it answered with \"text/…\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/…\", not as an MCP server does; check the server's url"]
       - ["mcp-42-address", "address", "echo-address", "bad address /mcp?…", "it failed to start: bad address /mcp?…"]
       - ["mcp-42-issuer", "issuer", "no-resource", "failed to get authorization server metadata: metadata issuer \"${base}\" does not match issuer URL \"${base}?…\"", "it needs you to sign in: run zest mcp login s"]
 
@@ -2354,3 +2355,58 @@ tables:
       - ["mcp-44-text", "text", "text"]
       - ["mcp-44-accepted", "accepted", "accepted"]
       - ["mcp-44-no-content", "nocontent", "no-content"]
+
+  - id: mcp-46-own-address-shown-whole
+    name: "a remote server's address keeps its scheme, host and path in an error, also when a value of its query is a word of them"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/mcp46-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.s]\nurl = \"${row.url}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp46-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Without it for ${run.id}-${row.key}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp46-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "s: off: it failed to start: ${row.shown}\n" }
+      - id: session
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Go on for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/mcp46-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "MCP server s is off for this session: it failed to start: ${row.shown}\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "mcp46-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, url, shown]
+    rows:
+      - ["mcp-46-scheme", "scheme", "http://127.0.0.1:1/x?transport=http&env=local", "nothing is listening at http://127.0.0.1:1/x?…"]
+      - ["mcp-46-host", "host", "http://localhost:1/x?team=localhost", "nothing is listening at http://localhost:1/x?…"]
+      - ["mcp-46-path", "path", "http://127.0.0.1:1/projects/x?view=projects", "nothing is listening at http://127.0.0.1:1/projects/x?…"]
