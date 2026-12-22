@@ -16,6 +16,13 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
+const headFile = "HEAD"
+
+var gitFolderParts = []string{
+	"HEAD/", "FETCH_HEAD/", "ORIG_HEAD/", "MERGE_HEAD/", "COMMIT_EDITMSG/", "config/", "config.worktree/", "description/", "index/", "packed-refs/", "shallow/",
+	"branches/", "hooks/", "info/", "lfs/", "logs/", "modules/", "objects/", "refs/", "reftable/", "worktrees/",
+}
+
 func (r *Repo) dropNested(ctx context.Context, g *git) error {
 	if !r.indexRead {
 		if _, err := r.withoutNested(filepath.Join(g.gitDir, "index")); err != nil {
@@ -52,6 +59,20 @@ func (r *Repo) withoutNested(index string) (snapshotIndex, error) {
 	}
 	idx.entries, r.indexRead = files, true
 	return idx, nil
+}
+
+func (p *project) isGitFolder(folder string) (bool, error) {
+	inside := strings.TrimPrefix(folder, rootFolder)
+	head, err := p.look(inside + headFile)
+	if err != nil || head.kind == folderMissing || head.kind == folderHidden {
+		return false, err
+	}
+	for _, part := range []string{"objects/", "refs/"} {
+		if state, err := p.look(inside + part); err != nil || state.kind != folderReal {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func quarantineHolders(entries []indexEntry, prefix string) []string {

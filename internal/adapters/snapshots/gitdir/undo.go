@@ -207,20 +207,20 @@ func (w *undoWork) inRepository(p *project, name string) (bool, error) {
 		return true, nil
 	}
 	for folder := range foldersAbove(name) {
-		if folder == rootFolder {
+		if state, err := p.look(folder); err != nil || state.kind != folderReal {
+			return false, err
+		}
+		if folder != rootFolder {
+			if state, err := p.look(folder + gitFolder); err != nil {
+				return false, err
+			} else if state.kind == folderReal || state.kind == folderReplaced {
+				return true, nil
+			}
+		} else if !insideAny(gitFolderParts, name) {
 			continue
 		}
-		if state, err := p.look(folder); err != nil {
-			return false, err
-		} else if state.kind != folderReal {
-			return false, nil
-		}
-		state, err := p.look(folder + gitFolder)
-		if err != nil {
-			return false, err
-		}
-		if state.kind == folderReal || state.kind == folderReplaced {
-			return true, nil
+		if is, err := p.isGitFolder(folder); err != nil || is {
+			return is, err
 		}
 	}
 	return false, nil
