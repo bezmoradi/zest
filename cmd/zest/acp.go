@@ -322,6 +322,7 @@ func (h *acpHost) shellFor(ctx context.Context, root string) (shell, error) {
 		if !busy {
 			return h.startShell(ctx, root, started)
 		}
+		h.logger.Info(ctx, "acp session waits for the request that starts its folder")
 		select {
 		case <-started:
 		case <-ctx.Done():

@@ -52,6 +52,8 @@ type step struct {
 	Signal   string            `json:"signal,omitzero"`
 	Stop     bool              `json:"stop_reading,omitzero"`
 	Exists   string            `json:"exists,omitzero"`
+	Holds    string            `json:"holds,omitzero"`
+	Times    int               `json:"times,omitzero"`
 	Create   string            `json:"create,omitzero"`
 }
 
@@ -288,7 +290,7 @@ func (c *client) play(s step, rep *report) error {
 		time.Sleep(time.Duration(s.SleepMS) * time.Millisecond)
 		return nil
 	case s.Exists != "":
-		return awaitFile(s.Exists, s.within())
+		return awaitFile(s.Exists, s.Holds, max(s.Times, 1), s.within())
 	case s.Create != "":
 		if err := os.WriteFile(s.Create, nil, 0o600); err != nil {
 			return fmt.Errorf("create: %w", err)
@@ -314,18 +316,19 @@ func (s step) within() time.Duration {
 	return defaultWithin
 }
 
-func awaitFile(path string, within time.Duration) error {
+func awaitFile(path, text string, times int, within time.Duration) error {
 	deadline := time.Now().Add(within)
 	for {
-		_, err := os.Stat(path)
-		if err == nil {
+		data, err := os.ReadFile(path)
+		switch {
+		case err == nil && strings.Count(string(data), text) >= times:
 			return nil
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
 			return fmt.Errorf("exists: %w", err)
-		}
-		if !time.Now().Before(deadline) {
+		case !time.Now().Before(deadline) && err != nil:
 			return fmt.Errorf("exists: %s didn't appear within %s", filepath.Base(path), within)
+		case !time.Now().Before(deadline):
+			return fmt.Errorf("exists: %s didn't hold %q %d times within %s", filepath.Base(path), text, times, within)
 		}
 		time.Sleep(filePoll)
 	}
