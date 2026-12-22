@@ -100,7 +100,7 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 
 func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	if !session.ValidSessionID(id) {
-		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
+		return usageError{fmt.Sprintf("%s is not a valid session ID", quoted(newSanitizer(), id))}
 	}
 	cfg, err := load()
 	if err != nil {
@@ -154,4 +154,8 @@ func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg
 	}
 	_, err = fmt.Fprintf(stdout, what, id)
 	return err
+}
+
+func quoted(sanitizer contracts.Sanitizer, text string) string {
+	return `"` + sanitizer.RevealLine(text) + `"`
 }

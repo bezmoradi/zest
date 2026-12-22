@@ -599,7 +599,7 @@ func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag str
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
 	if !session.ValidSessionID(id) {
-		return tui.Session{}, fmt.Errorf("%q is %w", s.sanitizer.Reveal(id), session.ErrInvalidID)
+		return tui.Session{}, fmt.Errorf("%s is %w", quoted(s.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := s.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(s.isolateOptions, s.cfg)})
 	if err != nil {

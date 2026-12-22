@@ -291,7 +291,7 @@ func (h *acpHost) Transcript(id string) (session.Loaded, error) {
 
 func (h *acpHost) Delete(id string) error {
 	if !session.ValidSessionID(id) {
-		return fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+		return fmt.Errorf("%s is %w", quoted(h.sanitizer, id), session.ErrInvalidID)
 	}
 	if err := h.store.Remove(id); err != nil {
 		return err
@@ -442,7 +442,7 @@ func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, e
 	servers := mcpServers(h.cfg)
 	for _, s := range fromEditor {
 		if !configs.ValidMCPServerName(s.Name) {
-			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %q must be 1 to 32 letters, digits or hyphens", h.sanitizer.Reveal(s.Name))}
+			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %s must be 1 to 32 letters, digits or hyphens", quoted(h.sanitizer, s.Name))}
 		}
 		if slices.ContainsFunc(h.cfg.MCPServers, func(c configs.MCPServer) bool { return c.Name == s.Name }) {
 			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q is already in the user's config; give the editor's server another name", s.Name)}
@@ -455,7 +455,7 @@ func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, e
 		}
 		for _, e := range s.Env {
 			if strings.ContainsAny(e.Name, "=\x00") {
-				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %q isn't an environment variable name", s.Name, h.sanitizer.Reveal(e.Name))}
+				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %s isn't an environment variable name", s.Name, quoted(h.sanitizer, e.Name))}
 			}
 			server.Env = append(server.Env, e.Name+"="+e.Value)
 		}
@@ -493,7 +493,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 
 func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.Session, error) {
 	if !session.ValidSessionID(id) {
-		return acp.Session{}, fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+		return acp.Session{}, fmt.Errorf("%s is %w", quoted(h.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := h.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(h.iso, h.cfg)})
 	if err != nil {
