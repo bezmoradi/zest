@@ -2802,3 +2802,79 @@ tables:
       - ["ak-28-early-answer", "early", "1b5b3230307e611b5b3230317e7f79", "use yarn"]
       - ["ak-28-other-letter", "other", "68", "huse yarn"]
       - ["ak-28-begun", "begun", "796f", "youse yarn"]
+
+  - id: ak-29-blank-paste
+    name: "line breaks or spaces alone, pasted at a prompt, show no your text: row and stay out of the input, and Enter in the same write answers nothing; the prompt then takes its own answers"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak29-${run.id}-${row.key}" } } } }
+            - { anthropic: { text: "Denied for ${run.id}-${row.key}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}-${row.key}", "80", "24", "ak29-${run.id}-${row.key}", "Make a marker for ${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+      - id: blank
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "s-${run.id}-${row.key}", "${row.keys}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-text
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:", "Enter send it"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "ak29-${run.id}-${row.key}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: deny
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}-${row.key}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["denied", "Denied for", "cursor-row=› Ask Zest to do something\n"] }
+      - id: never-ran
+        do: files.read
+        with: { root: project, path: "ak29-${run.id}-${row.key}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+    columns: [case, key, keys]
+    rows:
+      - ["ak-29-breaks", "breaks", "1b5b3230307e0a0a1b5b3230317e0d"]
+      - ["ak-29-spaces", "spaces", "1b5b3230307e2020201b5b3230317e0d"]
+      - ["ak-29-held-y", "heldy", "791b5b3230307e0a0a1b5b3230317e"]
+      - ["ak-29-many", "many", "1b5b3230307e0a0a0a0a0a0a0a0a1b5b3230317e0d"]
