@@ -16,9 +16,15 @@ const (
 	standardIn   = "0"
 	bytesPerStep = 8
 	trapsPerStep = 32
+
+	echoFlags     = "neE"
+	maxShownInput = 4096
 )
 
-var folderChanges = []string{"cd", "pushd", "popd"}
+var (
+	folderChanges = []string{"cd", "pushd", "popd"}
+	printers      = []string{"echo", "printf"}
+)
 
 type visit struct {
 	text  string
@@ -282,6 +288,7 @@ func (w *walker) inline(text *syntax.Word) domain.Origin {
 	out := domain.Origin{Kind: domain.InputShown}
 	if text != nil {
 		out.Kind = max(out.Kind, w.origin(text).Kind)
+		out.Text = shownInput(w.value(text))
 	}
 	return out
 }
@@ -518,27 +525,47 @@ func stages(b *syntax.BinaryCmd) []*syntax.Stmt {
 }
 
 func (w *walker) piped(stage *syntax.Stmt, stdin domain.Origin) domain.Origin {
-	if w.copiesInline(stage) {
-		return domain.Origin{Kind: domain.InputShown}
+	if input, ok := w.copiesInline(stage); ok {
+		return input
 	}
-	return domain.Origin{Kind: domain.InputHidden}.Or(stdin).Or(w.origin(stage))
+	return domain.Origin{Kind: domain.InputHidden, Text: w.printedText(stage)}.Or(stdin).Or(w.origin(stage))
 }
 
-func (w *walker) copiesInline(stage *syntax.Stmt) bool {
+func (w *walker) printedText(stage *syntax.Stmt) string {
 	call, ok := stage.Cmd.(*syntax.CallExpr)
-	if !ok || len(call.Assigns) > 0 || len(stage.Redirs) != 1 {
-		return false
+	if !ok || len(call.Args) < 2 {
+		return ""
 	}
 	words := w.words(call)
-	if len(w.bodiesOf("cat")) > 0 {
-		return false
+	if !slices.Contains(printers, words[0]) || slices.ContainsFunc(words, domain.Unread) {
+		return ""
 	}
+	words = words[1:]
+	if words[0] == "--" || strings.HasPrefix(words[0], "-") && strings.Trim(words[0][1:], echoFlags) == "" {
+		words = words[1:]
+	}
+	return shownInput(strings.ReplaceAll(strings.Join(words, " "), `\n`, "\n"))
+}
+
+func shownInput(text string) string {
+	if domain.Unread(text) || len(text) > maxShownInput {
+		return ""
+	}
+	return text
+}
+
+func (w *walker) copiesInline(stage *syntax.Stmt) (domain.Origin, bool) {
+	call, ok := stage.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) > 0 || len(stage.Redirs) != 1 || len(w.bodiesOf("cat")) > 0 {
+		return domain.Origin{}, false
+	}
+	words := w.words(call)
 	if len(words) == 0 || words[0] != "cat" || len(words) > 2 || len(words) == 2 && words[1] != "-" {
-		return false
+		return domain.Origin{}, false
 	}
 	r := stage.Redirs[0]
 	input, redirects := w.redirected(r, domain.Origin{})
-	return redirects && r.N == nil && input.Kind == domain.InputShown
+	return input, redirects && r.N == nil && input.Kind == domain.InputShown
 }
 
 func (w *walker) assign(a *syntax.Assign) {

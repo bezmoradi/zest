@@ -26,6 +26,7 @@ const (
 type Origin struct {
 	Kind Input
 	By   string
+	Text string
 }
 
 type Context struct {

@@ -217,11 +217,9 @@ func (s Spot) commandHold(name string, call Call) string {
 	case name == "git":
 		return s.gitHold(args, call)
 	case name == "gh":
-		if at := slices.Index(args, "release"); at >= 0 && slices.Contains(args[at+1:], "create") {
-			return HoldOn(HoldPublish, shown(words))
-		}
+		return releaseHold(call)
 	case publishers[name] != nil:
-		return publishHold(name, words)
+		return publishHold(name, call)
 	case strings.HasPrefix(name, "mkfs"):
 		return HoldOn(HoldDisk, shown(words))
 	case name == "dd":
@@ -381,7 +379,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 	written := args
 	addsWords := call.Args.Kind != InputNone && len(call.Replaced) == 0
 	if addsWords {
-		args = append(slices.Clone(args), AddedWord(foundPath), AddedWord(foundPath))
+		args = append(slices.Clone(args), AddedWord(foundPath), AddedWord(foundPath), AddedWord(foundPath))
 	}
 	unread := func(word string) string {
 		if added(word) && addsWords {
@@ -526,9 +524,26 @@ func shortFlag(arg string, flag rune) bool {
 	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg[1:], flag)
 }
 
-func publishHold(name string, words []string) string {
+func (c Call) feeds(ops []string) bool {
+	return c.Args.Kind != InputNone && (len(ops) == 0 || added(ops[0]))
+}
+
+func releaseHold(call Call) string {
+	ops := operands(call.Words[1:])
+	at := slices.Index(ops, "release") + 1
+	switch {
+	case call.feeds(ops), at > 0 && call.feeds(ops[at:]):
+		return HoldOn(HoldUnreadCommand, shown(call.Words))
+	case at > 0 && slices.Contains(ops[at:], "create"):
+		return HoldOn(HoldPublish, shown(call.Words))
+	}
+	return ""
+}
+
+func publishHold(name string, call Call) string {
+	words := call.Words
 	ops := operands(words[1:])
-	if len(ops) > 0 && Unread(ops[0]) {
+	if call.feeds(ops) || len(ops) > 0 && Unread(ops[0]) {
 		return HoldOn(HoldUnreadCommand, shown(words))
 	}
 	if slices.ContainsFunc(ops, func(a string) bool { return slices.Contains(publishers[name], a) }) {

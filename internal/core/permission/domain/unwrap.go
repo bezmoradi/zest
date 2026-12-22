@@ -19,7 +19,11 @@ type Script struct {
 	Unread  bool
 }
 
-const lastStageOption = "lastpipe"
+const (
+	lastStageOption = "lastpipe"
+	xargsProgram    = "xargs"
+	shownPerStep    = 8
+)
 
 type wrapper struct {
 	options
@@ -30,6 +34,7 @@ type wrapper struct {
 }
 
 var (
+	inputQuotes     = strings.NewReplacer(`"`, "", "'", "", `\`, "")
 	exitSignals     = []string{"EXIT", "SIGEXIT", "0"}
 	trapOptions     = []string{"errtrace", "extdebug", "functrace"}
 	shellSettings   = []string{"BASHOPTS", "SHELLOPTS"}
@@ -190,6 +195,29 @@ func (c Call) replaces(text string) Call {
 	return c
 }
 
+func (c Call) withInputWords() Call {
+	text := inputQuotes.Replace(c.Args.Text)
+	words := slices.Clone(c.Words)
+	if len(c.Replaced) == 0 {
+		words = append(words, strings.Fields(text)...)
+	}
+	for _, replaced := range c.Replaced {
+		var out []string
+		for _, word := range words {
+			if !strings.Contains(word, replaced) {
+				out = append(out, word)
+				continue
+			}
+			for line := range strings.Lines(text) {
+				out = append(out, strings.ReplaceAll(word, replaced, strings.TrimSpace(line)))
+			}
+		}
+		words = out
+	}
+	c.Words, c.Replaced, c.Args = words, nil, Origin{}
+	return c
+}
+
 func (c Call) marked(effort *Effort) Call {
 	if len(c.Replaced) == 0 || !effort.Spend(len(c.Words)*len(c.Replaced)) {
 		return c
@@ -240,8 +268,9 @@ func (u *unwrapper) command(call Call, start int) {
 		if !ok {
 			return
 		}
-		if name == "xargs" {
-			inner.Args, inner.Stdin = call.Stdin.Or(Origin{Kind: InputHidden}), Origin{}
+		if name == xargsProgram {
+			inner.Args, inner.Stdin = call.Stdin, Origin{}
+			inner.Args.Kind = max(inner.Args.Kind, InputHidden)
 		}
 		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
 	}
@@ -351,6 +380,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	open := i+w.operands >= len(words) && w.verb == ""
 	u.open = u.open || open
 	u.command(call.from(i+w.operands), start+i+w.operands)
+	if name == xargsProgram && !open && call.Args.Text != "" && u.effort.Spend(1+len(call.Args.Text)/shownPerStep) {
+		u.command(call.from(i).withInputWords(), start+i)
+	}
 	return open
 }
 
