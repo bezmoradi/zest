@@ -2210,7 +2210,7 @@ scenarios:
           excludes: { $.stdout_text: ["› 一", "› 二"] }
 
   - id: scr-034-paste-end-marker
-    name: a paste that holds the bracketed-paste end marker followed by a Enter and y doesn't answer an open approval, since keys are ignored for 400 ms after a paste while an approval is open; in the input box a Enter within 400 ms after a paste adds a new line instead of sending
+    name: "a paste that holds the bracketed-paste end marker followed by a Enter and y doesn't answer an open approval: all of it shows there as your text, and n answers after Esc; in the input box a Enter within 400 ms after a paste adds a new line instead of sending"
     steps:
       - id: answer
         do: anthropic.respond
@@ -2249,8 +2249,20 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exists: false }
+      - id: shown-as-text
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "┃ your text: …y\n┃ Enter send it · Esc back to answers\n"] }
+      - id: back-to-answers
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: deny
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: denied
@@ -2259,7 +2271,18 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["denied", "Denied after the paste for ${run.id}"] }
+          contains: { $.stdout_text: ["denied", "Denied after the paste for ${run.id}", "› x\n  y"] }
+      - id: clear-input
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
       - id: paste-at-input
         do: zest.run
         wait: 1s

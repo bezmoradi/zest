@@ -369,17 +369,14 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if time.Since(a.quiet) < keyGuard {
 		a.quiet = time.Now()
 		switch {
-		case a.pasteTail:
-			return nil
 		case printable(k) && m.input.Value() == "" && a.stray == "":
 			a.stray = k.Text
 			return nil
 		case printable(k):
-			return m.takeText(k.Text)
+			return m.takeTyped(k.Text)
 		}
 		return nil
 	}
-	a.pasteTail = false
 	if stroke == "enter" && time.Since(a.viewed) < keyGuard {
 		a.viewed = time.Now()
 		return nil
@@ -598,6 +595,9 @@ func (m *model) closeApproval() {
 }
 
 func (m *model) suspend() tea.Cmd {
+	if m.approval != nil {
+		m.approval.held = nil
+	}
 	if err := m.cfg.JobControl(); err != nil {
 		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
 		return nil

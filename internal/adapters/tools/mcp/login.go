@@ -15,6 +15,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 const (
@@ -32,6 +34,7 @@ type SignInConfig struct {
 	ClientSecret string
 	Show         func(address string) error
 	Version      string
+	Sanitizer    contracts.Sanitizer
 }
 
 type SignInResult struct {
@@ -82,8 +85,11 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 	}()
 
-	client := newHTTPClient()
+	private := newPrivate(cfg.Server, cfg.Sanitizer)
+	private.add(credential, cfg.ClientSecret)
+	client := &http.Client{Transport: askOnceTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}}
 	var saved *newSignIn
+	var resource string
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
@@ -92,11 +98,21 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			if problem := addressProblem(args.URL); problem != "" {
 				return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 			}
+			asked, err := url.Parse(args.URL)
+			if err != nil {
+				return nil, fmt.Errorf("reading the server's sign-in address: %w", err)
+			}
+			mu.Lock()
+			resource = asked.Query().Get("resource")
+			mu.Unlock()
 			if err := cfg.Show(args.URL); err != nil {
 				return nil, err
 			}
 			select {
 			case answer := <-answers:
+				if answer.result != nil {
+					private.add(credential, answer.result.Code)
+				}
 				mu.Lock()
 				pages = append(pages, answer.page)
 				mu.Unlock()
@@ -108,27 +124,25 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			}
 		},
 		NewTokenSource: func(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
-			creds := Credentials{
-				URL:          cfg.Server.URL,
-				ClientID:     oc.ClientID,
-				ClientSecret: oc.ClientSecret,
-				TokenURL:     oc.Endpoint.TokenURL,
-				AuthStyle:    oc.Endpoint.AuthStyle,
-				Scopes:       oc.Scopes,
-				Token:        tok,
-			}
-			source := &newSignIn{
-				server: cfg.Server.Name,
-				base:   oc.TokenSource(ctx, tok),
-				save: func(tok *oauth2.Token) error {
-					creds.Token = tok
-					return cfg.Tokens.Save(cfg.Server.Name, creds)
-				},
-			}
 			mu.Lock()
-			saved = source
-			mu.Unlock()
-			return source, nil
+			defer mu.Unlock()
+			saved = &newSignIn{
+				server: cfg.Server.Name,
+				ctx:    ctx,
+				tokens: cfg.Tokens,
+				current: Credentials{
+					URL:          cfg.Server.URL,
+					ClientID:     oc.ClientID,
+					ClientSecret: oc.ClientSecret,
+					TokenURL:     oc.Endpoint.TokenURL,
+					Resource:     resource,
+					AuthStyle:    oc.Endpoint.AuthStyle,
+					Scopes:       oc.Scopes,
+					Token:        tok,
+				},
+				private: private,
+			}
+			return saved, nil
 		},
 	}
 	if cfg.Server.ClientID != "" {
@@ -150,15 +164,15 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	if err != nil {
 		return SignInResult{}, fmt.Errorf("setting up the sign-in: %w", err)
 	}
-	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: handler, DisableStandaloneSSE: true}
+	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: signInHandler{AuthorizationCodeHandler: handler, client: client}, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, private: private})
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
 	if err := errors.Join(listErr, closeErr); err != nil {
-		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, plainError{err: err, private: private})
 	}
 	mu.Lock()
 	source := saved

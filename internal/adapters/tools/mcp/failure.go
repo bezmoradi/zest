@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -11,18 +12,35 @@ import (
 	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/oauth2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const rejectedByTransport = -32005
+const (
+	rejectedByTransport = -32005
+	redirectRefused     = "redirect not followed: "
+	afterRejection      = "rejected by transport: "
+)
 
 func requestFailure(err error, address string) (*url.Error, bool) {
+	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
+		return nil, false
+	}
 	post, ok := errors.AsType[*url.Error](err)
-	if !ok || address == "" || post.URL != address {
+	if !ok || address == "" || post.URL != sentURL(address) {
 		return nil, false
 	}
 	return post, true
+}
+
+func sentURL(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return address
+	}
+	return u.String()
 }
 
 func unreachable(post *url.Error) bool {
@@ -34,40 +52,29 @@ func unreachable(post *url.Error) bool {
 	return dns
 }
 
-type shownError struct {
+type tracedError struct {
 	err     error
-	address string
+	private *private
 }
 
-func (e shownError) Error() string {
-	text := e.err.Error()
-	addresses := []string{e.address}
-	if sent, ok := errors.AsType[*url.Error](e.err); ok {
-		addresses = append(addresses, sent.URL)
+func (e tracedError) Error() string {
+	if refused, ok := tokenRefusal(e.err, e.private); ok {
+		return refused
 	}
-	for _, address := range addresses {
-		if address != "" {
-			text = strings.ReplaceAll(text, address, conversation.ShownURL(address))
-		}
-	}
-	return text
+	return e.private.hideAll(e.err.Error())
 }
 
-func (e shownError) Unwrap() error {
+func (e tracedError) Unwrap() error {
 	return e.err
 }
 
 type plainError struct {
 	err     error
-	address string
+	private *private
 }
 
 func (e plainError) Error() string {
-	address := e.address
-	if sent, ok := errors.AsType[*url.Error](e.err); ok {
-		address = sent.URL
-	}
-	return plain(e.err, address)
+	return plain(e.err, e.private)
 }
 
 func (e plainError) Unwrap() error {
@@ -91,30 +98,71 @@ func proxyFailure(post *url.Error) (string, bool) {
 	return op.Err.Error(), true
 }
 
-func plain(err error, address string) string {
-	if post, ok := requestFailure(err, address); ok {
-		shown := conversation.ShownURL(address)
-		if problem, viaProxy := proxyFailure(post); viaProxy {
-			return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, problem)
-		}
-		switch {
-		case errors.Is(post, syscall.ECONNREFUSED):
-			return "nothing is listening at " + shown
-		case unreachable(post):
-			if dns, isDNS := errors.AsType[*net.DNSError](post); isDNS {
-				return fmt.Sprintf("the host %s wasn't found", dns.Name)
-			}
-			return "Zest couldn't connect to " + shown
-		}
-		return fmt.Sprintf("the request to %s failed: %v", shown, post.Err)
+func plain(err error, private *private) string {
+	if refused, ok := tokenRefusal(err, private); ok {
+		return refused
+	}
+	if foreign, ok := errors.AsType[*foreignAnswerError](err); ok {
+		return foreign.Error()
+	}
+	post, sent := errors.AsType[*url.Error](err)
+	if sent && strings.HasPrefix(post.Err.Error(), redirectRefused) {
+		return fmt.Sprintf("it redirects to %s, which Zest doesn't follow; if you trust that address, set the server's url to it", private.hideAll(conversation.ShownURL(post.URL)))
+	}
+	if sent {
+		return requestProblem(post, private)
 	}
 	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && wire.Code != rejectedByTransport {
-		return wire.Message
+		return private.hideAll(wire.Message)
 	}
 	if code, ok := answeredStatus(err); ok {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))
 	}
-	return shownError{err: err, address: address}.Error()
+	if closed(err) {
+		return "it closed the connection"
+	}
+	text := err.Error()
+	if _, reason, ok := strings.Cut(text, afterRejection); ok {
+		text = reason
+	}
+	return private.hideAll(text)
+}
+
+func closed(err error) bool {
+	return errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, io.EOF)
+}
+
+func requestProblem(post *url.Error, private *private) string {
+	shown := private.hideAll(conversation.ShownURL(post.URL))
+	if problem, viaProxy := proxyFailure(post); viaProxy {
+		return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, problem)
+	}
+	switch {
+	case errors.Is(post, syscall.ECONNREFUSED):
+		return "nothing is listening at " + shown
+	case unreachable(post):
+		if dns, isDNS := errors.AsType[*net.DNSError](post); isDNS {
+			return fmt.Sprintf("the host %s wasn't found", private.hideAll(dns.Name))
+		}
+		return "Zest couldn't connect to " + shown
+	}
+	return fmt.Sprintf("the request to %s failed: %s", shown, private.hideAll(post.Err.Error()))
+}
+
+func tokenRefusal(err error, private *private) (string, bool) {
+	refused, ok := errors.AsType[*oauth2.RetrieveError](err)
+	if !ok {
+		return "", false
+	}
+	text := "the server refused the token request"
+	if refused.Response != nil {
+		text = fmt.Sprintf("the token request was answered HTTP %d %s", refused.Response.StatusCode, http.StatusText(refused.Response.StatusCode))
+	}
+	said := strings.TrimSpace(refused.ErrorCode + " " + refused.ErrorDescription)
+	if said != "" {
+		text += ": " + private.hideAll(said)
+	}
+	return text, true
 }
 
 func answeredStatus(err error) (int, bool) {

@@ -140,6 +140,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	brokenPipes := make(chan os.Signal, 1)
 	signal.Notify(brokenPipes, syscall.SIGPIPE)
 	defer signal.Stop(brokenPipes)
+	if err := checkProxyOfEveryRequest(); err != nil {
+		return exitWith(agentdomain.ExitError, stderr, err.Error())
+	}
 	if err := saveTerminal(stdin, stdout); err != nil {
 		return exitWith(agentdomain.ExitError, stderr, err.Error())
 	}

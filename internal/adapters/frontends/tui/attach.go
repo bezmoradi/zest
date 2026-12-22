@@ -41,15 +41,18 @@ func (m *model) readClipboard() tea.Cmd {
 	}
 }
 
-func (m *model) onClipboard(msg clipboardMsg) {
+func (m *model) onClipboard(msg clipboardMsg) tea.Cmd {
 	if m.quitting {
-		return
+		return nil
 	}
 	if msg.err != nil {
 		m.commitWarning(m.sanitize(msg.err.Error()))
-		return
+		return nil
 	}
+	texted := m.textAtPrompt()
 	m.insertImages([]conversation.Prepared{msg.prepared})
+	m.markApprovalSeen()
+	return texted
 }
 
 func (m *model) dropImages(content string) bool {

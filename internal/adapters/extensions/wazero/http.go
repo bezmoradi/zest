@@ -41,10 +41,12 @@ type hostRefused struct{ host string }
 
 func (e *hostRefused) Error() string { return "the host " + e.host + " isn't granted" }
 
-func newHTTPTransport() *http.Transport {
+type ProxyFunc func(*http.Request) (*url.URL, error)
+
+func newHTTPTransport(proxy ProxyFunc) *http.Transport {
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: dialTimeout}
 	return &http.Transport{
-		Proxy:                  http.ProxyFromEnvironment,
+		Proxy:                  proxy,
 		DialContext:            dialer.DialContext,
 		ForceAttemptHTTP2:      true,
 		MaxIdleConns:           maxIdleConns,

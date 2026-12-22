@@ -821,8 +821,9 @@ scenarios:
         with: { after: "${mark}", text_contains: "Answer for ${run.id}" }
         expect: { equal: { $.count: 2 } }
 
+tables:
   - id: err-13-malformed-proxy
-    name: "a proxy address Zest can't read stops it with exit 2 naming the variable and not its value, which can hold a password, instead of the request going out without the proxy"
+    name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
     steps:
       - id: state
         do: zest.run
@@ -831,11 +832,11 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/err13-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "err13-${run.id}/config.toml" }
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
       - id: answer
         do: anthropic.respond
@@ -848,12 +849,98 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: openai-home, args: ["zest", "--print", "Go around for ${run.id}"], env: { ZEST_HOME: "${state}/err13-${run.id}", TESTED_HTTPS_PROXY: "http://user:secret-${run.id}@127.0.0.1:%zz" } }
+        with: { command: openai-home, args: ["zest", "--print", "Go around for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: HTTPS_PROXY isn't a proxy address Zest can read" }
-          excludes: { $.stderr_text: "secret-${run.id}" }
+          contains: { $.stderr_text: "zest: HTTPS_PROXY ${row.problem}, so nothing was sent; set it to an http, https, socks5 or socks5h address" }
+          excludes: { $.stderr_text: "secret" }
       - id: not-sent
         do: anthropic.received
-        with: { after: "${mark}", text_contains: "Go around for ${run.id}" }
+        with: { after: "${mark}", text_contains: "Go around for ${run.id}-${row.key}" }
         expect: { equal: { $.count: 0 } }
+    columns: [case, key, proxy, problem]
+    rows:
+      - ["err-13-escape", "escape", "http://user:secret@127.0.0.1:%zz", "isn't a proxy address Zest can read"]
+      - ["err-13-hash", "hash", "http://user:12#secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-slash", "slash", "http://user:12/secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-scheme", "scheme", "ftp://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-socks4", "socks4", "socks4://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-port", "port", "http://user:secret@127.0.0.1:99999", "isn't a proxy address Zest can read"]
+      - ["err-13-host", "host", "http://user:secret@:3128", "isn't a proxy address Zest can read"]
+
+  - id: err-14-malformed-proxy-commands
+    name: "every command that sends a request stops with exit 2 on a proxy address Zest can't use, before it sends anything"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "http://user:secret@127.0.0.1:%zz" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: HTTPS_PROXY isn't a proxy address Zest can read, so nothing was sent;" }
+          excludes: { $.stderr_text: ["secret", "mcp-gone"] }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, first, second]
+    rows:
+      - ["err-14-config-check", "check", "config", "check"]
+      - ["err-14-mcp-list", "list", "mcp", "list"]
+      - ["err-14-update", "update", "update", "--config=none.toml"]
+      - ["err-14-acp", "acp", "acp", "--config=none.toml"]
+
+  - id: err-15-unused-or-valid-proxy
+    name: "a proxy address Zest can use is used for an https address, here a remote MCP server's, with a user name and password, a slash at its end, no scheme, an IPv6 host or socks5, and a broken https_proxy doesn't matter while HTTPS_PROXY is set, since only HTTPS_PROXY is used then"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 400, text: "Refused for ${run.id}-${row.key}." }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Go through for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}", TESTED_LOWERCASE_PROXY: "${row.lower}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["Zest couldn't reach https://mcp-gone.invalid/mcp through the proxy the environment names: nothing is listening there", "400"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Go through for ${run.id}-${row.key}" }
+        expect: { equal: { $.count: 1 } }
+    columns: [case, key, proxy, lower]
+    rows:
+      - ["err-15-lowercase", "lowercase", "http://127.0.0.1:9", "http://user:secret@127.0.0.1:%zz"]
+      - ["err-15-password", "password", "http://user:secret@127.0.0.1:9/", ""]
+      - ["err-15-bare", "bare", "127.0.0.1:9", ""]
+      - ["err-15-ipv6", "ipv6", "http://[::1]:9", ""]
+      - ["err-15-socks", "socks", "socks5h://127.0.0.1:9", ""]

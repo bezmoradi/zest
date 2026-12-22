@@ -3,9 +3,12 @@ package tui
 import (
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -79,7 +82,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		a.held = nil
 		switch before := held.Keystroke(); {
 		case before == "space" && !a.scrollsBy(before), before != stroke && before != "space", before == stroke && !a.repeats(stroke):
-			return m.takeText(held.Text + k.Text)
+			return m.takeTyped(held.Text + k.Text)
 		case before == stroke && !a.scrollsBy(stroke):
 			repeated = m.promptAction(stroke)
 		}
@@ -87,7 +90,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	pause := letterPause
 	switch {
 	case utf8.RuneCountInString(k.Text) > 1:
-		return m.takeText(k.Text)
+		return m.takeTyped(k.Text)
 	case a.scrollsBy(stroke):
 		m.scrollKey(stroke)
 	case !a.answers(stroke):
@@ -225,6 +228,15 @@ func (m *model) answerHeld() tea.Cmd {
 	return m.promptAction(stroke)
 }
 
+func (m *model) takeTyped(text string) tea.Cmd {
+	if a := m.approval; strings.TrimSpace(m.input.Value()+a.stray+text) == "" {
+		a.stray = ""
+		m.dropBlankText()
+		return nil
+	}
+	return m.takeText(text)
+}
+
 func (m *model) takeText(text string) tea.Cmd {
 	a := m.approval
 	if !a.texting {
@@ -239,9 +251,64 @@ func (m *model) takeText(text string) tea.Cmd {
 	return cmd
 }
 
+func (m *model) textAtPrompt() tea.Cmd {
+	a := m.approval
+	if a == nil || a.texting {
+		return nil
+	}
+	typed := ""
+	if a.held != nil {
+		typed = a.held.Text
+		a.held = nil
+	}
+	if a.mayAnswer(typed) {
+		typed = ""
+	}
+	if a.mayAnswer(a.stray) {
+		a.stray = ""
+	}
+	return m.takeText(typed)
+}
+
+func (a *pendingApproval) mayAnswer(typed string) bool {
+	stroke := strings.ToLower(typed)
+	if stroke == " " {
+		stroke = "space"
+	}
+	return a.answers(stroke) || a.scrollsBy(stroke)
+}
+
+func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {
+	if m.pasteAnswer(msg.Content) {
+		return nil
+	}
+	if strings.TrimSpace(m.input.Value()+msg.Content) == "" {
+		m.approval.held = nil
+		m.dropBlankText()
+		return nil
+	}
+	texted := m.textAtPrompt()
+	pasted := m.takePaste(msg)
+	m.dropBlankText()
+	m.markApprovalSeen()
+	return tea.Batch(texted, pasted)
+}
+
+func (m *model) pasteAnswer(pasted string) bool {
+	a := m.approval
+	text := strings.TrimRight(pasted, "\r\n")
+	if text == "" || !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxDoorAnswerBytes {
+		return false
+	}
+	a.typed += text
+	a.viewed = time.Now()
+	m.markApprovalSeen()
+	return true
+}
+
 func (m *model) withdrawPrompt() {
 	unread := m.approval.stray
-	if held := m.approval.held; held != nil {
+	if held := m.approval.held; held != nil && !m.approval.scrollsBy(held.Keystroke()) {
 		unread += held.Text
 	}
 	m.closeApproval()
@@ -298,10 +365,28 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	if !m.deletesChip(stroke) {
 		cmd = m.editInput(k)
 	}
-	if m.input.Value() == "" {
+	m.dropBlankText()
+	return cmd
+}
+
+func (m *model) dropBlankText() {
+	if strings.TrimSpace(m.input.Value()) == "" {
+		m.input.Reset()
 		m.backToAnswers()
 	}
-	return cmd
+}
+
+func (m *model) lastLine(width int) string {
+	text := strings.TrimSpace(m.input.Value())
+	above := strings.LastIndex(text, "\n")
+	line := m.prose(text[above+1:])
+	if above >= 0 {
+		line = ellipsis + line
+	}
+	if over := cellWidth(line) - width; over > 0 {
+		line = cellTruncateLeft(line, over+1, ellipsis)
+	}
+	return line
 }
 
 func (m *model) textRows(inner int) []string {
@@ -309,12 +394,8 @@ func (m *model) textRows(inner int) []string {
 	th := m.th
 	var rows []string
 	if a.texting || a.draft {
-		value := m.input.Value()
-		last := m.prose(value[strings.LastIndex(value, "\n")+1:])
 		const lead = "your text: "
-		if over := cellWidth(lead) + cellWidth(last) - inner; over > 0 {
-			last = cellTruncateLeft(last, over+1, ellipsis)
-		}
+		last := m.lastLine(inner - cellWidth(lead))
 		rows = append(rows, fit(spans(span{lead, th.muted}, span{last, th.plain}), inner))
 	}
 	if a.sent {
