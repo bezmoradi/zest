@@ -32,20 +32,26 @@ func ServerOf(u *url.URL) Server {
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
 func ShownURL(raw string) string {
-	scheme, rest, whole := strings.Cut(raw, "://")
-	if !whole {
-		scheme, rest = "", raw
-	} else {
+	address, query, mark := raw, "", ""
+	if at := strings.IndexAny(raw, "?#"); at >= 0 {
+		address, mark, query = raw[:at], raw[at:at+1], raw[at+1:]
+	}
+	scheme, rest, whole := strings.Cut(address, "://")
+	if whole && !strings.ContainsAny(scheme, "@/:") {
 		scheme += "://"
+	} else {
+		scheme, rest = "", address
 	}
-	hidden := ""
+	if strings.Contains(query, "@") {
+		return scheme + "…"
+	}
 	if at := strings.LastIndex(rest, "@"); at >= 0 {
-		rest, hidden = rest[at:], "…"
+		rest = "…" + rest[at:]
 	}
-	if at := strings.IndexAny(rest, "?#"); at >= 0 {
-		rest = rest[:at+1] + "…"
+	if mark != "" {
+		mark += "…"
 	}
-	return scheme + hidden + rest
+	return scheme + rest + mark
 }
 
 func UnreadableURL(raw string) string {
