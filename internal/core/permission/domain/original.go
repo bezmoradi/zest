@@ -11,13 +11,13 @@ const (
 	HoldReadOriginal = autopilotAsks + OriginalAsks
 )
 
-func (s Spot) NamesOriginal(commands [][]string, call Call) bool {
+func (s Spot) NamesOriginal(commands []Call) bool {
 	if len(s.Places.Originals) == 0 {
 		return false
 	}
-	for _, words := range commands {
-		for _, word := range words {
-			if s.wordNamesOriginal(word, call.AfterCd) {
+	for _, command := range commands {
+		for _, word := range command.Words {
+			if s.wordNamesOriginal(word, command.AfterCd) {
 				return true
 			}
 		}

@@ -1306,3 +1306,58 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+
+  - id: dn-21-text-run-later-and-other-names
+    name: permissions.deny also refuses a denied command in trap text, behind builtin, in a csh or tcsh string, under a GNU tool's Homebrew name, and after more folder changes than Zest can follow
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/dn21-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "dn21-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "rm" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "trap \"rm dn21-${run.id}\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "builtin eval \"rm dn21-${run.id}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "csh -c \"rm dn21-${run.id}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "tcsh -fc \"rm dn21-${run.id}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "grm dn21-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "gxargs rm < dn21-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "cd a1; cd a2; cd a3; cd a4; cd a5; cd a6; cd a7; cd a8; rm dn21-${run.id}" } } }
+            - { anthropic: { text: "Wrapper cases checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the wrapper cases for ${run.id}"], env: { ZEST_HOME: "${state}/dn21-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrapper cases checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -299,24 +298,23 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	}
 	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath, IsFolder: c.IsFolder}
 	for _, call := range c.Calls {
-		reached := domain.Unwrap(call.Words)
-		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {
+		reached := domain.Reach(call)
+		if hold := domain.HoldBuiltin(reached.Words()); hold != "" {
 			return hold
 		}
-		if hold := p.asklist().Hold(reached.Commands); hold != "" {
+		if hold := p.asklist().Hold(reached.Words()); hold != "" {
 			return hold
 		}
-		if hold := spot.CallHold(reached.Commands, call); hold != "" {
+		if hold := spot.CallHold(reached.Commands); hold != "" {
 			return hold
 		}
 		for _, script := range reached.Scripts {
-			if strings.Contains(script.Text, domain.UnreadWord("")) {
-				return domain.HoldOn(domain.HoldUnreadCommand, script.Text)
+			if hold := script.Hold(); hold != "" {
+				return hold
 			}
 			if depth == domain.MaxShellDepth {
 				return domain.HoldNesting
 			}
-			script.AfterCd, script.Folders = call.AfterCd, c.Folders
 			if hold := p.commandHold(p.inner(c, script, root), root, depth+1); hold != "" {
 				return hold
 			}
@@ -347,15 +345,14 @@ func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
 func (p *Policy) namesOriginal(c domain.Classification, root string, depth int) bool {
 	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath, IsFolder: c.IsFolder}
 	for _, call := range c.Calls {
-		reached := domain.Unwrap(call.Words)
-		if spot.NamesOriginal(reached.Commands, call) {
+		reached := domain.Reach(call)
+		if spot.NamesOriginal(reached.Commands) {
 			return true
 		}
 		if depth == domain.MaxShellDepth {
 			continue
 		}
 		for _, script := range reached.Scripts {
-			script.AfterCd, script.Folders = call.AfterCd, c.Folders
 			if p.namesOriginal(p.inner(c, script, root), root, depth+1) {
 				return true
 			}
@@ -373,8 +370,8 @@ func (p *Policy) asklist() domain.Asklist {
 
 func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int) string {
 	for _, call := range c.Calls {
-		reached := domain.Unwrap(call.Words)
-		if why := domain.AlwaysAsksWhy(reached.Commands, p.asklist()); why != "" {
+		reached := domain.Reach(call)
+		if why := domain.AlwaysAsksWhy(reached.Words(), p.asklist()); why != "" {
 			return why
 		}
 		if depth == domain.MaxShellDepth {

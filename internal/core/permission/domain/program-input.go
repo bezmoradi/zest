@@ -10,7 +10,7 @@ type interpreter struct {
 	codeLong []string
 	takes    string
 	takeLong []string
-	runs     string
+	runs     []string
 	evals    string
 }
 
@@ -26,6 +26,8 @@ type program struct {
 	fromInput bool
 	code      []string
 	script    string
+
+	unfinished bool
 }
 
 var (
@@ -35,73 +37,77 @@ var (
 		"perl":      {code: "eE", takes: "IMm"},
 		"ruby":      {code: "e", takes: "ICEr"},
 		"php":       {code: "rBREFSf", codeLong: []string{"--run", "--file", "--server"}, takes: "dcz", takeLong: []string{"--define", "--php-ini"}},
-		"deno":      {codeLong: []string{"--version", "--help"}, runs: "run", evals: "eval"},
-		"bun":       {code: "ep", codeLong: []string{"--eval", "--print", "--version", "--help"}, takes: "rc", takeLong: []string{"--preload", "--cwd", "--config"}, runs: "run"},
+		"deno":      {codeLong: []string{"--version", "--help"}, runs: []string{"run", "serve", "test", "bench"}, evals: "eval"},
+		"bun":       {code: "ep", codeLong: []string{"--eval", "--print", "--version", "--help"}, takes: "rc", takeLong: []string{"--preload", "--cwd", "--config"}, runs: []string{"run"}},
+		"pipx":      {codeLong: []string{"--spec"}, takeLong: []string{"--python", "--pip-args", "--index-url", "--with", "--backend"}, runs: []string{"run"}},
 		"osascript": {code: "e", takes: "ls"},
 	}
+	openFileFolders = []string{"/dev/fd/", "/proc/self/fd/"}
+
 	stdinNames = []string{"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 )
 
-func programHold(name string, words []string, call Call, before [][]string) string {
+func programHold(name string, call Call) string {
 	if name == "source" || name == "." {
-		return sourceHold(words, call)
+		return sourceHold(call)
 	}
-	p, ok := programOf(words, before)
+	p, ok := call.program()
 	if !ok {
 		return ""
 	}
-	if runByUV(words, before) {
-		words = before[len(before)-1]
+	words := call.Words
+	if call.runByUV() {
+		words = call.Wrapper
 	}
 	downloaded := func(word string) bool { return slices.Contains(call.Downloaded, word) }
 	switch {
-	case slices.ContainsFunc(p.code, downloaded), isWebAddress(p.script):
+	case slices.ContainsFunc(p.code, downloaded), slices.ContainsFunc(p.code, isWebAddress), isWebAddress(p.script):
 		return HoldOn(HoldDownloadProgram, shown(words))
-	case Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)):
+	case openFile(p.script), Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
 		return HoldOn(HoldUnreadCommand, shown(words))
-	case call.Stdin == InputHidden && p.fromInput && !fedByXargs(before):
+	case call.Stdin.Kind >= InputHidden && p.fromInput:
 		return HoldOn(HoldStdinProgram, shown(words))
 	}
 	return ""
 }
 
-func sourceHold(words []string, call Call) string {
-	args := words[1:]
+func sourceHold(call Call) string {
+	args := call.Words[1:]
 	if len(args) > 0 && args[0] == "--" {
 		args = args[1:]
 	}
 	switch {
 	case len(args) == 0:
 		return ""
-	case Unread(args[0]):
-		return HoldOn(HoldUnreadCommand, shown(words))
-	case call.Stdin != InputNone && slices.Contains(stdinNames, args[0]):
-		return HoldOn(HoldStdinScript, shown(words))
+	case Unread(args[0]), openFile(args[0]):
+		return HoldOn(HoldUnreadCommand, shown(call.Words))
+	case call.Stdin.Kind != InputNone && slices.Contains(stdinNames, args[0]):
+		return HoldOn(HoldStdinScript, shown(call.Words))
 	}
 	return ""
 }
 
-func fedByXargs(before [][]string) bool {
-	return slices.ContainsFunc(before, func(w []string) bool { return len(w) > 0 && ProgramKey(w[0]) == "xargs" })
+func openFile(name string) bool {
+	return !slices.Contains(stdinNames, name) && slices.ContainsFunc(openFileFolders, func(folder string) bool { return strings.HasPrefix(name, folder) })
 }
 
-func programOf(words []string, before [][]string) (program, bool) {
-	if runByUV(words, before) {
-		return program{fromInput: !isWebAddress(words[0]), script: words[0]}, true
+func (c Call) program() (program, bool) {
+	if c.runByUV() {
+		return program{fromInput: !isWebAddress(c.Words[0]), script: c.Words[0]}, true
 	}
-	known, ok := interpreterOf(ProgramKey(words[0]))
+	known, ok := interpreterOf(ProgramKey(c.Words[0]))
 	if !ok {
 		return program{}, false
 	}
-	return known.reads(words[1:]), true
+	return known.reads(c.Words[1:]), true
 }
 
-func runByUV(words []string, before [][]string) bool {
-	return len(before) > 0 && ProgramKey(before[len(before)-1][0]) == "uv" && (slices.Contains(stdinNames, words[0]) || isWebAddress(words[0]))
+func (c Call) runByUV() bool {
+	return len(c.Wrapper) > 0 && ProgramKey(c.Wrapper[0]) == "uv" && (slices.Contains(stdinNames, c.Words[0]) || isWebAddress(c.Words[0]))
 }
 
 func isWebAddress(word string) bool {
-	address := strings.ToLower(Written(word))
+	address := strings.TrimPrefix(strings.ToLower(Written(word)), "git+")
 	return strings.HasPrefix(address, "https://") || strings.HasPrefix(address, "http://")
 }
 
@@ -126,8 +132,8 @@ func (in interpreter) reads(args []string) program {
 			switch {
 			case len(p.code) > 0:
 				return p
-			case runs != "" && word == runs:
-				runs = ""
+			case slices.Contains(runs, word):
+				runs = nil
 				continue
 			case in.evals != "" && word == in.evals:
 				p.code = args[i+1:]
@@ -141,7 +147,11 @@ func (in interpreter) reads(args []string) program {
 		if kind == flagCode {
 			p.code = append(p.code, args[i])
 		}
-		if !takesNext || i+1 == len(args) {
+		if !takesNext {
+			continue
+		}
+		if i+1 == len(args) {
+			p.unfinished = kind == flagCode
 			continue
 		}
 		i++
@@ -177,8 +187,11 @@ func (in interpreter) flag(word string) (flagKind, bool) {
 	return flagOther, false
 }
 
-func Downloads(words []string) bool {
-	return slices.ContainsFunc(Unwrap(words).Commands, func(command []string) bool {
-		return len(command) > 0 && slices.Contains(downloaders, ProgramKey(command[0]))
-	})
+func Downloader(commands []Call) (string, bool) {
+	for _, command := range commands {
+		if name := ProgramKey(command.Words[0]); slices.Contains(downloaders, name) {
+			return name, true
+		}
+	}
+	return "", false
 }

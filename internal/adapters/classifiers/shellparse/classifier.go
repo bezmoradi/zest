@@ -44,12 +44,9 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	}
 	links := contain.NewResolver()
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
-	w := walker{text: command, root: sessionRoot, afterCd: script.AfterCd, folders: slices.Clone(script.Folders), fetched: map[string]bool{}}
-	w.home, w.homeKnown = c.home()
-	w.stmts(file.Stmts, 0, domain.InputNone)
-	if w.tooManyFolders {
-		return domain.Classification{Unreadable: true}
-	}
+	home, homeSet := c.home()
+	w := newWalker(script, sessionRoot, home, homeSet)
+	out.Unreadable = !w.walk(file)
 	out.Calls, out.Writes, out.Folders = w.calls, w.writes, w.folders
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real

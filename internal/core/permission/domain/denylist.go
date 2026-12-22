@@ -10,6 +10,10 @@ const MaxShellDepth = 4
 
 var DenyNestingDetail = "more than " + strconv.Itoa(MaxShellDepth) + " nested shell strings"
 
+var gnuTools = []string{
+	"cp", "dd", "env", "find", "install", "ln", "mv", "nice", "nohup", "rm", "rmdir", "sed", "shred", "tee", "time", "timeout", "truncate", "unlink", "xargs",
+}
+
 type Denylist struct {
 	Entries []Entry
 }
@@ -48,7 +52,10 @@ func withFoldedProgram(words []string) []string {
 func ProgramKey(word string) string {
 	program := FoldName(programName(word))
 	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
-		return trimmed
+		program = trimmed
+	}
+	if tool, ok := strings.CutPrefix(program, "g"); ok && slices.Contains(gnuTools, tool) {
+		return tool
 	}
 	return program
 }

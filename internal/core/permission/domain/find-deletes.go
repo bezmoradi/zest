@@ -8,6 +8,7 @@ import (
 
 const (
 	foundPath   = "{}"
+	findDeletes = "-delete"
 	findOptions = "EHLPXdsx"
 )
 
@@ -33,8 +34,8 @@ var (
 		"-uid", "-used", "-user", "-xattrname", "-xtype", "-Bmin", "-Btime", "-Bnewer",
 	}
 	findSettings   = []string{"-maxdepth", "-mindepth", "-regextype", "-files0-from"}
-	findDepthFirst = []string{"-delete", "-depth", "-d"}
-	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync"}
+	findDepthFirst = []string{findDeletes, "-depth", "-d"}
+	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync", findDeletes}
 
 	gitOwnNames = []string{
 		".git", "HEAD", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "AUTO_MERGE", "MERGE_MSG", "MERGE_MODE", "MERGE_RR",
@@ -57,6 +58,8 @@ type findCommand struct {
 	expr       []string
 	follows    bool
 	depthFirst bool
+	links      bool
+	fromFile   bool
 }
 
 func readFind(args []string) findCommand {
@@ -68,6 +71,7 @@ func readFind(args []string) findCommand {
 			break
 		}
 		f.follows = f.follows || strings.ContainsAny(letters, "HL")
+		f.links = f.links || strings.Contains(letters, "L")
 		f.depthFirst = f.depthFirst || strings.Contains(letters, "d")
 		takesPath := strings.HasSuffix(letters, "f")
 		if value == "" && (takesPath || strings.HasSuffix(letters, "D")) && i+1 < len(args) {
@@ -92,6 +96,8 @@ func readFind(args []string) findCommand {
 	}
 	f.expr = args[i:]
 	f.depthFirst = f.depthFirst || slices.ContainsFunc(f.expr, func(a string) bool { return slices.Contains(findDepthFirst, a) })
+	f.links = f.links || slices.Contains(f.expr, "-follow")
+	f.fromFile = slices.ContainsFunc(f.expr, func(a string) bool { return strings.HasPrefix(Written(a), "-files0-from") })
 	return f
 }
 
@@ -115,11 +121,18 @@ func findOption(word string) (letters, value string, ok bool) {
 	return rest, "", true
 }
 
-func (s Spot) findHold(args []string, call Call) string {
-	f := readFind(args)
+func (s Spot) findHold(call Call) string {
+	f := readFind(call.Words[1:])
 	removals := f.removals()
-	if len(removals) == 0 {
+	switch {
+	case f.fromFile && slices.ContainsFunc(f.expr, func(a string) bool { return slices.Contains(findRunsCommand, a) }) && len(removals) == 0:
+		return HoldOn(HoldUnreadCommand, shown(call.Words))
+	case len(removals) == 0:
 		return ""
+	case f.fromFile, call.Args.Kind != InputNone:
+		return HoldOn(HoldDeleteInput, shown(call.Words))
+	case f.links:
+		return HoldOn(HoldDeleteLinks, shown(call.Words))
 	}
 	starts := slices.Clone(f.starts)
 	if f.follows {
@@ -129,7 +142,7 @@ func (s Spot) findHold(args []string, call Call) string {
 			}
 		}
 	}
-	if hold := s.deletes(starts, call.AfterCd, func(start string) bool { return f.sparesGit(start, s.gitIsFolder(start)) }); hold != "" {
+	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(start, s.gitIsFolder(start)) }); hold != "" {
 		return hold
 	}
 	for _, r := range removals {
@@ -138,7 +151,7 @@ func (s Spot) findHold(args []string, call Call) string {
 				continue
 			}
 			for _, start := range f.starts {
-				if hold := s.deletes([]string{strings.ReplaceAll(target, foundPath, start)}, call.AfterCd, nil); hold != "" {
+				if hold := s.deletes([]string{strings.ReplaceAll(target, foundPath, start)}, call, nil); hold != "" {
 					return hold
 				}
 			}
@@ -165,7 +178,7 @@ type removal struct {
 func (f findCommand) removals() []removal {
 	var out []removal
 	for i, word := range f.expr {
-		if word == "-delete" {
+		if word == findDeletes {
 			out = append(out, removal{})
 		}
 		if slices.Contains(findRunsCommand, word) {
@@ -186,7 +199,7 @@ func execEnd(words []string, start int) int {
 }
 
 func removedBy(words []string) (removal, bool) {
-	reached := Unwrap(words)
+	reached := Reach(Call{Words: words})
 	for _, script := range reached.Scripts {
 		if strings.Contains(script.Text, foundPath) && slices.ContainsFunc(strings.FieldsFunc(script.Text, splitsShellWords), func(word string) bool {
 			return slices.Contains(removers, ProgramKey(word))
@@ -195,17 +208,19 @@ func removedBy(words []string) (removal, bool) {
 		}
 	}
 	for _, command := range reached.Commands {
-		if len(command) == 0 {
-			continue
-		}
-		name, args := ProgramKey(command[0]), command[1:]
+		name, args := ProgramKey(command.Words[0]), command.Words[1:]
 		if deletesOnly(name, args) {
 			recursive := name == "rm" && slices.ContainsFunc(args, func(a string) bool {
 				return a == "--recursive" || shortFlag(a, 'r') || shortFlag(a, 'R')
 			})
 			return removal{targets: operands(args), folders: recursive}, true
 		}
-		if targets := deletedBy(name, args); len(targets) > 0 {
+		if name == "find" {
+			if inner := readFind(args); len(inner.removals()) > 0 {
+				return removal{targets: inner.starts, folders: true}, true
+			}
+		}
+		if targets, _ := deletedBy(name, args); len(targets) > 0 {
 			return removal{targets: targets, folders: true}, true
 		}
 	}
@@ -318,7 +333,7 @@ func (w *findWalk) one(reach verdict) verdict {
 	case "-prune":
 		w.pruned = w.pruned || reach == surely
 		return surely
-	case "-delete":
+	case findDeletes:
 		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder)
 		return maybe
 	case "-regex":

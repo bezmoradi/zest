@@ -18,6 +18,7 @@ const (
 	HoldDeleteUp        = autopilotAsks + "it deletes a path with .."
 	HoldDeleteUnread    = autopilotAsks + "it deletes a path Zest can't read"
 	HoldDeleteInput     = autopilotAsks + "it deletes paths it reads from its input"
+	HoldDeleteLinks     = autopilotAsks + "it deletes through links, which can lead outside the project"
 	HoldGitPush         = autopilotAsks + "git push" + alwaysAsks
 	HoldGitReset        = autopilotAsks + "git reset --hard throws away uncommitted work"
 	HoldGitClean        = autopilotAsks + "git clean deletes untracked files"
@@ -43,6 +44,7 @@ const (
 	askListFromSettings = " is on your ask list (permissions.ask)"
 	alwaysAsks          = " always asks"
 	readOnlyFile        = "a read-only file, which the edit replaces anyway"
+	gitFolderFlag       = "-C"
 	maxSubjectRunes     = 80
 	subjectHeadRunes    = 24
 )
@@ -58,7 +60,7 @@ var (
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
 	globChars           = "*?["
-	gitValueFlags       = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
+	gitValueFlags       = []string{gitFolderFlag, "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
 	gitDiscards         = []string{"--", ".", "-f", "--force", "-p", "--patch", "--ours", "--theirs"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
@@ -156,34 +158,44 @@ func (a Asklist) Hold(calls [][]string) string {
 	return ""
 }
 
-func (s Spot) CallHold(commands [][]string, call Call) string {
-	for i, words := range commands {
-		if len(words) == 0 {
-			continue
+func (s Spot) CallHold(commands []Call) string {
+	for _, call := range commands {
+		if Unread(call.Words[0]) {
+			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
-		if Unread(words[0]) {
-			return HoldOn(HoldUnreadCommand, words[0])
-		}
-		if hold := s.commandHold(ProgramKey(words[0]), words, call, commands[:i]); hold != "" {
+		if hold := s.commandHold(ProgramKey(call.Words[0]), call); hold != "" {
 			return hold
 		}
 	}
 	return ""
 }
 
-func (s Spot) commandHold(name string, words []string, call Call, before [][]string) string {
-	if hold := programHold(name, words, call, before); hold != "" {
+func (s Script) Hold() string {
+	switch {
+	case strings.Contains(s.Text, unreadMark):
+		return HoldOn(HoldUnreadCommand, s.Text)
+	case s.HoldsReplaced(s.Text) && s.Values[ReplacedValues].Kind == InputDownload:
+		return HoldOn(HoldDownloadShell, s.Text)
+	}
+	return ""
+}
+
+func (s Spot) commandHold(name string, call Call) string {
+	if hold := programHold(name, call); hold != "" {
 		return hold
 	}
-	args := words[1:]
+	words, args := call.Words, call.Words[1:]
+	fed := call.Args.Kind != InputNone
 	switch {
+	case fed && call.Open:
+		return HoldOn(HoldUnreadCommand, shown(words))
 	case deletesOnly(name, args):
-		if fedByXargs(before) {
+		if fed {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
-		return s.deletes(operands(args), call.AfterCd, nil)
+		return s.deletes(operands(args), call, nil)
 	case name == "find":
-		return s.findHold(args, call)
+		return s.findHold(call)
 	case name == "git":
 		return s.gitHold(args, call)
 	case name == "gh":
@@ -200,15 +212,20 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 		}
 		return s.writesHold(ddTargets(args), call)
 	case slices.Contains(fileWriters, name):
-		if hold := s.deletes(deletedBy(name, args), call.AfterCd, nil); hold != "" {
+		deleted, deletes := deletedBy(name, args)
+		if fed && deletes {
+			return HoldOn(HoldDeleteInput, shown(words))
+		}
+		if hold := s.deletes(deleted, call, nil); hold != "" {
 			return hold
 		}
 		return s.writesHold(writeTargets(name, args), call)
 	case slices.Contains(shells, name):
-		if script, ok := shellScript(args); ok && Unread(script) {
+		script, ok := shellScript(args)
+		if ok && (Unread(script) || openFile(script)) || slices.Contains(foreignShells, name) && takesShellText(args) {
 			return HoldOn(HoldUnreadCommand, shown(words))
 		}
-		if call.Stdin != InputNone && shellReadsInput(args) {
+		if (call.Stdin.Kind != InputNone || fed) && shellReadsInput(args) {
 			return HoldOn(HoldStdinScript, shown(words))
 		}
 	}
@@ -233,7 +250,14 @@ func deletesOnly(name string, args []string) bool {
 	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
 }
 
-func (s Spot) deletes(paths []string, afterCd bool, sparesGit func(start string) bool) string {
+func takesShellText(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		option, _, _ := strings.Cut(a, "=")
+		return slices.Contains(shellLongTexts, option) || shortFlag(a, 'c') || shortFlag(a, 'C')
+	})
+}
+
+func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
 	for _, p := range paths {
 		if Unread(p) {
 			return HoldOn(HoldDeleteUnread, p)
@@ -243,7 +267,7 @@ func (s Spot) deletes(paths []string, afterCd bool, sparesGit func(start string)
 		}
 		abs := filepath.Clean(p)
 		if !filepath.IsAbs(p) {
-			if afterCd {
+			if call.AfterCd && (!call.Found || !strings.HasPrefix(p, foundPath)) {
 				return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Places.Home))
 			}
 			abs = filepath.Join(s.Root, p)
@@ -340,6 +364,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 		case Unread(a):
 			return HoldOn(HoldGitUnread, a)
 		case slices.Contains(gitValueFlags, a):
+			call.AfterCd = call.AfterCd || a == gitFolderFlag
 			i += 2
 			continue
 		case strings.HasPrefix(a, "-"):
@@ -403,6 +428,19 @@ func (s Spot) gitHold(args []string, call Call) string {
 		}
 	}
 	return ""
+}
+
+func gitFolders(args []string) []string {
+	var out []string
+	for i := 0; i+1 < len(args) && strings.HasPrefix(args[i], "-"); i++ {
+		if args[i] == gitFolderFlag {
+			out = append(out, args[i+1])
+		}
+		if slices.Contains(gitValueFlags, args[i]) {
+			i++
+		}
+	}
+	return out
 }
 
 func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
@@ -513,25 +551,27 @@ func ddTargets(args []string) []string {
 	return out
 }
 
-func deletedBy(name string, args []string) []string {
+func deletedBy(name string, args []string) ([]string, bool) {
 	switch name {
 	case "mv":
-		return moveSources(args)
+		return moveSources(args), true
 	case "rsync":
 		ops := operands(args)
+		sources := slices.Contains(args, "--remove-source-files")
+		extras := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--delete") })
 		if len(ops) < 2 {
-			return nil
+			return nil, sources || extras
 		}
 		var out []string
-		if slices.ContainsFunc(args, func(a string) bool { return a == "--remove-source-files" }) {
+		if sources {
 			out = append(out, ops[:len(ops)-1]...)
 		}
-		if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--delete") }) {
+		if extras {
 			out = append(out, ops[len(ops)-1])
 		}
-		return out
+		return out, sources || extras
 	}
-	return nil
+	return nil, false
 }
 
 func moveSources(args []string) []string {
@@ -635,7 +675,7 @@ func shellReadsInput(args []string) bool {
 		switch {
 		case a == "-s":
 			return true
-		case a == "-c" || shortFlag(a, 'c'):
+		case shortFlag(a, 'c'):
 			return false
 		case a == "--" || slices.Contains(stdinNames, a):
 			return true
@@ -726,27 +766,21 @@ func HomeSettings(path, home string) bool {
 }
 
 func PipeHold(calls []Call) string {
-	download := map[int]string{}
 	for _, call := range calls {
-		if call.Pipe == 0 {
-			continue
-		}
-		commands := Unwrap(call.Words).Commands
-		for i, words := range commands {
-			name := ProgramKey(words[0])
-			if runByUV(words, commands[:i]) {
+		for _, command := range Reach(call).Commands {
+			from := command.Stdin.Or(command.Args)
+			if from.Kind != InputDownload || from.By == "" {
+				continue
+			}
+			name := ProgramKey(command.Words[0])
+			if command.runByUV() {
 				name = "uv"
 			}
-			if from, ok := download[call.Pipe]; ok {
-				if slices.Contains(shells, name) {
-					return HoldOn(HoldDownloadShell, from+" | "+name)
-				}
-				if p, ok := programOf(words, commands[:i]); ok && p.fromInput {
-					return HoldOn(HoldDownloadProgram, from+" | "+name)
-				}
+			if slices.Contains(shells, name) {
+				return HoldOn(HoldDownloadShell, from.By+" | "+name)
 			}
-			if slices.Contains(downloaders, name) {
-				download[call.Pipe] = name
+			if p, ok := command.program(); ok && p.fromInput {
+				return HoldOn(HoldDownloadProgram, from.By+" | "+name)
 			}
 		}
 	}
@@ -789,7 +823,7 @@ func AutopilotAlwaysAsks() []string {
 
 func autopilotHolds() []string {
 	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
+		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,

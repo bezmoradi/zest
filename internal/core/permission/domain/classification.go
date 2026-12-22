@@ -1,6 +1,10 @@
 package domain
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 type Hint string
 
@@ -17,14 +21,31 @@ const (
 	InputNone Input = iota
 	InputShown
 	InputHidden
+	InputDownload
 )
 
+type Origin struct {
+	Kind Input
+	By   string
+}
+
+type Context struct {
+	AfterCd  bool
+	Folders  []string
+	Found    bool
+	Stdin    Origin
+	Values   map[string]Origin
+	Replaced []string
+}
+
 type Call struct {
+	Context
+
 	Words      []string
-	AfterCd    bool
-	Pipe       int
-	Stdin      Input
 	Downloaded []string
+	Args       Origin
+	Wrapper    []string
+	Open       bool
 }
 
 type Write struct {
@@ -45,6 +66,41 @@ type Classification struct {
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
+}
+
+const (
+	PositionalValues = "@"
+	ReplacedValues   = "{"
+	openFileValue    = "&"
+)
+
+func (s Origin) Or(other Origin) Origin {
+	if other.Kind > s.Kind {
+		return other
+	}
+	return s
+}
+
+func OpenFile(number string) string {
+	return openFileValue + number
+}
+
+func IsOpenFile(name string) bool {
+	return strings.HasPrefix(name, openFileValue)
+}
+
+func (c Context) Holding(name string, value Origin) Context {
+	values := maps.Clone(c.Values)
+	if values == nil {
+		values = map[string]Origin{}
+	}
+	values[name] = value
+	c.Values = values
+	return c
+}
+
+func (c Context) HoldsReplaced(text string) bool {
+	return slices.ContainsFunc(c.Replaced, func(r string) bool { return strings.Contains(text, r) })
 }
 
 const unreadMark = "\x00"

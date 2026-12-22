@@ -41,8 +41,8 @@ func (g DenyGate) match(list domain.Denylist, req domain.ApprovalRequest) (strin
 func (g DenyGate) check(list domain.Denylist, script domain.Script, root string, depth int) (string, bool) {
 	c := g.classifier.Classify(script, root)
 	for _, call := range c.Calls {
-		reached := domain.Unwrap(call.Words)
-		if entry, denied := list.Match(reached.Commands); denied {
+		reached := domain.Reach(call)
+		if entry, denied := list.Match(reached.Words()); denied {
 			return entry.String(), true
 		}
 		for _, nested := range reached.Scripts {
