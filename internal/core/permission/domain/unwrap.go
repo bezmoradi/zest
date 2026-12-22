@@ -23,6 +23,7 @@ const (
 	lastStageOption = "lastpipe"
 	xargsProgram    = "xargs"
 	shownPerStep    = 8
+	checkLetters    = "-enuvx"
 )
 
 type wrapper struct {
@@ -40,6 +41,8 @@ var (
 	shellSettings   = []string{"BASHOPTS", "SHELLOPTS"}
 	lineReaders     = []string{"mapfile", "readarray"}
 	shells          = []string{"bash", "sh", "zsh", "dash", "ksh", "fish", "csh", "tcsh"}
+	checkingShells  = []string{"bash", "sh", "zsh"}
+	shellTells      = []string{"--version", "--help"}
 	foreignShells   = []string{"fish", "csh", "tcsh"}
 	lastStageStays  = []string{"zsh", "ksh"}
 	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
@@ -396,14 +399,16 @@ type shellRun struct {
 	at      int
 	command bool
 	input   bool
+	idle    idleness
 }
 
 func (r shellRun) readsInput() bool {
-	return !r.command && (r.input || !NamesFile(r.script))
+	return r.idle != onlyTells && !r.command && (r.input || !NamesFile(r.script))
 }
 
 func readShell(name string, args []string) shellRun {
 	var r shellRun
+	checked, plain := false, slices.Contains(checkingShells, name)
 	for ; r.at < len(args); r.at++ {
 		word := args[r.at]
 		if word == "--" || word == "-" {
@@ -411,8 +416,11 @@ func readShell(name string, args []string) shellRun {
 			break
 		}
 		if strings.HasPrefix(word, "--") {
+			plain = false
 			option, text, attached := strings.Cut(word, "=")
 			switch {
+			case r.at == 0 && slices.Contains(shellTells, word):
+				return shellRun{idle: onlyTells}
 			case slices.Contains(shellLongTexts, option) && attached:
 				r.texts = append(r.texts, text)
 			case slices.Contains(shellLongTexts, option):
@@ -426,6 +434,8 @@ func readShell(name string, args []string) shellRun {
 		if len(word) < 2 || word[0] != '-' && word[0] != '+' {
 			break
 		}
+		plain = plain && strings.Trim(word, checkLetters) == ""
+		checked = checked || strings.Contains(word, "n")
 		for _, letter := range word[1:] {
 			switch letter {
 			case 'c':
@@ -444,6 +454,9 @@ func readShell(name string, args []string) shellRun {
 	}
 	if !r.command {
 		r.script = wordAt(args, r.at)
+	}
+	if checked && plain {
+		r.idle = onlyChecks
 	}
 	return r
 }

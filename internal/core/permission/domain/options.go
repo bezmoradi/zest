@@ -25,6 +25,8 @@ const (
 	optSources
 	optExtras
 	optCode
+	optCheck
+	optTells
 )
 
 var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode}

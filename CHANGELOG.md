@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With autopilot on, a `while read` loop over file names runs like the same loop written with `for` or `xargs`: `find . -name '*.js' | while read -r f; do node "$f"; done`. Options that only check a script (`node --check`, `php -l`, `ruby -c`, `bash -n`) or print a version run too, also with a pipe in front; before, these asked ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, `git checkout HEAD a.go`, `git checkout ./`, `:/`, `src/` and `'*.go'` ask, as `git checkout -- a.go` does, since they throw away uncommitted changes; before, they ran.
 - A letter inside a git, `perl` or `sed` option's value no longer counts as an option: `git clean -fdx -e.env` and `git restore -sSTABLE a.go` ask, `git clone -ccore.hooksPath=…` asks, and `git grep -e -Order` runs.
 - The command given to `git submodule foreach`, `git bisect run` and `git rebase -x` is judged like any other command: `git rebase -x 'go test ./...' main` runs under autopilot, a delete or a push inside asks, and the deny list refuses a denied command there. An approval prompt no longer offers a prefix entry such as `["git", "rebase"]`, which would let any command run.

@@ -246,6 +246,9 @@ func (s Spot) commandHold(name string, call Call) string {
 		return s.writesHold(writeTargets(name, args), call)
 	case slices.Contains(shells, name):
 		run := readShell(name, args)
+		if run.idle != runsProgram {
+			return ""
+		}
 		if Unread(run.script) || openFile(run.script) || slices.Contains(foreignShells, name) && (run.command || len(run.texts) > 0) {
 			return HoldOn(HoldUnreadCommand, shown(words))
 		}

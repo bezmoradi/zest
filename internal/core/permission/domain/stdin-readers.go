@@ -30,10 +30,10 @@ var (
 	plainSed = regexp.MustCompile(`^` + sedCommand + `(?:[;\n]` + sedCommand + `)*;?\s*$`)
 
 	readsNothing = []string{
-		":", "[", "arch", "basename", "builtin", "cd", "command", "dirname", "echo", "env", "eval", "false", "getconf", "hostname", "id", "ls", "mktemp", "nice", "nohup", "nproc",
+		":", "[", "basename", "builtin", "cd", "command", "dirname", "echo", "env", "eval", "false", "getconf", "hostname", "id", "ls", "mktemp", "nice", "nohup", "nproc",
 		"printf", "pwd", "readlink", "realpath", "seq", "stat", "sw_vers", "test", "time", "timeout", "true", "type", "uname", "uuidgen", "which", "whoami",
 	}
-	gitReadsNothing = []string{"branch", "config", "describe", "for-each-ref", "log", "ls-files", "ls-tree", "merge-base", "remote", "rev-list", "rev-parse", "show", "symbolic-ref", "tag", "version"}
+	gitReadsNothing = []string{"branch", "config", "describe", "for-each-ref", "log", "ls-files", "ls-tree", "merge-base", "remote", "rev-list", "rev-parse", "show", "symbolic-ref", "tag", "version", "--version"}
 	gitPlainOptions = []string{
 		"--abbrev-ref", "--absolute-git-dir", "--all", "--always", "--cached", "--count", "--dirty", "--get", "--git-common-dir", "--git-dir", "--is-inside-work-tree", "--list", "--merged",
 		"--name-only", "--no-merges", "--oneline", "--reverse", "--short", "--show-current", "--show-prefix", "--show-toplevel", "--tags", "--verify", "-1", "-l", "-n", "-q", "-s",
@@ -65,6 +65,9 @@ func ReadsInput(command Call) bool {
 		return readShell(name, args).readsInput()
 	case name == "git":
 		return gitReadsInput(args)
+	}
+	if in, ok := interpreterOf(name); ok && in.reads(args).idle == onlyTells {
+		return false
 	}
 	reader, known := fileReaders[name]
 	return !known || !reader.readsFiles(args)

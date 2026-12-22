@@ -13,22 +13,35 @@ type interpreter struct {
 	evals string
 }
 
+type idleness int
+
+const (
+	runsProgram idleness = iota
+	onlyChecks
+	onlyTells
+)
+
 type program struct {
 	fromInput bool
 	code      []string
 	script    string
 
 	unfinished bool
+	idle       idleness
 }
 
 var (
+	tellsLong    = table(map[option][]string{optTells: {"version", "help"}})
 	interpreters = map[string]interpreter{
-		"python": {short: table(map[option][]byte{optCode: []byte("cm"), optValue: []byte("WX")})},
+		"python": {short: table(map[option][]byte{optCode: []byte("cm"), optValue: []byte("WX"), optTells: []byte("Vh")}), long: tellsLong},
 		"node": {
 			exact: true,
-			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rC")}),
+			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rC"), optCheck: []byte("c"), optTells: []byte("vh")}),
 			long: table(map[option][]string{
-				optCode: {"eval", "print", "run", "test"},
+				optCode:  {"eval", "print", "run", "test"},
+				optFlag:  {"no-warnings"},
+				optCheck: {"check"},
+				optTells: {"version", "help"},
 				optValue: {
 					"allow-fs-read", "allow-fs-write", "build-snapshot-config", "conditions", "cpu-prof-dir", "cpu-prof-interval", "cpu-prof-name", "diagnostic-dir", "disable-proto", "disable-warning",
 					"dns-result-order", "env-file", "env-file-if-exists", "experimental-config-file", "experimental-default-type", "experimental-loader", "experimental-sea-config", "heap-prof-dir",
@@ -40,21 +53,21 @@ var (
 				},
 			}),
 		},
-		"perl": {short: table(map[option][]byte{optCode: []byte("eE"), optValue: []byte("IMm")})},
-		"ruby": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ICEr")})},
+		"perl": {short: table(map[option][]byte{optCode: []byte("eE"), optValue: []byte("IMm"), optTells: []byte("vh")}), long: tellsLong},
+		"ruby": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ICEr"), optFlag: []byte("w"), optCheck: []byte("c"), optTells: []byte("h")}), long: tellsLong},
 		"php": {
 			exact: true,
-			short: table(map[option][]byte{optCode: []byte("rBREFSf"), optValue: []byte("dcz")}),
-			long:  table(map[option][]string{optCode: {"run", "file", "server"}, optValue: {"define", "php-ini"}}),
+			short: table(map[option][]byte{optCode: []byte("rBREFSf"), optValue: []byte("dcz"), optFlag: []byte("nq"), optCheck: []byte("l"), optTells: []byte("vh")}),
+			long:  table(map[option][]string{optCode: {"run", "file", "server"}, optValue: {"define", "php-ini"}, optCheck: {"syntax-check"}, optTells: {"version", "help"}}),
 		},
-		"deno": {exact: true, long: table(map[option][]string{optCode: {"version", "help"}}), runs: []string{"run", "serve", "test", "bench"}, evals: "eval"},
+		"deno": {exact: true, short: table(map[option][]byte{optTells: []byte("Vh")}), long: tellsLong, runs: []string{"run", "serve", "test", "bench"}, evals: "eval"},
 		"bun": {
 			exact: true,
-			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rc")}),
-			long:  table(map[option][]string{optCode: {"eval", "print", "version", "help"}, optValue: {"preload", "cwd", "config"}}),
+			short: table(map[option][]byte{optCode: []byte("ep"), optValue: []byte("rc"), optTells: []byte("vh")}),
+			long:  table(map[option][]string{optCode: {"eval", "print"}, optTells: {"version", "help"}, optValue: {"preload", "cwd", "config"}}),
 			runs:  []string{"run"},
 		},
-		"pipx":      {exact: true, long: table(map[option][]string{optCode: {"spec"}, optValue: {"python", "pip-args", "index-url", "with", "backend"}}), runs: []string{"run"}},
+		"pipx":      {exact: true, long: table(map[option][]string{optCode: {"spec"}, optTells: {"version", "help"}, optValue: {"python", "pip-args", "index-url", "with", "backend"}}), runs: []string{"run"}},
 		"osascript": {short: table(map[option][]byte{optCode: []byte("e"), optValue: []byte("ls")})},
 	}
 	openFileFolders = []string{"/dev/fd", "/proc/self/fd"}
@@ -113,7 +126,9 @@ func (c Call) program() (program, bool) {
 	if !ok {
 		return program{}, false
 	}
-	return known.reads(c.Words[1:]), true
+	p := known.reads(c.Words[1:])
+	p.fromInput = p.fromInput && !slices.Contains(c.Files, p.script)
+	return p, p.idle == runsProgram
 }
 
 func (c Call) runByUV() bool {
@@ -136,7 +151,7 @@ func interpreterOf(name string) (interpreter, bool) {
 
 func (in interpreter) reads(args []string) program {
 	var p program
-	runs := in.runs
+	verbs, known := in.runs, true
 	words := make([]string, len(args))
 	for i, arg := range args {
 		words[i] = Written(arg)
@@ -151,8 +166,8 @@ func (in interpreter) reads(args []string) program {
 			switch {
 			case len(p.code) > 0:
 				return p
-			case slices.Contains(runs, word):
-				runs = nil
+			case slices.Contains(verbs, word):
+				verbs = nil
 				i++
 				continue
 			case in.evals != "" && word == in.evals:
@@ -164,6 +179,15 @@ func (in interpreter) reads(args []string) program {
 			return p
 		}
 		found, width := in.read(words, i)
+		for _, option := range found {
+			known = known && option.kind != optUnknown && option.kind != optCode
+			switch {
+			case known && option.kind == optCheck:
+				return program{idle: onlyChecks}
+			case known && option.kind == optTells:
+				return program{idle: onlyTells}
+			}
+		}
 		if slices.ContainsFunc(found, func(g given) bool { return g.kind == optCode }) {
 			p.code = append(p.code, args[i:min(i+width, len(args))]...)
 			p.unfinished = i+width > len(args)

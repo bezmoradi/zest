@@ -20,6 +20,7 @@ const (
 	InputNone Input = iota
 	InputShown
 	InputHidden
+	InputUntold
 	InputDownload
 )
 
@@ -47,6 +48,7 @@ type Call struct {
 
 	Words      []string
 	Downloaded []string
+	Files      []string
 	Args       Origin
 	Wrapper    []string
 	Open       bool
