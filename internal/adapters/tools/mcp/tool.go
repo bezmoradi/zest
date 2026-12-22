@@ -61,7 +61,10 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if problem != "" {
 		return nil, problem
 	}
-	schema, err := json.Marshal(t.InputSchema, json.Deterministic(true))
+	if l.private.hideLong(t.Name) != t.Name {
+		return nil, "its name repeats a secret Zest sends the server"
+	}
+	schema, err := toolSchema(t.InputSchema, l.private)
 	if err != nil {
 		return nil, "its input schema can't be encoded: " + err.Error()
 	}
@@ -74,7 +77,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if len(schema) > maxSchemaBytes {
 		return nil, fmt.Sprintf("its input schema is larger than %d KiB", maxSchemaBytes>>10)
 	}
-	description := strings.TrimSpace(t.Description)
+	description := strings.TrimSpace(l.private.hide(t.Description))
 	if len(description) > maxDescriptionBytes {
 		description = strings.ToValidUTF8(description[:maxDescriptionBytes], "") + " [cut]"
 	}
@@ -99,6 +102,14 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 		describe:    description,
 		fingerprint: fingerprint,
 	}, ""
+}
+
+func toolSchema(schema any, private *private) (jsontext.Value, error) {
+	data, err := json.Marshal(schema, json.Deterministic(true))
+	if err != nil {
+		return nil, err
+	}
+	return private.hideInSchema(data)
 }
 
 func identify(t *sdk.Tool) (string, error) {
@@ -186,10 +197,10 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil:
 		return t.failed(err), nil
 	}
-	blocks := render(res)
+	blocks := render(res, t.link.private)
 	parts := make([]string, len(blocks))
 	for i, b := range blocks {
-		blocks[i].Text = string(hide.Bytes([]byte(b.Text), t.cfg.Secrets, domain.HiddenKey))
+		blocks[i].Text = t.link.private.hide(string(hide.Bytes([]byte(b.Text), t.cfg.Secrets, domain.HiddenKey)))
 		parts[i] = blocks[i].Text
 	}
 	full := strings.Join(parts, "\n")
@@ -229,7 +240,7 @@ func (t *Tool) notSent() string {
 	return fmt.Sprintf("the connection to the MCP server %s broke earlier in this session, and Zest doesn't restart it, so the call never reached it", t.server.Name)
 }
 
-func render(res *sdk.CallToolResult) []domain.MCPBlock {
+func render(res *sdk.CallToolResult, private *private) []domain.MCPBlock {
 	var blocks []domain.MCPBlock
 	other := func(text string) { blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockOther, Text: text}) }
 	for _, c := range res.Content {
@@ -249,13 +260,21 @@ func render(res *sdk.CallToolResult) []domain.MCPBlock {
 		}
 	}
 	if len(blocks) == 0 && res.StructuredContent != nil {
-		if data, err := json.Marshal(res.StructuredContent, json.Deterministic(true)); err == nil {
+		if data, err := structured(res.StructuredContent, private); err == nil {
 			other(string(data))
 		} else {
 			other("[structured content Zest couldn't encode: " + err.Error() + "]")
 		}
 	}
 	return blocks
+}
+
+func structured(content any, private *private) (jsontext.Value, error) {
+	data, err := json.Marshal(content, json.Deterministic(true))
+	if err != nil {
+		return nil, err
+	}
+	return private.hideInValue(data)
 }
 
 func resource(r *sdk.ResourceContents) string {

@@ -286,7 +286,7 @@ func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(t.Name))), problem)
+				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hide(t.Name)))), problem)
 				continue
 			}
 			seen[tool.name] = true
