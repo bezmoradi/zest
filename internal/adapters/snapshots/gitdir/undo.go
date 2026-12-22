@@ -657,14 +657,9 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		return domain.UndoRecord{}, err
 	}
 	slices.Sort(s.restore)
-	older, number, err := stoppedFor(g.gitDir, shown.Target.ID)
+	older, number, err := r.keptNumber(g.gitDir, shown.Target.ID)
 	if err != nil {
 		return domain.UndoRecord{}, err
-	}
-	if next, err := nextKeptNumber(g.gitDir); err != nil {
-		return domain.UndoRecord{}, err
-	} else if number == 0 {
-		number = next
 	}
 	kept := newKeptFolder(g.gitDir, number)
 	record, err := startUndoing(g.gitDir, p, number, shown.Target.ID, slices.Concat(s.restore, s.remove))

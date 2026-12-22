@@ -170,15 +170,11 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 	if s.pending || !s.known {
 		return s.left, damaged
 	}
-	count, err := s.kept.count()
+	gone, err := s.kept.removeEmpty()
 	if err != nil {
 		return nil, errors.Join(damaged, err)
 	}
-	if count == 0 {
-		if err := os.RemoveAll(s.kept.path); err != nil {
-			return nil, errors.Join(damaged, fmt.Errorf("removing the folder a stopped undo kept nothing in: %w", err))
-		}
-	} else if !f.ended {
+	if !gone && !f.ended {
 		if err := file.Truncate(int64(len(record(header.fields()...)))); err != nil {
 			return nil, errors.Join(damaged, fmt.Errorf("shortening the record of a stopped undo: %w", err))
 		}
@@ -211,32 +207,52 @@ func readUndoing(file io.Reader) (undoHeader, []string, error) {
 	return header, fields[recordFields:], nil
 }
 
-func stoppedFor(gitDir, task string) (records []string, number int, err error) {
-	all, err := undoRecords(gitDir)
+func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, err error) {
+	records, err := undoRecords(gitDir)
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, path := range all {
-		file, err := os.Open(path)
-		if errors.Is(err, fs.ErrNotExist) {
+	last := 0
+	for _, path := range records {
+		header, begun, free, err := lookAtRecord(path)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errUndoingFormat) {
 			continue
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("opening the record of a stopped undo: %w", err)
+			r.left(r.id, fmt.Errorf("passing over the record of a stopped undo: %w", err))
+			continue
 		}
-		header, entries, err := readUndoing(file)
-		if err := errors.Join(err, file.Close()); err != nil && !errors.Is(err, errUndoingFormat) {
-			return nil, 0, err
-		}
-		if header.task != task {
+		last = max(last, header.number)
+		if header.task != task || !free {
 			continue
 		}
 		number = max(number, header.number)
-		if len(entries) == 0 {
-			records = append(records, path)
+		if !begun {
+			stopped = append(stopped, path)
 		}
 	}
-	return records, number, nil
+	next, err := nextKeptNumber(gitDir, last)
+	if number == 0 {
+		number = next
+	}
+	return stopped, number, err
+}
+
+func lookAtRecord(path string) (header undoHeader, begun, free bool, err error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return undoHeader{}, false, false, err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+	header, entries, err := readUndoing(file)
+	if err != nil {
+		return undoHeader{}, false, false, err
+	}
+	err = lockFile(file, syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return header, len(entries) > 0, false, nil
+	}
+	return header, len(entries) > 0, err == nil, err
 }
 
 type stoppedUndo struct {

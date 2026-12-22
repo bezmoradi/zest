@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -35,7 +34,6 @@ var (
 type keptFolder struct {
 	gitDir string
 	path   string
-	mu     sync.Mutex
 }
 
 type takenFile struct {
@@ -57,11 +55,11 @@ func newKeptFolder(gitDir string, number int) *keptFolder {
 	return &keptFolder{gitDir: gitDir, path: filepath.Join(gitDir, keptName, strconv.Itoa(number))}
 }
 
-func nextKeptNumber(gitDir string) (int, error) {
+func nextKeptNumber(gitDir string, last int) (int, error) {
 	all := filepath.Join(gitDir, keptName)
 	info, err := os.Lstat(all)
 	if errors.Is(err, fs.ErrNotExist) {
-		return 1, nil
+		return last + 1, nil
 	}
 	if err != nil {
 		return 0, fmt.Errorf("looking at the folder for the files undo keeps: %w", err)
@@ -73,7 +71,6 @@ func nextKeptNumber(gitDir string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("listing the files earlier undos kept: %w", err)
 	}
-	last := 0
 	for _, e := range used {
 		if n, err := strconv.Atoi(e.Name()); err == nil {
 			last = max(last, n)
@@ -196,9 +193,19 @@ func (k *keptFolder) copyOf(t *takenFile) string {
 	return filepath.Join(k.path, t.aside)
 }
 
-func (k *keptFolder) moveTo(t *takenFile, from string) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+func (k *keptFolder) hold() (*os.File, error) {
+	return holdFolder(filepath.Dir(k.path), syscall.LOCK_EX)
+}
+
+func (k *keptFolder) moveTo(t *takenFile, from string) (err error) {
+	if err := os.MkdirAll(filepath.Dir(k.path), privateFolder); err != nil {
+		return err
+	}
+	held, err := k.hold()
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, held.Close()) }()
 	to, err := k.freePlace(t.name)
 	if err != nil {
 		return err
@@ -208,6 +215,38 @@ func (k *keptFolder) moveTo(t *takenFile, from string) error {
 	}
 	t.moved = to
 	return nil
+}
+
+func (k *keptFolder) removeEmpty() (gone bool, err error) {
+	held, err := k.hold()
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, held.Close()) }()
+	files, err := k.count()
+	if err != nil || files > 0 {
+		return false, err
+	}
+	var folders []string
+	err = filepath.WalkDir(k.path, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			folders = append(folders, path)
+		}
+		return err
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("looking for the empty folders an earlier undo left: %w", err)
+	}
+	for _, folder := range slices.Backward(folders) {
+		if err := syscall.Rmdir(folder); err != nil && !isFilled(err) {
+			return false, fmt.Errorf("removing the empty folder %s: %w", folder, err)
+		}
+	}
+	there, err := isAt(k.path)
+	return !there, err
 }
 
 func numbered(path string, n int) string {
