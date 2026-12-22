@@ -4562,6 +4562,14 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["mode", "project/al61-${run.id}/work/bin/deno", "755"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: uv-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al61-${run.id}/work/bin/uv", "#!/bin/sh\necho \"uv\" >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: uv-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al61-${run.id}/work/bin/uv", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -4582,6 +4590,11 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-10; cat list | while read -r u; do ./bin/deno run \"https://example.test/$u\"; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-11; ./bin/deno run \"https://example.test/$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-12; one() { ls *.js | while read -r f; do local f; ./bin/node \"$f\"; done; }; one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; for f in a.py ./bin/x; do ./bin/uv run \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; for f in *.py; do f=./bin/x; ./bin/uv run \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; for f in *.py; do read -r f; ./bin/uv run \"$f\"; done < list" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; cat list | while read -r f; do ./bin/uv run \"$f\" -v; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; ./bin/uv run $NOTHING.py" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "ls *.js | while read -r f; do ./bin/node --check \"$f\" || exit 1; done" } } }
                   - { tool_use: { name: bash, input: { command: "ls *.js | while read -r f; do ./bin/node \"$f\"; done" } } }
@@ -4599,6 +4612,11 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "one() { local f; ls *.js | while read -r f; do ./bin/node \"$f\"; done; }; one" } } }
                   - { tool_use: { name: bash, input: { command: "two() { declare f; while read -r f; do ./bin/node \"$f\"; done < <(ls *.js); }; two" } } }
                   - { tool_use: { name: bash, input: { command: "three() { typeset d=$1 f; ls *.js | while read -r f; do ./bin/node \"$f\"; done; }; three x" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *.py; do ./bin/uv run \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "ls *.py | while read -r f; do ./bin/uv run \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "ls *.py | xargs -n1 ./bin/uv run" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in *.py; do ./bin/uv run ./bin/python3 \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/uv run \"tests/$NOTHING.py\" -v" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4633,12 +4651,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[9].is_error": true
             "$.entries[1].body.messages[2].content[10].is_error": true
             "$.entries[1].body.messages[2].content[11].is_error": true
+            "$.entries[1].body.messages[2].content[12].is_error": true
+            "$.entries[1].body.messages[2].content[13].is_error": true
+            "$.entries[1].body.messages[2].content[14].is_error": true
+            "$.entries[1].body.messages[2].content[15].is_error": true
+            "$.entries[1].body.messages[2].content[16].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[12].is_error"
-            - "$.entries[1].body.messages[2].content[13].is_error"
-            - "$.entries[1].body.messages[2].content[14].is_error"
-            - "$.entries[1].body.messages[2].content[15].is_error"
-            - "$.entries[1].body.messages[2].content[16].is_error"
             - "$.entries[1].body.messages[2].content[17].is_error"
             - "$.entries[1].body.messages[2].content[18].is_error"
             - "$.entries[1].body.messages[2].content[19].is_error"
@@ -4651,6 +4669,16 @@ scenarios:
             - "$.entries[1].body.messages[2].content[26].is_error"
             - "$.entries[1].body.messages[2].content[27].is_error"
             - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al61-${run.id}/home/keep/a" }

@@ -120,7 +120,7 @@ func openFile(name string) bool {
 
 func (c Call) program() (program, bool) {
 	if c.runByUV() {
-		return program{fromInput: !isWebAddress(c.Words[0]), script: c.Words[0]}, true
+		return program{fromInput: !isWebAddress(c.Words[0]) && !c.scriptOfUV(), script: c.Words[0]}, true
 	}
 	known, ok := interpreterOf(ProgramKey(c.Words[0]))
 	if !ok {
@@ -129,6 +129,11 @@ func (c Call) program() (program, bool) {
 	p := known.reads(c.Words[1:])
 	p.fromInput = p.fromInput && !slices.Contains(c.Files, p.script)
 	return p, p.idle == runsProgram
+}
+
+func (c Call) scriptOfUV() bool {
+	word := c.Words[0]
+	return len(c.Wrapper) > 0 && ProgramKey(c.Wrapper[0]) == "uv" && (slices.Contains(c.Scripts, word) || len(c.Words) == 1 && slices.Contains(c.Files, word))
 }
 
 func (c Call) runByUV() bool {

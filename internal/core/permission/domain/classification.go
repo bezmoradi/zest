@@ -49,6 +49,7 @@ type Call struct {
 	Words      []string
 	Downloaded []string
 	Files      []string
+	Scripts    []string
 	Args       Origin
 	Wrapper    []string
 	Open       bool

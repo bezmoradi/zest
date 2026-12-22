@@ -21,6 +21,7 @@ const (
 
 	echoFlags     = "neE"
 	readFileName  = "file"
+	scriptSuffix  = ".py"
 	maxShownInput = 4096
 )
 
@@ -80,6 +81,7 @@ type walker struct {
 	learned   bool
 	takers    map[string][]string
 	looped    map[string]bool
+	scripts   map[string]bool
 	refed     bool
 	changed   map[string]bool
 	calling   int
@@ -199,7 +201,7 @@ func (w *walker) takesValues(name string, value syntax.Node) {
 }
 
 func (w *walker) changes(name string) {
-	if (w.looped != nil || w.calling > 0) && !w.changed[name] {
+	if (w.looped != nil || w.calling > 0 || w.scripts[name]) && !w.changed[name] {
 		w.changed[name], w.learned = true, true
 	}
 }
@@ -482,8 +484,10 @@ func (w *walker) command(cmd syntax.Command, stdin domain.Origin) {
 		w.looped, w.refed = outer, refed
 	case *syntax.ForClause:
 		w.substitutions(c.Loop)
+		outer := w.scripts
 		w.loopValue(c.Loop)
 		w.round(func() { w.stmts(c.Do, stdin) })
+		w.scripts = outer
 	case *syntax.CaseClause:
 		w.substitutions(c.Word)
 		for _, item := range c.Items {
@@ -516,6 +520,17 @@ func (w *walker) loopValue(loop syntax.Loop) {
 	}
 	if !words.InPos.IsValid() {
 		w.changeTo(words.Name.Value, w.values.Of(domain.PositionalValues))
+		return
+	}
+	if name := words.Name.Value; len(words.Items) > 0 && !slices.ContainsFunc(words.Items, func(item *syntax.Word) bool { return !w.namesScript(item) }) && w.effort.Spend(1+len(w.scripts)) {
+		w.scripts = maps.Clone(w.scripts)
+		if w.scripts == nil {
+			w.scripts = map[string]bool{}
+		}
+		w.scripts[name] = true
+		for _, item := range words.Items {
+			w.learn(name, w.origin(item))
+		}
 		return
 	}
 	for _, item := range words.Items {
@@ -652,7 +667,7 @@ func (w *walker) assign(a *syntax.Assign) {
 		w.lastStaysIn = true
 		w.keepTraps(true)
 	}
-	if !a.Naked || w.looped != nil {
+	if !a.Naked || w.looped != nil || w.scripts[a.Name.Value] {
 		w.changes(a.Name.Value)
 	}
 	if !a.Naked {
@@ -682,7 +697,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 	stdin = stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
 	words := w.words(c)
 	origins := make([]domain.Origin, len(words))
-	var downloaded, files []string
+	var downloaded, files, scripts []string
 	for i, arg := range c.Args {
 		origins[i] = w.origin(arg)
 		if origins[i].Kind == domain.InputDownload {
@@ -690,6 +705,9 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		}
 		if w.namesReadFile(arg) {
 			files = append(files, words[i])
+		}
+		if w.namesScript(arg) {
+			scripts = append(scripts, words[i])
 		}
 	}
 	own := shellWords(words)
@@ -705,6 +723,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Words:       words,
 		Downloaded:  downloaded,
 		Files:       files,
+		Scripts:     scripts,
 		Read:        own[0] == "eval" || own[0] == "trap",
 	})
 	w.runsHere(own, origins[len(words)-len(own):], stdin)
@@ -843,6 +862,9 @@ func (w *walker) readInLoop(name string, stdin domain.Origin) {
 	if w.looped != nil {
 		w.looped[name] = !w.refed && (stdin.Kind == domain.InputShown || stdin.Kind == domain.InputHidden)
 	}
+	if w.scripts[name] {
+		w.changes(name)
+	}
 	w.learn(name, stdin)
 }
 
@@ -876,6 +898,30 @@ func (w *walker) namesReadFile(word *syntax.Word) bool {
 		text = domain.UnreadWord(text)
 	}
 	return read && !strings.HasPrefix(name.String(), "-") && domain.NamesFile(text)
+}
+
+func (w *walker) namesScript(word *syntax.Word) bool {
+	if len(word.Parts) == 1 {
+		if quoted, ok := word.Parts[0].(*syntax.DblQuoted); ok && !quoted.Dollar && len(quoted.Parts) == 1 {
+			if p, ok := quoted.Parts[0].(*syntax.ParamExp); ok && p.Param != nil && plainParam(w.written(p), p.Param.Value) {
+				return w.scripts[p.Param.Value] && !w.changed[p.Param.Value]
+			}
+		}
+	}
+	return strings.HasSuffix(strings.TrimRight(w.written(word), `"`), scriptSuffix) && !slices.ContainsFunc(word.Parts, w.mayBeWords)
+}
+
+func (w *walker) mayBeWords(part syntax.WordPart) bool {
+	switch p := part.(type) {
+	case *syntax.Lit, *syntax.SglQuoted:
+		return false
+	case *syntax.DblQuoted:
+		return p.Dollar || slices.ContainsFunc(p.Parts, func(inner syntax.WordPart) bool {
+			param, ok := inner.(*syntax.ParamExp)
+			return ok && (param.Param == nil || !plainParam(w.written(param), param.Param.Value) || param.Param.Value == "@")
+		})
+	}
+	return true
 }
 
 func plainParam(written, name string) bool {

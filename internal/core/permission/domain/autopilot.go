@@ -181,7 +181,7 @@ func (a Asklist) Hold(calls [][]string) string {
 
 func (s Spot) CallHold(commands []Call) string {
 	for _, call := range commands {
-		if Unread(call.Words[0]) {
+		if Unread(call.Words[0]) && !call.scriptOfUV() {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
 		hold := s.commandHold(ProgramKey(call.Words[0]), call)
