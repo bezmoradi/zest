@@ -344,6 +344,31 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        scratch-home:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $2 in '' | *[!A-Za-z0-9._-]*) echo "scratch-home: not a plain name: $2" >&2; exit 64;; esac;
+              HOME="$PWD/../zest-home/$2"; mkdir -p "$HOME/.local/bin" "$HOME/work"; HOME=$(cd "$HOME" && pwd -P); export HOME; cd "$HOME/work";
+              z="$HOME/.local/bin/zest"; config="$HOME/.config/zest"; if [ "$(uname -s)" = Darwin ]; then config="$HOME/.zest"; fi;
+              case $1 in
+              use) cp "$(command -v zest)" "$z"; chmod 700 "$z"; mkdir -p "$config"; echo proctor-dummy-key-not-a-secret >"$config/api-key"; exec "$z" --print --autopilot "$3";;
+              uninstall) "$z" config path; rm ~/.local/bin/zest; if [ "$(uname -s)" = Darwin ]; then rm -r ~/.zest; else rm -r ~/.config/zest ~/.local/state/zest; fi;;
+              read-only) chmod 0500 "$HOME"; rc=0; ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret zest --print "$3" || rc=$?; chmod 0700 "$HOME"; exit "$rc";;
+              *) echo "scratch-home: unknown operation $1" >&2; exit 64;;
+              esac
+            - scratch-home
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto:
           program: zest
           args: [--print, --autopilot]

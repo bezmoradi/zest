@@ -310,6 +310,49 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0, "$.entries[0].path": /repos/bezmoradi/zest/releases/latest, "$.entries[2].path": /repos/bezmoradi/zest/releases/latest }
 
+  - id: rel-08-uninstall-leaves-nothing
+    name: "after a run with a key file, a session, a command's edit and the undo snapshots, the commands of the uninstall guide leave nothing of Zest in the home folder: only the skills folder the guide names and the user's own project"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rel08-${run.id}/.agents/skills/rel08/SKILL.md", "---\nname: rel08\ndescription: A skill of every agent.\n---\nBody\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo made > made-${run.id}" } } } }
+            - { anthropic: { text: "Used once for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: use
+        do: zest.run
+        with: { command: scratch-home, args: [use, "rel08-${run.id}", "Use Zest for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Used once for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: in-place
+        do: files.tree
+        with: { root: state, path: "rel08-${run.id}" }
+        expect: { at_least: { $.count: 6 } }
+      - id: uninstall
+        do: zest.run
+        with: { command: scratch-home, args: [uninstall, "rel08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "/rel08-${run.id}/" }
+      - id: left
+        do: files.tree
+        with: { root: state, path: "rel08-${run.id}" }
+        expect:
+          equal: { $.count: 8, "$.entries[0].path": ".agents", "$.entries[1].path": ".agents/skills", "$.entries[2].path": ".agents/skills/rel08", "$.entries[3].path": ".agents/skills/rel08/SKILL.md", "$.entries[4].path": ".local", "$.entries[5].path": ".local/bin", "$.entries[6].path": "work", "$.entries[7].path": "work/made-${run.id}" }
+
 tables:
   - id: rel-04-off-in-ci
     name: with CI or GITHUB_ACTIONS set to any text, an interactive session never asks the release source, prints no notice and leaves no stamp; the same session without them asks and shows the notice inside the UI
