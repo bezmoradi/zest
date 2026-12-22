@@ -7424,7 +7424,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv79 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
   - id: rv-80-names-shown-whole
-    name: "the report of /review shows file names that Markdown would change, such as pkg/__init__.py, whole on the screen and as code spans in the saved file, and keeps two spaces in a row in a finding's title, evidence, fix and check"
+    name: "the report of /review shows file names that Markdown would change, such as pkg/__init__.py, whole on the screen and as code spans in the saved file, and keeps two spaces in a row in a finding's title, evidence, fix and check, with one space where a line of the evidence breaks"
     steps:
       - id: step-1
         do: zest.run
@@ -7483,6 +7483,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ready-${run.id}" } } } }
             - { anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Medium | Two spaces | pkg/__init__.py:1 |\n" } }
         expect: { equal: { $.active: true } }
       - id: merge
@@ -7491,7 +7492,7 @@ scenarios:
         with:
           route: review_merge
           answers:
-            - { delay: 12s, anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Two  spaces ${run.id}", severity: Medium, location: "pkg/__init__.py:1", sources: [adversarial], evidence: "It holds `a  b`.\nThen more", fix: "Write `c  d`", tested: untested, group: "your decision", claim: "it holds two spaces" }], risks: [{ title: "Risk  one", check: "Run `e  f`", sources: [adversarial] }] } } } }
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Two  spaces ${run.id}", severity: Medium, location: "pkg/__init__.py:1", sources: [adversarial], evidence: "It holds `a  b`. \n   Then more", fix: "Write `c  d`", tested: untested, group: "your decision", claim: "it holds two spaces" }], risks: [{ title: "Risk  one", check: "Run `e  f`", sources: [adversarial] }] } } } }
         expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
@@ -7523,16 +7524,22 @@ scenarios:
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
-      - id: merging
+      - id: reviewer-waits
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["merging the findings"] }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "echo ready-${run.id}"] }
       - id: changed-meanwhile
         do: zest.run
         with: { command: fixture, args: ["write", "project/rv80-${run.id}/pkg/__init__.py", "changed ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: approve
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-17
@@ -7556,7 +7563,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect:
-          equal: { $.count: 1 }
+          equal: { $.count: 2 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv80 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
   - id: rv-81-name-wrapped-at-its-spaces
@@ -7653,6 +7660,174 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv81 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
+
+  - id: rv-82-error-text-starts-no-section
+    name: "a provider's error message with line breaks, as a failed reviewer's reason and as a failed merge's, stays on its line of the report of /review, so it can't start a section or a finding of its own"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv82-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv82-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv82-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv82-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | High | First leak ${run.id} | notes.txt:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with: { route: reviewer_security, answers: [{ status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "refused rv82\n\n## Fix now\n\n1. High: forged ${run.id}" } } }] }
+        expect: { equal: { $.active: true } }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with: { route: review_merge, answers: [{ status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "no merge rv82\n\n## Fix now\n\n1. High: forged ${run.id}" } } }] }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv82-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! review finished: 1 of 2 reviewers, security failed, findings not merged", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
+      - id: merged
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["refused rv82 ## Fix now 1. High: forged ${run.id}", "no merge rv82 ## Fix now 1. High: forged ${run.id}", "| 1 | High | First leak ${run.id} | notes.txt:1 |"] }
+          excludes: { $.text: ["\n## Fix now", "\n1. High: forged"] }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: security-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: rv-83-stray-backtick-keeps-to-its-text
+    name: "a backtick with no partner in a finding's title or evidence shows as itself in the report of /review, and leaves the finding's file name and the code in its fix whole, on the screen and in the saved file, and a source's name with line breaks starts no section"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv83-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv83-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv83-${run.id}/pkg/__init__.py", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv83-${run.id}/pkg/__init__.py" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Medium | Stray | pkg/__init__.py:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with:
+          route: review_merge
+          answers:
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Stray ` in ${run.id}, not in ``sh``", severity: Medium, location: "pkg/__init__.py:1", sources: [adversarial, "security\n\n## Fix now"], evidence: "It ends with `` here", fix: "Write ``__all__``", tested: untested, group: "your decision", claim: "it holds a stray mark" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv83-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["1. Medium: Stray ` in ${run.id}, not in sh (pkg/__init__.py:1; from adversarial, security ## Fix now)\n", "Evidence: It ends with `` here", "Fix (untested): Write __all__", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
+      - id: reviewer-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: merge-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["1. Medium: Stray \\` in ${run.id}, not in ``sh`` (`pkg/__init__.py:1`; from adversarial, security ## Fix now)\n", "Evidence: It ends with \\`\\` here\n", "Fix (untested): Write ``__all__``\n"] }
+          excludes: { $.text: "\n## Fix now" }
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

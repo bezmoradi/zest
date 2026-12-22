@@ -656,7 +656,7 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		}
 	})
 	if failure != "" && rv.ctx.Err() == nil {
-		text := "The merge failed: " + failure + "."
+		text := "The merge failed: " + domain.OneLine(failure) + "."
 		if reply := strings.TrimSpace(resp.Message.Text()); err == nil && reply != "" {
 			text += "\n\nIts reply:\n\n" + reply
 		}
