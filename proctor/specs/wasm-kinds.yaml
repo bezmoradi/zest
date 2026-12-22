@@ -2961,3 +2961,54 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the extension grd blocked this call, so it never ran. Its reason: terraform apply needs a human"
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
+  - id: ext-198-failed-tool-says-why-once
+    name: "a failed extension tool's result line gives its reason once, after failed:, under --print and in the terminal UI at 80 columns, while the model still gets the text that names the tool and the extension"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_broken__run, input: { go: "print" } } } }
+            - { anthropic: { text: "Print done ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_broken__run, input: { go: "screen" } } } }
+            - { anthropic: { text: "Screen done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-198-${run.id}", broken, "wasm:exit3", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: printed
+        do: zest.run
+        with: { command: wx-print, args: ["ext-198-${run.id}", project, "Call it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Print done ${run.id}.\n" }
+          contains: { $.stderr_text: "failed: it exited with code 3; it printed: the extension exits 3 on purpose\n" }
+          excludes: { $.stderr_text: "failed: the tool" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ext-198-${run.id}", "Call it"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Screen done ${run.id}.", "  ↳ failed: it exited with code 3; it printed: the extension exits 3 on purpose\n"] }
+          excludes: { $.stdout_text: "failed: the tool" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "the tool run of the extension broken failed (exit_code: it exited with code 3; it printed: the extension exits 3 on purpose), so it has no result"
+            "$.entries[3].body.messages[2].content[0].content": "the tool run of the extension broken failed (exit_code: it exited with code 3; it printed: the extension exits 3 on purpose), so it has no result"

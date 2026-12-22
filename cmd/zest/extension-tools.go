@@ -111,9 +111,11 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 			return agentdomain.Outcome{}, err
 		}
 		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideKeys(failure.Detail, t.keys))
+		why := t.sanitizer.Sanitize(run.Detail)
 		return agentdomain.Outcome{
 			Status:    agentdomain.StatusFailed,
-			Content:   fmt.Sprintf("the tool %s of the extension %s failed (%s: %s), so it has no result", t.tool.Name, t.ext.Name, run.Reason, t.sanitizer.Sanitize(run.Detail)),
+			Content:   fmt.Sprintf("the tool %s of the extension %s failed (%s: %s), so it has no result", t.tool.Name, t.ext.Name, run.Reason, why),
+			Summary:   why,
 			IsError:   true,
 			Extension: &run,
 		}, nil
