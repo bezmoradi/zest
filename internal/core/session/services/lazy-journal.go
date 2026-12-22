@@ -9,6 +9,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
+const sendAgain = "; send the prompt again once that is fixed"
+
 type lazyJournal struct {
 	mu       sync.Mutex
 	store    ports.JournalStore
@@ -34,7 +36,7 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	}
 	journal, err := j.reserved.Create(j.header, j.copied)
 	if err != nil {
-		return nil, fmt.Errorf("creating the session journal: %w", err)
+		return nil, fmt.Errorf("creating the session journal: %w%s", err, sendAgain)
 	}
 	for _, e := range append(j.first, j.waiting...) {
 		if err := journal.Append(e); err != nil {
@@ -45,7 +47,12 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 			if rmErr := j.store.Remove(j.header.SessionID); rmErr != nil {
 				return nil, fmt.Errorf("%w; removing the session file it began: %w", err, rmErr)
 			}
-			return nil, err
+			reserved, reserveErr := j.store.Reserve(j.header.SessionID)
+			if reserveErr != nil {
+				return nil, fmt.Errorf("%w; reserving the session again: %w", err, reserveErr)
+			}
+			j.reserved = reserved
+			return nil, fmt.Errorf("%w%s", err, sendAgain)
 		}
 	}
 	j.waiting = nil

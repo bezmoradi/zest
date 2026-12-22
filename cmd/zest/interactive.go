@@ -658,7 +658,7 @@ func (s *uiSessions) recover(ctx context.Context, opened sessionports.Opened, fo
 	s.mu.Unlock()
 	sh.reserveShellIDs(opened.Loaded.Entries)
 	if b := started.Recovery.Blocked; b != nil {
-		return tui.Session{}, fmt.Errorf("recovering session %s: %sthe command %q may still be running in process group %d",
+		return tui.Session{}, fmt.Errorf("recovering session %s: %sthe command \"%s\" may still be running in process group %d",
 			id, whose(b.ParentCallID, b.Agent), s.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID)
 	}
 	notices = append(notices, recoveredNotes(opened, started.Recovery, s.sanitizer)...)
@@ -697,14 +697,15 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Lock()
 	s.policy = policy
 	s.mu.Unlock()
+	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{
 		Info:          started.Info,
 		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
 		Hooks:         started.Hooks,
-		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, warnDeleted: warnDeleted(s.ctx, s.store, s.sink, s.logger, started.Header.SessionID)},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		ReadOnly:      runner,
 		Builder:       runner,
@@ -724,81 +725,6 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Notices:       notices,
 		Close:         s.closer(runner, started.Header.SessionID),
 	}, nil
-}
-
-const journalDeletedNotice = "this session's file was deleted: it goes on, but it can't be opened again"
-
-func warnDeleted(ctx context.Context, store *jsonl.Store, sink agentports.EventSink, logger contracts.Logger, id string) func() {
-	seen, warned := false, false
-	return func() {
-		if warned {
-			return
-		}
-		saved, err := store.Exists(id)
-		if err != nil {
-			logger.Error(ctx, "checking the session's file failed", "session", id, "error", err.Error())
-			return
-		}
-		if saved || !seen {
-			seen = saved
-			return
-		}
-		warned = true
-		logger.Warn(ctx, "the session's file was deleted while the session was open", "session", id)
-		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: journalDeletedNotice}); err != nil {
-			logger.Error(ctx, "showing that the session's file was deleted failed", "session", id, "error", err.Error())
-		}
-	}
-}
-
-type loggedRunner struct {
-	runner      agentports.Runner
-	logger      contracts.Logger
-	session     string
-	warnDeleted func()
-}
-
-func (r loggedRunner) Run(ctx context.Context, prompt agentdomain.Prompt) agentdomain.RunEnd {
-	r.logger.Info(ctx, "run started", "session", r.session, "images", len(prompt.Images))
-	end := r.ended(ctx, "run ended", r.runner.Run(ctx, prompt))
-	r.warnDeleted()
-	return end
-}
-
-func (r loggedRunner) Retry(ctx context.Context) agentdomain.RunEnd {
-	r.logger.Info(ctx, "retry started", "session", r.session)
-	return r.ended(ctx, "retry ended", r.runner.Retry(ctx))
-}
-
-func (r loggedRunner) Wake(ctx context.Context) agentdomain.RunEnd {
-	r.logger.Info(ctx, "woken by a watched background shell", "session", r.session)
-	return r.ended(ctx, "woken run ended", r.runner.Wake(ctx))
-}
-
-func (r loggedRunner) Compact(ctx context.Context, focus string) agentdomain.RunEnd {
-	r.logger.Info(ctx, "compaction started", "session", r.session)
-	return r.ended(ctx, "compaction ended", r.runner.Compact(ctx, focus))
-}
-
-func (r loggedRunner) CanRetry() error {
-	return r.runner.CanRetry()
-}
-
-func (r loggedRunner) CanSend(prompt agentdomain.Prompt) error {
-	return r.runner.CanSend(prompt)
-}
-
-func (r loggedRunner) CanCompact() error {
-	return r.runner.CanCompact()
-}
-
-func (r loggedRunner) Steer(text string) bool {
-	return r.runner.Steer(text)
-}
-
-func (r loggedRunner) ended(ctx context.Context, what string, end agentdomain.RunEnd) agentdomain.RunEnd {
-	logRunEnd(ctx, r.logger, what, r.session, end)
-	return end
 }
 
 func (s *uiSessions) stopBackground() error {

@@ -165,7 +165,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	notice := session.UndoNotice(plan.Target, rec)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
-		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
+		return rec, errors.Join(err, fmt.Errorf("files went back, but the undo wasn't saved: %w", r.unsaved(jerr)))
 	}
 	r.mu.Lock()
 	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
@@ -526,7 +526,7 @@ func (rn *run) backgroundEnded(callID string) func() {
 		case err != nil:
 			r.backgroundErr = fmt.Errorf("taking the snapshot after the background command of call %s ended: %w", callID, err)
 		case recordErr != nil:
-			r.backgroundErr = fmt.Errorf("recording the end of the background command of call %s: %w", callID, recordErr)
+			r.backgroundErr = fmt.Errorf("recording the end of the background command of call %s: %w", callID, r.unsaved(recordErr))
 		}
 	}
 }

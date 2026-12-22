@@ -532,7 +532,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: %sthe command %q may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, whose(b.ParentCallID, b.Agent), h.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: %sthe command \"%s\" may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, whose(b.ParentCallID, b.Agent), h.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID, id)
 	}
 	w.notices = append(w.notices, recoveredNotes(opened, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
@@ -601,12 +601,13 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
+	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
-		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, warnDeleted: warnDeleted(ctx, h.store, setup.Sink, h.logger, w.Header.SessionID)},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,

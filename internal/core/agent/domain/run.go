@@ -50,7 +50,7 @@ type RunEnd struct {
 	CheckFiles       CheckFiles
 	ExitCode         int
 	Resendable       bool
-	Unsaved          bool
+	Unsaved          string
 }
 
 func (e RunEnd) CanResend() bool {

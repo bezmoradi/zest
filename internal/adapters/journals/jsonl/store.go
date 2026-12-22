@@ -210,7 +210,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		} else {
-			err = fmt.Errorf("session %s %s; fix the permissions of %s to open it", id, whyUnreadable(err), path)
+			err = fmt.Errorf("session %s %s; %s", id, whyUnreadable(err), openAdvice(err, path))
 		}
 		return domain.Loaded{}, nil, errors.Join(err, unlock(lock, id))
 	}
@@ -476,6 +476,16 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		}
 		end = start
 	}
+}
+
+func openAdvice(err error, path string) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "fix the permissions of " + path + " to open it"
+	case errors.Is(err, unix.ELOOP):
+		return path + " is a link: put the session's own file back in its place to open it"
+	}
+	return "its file is " + path
 }
 
 func whyUnreadable(err error) string {

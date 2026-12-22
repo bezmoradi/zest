@@ -905,6 +905,13 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 - Steps: in a scratch folder with 250,000 small files, start the terminal UI with a simulated model that asks for a `search` of a text no file holds, approve it, and press Ctrl+C about 5 seconds into the search.
 - Expected: the search stops at once and its result line reads `↳ cancelled`, as a stopped `bash` call's does, without `couldn't search` or a second `cancelled`.
 
+### HC-301: A session whose first record doesn't fit takes the prompt again
+
+The failure needs a file-size limit between the length of the journal's header and that of its first record, a few dozen bytes that depend on the machine's paths, finer than `ulimit -f` sets.
+
+- Steps: run `zest --print hello` once with a dummy key and its own `ZEST_HOME`, and take the length of the first line of its session file. Start the terminal UI with the same folder and `RLIMIT_FSIZE` set to that length plus 40 bytes, such as with Python's `resource.setrlimit`, and send two prompts.
+- Expected: both errors give the reason, `file too large`, and end in `send the prompt again once that is fixed`; neither says `already created or released`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

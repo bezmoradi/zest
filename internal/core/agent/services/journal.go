@@ -91,12 +91,15 @@ func (*toolJournal) Close() error {
 }
 
 func journalEnd(err error) domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: true}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: err.Error()}
 }
 
 func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
-	if _, ok := errors.AsType[*unsavedError](err); ok && end.Unsaved {
-		return end
+	if _, ok := errors.AsType[*unsavedError](err); ok {
+		if end.Unsaved != "" {
+			return end
+		}
+		end.Unsaved = err.Error()
 	}
 	end.Message += "; " + err.Error()
 	return end

@@ -451,6 +451,9 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 		m.commit(func() string {
 			return spans(span{glyphNotice + " ", m.th.warning.Bold(true)}, span{"stopped", m.th.warning})
 		})
+		if end.Unsaved != "" {
+			m.commitError("error: " + m.sanitize(end.Unsaved))
+		}
 	case agentdomain.EndLimit:
 		text := "stopped at a limit (" + m.sanitize(string(end.Limit)) + ")"
 		if message != "" {
