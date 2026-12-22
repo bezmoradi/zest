@@ -128,7 +128,7 @@ scenarios:
         with: { command: isolate-at, args: ["iui03-${run.id}", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under --isolate can't see, so every git command they run fails.\n" }
+          contains: { $.stderr_text: "zest: this folder's git repository is outside it, at /srv/main-${run.id}/.git/worktrees/w, which commands under --isolate can't see, so git commands on that repository fail.\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -295,13 +295,13 @@ scenarios:
         with: { command: isolate-at, args: ["iui05-${run.id}-m", "plain", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under --isolate can't see, so every git command they run fails\\.\\n.*" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/\\.git/modules/m-${run.id}, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
       - id: in-subfolder
         do: zest.run
         with: { command: isolate-at, args: ["iui05-${run.id}-sub", "sub", "Look for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under --isolate can't see, so every git command they run fails\\.\\n.*" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui05-${run.id}-sub/\\.git, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
       - id: in-own
         do: zest.run
         with: { command: isolate-at, args: ["iui05-${run.id}-plain", "plain", "Look for ${run.id}"] }
@@ -743,7 +743,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so every git command they run fails.", "› Ask Zest"] }
+          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Ask Zest"] }
           excludes: { $.text: ["/srv/there/"] }
       - id: resume
         do: zest.stdin
@@ -757,7 +757,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so every git command they run fails."] }
+          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail."] }
       - id: new
         do: zest.stdin
         on: two

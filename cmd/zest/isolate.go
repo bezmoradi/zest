@@ -22,7 +22,7 @@ const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and /undo takes back only changes to files git doesn't ignore, so commit or stash first."
 	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
-	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so every git command they run fails."
+	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so git commands on that repository fail."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
 
