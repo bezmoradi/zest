@@ -17,7 +17,7 @@ const (
 
 func ReadOnlyAction(a permission.Action) bool {
 	switch a.Kind {
-	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox, permission.ActionBuildDiff:
+	case permission.ActionRead, permission.ActionSearch, permission.ActionExplore, permission.ActionSkill, permission.ActionToolbox:
 		return true
 	case permission.ActionExtension:
 		return !a.Extension.Changes()
