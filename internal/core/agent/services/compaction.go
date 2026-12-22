@@ -306,6 +306,9 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
+	if rn.awaitsServerTool() {
+		return nil
+	}
 	now := time.Now()
 	u := rn.dueUpdate(now)
 	dated := rn.datedNote(u, now)

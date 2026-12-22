@@ -5,6 +5,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - On a model that takes no tool-change message, such as Claude Sonnet 5, web access you turned off stays off after a `/compact` that recorded it on; before, the model could still search.
+- What you send while a web search waits for its result, the new date and the news of a watched command go out after the search has it; before, Claude's API refused such a request. A prompt after a run you stopped at that point goes out without the search. A search whose result comes with a later reply shows its query.
 - An API key is hidden before a text is cut, so no part of it is left in the error about an answer that isn't in the API's format, in a long skill file, in a long `build_diff` or in an extension's error.
 - The other provider's API key is hidden in the trace's `response` lines too, a key written with JSON escapes in an answer that isn't in the API's format, and one split over two parts of a discarded OpenAI reply.
 - `/retry` in a session opened again tells the model once that time has passed and files may have changed, with the date; before, it told the date, and your next prompt told it again.

@@ -74,7 +74,7 @@ func webAfter(changes []toolChange) bool {
 }
 
 func planWeb(req domain.Request) webPlan {
-	messages := view(req.Messages)
+	messages := withoutAbandonedCalls(view(req.Messages), true)
 	changes, recorded := recordedChanges(messages)
 	if slices.Contains(fixedToolModels, req.Model) {
 		return webPlan{declared: req.WebNow(), recorded: recorded}

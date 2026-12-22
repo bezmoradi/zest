@@ -44,7 +44,7 @@ func (rn *run) warnNotes() error {
 }
 
 func (rn *run) nudgeNotesIfDue() bool {
-	if rn.notesNudged || !rn.keepsNotes() || !afterToolResults(rn.messages) {
+	if rn.notesNudged || !rn.keepsNotes() || !afterToolResults(rn.messages) || rn.awaitsServerTool() {
 		return false
 	}
 	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)

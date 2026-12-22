@@ -100,7 +100,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	defer cancel()
 	for attempt := 0; ; attempt++ {
 		a.traceRequest(req.Trace, attempt+1, body)
-		r := a.attempt(ctx, reqCtx, body, betas, key, req.Model, onText)
+		r := a.attempt(ctx, reqCtx, body, betas, key, req, onText)
 		if r.err == nil {
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
@@ -124,9 +124,9 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	}
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	t := &timing{start: time.Now()}
-	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
+	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, req, onText)
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
 	if r.err == nil {
 		r.resp.FirstChunk = t.firstEvent
@@ -140,7 +140,7 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -177,6 +177,9 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	}
 
 	asm := &assembler{onText: onText}
+	if err := asm.web.resume(req.Messages); err != nil {
+		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
+	}
 	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
 	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
@@ -191,14 +194,14 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 			err = asm.handle(ev)
 		}
 		if err != nil {
-			return attemptResult{err: a.streamFailure(ctx, reqCtx, idle.Load(), asm, model, requestID, onText, err)}
+			return attemptResult{err: a.streamFailure(ctx, reqCtx, idle.Load(), asm, req.Model, requestID, onText, err)}
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
 		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", hide(requestID))
 	}
 	asm.model = hide(asm.model)
-	usage := priced(pricingModel(asm, model), asm.finalUsage(len(body)))
+	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
 	stop.Raw, stop.Detail = hide(stop.Raw), hide(stop.Detail)

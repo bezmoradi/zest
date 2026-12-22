@@ -948,3 +948,184 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}, "contains": {"$.entries[2].body.messages[1].content[0].input.query": "w16 a proctor-dummy-key-not-a-secret"}}
+
+  - id: web-17-steer-waits-for-a-search
+    name: "a steer sent while a web search of the same reply still waits for Claude's API goes out after the search has its result: the request in between holds the tool's result alone, the search shows its query, and the steer follows with the next request"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_w17_${run.id}", "name": "web_search", "input": {"query": "zest w17 ${run.id}"}}}, {"tool_use": {"name": "bash", "input": {"command": "sleep 4; echo w17-${run.id}"}}}]}}, {"anthropic": {"content": [{"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_w17_${run.id}", "content": []}}, {"text": "Found ${run.id}."}]}}, {"anthropic": {"text": "Steered ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start", "w17-${run.id}", "160", "50", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "w17-${run.id}", "Search and run"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "w17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: running
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["sleep 4; echo w17-"]}}
+      - id: steer
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "w17-${run.id}", "Use the blue file"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: steer-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "w17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Found ${run.id}."]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.messages[2].content[0].type": "tool_result"}, "length": {"$.entries[1].body.messages": 3, "$.entries[1].body.messages[2].content": 1, "$.entries[2].body.messages": 5}, "contains": {"$.entries[2].body.messages[4].content[0].text": "Use the blue file"}}
+      - id: search-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["web search zest w17 ${run.id}"]}}
+
+  - id: web-18-date-waits-for-a-search
+    name: "/retry after midnight of a run that stopped while a web search waited for its result sends the tool's result alone, and tells the date with the next request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/w18-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w18-${run.id}/sessions/20260102-100000-0000aa18.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa18\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"This session started on 2026-01-02.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_failed\", \"run_id\": \"r1\", \"reason\": \"response_interrupted\", \"exit_code\": 1, \"message\": \"interrupted\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/w18-${run.id}/sessions/20260102-100000-0000aa18.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_s_${run.id}", "content": []}}, {"tool_use": {"name": "read", "input": {"path": "b.txt"}}}]}}, {"anthropic": {"text": "Retried ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "w18-${run.id}", "160", "50", "w18-${run.id}", "w18-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: retry
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "w18-${run.id}", "/retry"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: retry-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "w18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: retried
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[2].content[0].type": "tool_result", "$.entries[1].body.messages[3].role": "assistant", "$.entries[1].body.messages[4].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 3, "$.entries[0].body.messages[2].content": 1, "$.entries[1].body.messages": 6}, "contains": {"$.entries[1].body.messages[5].content[0].text": "Zest note: "}}
+      - id: search-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["web search old search"]}}
+
+  - id: web-19-shell-news-waits-for-a-search
+    name: "the news of a watched command that ends while a web search waits for its result goes out after the search has it: the request in between holds the tool's result alone"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "sleep 1", "background": true}}}}, {"anthropic": {"tool_use": {"name": "shell_watch", "input": {"id": "bg1", "watch": true}}}}, {"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_w19_${run.id}", "name": "web_search", "input": {"query": "zest w19 ${run.id}"}}}, {"tool_use": {"name": "bash", "input": {"command": "sleep 3"}}}]}}, {"anthropic": {"content": [{"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_w19_${run.id}", "content": []}}, {"tool_use": {"name": "bash", "input": {"command": "true"}}}]}}, {"anthropic": {"text": "Saw it end ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "print-auto", "args": ["Watch and search ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Saw it end ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0, "$.entries[3].body.messages[-1].content[0].type": "tool_result"}, "length": {"$.entries[3].body.messages": 7, "$.entries[3].body.messages[-1].content": 1, "$.entries[4].body.messages": 10}, "contains": {"$.entries[4].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended"}}
+
+  - id: web-20-abandoned-search-left-out
+    name: "a prompt after a run stopped while a web search waited for its result goes out without that search, which can't run any more, and with the tool call and result beside it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/w20-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w20-${run.id}/sessions/20260102-100000-0000aa20.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa20\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"Search and read\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"server_tool_use\\\", \\\"id\\\": \\\"srvtoolu_s_${run.id}\\\", \\\"name\\\": \\\"web_search\\\", \\\"input\\\": {\\\"query\\\": \\\"old search\\\"}}\"}, {\"kind\": \"tool_call\", \"call_id\": \"toolu_s_${run.id}\", \"name\": \"read\", \"input\": \"{\\\"path\\\":\\\"a.txt\\\"}\"}], \"stop\": {\"kind\": \"tool_use\", \"raw\": \"tool_use\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"tool_rejected\", \"run_id\": \"r1\", \"call_id\": \"toolu_s_${run.id}\", \"result\": {\"status\": \"rejected\", \"truncated\": false, \"content\": \"no such file\", \"is_error\": true}}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"run_cancelled\", \"run_id\": \"r1\", \"reason\": \"cancelled\", \"exit_code\": 130, \"message\": \"cancelled\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/w20-${run.id}/sessions/20260102-100000-0000aa20.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Went on ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["w20-${run.id}", "--continue", "Something else"], "env": {"ZEST_HOME": "${state}/keys/w20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Went on ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[1].content[0].type": "tool_use", "$.entries[0].body.messages[2].content[0].type": "tool_result"}, "length": {"$.entries[0].body.messages": 4, "$.entries[0].body.messages[1].content": 1}, "excludes": {"$.entries[0].body.messages": "server_tool_use"}, "contains": {"$.entries[0].body.messages[3].content[0].text": "Something else"}}

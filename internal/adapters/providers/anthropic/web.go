@@ -124,6 +124,15 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 	return call, true, nil
 }
 
+func (t *webTracker) resume(messages []domain.Message) error {
+	for _, b := range unansweredCalls(view(messages)) {
+		if _, _, err := t.see(b.Provider.Raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (t *webTracker) cost() int64 {
 	var total int64
 	for _, c := range t.done {

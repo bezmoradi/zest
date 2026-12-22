@@ -191,7 +191,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}
 	}
-	messages := view(req.Messages)
+	messages := withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
 		m = sendable(m)

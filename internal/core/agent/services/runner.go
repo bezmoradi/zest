@@ -421,6 +421,10 @@ func (rn *run) datedNote(u update, now time.Time) string {
 	return cmp.Or(rn.reopenedNote(now), domain.DateNote(u.date))
 }
 
+func (rn *run) awaitsServerTool() bool {
+	return rn.deps.Provider.AwaitsServerTool(rn.messages)
+}
+
 func (rn *run) notesSaved() {
 	rn.lastActivity = time.Time{}
 	rn.mu.Lock()
@@ -494,6 +498,9 @@ func (rn *run) turns() domain.RunEnd {
 			}
 			if end, stop := rn.runCalls(resp); stop {
 				return end
+			}
+			if rn.awaitsServerTool() {
+				continue
 			}
 			if end, ok, _ := rn.applySteers(); !ok {
 				return end

@@ -33,7 +33,7 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 }
 
 func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
-	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser || rn.awaitsServerTool() {
 		return domain.RunEnd{}, true
 	}
 	notices := rn.deps.Watch.Take()
