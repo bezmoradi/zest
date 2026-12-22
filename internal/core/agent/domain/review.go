@@ -156,6 +156,34 @@ func (c ReviewChange) Holds() string {
 	return "the commits since the branch split off main"
 }
 
+const maxLeftOutNamed = 10
+
+func (c ReviewChange) LeftOut() string {
+	var groups []string
+	for _, g := range []struct {
+		paths     []string
+		one, many string
+	}{
+		{c.Secret, "file whose name looks secret", "files whose names look secret"},
+		{c.Own, "file of Zest's own", "files of Zest's own"},
+		{c.Locks, "lock file a package manager writes", "lock files package managers write"},
+	} {
+		if len(g.paths) == 0 {
+			continue
+		}
+		named := make([]string, 0, maxLeftOutNamed)
+		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
+			named = append(named, oneLine(path))
+		}
+		list := strings.Join(named, ", ")
+		if more := len(g.paths) - len(named); more > 0 {
+			list += fmt.Sprintf(" and %d more", more)
+		}
+		groups = append(groups, countOf(len(g.paths), g.one, g.many)+" ("+list+")")
+	}
+	return strings.Join(groups, ", ")
+}
+
 func (c ReviewChange) What() string {
 	switch {
 	case c.Uncommitted:

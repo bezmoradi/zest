@@ -7170,6 +7170,125 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv65 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "aaaaaaaa"] }
+  - id: rv-76-left-out-files-told
+    name: "/review tells you, and its report says, which files it left out of the diff the reviewers get: the ones whose names look secret and the package managers' lock files"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv76-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv76-${run.id}", "base"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: zest.run
+        with: { command: git-repo, args: ["rename", "rv76-${run.id}", "main"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-4
+        do: zest.run
+        with: { command: git-repo, args: ["branch", "rv76-${run.id}", "feature"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"rv76 ${run.id}\") }\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-6
+        do: zest.run
+        with: { command: fixture, args: ["fill", "project/rv76-${run.id}/web/package-lock.json", "90000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/go.sum", "sum-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/.env", "secret-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-8
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "rv76-${run.id}", "all-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-9
+        do: files.read
+        with: { root: project, path: "rv76-${run.id}/go.sum" }
+        expect:
+          equal: { $.exists: true }
+      - id: secret-there
+        do: files.read
+        with: { root: project, path: "rv76-${run.id}/.env" }
+        expect:
+          equal: { $.exists: true }
+      - id: step-10
+        do: files.read
+        with: { root: project, path: "rv76-${run.id}/web/package-lock.json" }
+        expect:
+          equal: { $.exists: true }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect:
+          present: [$.last_seq]
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: step-13
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv76-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-14
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: step-15
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-16
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-17
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "! left out of the diff the reviewers get: 1 file whose name looks secret (.env), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+        save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: report
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["# Review report\n", "\nLeft out of the diff the reviewers got: 1 file whose name looks secret (.env), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+      - id: adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "aaaaaaaa"] }
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

@@ -216,6 +216,9 @@ func (r ReviewReport) Text() string {
 	if r.Change.Head != "" {
 		fmt.Fprintf(&s, "\nHEAD pointed at %s when the review started.\n", r.Change.Head)
 	}
+	if left := r.Change.LeftOut(); left != "" {
+		fmt.Fprintf(&s, "\nLeft out of the diff the reviewers got: %s.\n", left)
+	}
 	if r.Focus != "" {
 		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", oneLine(r.Focus))
 		if NamesOtherChange(r.Focus) {

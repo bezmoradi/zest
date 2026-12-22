@@ -209,6 +209,9 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 
 func (rn *run) reviewNotices(change domain.ReviewChange, reviewers []domain.ReviewerPrompt, focus string) error {
 	notices := []string{domain.ReviewStart(change, reviewers)}
+	if left := change.LeftOut(); left != "" {
+		notices = append(notices, "left out of the diff the reviewers get: "+left+".")
+	}
 	if domain.NamesOtherChange(focus) {
 		notices = append(notices, domain.ReviewFocusNotice(change, focus))
 	}
