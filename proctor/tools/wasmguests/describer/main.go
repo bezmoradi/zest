@@ -168,6 +168,8 @@ func main() {
 		for spins >= 0 {
 			spins++
 		}
+	case "chatty":
+		fmt.Println("starting up")
 	case "exit1":
 		fmt.Fprintln(os.Stderr, "describer exits 1 on purpose")
 		os.Exit(1)

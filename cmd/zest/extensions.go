@@ -302,11 +302,11 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 			continue
 		}
 		if err != nil {
-			return started, usageError{err.Error()}
+			return started, startRefused(entry.Name, err)
 		}
 		v := check.verdict(entry, loaded.Description)
 		if v.refused != nil {
-			return started, usageError{v.refused.Error()}
+			return started, startRefused(entry.Name, v.refused)
 		}
 		started.notices = append(started.notices, v.warnings...)
 		if v.notStarted != "" {
@@ -319,6 +319,10 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		}
 	}
 	return started, nil
+}
+
+func startRefused(name string, err error) error {
+	return usageError{fmt.Sprintf("%v. To start without it, run zest extension off %s, or start once with --clean", err, name)}
 }
 
 func (s *startedExtensions) openFolders(cfg configs.Config, root string, isolated bool) error {

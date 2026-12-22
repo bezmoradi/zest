@@ -4,6 +4,12 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/extensions` shows a long list of doors from the top, says how many lines there are and offers the yes answer only once you scrolled to the end; before, in a short window the first doors were hidden without a sign. A list of entries that doesn't fit says how many are hidden, Space checks a box as Enter does, and an extension that couldn't start in this session says so instead of a plain `on`.
+- `zest extension add` and `pin` wrap the doors between words, mark a new door before its words, and say that `state` is kept across sessions and projects. A refused `pin` names every `--grant` to leave out and the `--yes` to add in one message.
+- An extension's module that its group can write, or in a folder its group can write, is refused, since on a Mac every local user is in one group; `chmod g-w` fixes it.
+- A start that an extension stops says how to go on without it: `zest extension off <name>`, or `--clean` once. A module that prints a debug line, or that was built for a browser, is told what to do instead.
+- An extension's write to a protected file that is read-only fails with "permission denied" without asking first; before, it asked and then failed anyway. The `⚑` line of an `exec` refused for its `cwd` names the command, and Ctrl+C at a prompt no longer prints a check's warning a second time.
+- When a filter fails after a call ran, the model is told not to run the call again to see the result.
 - `zest --print` with one of Zest's own commands, such as `/review`, exits 2 and sends nothing; before, the command went to the model as a paid prompt. A slash word that no skill has still goes to the model as typed, with a notice.
 - Telemetry variables are checked only when an endpoint is set, so `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` alone no longer stops Zest. An endpoint that comes from the environment is named at the start, and a failed export says what went wrong in plain words and, for a 401 or 403, which setting carries the key ([telemetry.md](docs/reference/telemetry.md)).
 - `--trace` ends with a line that names the trace file and says it holds your prompts and file contents.

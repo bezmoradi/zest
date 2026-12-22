@@ -160,7 +160,7 @@ func (m *model) approvalBody() []bodyLine {
 		m.addWarnings(prose, a.req.Warnings)
 	}
 	if a.kind == promptApproval && a.req.Extension != "" {
-		add(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
+		prose(span{"", th.plain}, "asked by the extension "+m.sanitize(a.req.Extension), th.warning)
 	}
 	if a.kind == promptApproval && !a.batch && a.always == nil && a.req.Reason != "" {
 		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)

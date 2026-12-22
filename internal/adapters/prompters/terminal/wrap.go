@@ -26,16 +26,19 @@ func wrapLine(line string, cols int, width func(string) int) string {
 	if width(lead) > cols/2 {
 		lead = ""
 	}
-	indent := strings.Repeat(" ", width(lead))
+	return WrapWords(lead, line[len(lead):], strings.Repeat(" ", width(lead)), cols, width)
+}
+
+func WrapWords(lead, text, indent string, cols int, width func(string) int) string {
 	trailing := ""
-	if strings.HasSuffix(line, " ") {
+	if strings.HasSuffix(text, " ") {
 		trailing = " "
 	}
 	var rows []string
 	row := lead
-	for word := range strings.FieldsSeq(line[len(lead):]) {
+	for word := range strings.FieldsSeq(text) {
 		switch {
-		case row == lead || row == indent:
+		case row == lead && len(rows) == 0, row == indent:
 			row += word
 		case width(row)+1+width(word) <= cols:
 			row += " " + word

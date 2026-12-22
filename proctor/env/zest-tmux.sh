@@ -166,8 +166,8 @@ start-under-home)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
 	;;
-start-wx)
-	[ $# -ge 3 ] || fail "usage: start-wx SESSION COLUMNS ROWS HOME [ZEST ARGUMENTS...]"
+start-wx | pin-wx)
+	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
 	rows=$2
@@ -177,6 +177,7 @@ start-wx)
 	home="${ZEST_HOME:?ZEST_HOME is not set}/wx/$3"
 	self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 	shift 3
+	[ "$op" = start-wx ] || set -- extension pin "$@"
 	mkdir -p "$home"
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"

@@ -283,7 +283,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Provider:      cfg.Provider,
 		Providers:     uiProviders(),
 		Permissions:   permissionsView(allowlist, sessions, opts.isolate),
-		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }, edited: reload.extensionsEdited},
+		Extensions:    extensionMenu{load: func() (configs.Config, error) { return loadConfig(opts.config) }, sources: func() configs.Sources { return configSources(opts.config) }, edited: reload.extensionsEdited, down: sessions.unavailableExtensions},
 		SymbolWidth:   symbolWidth,
 		Verbosity:     cfg.Verbosity,
 		Web:           cfg.Web,
@@ -432,6 +432,19 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	sh = sh.withBackground(s.kills)
 	s.shells[root] = sh
 	return sh, s.cfg, nil
+}
+
+func (s *uiSessions) unavailableExtensions() map[string]string {
+	s.mu.Lock()
+	active := s.extensions.active
+	s.mu.Unlock()
+	out := map[string]string{}
+	for _, e := range active {
+		if e.Unavailable != "" {
+			out[e.Name] = e.Unavailable
+		}
+	}
+	return out
 }
 
 func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root string) (startedExtensions, error) {

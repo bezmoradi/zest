@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ type ExtensionList struct {
 type ExtensionEntry struct {
 	Name   string
 	On     bool
+	Down   string
 	Kinds  string
 	Doors  string
 	Module string
@@ -93,7 +95,11 @@ const (
 	keysExtensionPath     = "The path of the .wasm module · Enter to go on · Esc to go back"
 	keysExtensionPinPath  = "The path of the new build · Enter to go on · Esc to go back"
 	keysExtensionName     = "The extension's name: lowercase letters, digits and hyphens · Enter to go on · Esc to go back"
-	keysExtensionChecks   = "↑↓ to move · Enter to check or uncheck · Esc to go back"
+	keysExtensionChecks   = "↑↓ to move · Space or Enter to check · Esc to go back"
+	keysExtensionLead     = "↑↓ PgUp PgDn End to scroll · Esc to go back"
+	extensionLeadUnread   = "scroll to the end to say yes"
+	extensionLeadShort    = "make the window taller to see all of it"
+	extensionDown         = "unavailable in this session"
 	keysExtensionList     = "↑↓ to move · Enter to choose · Esc to close"
 )
 
@@ -123,6 +129,8 @@ type extensionFlow struct {
 	tools   []string
 	plan    ExtensionPlan
 	lead    []string
+	leadTop int
+	leadEnd bool
 	busy    bool
 	cancel  context.CancelFunc
 	listing int
@@ -233,7 +241,7 @@ func (m *model) extensionsReport(list ExtensionList) report {
 			hash = append(hash, span{separator + m.sanitize(e.File), th.warning})
 		}
 		groups = append(groups, []reportRow{
-			{cols: []span{{m.reveal(e.Name), th.accentRegular}}, value: []span{{onOff(e.On), th.plain}}},
+			{cols: []span{{m.reveal(e.Name), th.accentRegular}}, value: m.extensionState(e)},
 			{cols: []span{{"kinds", th.muted}}, value: []span{{m.reveal(e.Kinds), th.plain}}},
 			{cols: []span{{"doors", th.muted}}, value: []span{{m.reveal(e.Doors), th.plain}}},
 			{cols: []span{{"module", th.muted}}, value: []span{{shortPath(module, m.home), th.plain}}},
@@ -241,6 +249,14 @@ func (m *model) extensionsReport(list ExtensionList) report {
 		})
 	}
 	return report{heading: extensionsTitle, groups: append(groups, file), closing: extensionsAbout}
+}
+
+func (m *model) extensionState(e ExtensionEntry) []span {
+	state := []span{{onOff(e.On), m.th.plain}}
+	if e.Down != "" {
+		state = append(state, span{", but " + extensionDown + ": it " + m.sanitize(e.Down), m.th.warning})
+	}
+	return state
 }
 
 func (m *model) showExtensions(entries []ExtensionEntry) {
@@ -259,6 +275,9 @@ func (m *model) showExtensions(entries []ExtensionEntry) {
 
 func (m *model) extensionRow(e ExtensionEntry) []string {
 	var about []string
+	if e.Down != "" {
+		about = append(about, extensionDown)
+	}
 	if e.Copy {
 		about = append(about, "copy")
 	}
@@ -342,7 +361,16 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return m.extensionTyped(strings.TrimSpace(p.field.text()))
 	}
+	if p.kind == settingExtensionConfirm && m.leadKey(stroke) {
+		return nil
+	}
 	switch stroke {
+	case "space":
+		checks := p.kind == settingExtensionCopy || p.kind == settingExtensionKinds
+		if value := p.choices[p.pick].value; checks && value != extensionGoOn {
+			p.problem = ""
+			return m.extensionChosen(value)
+		}
 	case "up":
 		p.pick = (max(p.pick, 0) + len(p.choices) - 1) % len(p.choices)
 	case "down":
@@ -352,6 +380,100 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.extensionChosen(p.choices[p.pick].value)
 	}
 	return nil
+}
+
+func (m *model) leadKey(stroke string) bool {
+	f := m.panel.ext
+	_, visible := m.leadWindow()
+	switch stroke {
+	case "up", "down":
+		if f.leadEnd {
+			return false
+		}
+		f.leadTop += map[string]int{"up": -1, "down": 1}[stroke]
+	case "pgup":
+		f.leadTop -= visible
+	case "pgdown":
+		f.leadTop += visible
+	case "home":
+		f.leadTop = 0
+	case "end":
+		f.leadTop = len(m.leadRows())
+	default:
+		return false
+	}
+	return true
+}
+
+func (m *model) leadRows() []string {
+	var rows []string
+	for _, l := range m.panel.ext.lead {
+		rows = append(rows, indentedLines(m.th, span{"", m.th.plain}, l, m.width)...)
+	}
+	return rows
+}
+
+func (m *model) leadWindow() (rows []string, visible int) {
+	p := m.panel
+	rows = m.leadRows()
+	room := m.approvalRoom() - len(m.confirmTitle()) - linesIn(choiceRows(m.th, p.choices, p.pick, m.width))
+	if p.ext.busy {
+		room -= len(wrapSpans([]span{{extensionWorking, m.th.muted}}, m.width))
+	}
+	if p.problem != "" {
+		room -= len(problemRows(m.th, p.problem, m.width))
+	}
+	if len(rows) > room {
+		room -= len(m.leadNote(len(rows), len(rows), len(rows)))
+	}
+	return rows, min(max(room, 0), len(rows))
+}
+
+func (m *model) leadNote(first, last, total int) []string {
+	note := fmt.Sprintf("lines %d-%d of %d%s", first, last, total, separator)
+	if m.panel.ext.leadEnd {
+		note += "PgUp PgDn to scroll"
+	} else {
+		note += extensionLeadUnread
+	}
+	return wrapSpans([]span{{note, m.th.muted}}, m.width)
+}
+
+func (m *model) confirmTitle() []string {
+	keys := panelListKeys
+	if !m.panel.ext.leadEnd {
+		keys = keysExtensionLead
+	}
+	return wrapSpans([]span{{m.panel.title, m.th.strong}, {separator + keys, m.th.muted}}, m.width)
+}
+
+func (m *model) confirmLines() []string {
+	th := m.th
+	p := m.panel
+	f := p.ext
+	rows, visible := m.leadWindow()
+	f.leadTop = min(max(f.leadTop, 0), len(rows)-visible)
+	if !f.leadEnd && visible > 0 && f.leadTop+visible >= len(rows) {
+		f.leadEnd = true
+		rows, visible = m.leadWindow()
+		f.leadTop = len(rows) - visible
+	}
+	lines := slices.Clone(rows[f.leadTop : f.leadTop+visible])
+	switch {
+	case visible == 0:
+		lines = append(lines, wrapSpans([]span{{extensionLeadShort, th.warning}}, m.width)...)
+	case visible < len(rows):
+		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows))...)
+	}
+	lines = append(lines, m.confirmTitle()...)
+	choices := p.choices
+	if !f.leadEnd {
+		choices = choices[:1]
+	}
+	for _, row := range choiceRows(th, choices, p.pick, m.width) {
+		lines = append(lines, row...)
+	}
+	return lines
 }
 
 func (m *model) extensionWork(work func(ctx context.Context) func(*model)) tea.Cmd {
@@ -546,6 +668,7 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 		return
 	}
 	p.ext.plan = plan
+	p.ext.leadTop, p.ext.leadEnd = 0, false
 	p.ext.lead = strings.Split(strings.TrimSuffix(m.reveal(plan.Prompt), "\n"), "\n")
 	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, plan.Question, false, 0, 0, ""
 	p.choices = []settingChoice{{value: extensionNo, cols: []string{"no, change nothing"}}, {value: extensionYes, cols: []string{plan.Yes}}}
@@ -623,7 +746,10 @@ func (m *model) extensionLines() []string {
 	p := m.panel
 	f := p.ext
 	var lines []string
-	if p.text {
+	switch {
+	case p.kind == settingExtensionConfirm:
+		lines = m.confirmLines()
+	case p.text:
 		keys := keysExtensionPath
 		switch p.kind {
 		case settingExtensionPinPath:
@@ -636,10 +762,7 @@ func (m *model) extensionLines() []string {
 		lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
 		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
-	} else {
-		for _, l := range f.lead {
-			lines = append(lines, indentedLines(th, span{"", th.plain}, l, m.width)...)
-		}
+	default:
 		keys := panelListKeys
 		switch p.kind {
 		case settingExtensions:
@@ -648,7 +771,7 @@ func (m *model) extensionLines() []string {
 			keys = keysExtensionChecks
 		}
 		lines = append(lines, wrapSpans([]span{{p.title, th.strong}, {separator + keys, th.muted}}, m.width)...)
-		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
+		lines = append(lines, m.markedChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
 		if p.note != "" {
 			lines = append(lines, wrapSpans([]span{{p.note, th.muted}}, m.width)...)
 		}
@@ -660,4 +783,25 @@ func (m *model) extensionLines() []string {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)
 	}
 	return lines
+}
+
+func (m *model) markedChoices(rows [][]string, head int) []string {
+	shown := m.visibleChoices(rows, head)
+	if len(shown) == linesIn(rows) {
+		return shown
+	}
+	shown = m.visibleChoices(rows, head+1)
+	above := m.panel.top
+	below := len(rows) - above
+	for lines := 0; lines < len(shown); below-- {
+		lines += len(rows[len(rows)-below])
+	}
+	var marks []string
+	if above > 0 {
+		marks = append(marks, fmt.Sprintf("↑ %d more", above))
+	}
+	if below > 0 {
+		marks = append(marks, fmt.Sprintf("↓ %d more", below))
+	}
+	return append(shown, m.th.muted.Render(fit(strings.Join(marks, separator), m.width)))
 }

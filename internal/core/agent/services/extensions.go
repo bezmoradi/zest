@@ -368,7 +368,7 @@ func (rn *run) withhold(out *domain.Outcome, run domain.ExtensionRun) *halt {
 	}
 	*out = domain.Outcome{
 		Status:  domain.StatusFailed,
-		Content: fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
+		Content: fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown. Don't run it again to see the result.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
 		IsError: true,
 	}
 	return nil

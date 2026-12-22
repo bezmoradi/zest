@@ -520,7 +520,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	answer, err := p.prompter.Ask(ctx, req)
 	switch {
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
-		return cancelled(req.Reason), nil
+		decision := cancelled(req.Reason)
+		decision.Prompted = true
+		return decision, nil
 	case errors.Is(err, domain.ErrNoChannel):
 		return noChannel(req, p.autopilotWouldRun(req)), nil
 	case err != nil:
