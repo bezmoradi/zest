@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- What you type right after `/read-only off` no longer answers *Leave read-only mode?*: like an approval, the question ignores the first keys, counts `y` or `n` only when it stands alone, and keeps other text as your draft. Before, the `y` in `try the tests` switched read-only mode off ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - PgDn, PgUp and Space in an approval prompt move by what its window shows less one line; before, in a short window they skipped lines, and `y` could approve lines that were never on screen ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - With autopilot on, a `while read` loop over file names runs like the same loop written with `for` or `xargs`: `find . -name '*.js' | while read -r f; do node "$f"; done`. Options that only check a script (`node --check`, `php -l`, `ruby -c`, `bash -n`) or print a version run too, also with a pipe in front; before, these asked ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, `git checkout HEAD a.go`, `git checkout ./`, `:/`, `src/` and `'*.go'` ask, as `git checkout -- a.go` does, since they throw away uncommitted changes; before, they ran.

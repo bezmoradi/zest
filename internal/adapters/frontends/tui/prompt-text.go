@@ -50,7 +50,7 @@ func (a *pendingApproval) answerKeys() string {
 		return "wtc"
 	case a.kind == promptQuestion:
 		return "123456789"[:min(len(a.question.Choices), 9)]
-	case a.kind == promptDefaults, a.kind == promptLeftovers:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptLeave:
 		return "yn"
 	case a.always != nil:
 		return "ynp"
@@ -162,6 +162,8 @@ func (m *model) heldNo() string {
 		return "adds nothing"
 	case a.kind == promptLeftovers:
 		return "leaves them running"
+	case a.kind == promptLeave:
+		return "stays in read-only mode"
 	case a.always != nil:
 		return "goes back"
 	case a.batch:
@@ -179,6 +181,8 @@ func (m *model) heldYes() string {
 		return "adds them"
 	case a.kind == promptLeftovers:
 		return "stops them"
+	case a.kind == promptLeave:
+		return "leaves read-only mode"
 	case a.always != nil:
 		return "adds it and runs"
 	case a.batch && !m.batchPathsKnown():

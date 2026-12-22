@@ -131,7 +131,6 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.afterHooks = map[string][]func(){}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	m.carryBuilder()
-	m.leaving = leaveNone
 	if o.purpose == openNew || o.purpose == openFork {
 		m.carryReadOnly(m.readOnly)
 	} else {

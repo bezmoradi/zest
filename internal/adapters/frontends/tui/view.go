@@ -183,9 +183,7 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 
 func (m *model) bottomLines() ([]string, int) {
 	lines := append(m.activityLines(), m.hintLines()...)
-	leaving := m.leavingLines()
-	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-len(leaving)-m.input.Height()-m.leastListRows())...)
-	lines = append(lines, leaving...)
+	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-m.input.Height()-m.leastListRows())...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
 	inputAt := len(lines)
@@ -212,7 +210,7 @@ func (m *model) leastListRows() int {
 }
 
 func (m *model) fitInput() {
-	rows := m.frameRows() - frameChrome - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines()) - len(m.leavingLines())
+	rows := m.frameRows() - frameChrome - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines())
 	if len(m.steering)+len(m.queued) > 0 {
 		rows--
 	}

@@ -70,7 +70,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case "/autopilot":
 		m.autopilotCommand(args)
 	case "/read-only":
-		m.readOnlyCommand(args)
+		return m.readOnlyCommand(args)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
 	case "/theme":

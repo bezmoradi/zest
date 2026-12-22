@@ -75,34 +75,36 @@ const (
 	promptRecovery
 	promptDefaults
 	promptLeftovers
+	promptLeave
 	promptQuestion
 )
 
 type pendingApproval struct {
-	kind      promptKind
-	id        uint64
-	req       permission.ApprovalRequest
-	reply     chan<- permission.Answer
-	call      session.RunningCall
-	choose    chan<- session.RecoveryChoice
-	quiet     time.Time
-	viewed    time.Time
-	held      *tea.KeyPressMsg
-	heldDoes  string
-	stray     string
-	texting   bool
-	draft     bool
-	sent      bool
-	scroll    int
-	seenAll   bool
-	always    *alwaysChoice
-	batch     bool
-	repaint   bool
-	leftovers []session.Leftover
-	defaults  []permission.Entry
-	question  agentdomain.DoorQuestion
-	answerTo  chan<- questionReply
-	typed     string
+	kind         promptKind
+	id           uint64
+	req          permission.ApprovalRequest
+	reply        chan<- permission.Answer
+	call         session.RunningCall
+	choose       chan<- session.RecoveryChoice
+	quiet        time.Time
+	viewed       time.Time
+	held         *tea.KeyPressMsg
+	heldDoes     string
+	stray        string
+	texting      bool
+	draft        bool
+	sent         bool
+	scroll       int
+	seenAll      bool
+	always       *alwaysChoice
+	batch        bool
+	repaint      bool
+	leftovers    []session.Leftover
+	fromSettings bool
+	defaults     []permission.Entry
+	question     agentdomain.DoorQuestion
+	answerTo     chan<- questionReply
+	typed        string
 }
 
 type alwaysChoice struct {
@@ -216,7 +218,6 @@ type model struct {
 	readOnly      bool
 	builderOn     bool
 	builderChosen bool
-	leaving       leaveAsk
 	localPrompt   uint64
 
 	menuFor      string

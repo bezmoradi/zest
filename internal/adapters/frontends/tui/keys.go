@@ -35,7 +35,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
-	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && m.leaving == leaveNone
+	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking
 }
 
 func (m *model) bufferTyped(text string) tea.Cmd {
@@ -93,10 +93,6 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if stroke == "ctrl+o" {
 		return m.openDetail()
-	}
-	if m.leaving != leaveNone {
-		m.leavingKey(stroke)
-		return nil
 	}
 	if m.picking {
 		return m.pickKey(stroke)
@@ -390,6 +386,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.answerDefaults(false)
 		case promptLeftovers:
 			return m.answerLeftovers(false)
+		case promptLeave:
+			m.answerLeave(false)
 		default:
 			m.stopRun()
 			m.closeApproval()
@@ -463,6 +461,16 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 			}
 		case "n", "shift+n", "esc":
 			return m.answerLeftovers(false)
+		}
+		return nil
+	case promptLeave:
+		switch stroke {
+		case "y", "shift+y":
+			if m.mayApprove() {
+				m.answerLeave(true)
+			}
+		case "n", "shift+n", "esc":
+			m.answerLeave(false)
 		}
 		return nil
 	}
@@ -600,7 +608,7 @@ func (m *model) answer(choice permission.Choice) {
 	case promptDefaults:
 		m.answerDefaults(false)
 		return
-	case promptLeftovers:
+	case promptLeftovers, promptLeave:
 		m.closeApproval()
 		return
 	case promptQuestion:

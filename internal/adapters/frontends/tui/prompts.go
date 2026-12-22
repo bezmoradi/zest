@@ -87,6 +87,8 @@ func (m *model) actionTitle() string {
 		return "Add these to the allowlist?"
 	case a.kind == promptLeftovers:
 		return "Stop these commands a crashed session left running?"
+	case a.kind == promptLeave:
+		return leaveTitle
 	case a.kind == promptQuestion:
 		return "Question from the extension " + m.sanitize(a.question.Entry)
 	case a.batch:
@@ -136,6 +138,8 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"", th.plain}, l.Command, th.command)
 			add(span{"", th.plain}, fmt.Sprintf("process group %d, session %s", l.Launch.PGID, l.SessionID), th.muted)
 		}
+	case a.kind == promptLeave:
+		prose(span{"", th.plain}, leaveMeans, th.plain)
 	case a.batch:
 		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
@@ -316,7 +320,7 @@ func (m *model) promptFacts(bar string, inner int) []string {
 	switch {
 	case a.kind == promptRecovery:
 		return m.recoveryInfo(bar, inner)
-	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptQuestion, a.always != nil:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptLeave, a.kind == promptQuestion, a.always != nil:
 		return nil
 	case a.batch:
 		for _, call := range a.batchCalls() {
@@ -560,6 +564,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 			return join(key("↓", "read them all first"), no("don't"))
 		case a.kind == promptLeftovers:
 			return join(key("↓", "read them all first"), no("leave them running"))
+		case a.kind == promptLeave:
+			return join(key("↓", "read all of it first"), no("stay"))
 		}
 		return join(withBatch(all, key("↓", what), no("deny"), stop)...)
 	}
@@ -578,6 +584,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 		return join(yes("add them"), no("don't"))
 	case a.kind == promptLeftovers:
 		return join(yes("stop them"), no("leave them running"))
+	case a.kind == promptLeave:
+		return join(key("y", "leave"), no("stay"))
 	case a.always != nil:
 		return join(yes("add it and run"), key("p", "prefix entry"), no("back"), stop)
 	case a.batch:
