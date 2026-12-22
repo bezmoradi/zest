@@ -559,6 +559,142 @@ scenarios:
         expect:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[-1].content[0].content": "ran-${run.id}" }
+  - id: iui-08-separate-git-dir-told
+    name: "under --isolate a project made with git init --separate-git-dir outside its folder starts with a notice that names that repository, and one whose separate git folder is inside the project starts without one"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: outside
+        do: zest.run
+        with: { command: isolate-at, args: ["iui08-${run.id}-out", "separate-git", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: this folder's git repository is outside it, at /[^\\n]*/iui08-${run.id}-out\\.separate, which commands under --isolate can't see, so git commands on that repository fail\\.\\n.*" }
+      - id: inside
+        do: zest.run
+        with: { command: isolate-at, args: ["iui08-${run.id}-in", "separate-git-inside", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "--isolate is on: " }
+          excludes: { $.stderr_text: "git repository is outside it" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+  - id: iui-09-outside-repository-told-on-resume
+    name: "in the UI under --isolate, /resume of a session of another folder whose git repository is outside it says so for that folder, and /new, which goes back to the folder Zest started in, says so for this one"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: there-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/there/.git", "gitdir: /srv/there/.git/modules/m\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: there-git-written
+        do: files.read
+        with: { root: hostile, path: "iui09-${run.id}/there/.git" }
+        expect:
+          equal: { $.text: "gitdir: /srv/there/.git/modules/m\n" }
+      - id: here-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/here/.git", "gitdir: /srv/here/.git/modules/m\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: here-git-written
+        do: files.read
+        with: { root: hostile, path: "iui09-${run.id}/here/.git" }
+        expect:
+          equal: { $.text: "gitdir: /srv/here/.git/modules/m\n" }
+      - id: there
+        do: zest.start
+        as: one
+        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: there-seen
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+      - id: there-quit
+        do: zest.stdin
+        on: one
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-ended
+        do: zest.screen
+        on: one
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: here
+        do: zest.start
+        as: two
+        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: here-told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Ask Zest"] }
+          excludes: { $.text: ["/srv/there/"] }
+      - id: resume
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/resume ${sid}", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: there-told
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail."] }
+      - id: new
+        do: zest.stdin
+        on: two
+        wait: 300ms
+        with: { text: "/new", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: here-again
+        do: zest.screen
+        on: two
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          matches: { $.text: '(?s).*✓ new session .*! this folder''s git repository is outside it, at /srv/here/\.git/modules/m, .*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
   - id: iui-10-new-session-download-stopped
     name: "when /new after a /reload of a shell setting has to download the image under --isolate, Ctrl+C stops the download and says that no new session started and which one you are still in"
     steps:
@@ -672,107 +808,3 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0 }
-  - id: iui-09-outside-repository-told-on-resume
-    name: "in the UI under --isolate, /resume of a session of another folder whose git repository is outside it says so for that folder, and /new, which goes back to the folder Zest started in, says so for this one"
-    steps:
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - {"anthropic": {"text": "Seen ${run.id}."}}
-        expect:
-          equal: { $.active: true }
-        save: { mark: $.last_seq }
-      - id: there-git
-        do: zest.run
-        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/there/.git", "gitdir: /srv/there/.git/modules/m\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: there-git-written
-        do: files.read
-        with: { root: hostile, path: "iui09-${run.id}/there/.git" }
-        expect:
-          equal: { $.text: "gitdir: /srv/there/.git/modules/m\n" }
-      - id: here-git
-        do: zest.run
-        with: { command: fixture, args: ["write", "hostile/iui09-${run.id}/here/.git", "gitdir: /srv/here/.git/modules/m\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: here-git-written
-        do: files.read
-        with: { root: hostile, path: "iui09-${run.id}/here/.git" }
-        expect:
-          equal: { $.text: "gitdir: /srv/here/.git/modules/m\n" }
-      - id: there
-        do: zest.start
-        as: one
-        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "there", "--isolate", "Look for ${run.id}"], cols: 200, rows: 40 }
-        expect:
-          equal: { $.started: true }
-      - id: there-seen
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
-      - id: there-quit
-        do: zest.stdin
-        on: one
-        wait: 300ms
-        with: { keys: [Ctrl+C, Ctrl+C] }
-        expect:
-          equal: { $.closed: false }
-      - id: there-ended
-        do: zest.screen
-        on: one
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          equal: { $.exited: true }
-          contains: { $.text: ["Continue: zest --isolate --resume "] }
-        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
-      - id: here
-        do: zest.start
-        as: two
-        with: { command: ui-isolate-gone-image, args: ["iui09-${run.id}", "here", "--isolate"], cols: 200, rows: 40 }
-        expect:
-          equal: { $.started: true }
-      - id: here-told
-        do: zest.screen
-        on: two
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Ask Zest"] }
-          excludes: { $.text: ["/srv/there/"] }
-      - id: resume
-        do: zest.stdin
-        on: two
-        wait: 300ms
-        with: { text: "/resume ${sid}", keys: [Enter] }
-        expect:
-          equal: { $.closed: false }
-      - id: there-told
-        do: zest.screen
-        on: two
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          contains: { $.text: ["Seen ${run.id}.", "! this folder's git repository is outside it, at /srv/there/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail."] }
-      - id: new
-        do: zest.stdin
-        on: two
-        wait: 300ms
-        with: { text: "/new", keys: [Enter] }
-        expect:
-          equal: { $.closed: false }
-      - id: here-again
-        do: zest.screen
-        on: two
-        eventually: { within: 60s, every: 200ms }
-        expect:
-          matches: { $.text: '(?s).*✓ new session .*! this folder''s git repository is outside it, at /srv/here/\.git/modules/m, .*' }
-      - id: sent
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 1 }

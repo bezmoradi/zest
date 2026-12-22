@@ -7175,7 +7175,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv75 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "aaaaaaaa"] }
   - id: rv-76-left-out-files-told
-    name: "/review tells you, and its report says, which files it left out of the diff the reviewers get: the ones whose names look secret and the package managers' lock files"
+    name: "/review tells you, and its report says, which files it left out of the diff the reviewers get: the ones whose names look secret, Zest's own and the package managers' lock files"
     steps:
       - id: step-1
         do: zest.run
@@ -7217,6 +7217,21 @@ scenarios:
         with: { command: fixture, args: ["write", "project/rv76-${run.id}/.env", "secret-of-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: own-ignored
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/.gitignore", "/z/*\n!/z/config.toml\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: own
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/z/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 7600\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: below-own
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv76-${run.id}/z/work/keep.txt", "keep-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: step-8
         do: zest.run
         with: { command: git-repo, args: ["commit-all", "rv76-${run.id}", "all-${run.id}"] }
@@ -7227,6 +7242,11 @@ scenarios:
         with: { root: project, path: "rv76-${run.id}/go.sum" }
         expect:
           equal: { $.exists: true }
+      - id: own-there
+        do: files.read
+        with: { root: project, path: "rv76-${run.id}/z/config.toml" }
+        expect:
+          contains: { $.text: "max_turns = 7600" }
       - id: secret-there
         do: files.read
         with: { root: project, path: "rv76-${run.id}/.env" }
@@ -7251,7 +7271,7 @@ scenarios:
           equal: { $.started: true }
       - id: step-13
         do: zest.run
-        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv76-${run.id}"] }
+        with: { command: tmux, args: ["start-below-own-home", "s-${run.id}", "200", "60", "rv76-${run.id}/z/work"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-14
@@ -7279,20 +7299,20 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "! left out of the diff the reviewers get: 1 file whose name looks secret (.env), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+          contains: { $.stdout_text: ["\n  Saved to\n", "✓ review finished", "! left out of the diff the reviewers get: 1 file whose name looks secret (.env), 1 file of Zest's own (z/config.toml), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: report
         do: files.read
-        with: { root: state, path: "reviews/${review}" }
+        with: { root: project, path: "rv76-${run.id}/z/reviews/${review}" }
         expect:
-          contains: { $.text: ["# Review report\n", "\nLeft out of the diff the reviewers got: 1 file whose name looks secret (.env), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+          contains: { $.text: ["# Review report\n", "\nLeft out of the diff the reviewers got: 1 file whose name looks secret (.env), 1 file of Zest's own (z/config.toml), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
       - id: adversarial
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
-          excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "aaaaaaaa"] }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "Left out of the diff, since they are Zest's own files: z/config.toml", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "7600", "aaaaaaaa"] }
   - id: rv-79-odd-file-names-escaped
     name: "a file name with an escape sequence, a line break or two spaces in a row stands in the left-out notice of /review and in the saved report with its control characters as visible escapes and its spaces kept"
     steps:

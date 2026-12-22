@@ -813,11 +813,11 @@ scenarios:
         expect:
           equal: { $.count: 5 }
   - id: ct-16-changed-tool-approved-once-for-both
-    name: "a changed command tool you allowed in the main conversation runs in the builder without asking again once you turn builder mode on"
+    name: "once you turn builder mode on, the builder runs a changed command tool you allowed in the main conversation without asking again, and asks for another changed one you haven't allowed yet"
     steps:
       - id: step-1
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-2
@@ -835,7 +835,8 @@ scenarios:
             - {"anthropic": {"tool_use": {"name": "release", "input": {}}}}
             - {"anthropic": {"text": "Once ${run.id}."}}
             - {"anthropic": {"tool_use": {"name": "build", "input": {"task": "Release", "tasks": [{"id": "1", "task": "Release", "done_when": "it ran"}]}}}}
-            - {"anthropic": {"content": [{"tool_use": {"name": "release", "input": {}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "see the call"}], "decisions": [], "found": [], "outside_changes": []}}}]}}
+            - {"anthropic": {"tool_use": {"name": "release", "input": {}}}}
+            - {"anthropic": {"content": [{"tool_use": {"name": "deploy", "input": {}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "see the call"}], "decisions": [], "found": [], "outside_changes": []}}}]}}
             - {"anthropic": {"text": "Built ${run.id}."}}
             - {"anthropic": {"text": "Both ${run.id}."}}
         expect:
@@ -848,7 +849,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: step-5
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/wx/ct16-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>deploy-${run.id}\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-6
@@ -983,6 +984,24 @@ scenarios:
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: deploy-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The builder asks: Run this command?", "┃ asks: the command tool deploy changed since this session started\n"] }
+      - id: release-ran-unasked
+        do: files.read
+        with: { root: project, path: "twice-${run.id}" }
+        expect:
+          equal: { $.text: "x\nx\n" }
+      - id: deploy-yes
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: step-18
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -996,11 +1015,16 @@ scenarios:
         with: { root: project, path: "twice-${run.id}" }
         expect:
           equal: { $.text: "x\nx\n" }
+      - id: deployed
+        do: files.read
+        with: { root: project, path: "deploy-${run.id}" }
+        expect:
+          equal: { $.text: "x\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 7 }
+          equal: { $.count: 8 }
   - id: ct-17-only-your-own-words-count
     name: "a resumed session whose command tools have the same command, description and inputs says nothing and runs them under autopilot, also when shell.timeout_seconds changed, which Zest's own part of the description names"
     steps:
@@ -1178,3 +1202,216 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3 }
+  - id: ct-20-allowed-in-the-builder-counts-for-both
+    name: "once you turn builder mode off, the main conversation runs a changed command tool you allowed in the builder without asking again, and asks for another changed one you haven't allowed yet"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[[tools]]\nname = \"release\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Old: dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo old\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: files.read
+        with: { root: state, path: "wx/ct20-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "echo old" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Hello ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "build", "input": {"task": "Release", "tasks": [{"id": "1", "task": "Release", "done_when": "it ran"}]}}}}
+            - {"anthropic": {"content": [{"tool_use": {"name": "release", "input": {}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "see the call"}], "decisions": [], "found": [], "outside_changes": []}}}]}}
+            - {"anthropic": {"text": "Built ${run.id}."}}
+            - {"anthropic": {"text": "Once ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "release", "input": {}}}}
+            - {"anthropic": {"tool_use": {"name": "deploy", "input": {}}}}
+            - {"anthropic": {"text": "Both ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-4
+        do: zest.run
+        with: { command: wx-print, args: ["ct20-${run.id}", "project", "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/ct20-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nbuilder = true\n\n[[tools]]\nname = \"release\"\ndescription = \"New: the real release.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>twice-${run.id}\"]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"New: the real deploy.\"\ncommand = [\"/bin/sh\", \"-c\", \"echo x >>deploy-${run.id}\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-6
+        do: files.read
+        with: { root: state, path: "wx/ct20-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "echo x >>twice-${run.id}" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: step-8
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "80", "40", "ct20-${run.id}", "--autopilot", "--continue"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-9
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["the command tool release changed", "›"] }
+      - id: step-10
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "Release for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-11
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-12
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["The builder asks: Run this command?", "┃ asks: the command tool release changed since this session started\n"] }
+      - id: step-13
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-14
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Once ${run.id}."] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: builder-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Builder          on\n"] }
+      - id: builder-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: builder-choices
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  off\n› on\n"] }
+      - id: builder-off
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: builder-scope
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Builder off · ↑↓ and Enter"] }
+      - id: builder-saved
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: builder-is-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ builder off from the next prompt", "› Builder          off\n"] }
+      - id: settings-closed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-17
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "Release again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-17-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deploy-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?\n", "┃ asks: the command tool deploy changed since this session started\n"] }
+      - id: release-ran-unasked
+        do: files.read
+        with: { root: project, path: "twice-${run.id}" }
+        expect:
+          equal: { $.text: "x\nx\n" }
+      - id: deploy-yes
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-18
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Both ${run.id}."] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: step-19
+        do: files.read
+        with: { root: project, path: "twice-${run.id}" }
+        expect:
+          equal: { $.text: "x\nx\n" }
+      - id: deployed
+        do: files.read
+        with: { root: project, path: "deploy-${run.id}" }
+        expect:
+          equal: { $.text: "x\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 8 }

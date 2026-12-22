@@ -234,6 +234,8 @@ drivers:
               in-zest-home) ZEST_HOME=$base;;
               in-git) mkdir -p .git; cd .git; here=$PWD;;
               sub) mkdir -p sub; cd sub; here=$PWD;;
+              separate-git) git init -q --separate-git-dir "$base/$name.separate" .;;
+              separate-git-inside) git init -q --separate-git-dir "$here/separate" .;;
               bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;
               case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
               *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
