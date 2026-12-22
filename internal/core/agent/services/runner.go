@@ -757,7 +757,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		rn.streamed = conversation.TextParts{}
 	}
 	if d.Web.Kind != 0 {
-		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys)})
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})

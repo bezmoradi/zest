@@ -772,3 +772,179 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: web-15-key-in-a-search-over-acp
+    name: over ACP a search or page read whose query or URL holds the API key shows it hidden, live and when session/resume replays it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/w15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - block: { type: server_tool_use, id: "srvtoolu_w15a_${run.id}", name: web_search, input: { query: "w15 acp proctor-dummy-key-not-a-secret" } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w15a_${run.id}", content: [] }
+                  - block: { type: server_tool_use, id: "srvtoolu_w15b_${run.id}", name: web_fetch, input: { url: "https://example.com/w15-proctor-dummy-key-not-a-secret" } }
+                  - block: { type: web_fetch_tool_result, tool_use_id: "srvtoolu_w15b_${run.id}", content: { type: web_fetch_tool_result_error, error_code: url_not_accessible } }
+                  - text: "ACP web for ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/w15-${run.id}/first.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Search over ACP for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.kind": "search"}, "as": "search"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.kind": "fetch"}, "as": "fetch"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-written
+        do: files.read
+        with: { root: state, path: "w15-${run.id}/first.json" }
+        expect: { contains: { $.text: "Search over ACP for ${run.id}" } }
+      - id: first
+        do: zest.run
+        with: { command: acp, args: ["zest-home/w15-${run.id}/first.json", acp], env: { ZEST_HOME: "${state}/w15-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.search.params.update.toolCallId: "srvtoolu_w15a_${run.id}"
+            $.stdout_json.got.search.params.update.status: completed
+            $.stdout_json.got.search.params.update.title: "web search w15 acp [Zest's API key, hidden] · $0.01"
+            $.stdout_json.got.search.params.update.rawInput: { query: "w15 acp [Zest's API key, hidden]" }
+            $.stdout_json.got.fetch.params.update.status: failed
+            $.stdout_json.got.fetch.params.update.title: "web fetch https://example.com/w15-[Zest's API key, hidden] · failed: url_not_accessible"
+            $.stdout_json.got.fetch.params.update.rawInput: { url: "https://example.com/w15-[Zest's API key, hidden]" }
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          length: { $.stdout_json.unparsed: 0 }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret" }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.vars.sid }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Search over ACP for ${run.id}" }
+      - id: second-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/w15-${run.id}/second.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}", "replayFrom": {"type": "start"}}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "tool_call_update", "params.update.kind": "search"}, "as": "search"},
+              {"wait": {"method": "session/update", "params.sessionId": "${sid}", "params.update.sessionUpdate": "replay_complete"}, "as": "replayed"},
+              {"wait": {"id": 2}, "as": "resumed"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-written
+        do: files.read
+        with: { root: state, path: "w15-${run.id}/second.json" }
+        expect: { contains: { $.text: "${sid}" } }
+      - id: second
+        do: zest.run
+        with: { command: acp, args: ["zest-home/w15-${run.id}/second.json", acp], env: { ZEST_HOME: "${state}/w15-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.search.params.update.title: "web search w15 acp [Zest's API key, hidden] · $0.01"
+            $.stdout_json.got.search.params.update.status: completed
+          length: { $.stdout_json.unparsed: 0 }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret" }
+          absent: [$.stdout_json.error]
+      - id: no-request-on-resume
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Search over ACP for ${run.id}" }
+
+  - id: web-16-key-in-a-kept-search
+    name: "a web search for the API key in a reply Zest keeps is hidden on stderr, in JSON Lines, on the screen and when the session is opened again, while the session file keeps the search as it came"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_w16a_${run.id}", "name": "web_search", "input": {"query": "w16 a proctor-dummy-key-not-a-secret"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_w16a_${run.id}", "content": []}}, {"text": "Answer a ${run.id}."}]}}, {"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_w16b_${run.id}", "name": "web_search", "input": {"query": "w16 b proctor-dummy-key-not-a-secret"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_w16b_${run.id}", "content": []}}, {"text": "Answer b ${run.id}."}]}}, {"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_w16c_${run.id}", "name": "web_search", "input": {"query": "w16 c proctor-dummy-key-not-a-secret"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_w16c_${run.id}", "content": []}}, {"text": "Answer c ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: printed
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["w16-${run.id}", "Search one"], "env": {"ZEST_HOME": "${state}/keys/w16-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "web search w16 a [Zest's API key, hidden]"}, "excludes": {"$.stderr_text": "proctor-dummy-key-not-a-secret", "$.stdout_text": "proctor-dummy-key-not-a-secret"}}
+      - id: lines
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["w16-${run.id}", "--output=jsonl", "--continue", "Search two"], "env": {"ZEST_HOME": "${state}/keys/w16-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "w16 b [Zest's API key, hidden]"}, "excludes": {"$.stderr_text": "proctor-dummy-key-not-a-secret", "$.stdout_text": "proctor-dummy-key-not-a-secret"}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\""}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "w16-${run.id}", "160", "60", "w16-${run.id}", "w16-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["web search w16 b [Zest's API key, hidden]", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: three
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "w16-${run.id}", "Search three"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "w16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["w16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer c ${run.id}.", "web search w16 c [Zest's API key, hidden]", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/w16-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["w16 a proctor-dummy-key-not-a-secret", "w16 c proctor-dummy-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}, "contains": {"$.entries[2].body.messages[1].content[0].input.query": "w16 a proctor-dummy-key-not-a-secret"}}

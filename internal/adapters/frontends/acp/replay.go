@@ -109,7 +109,7 @@ func (s *sess) replay(entries []session.Entry) {
 		case session.RecordAssistantMessage:
 			responses++
 			for _, call := range e.Assistant.Web {
-				s.sendNow(s.webUpdate(agentdomain.Event{Web: call}))
+				s.sendNow(s.webUpdate(agentdomain.Event{Web: agentdomain.HideKeysInWebCall(call, s.a.cfg.HiddenKeys)}))
 			}
 			for _, call := range e.Assistant.Message.ToolCalls() {
 				names[call.ID] = call.Name

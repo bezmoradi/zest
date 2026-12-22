@@ -64,11 +64,15 @@ func HideKeysInReply(r conversation.Response, keys []string) conversation.Respon
 	}
 	r.Message.Blocks = hideSplitKeys(r.Message.Blocks, keys)
 	r.Web = slices.Clone(r.Web)
-	for i := range r.Web {
-		w := &r.Web[i]
-		w.Target, w.Error = HideKeysInProse(w.Target, keys), HideKeysInProse(w.Error, keys)
+	for i, call := range r.Web {
+		r.Web[i] = HideKeysInWebCall(call, keys)
 	}
 	return r
+}
+
+func HideKeysInWebCall(c conversation.WebCall, keys []string) conversation.WebCall {
+	c.Target, c.Error = HideKeysInProse(c.Target, keys), HideKeysInProse(c.Error, keys)
+	return c
 }
 
 func hideKeysInJSON(data []byte, keys []string) []byte {

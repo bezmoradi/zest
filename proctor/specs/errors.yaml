@@ -856,7 +856,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: err-45-key-in-a-discarded-web-search
-    name: "with OpenAI, a web search for the API key in a reply that ends in a refusal is saved without the key"
+    name: "with OpenAI, a web search for the API key in a reply that ends in a refusal is shown on stdout and stderr and saved without the key"
     steps:
       - id: state
         do: zest.run
@@ -890,6 +890,11 @@ scenarios:
                 event: response.completed
                 data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_err45", "status": "completed", "action": {"type": "search", "query": "find proctor-dummy-key-not-a-secret"}}, {"type": "message", "id": "msg_err45", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "declined ${run.id}"}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}}}
 
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_err45", "status": "completed", "action": {"type": "search", "query": "find proctor-dummy-key-not-a-secret"}}, {"type": "message", "id": "msg_err45", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "declined ${run.id}"}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}}}
+
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -897,6 +902,8 @@ scenarios:
         with: { command: openai-jsonl, args: ["err45-${run.id}", "Search ${run.id}"], env: { ZEST_HOME: "${state}/err45-${run.id}" } }
         expect:
           equal: { $.exit_code: 5, "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "find [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
         do: files.read
@@ -904,11 +911,18 @@ scenarios:
         expect:
           contains: { $.text: ["ws_err45", "find [Zest's API key, hidden]"] }
           excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: printed
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Search again ${run.id}"], env: { ZEST_HOME: "${state}/err45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 5 }
+          contains: { $.stderr_text: "web search find [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: err-46-key-in-a-failed-compaction
     name: "a /compact answered with ordinary text that repeats the API key is saved without the key"

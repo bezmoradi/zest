@@ -220,6 +220,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Host:         host,
 		Images:       acpImages{limits: wiring.images(), check: attach.Check},
 		Sanitizer:    sanitizer,
+		HiddenKeys:   hiddenKeys(ctx, cfg),
 		Logger:       logger,
 		Version:      zestVersion,
 		Models:       models,
