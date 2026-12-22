@@ -39,8 +39,10 @@ func flat(p price) modelPrice {
 }
 
 var priceTable = map[string]modelPrice{
+	"claude-opus-5-6":   flat(listPrice(4_000_000, 20_000_000, 200_000)),
 	"claude-opus-5-5":   flat(listPrice(4_000_000, 20_000_000, 200_000)),
 	"claude-fable-5-2":  flat(listPrice(8_000_000, 40_000_000, 200_000)),
+	"claude-sonnet-5-6": flat(listPrice(2_000_000, 10_000_000, 100_000)),
 	"claude-sonnet-5-5": flat(listPrice(2_000_000, 10_000_000, 100_000)),
 	"claude-haiku-5-5": {
 		standard:   listPrice(100_000, 500_000, 10_000),
@@ -102,8 +104,10 @@ type ModelChoice struct {
 func ModelChoices() []ModelChoice {
 	choices := []ModelChoice{
 		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable, at twice Opus's price"},
-		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "Very capable"},
-		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "Balanced"},
+		{ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Strength: "Very capable"},
+		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "The Opus before 5.6"},
+		{ID: "claude-sonnet-5-6", Name: "Claude Sonnet 5.6", Strength: "Balanced"},
+		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "The Sonnet before 5.6"},
 		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "The fastest and cheapest"},
 	}
 	for i, c := range choices {

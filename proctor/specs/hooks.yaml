@@ -807,7 +807,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true, $.type: file }
-          matches: { $.text: '(?s).*## Opus 5.5\n\nFirst go for ${run.id}\n.*## Hook\n\n```text\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n```\n.*## Opus 5.5\n\nSecond go for ${run.id}\n.*' }
+          matches: { $.text: '(?s).*## Opus 5.6\n\nFirst go for ${run.id}\n.*## Hook\n\n```text\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n```\n.*## Opus 5.6\n\nSecond go for ${run.id}\n.*' }
       - id: exit
         do: zest.stdin
         on: zest

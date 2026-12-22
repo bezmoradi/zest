@@ -517,7 +517,7 @@ scenarios:
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.5[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+1 shell(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.6[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+1 shell(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
           excludes: { $.stdout_text: ["\x1b[38;2;195;232;79m1 shell", "\x1b[1m1 shell"] }
       - id: second
         do: zest.run
@@ -540,7 +540,7 @@ scenarios:
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.5[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+2 shells(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[38;2;195;232;79mOpus 5\.6[^\n]* · (?:\x1b\[(?:0|22|39|49)?m)+2 shells(?:\x1b\[[0-9;]*m)* · [^\n]*\n.*' }
           excludes: { $.stdout_text: ["\x1b[38;2;195;232;79m2 shells", "\x1b[1m2 shells"] }
       - id: requests
         do: anthropic.received

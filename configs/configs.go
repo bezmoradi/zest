@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	DefaultModel           = "claude-opus-5-5"
+	DefaultModel           = "claude-opus-5-6"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
 	DefaultShell           = "bash"

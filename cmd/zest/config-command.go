@@ -82,7 +82,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
 		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it,\nand a new shell.executable must be bash, or nothing is written. Put -- before a\nvalue that starts with -.",
-		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
+		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-6"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
 		},

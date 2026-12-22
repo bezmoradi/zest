@@ -102,7 +102,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nModel · ↑↓ to move · Enter to choose · Esc to close\n  Claude Fable 5.2    The most capable, at      $8 / $40 per million tokens\n                      twice Opus's price\n  Claude Haiku 5.5    The fastest and           $0.10 / $0.50 per million tokens\n                      cheapest\n› Claude Opus 5.5     Very capable              $4 / $20 per million tokens\n  Claude Sonnet 5.5   Balanced                  $2 / $10 per million tokens\n"
+              - "\nModel · ↑↓ to move · Enter to choose · Esc to close\n  Claude Fable 5.2    The most capable, at      $8 / $40 per million tokens\n                      twice Opus's price\n  Claude Haiku 5.5    The fastest and           $0.10 / $0.50 per million tokens\n                      cheapest\n  Claude Opus 5.5     The Opus before 5.6       $4 / $20 per million tokens\n› Claude Opus 5.6     Very capable              $4 / $20 per million tokens\n  Claude Sonnet 5.5   The Sonnet before 5.6     $2 / $10 per million tokens\n  Claude Sonnet 5.6   Balanced                  $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
       - id: close
         do: zest.run
@@ -147,7 +147,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n? Model    ↑↓ to move · Enter to choose\n    1 Claude Fable 5.2    The most capable,     $8 / $40 per million tokens\n                          at twice Opus's\n                          price\n    2 Claude Haiku 5.5    The fastest and       $0.10 / $0.50 per million tokens\n                          cheapest\n  › 3 Claude Opus 5.5     Very capable          $4 / $20 per million tokens\n    4 Claude Sonnet 5.5   Balanced              $2 / $10 per million tokens\n"
+              - "\n? Model    ↑↓ to move · Enter to choose\n    1 Claude Fable 5.2    The most capable,     $8 / $40 per million tokens\n                          at twice Opus's\n                          price\n    2 Claude Haiku 5.5    The fastest and       $0.10 / $0.50 per million tokens\n                          cheapest\n    3 Claude Opus 5.5     The Opus before 5.6   $4 / $20 per million tokens\n  › 4 Claude Opus 5.6     Very capable          $4 / $20 per million tokens\n    5 Claude Sonnet 5.5   The Sonnet before     $2 / $10 per million tokens\n                          5.6\n    6 Claude Sonnet 5.6   Balanced              $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
 
   - id: nw-03-background-note-wraps-at-spaces
@@ -260,7 +260,7 @@ scenarios:
             $.stdout_text:
               - "\n┃ A command from before the crash may still be running\n┃ ▶ kill -KILL $PPID; sleep 10\n"
               - "\n┃ Zest checked that it is the same process\n┃ w wait for it · t terminate it · c carry on, outcome unknown\n┃ Ctrl+C don't resume\n"
-          matches: { $.stdout_text: '(?s).*\n┃ process group [0-9]+ · Zest stopped while it ran, so its result wasn''t(?: recorded|\n┃ recorded)\n.*\n [^\n]*Opus 5\.5 · [^\n$]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ process group [0-9]+ · Zest stopped while it ran, so its result wasn''t(?: recorded|\n┃ recorded)\n.*\n [^\n]*Opus 5\.6 · [^\n$]*\n.*' }
           excludes: { $.stdout_text: ["don't r…", "$0.00"] }
       - id: carry-on
         do: zest.run
@@ -274,7 +274,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["you chose to carry on", "cursor-row=› Ask Zest to do something\n"] }
-          matches: { $.stdout_text: '(?s).*\n [^\n]*Opus 5\.5 · [^\n]* · \$[0-9]+\.[0-9]{2}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n [^\n]*Opus 5\.6 · [^\n]* · \$[0-9]+\.[0-9]{2}\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -482,7 +482,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n  Claude Fable 5.2\n    The most capable, at twice Opus's price\n    $8 / $40 per million tokens\n  Claude Haiku 5.5\n    The fastest and cheapest\n    $0.10 / $0.50 per million tokens\n› Claude Opus 5.5\n    Very capable\n    $4 / $20 per million tokens\n  Claude Sonnet 5.5\n    Balanced\n    $2 / $10 per million tokens\n"
+              - "\n  Claude Fable 5.2\n    The most capable, at twice Opus's price\n    $8 / $40 per million tokens\n  Claude Haiku 5.5\n    The fastest and cheapest\n    $0.10 / $0.50 per million tokens\n  Claude Opus 5.5\n    The Opus before 5.6\n    $4 / $20 per million tokens\n› Claude Opus 5.6\n    Very capable\n    $4 / $20 per million tokens\n  Claude Sonnet 5.5\n    The Sonnet before 5.6\n    $2 / $10 per million tokens\n  Claude Sonnet 5.6\n    Balanced\n    $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
       - id: close
         do: zest.run
@@ -527,7 +527,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n    1 Claude Fable 5.2\n      The most capable, at twice Opus's price\n      $8 / $40 per million tokens\n    2 Claude Haiku 5.5\n      The fastest and cheapest\n      $0.10 / $0.50 per million tokens\n  › 3 Claude Opus 5.5\n      Very capable\n      $4 / $20 per million tokens\n    4 Claude Sonnet 5.5\n      Balanced\n      $2 / $10 per million tokens\n"
+              - "\n    1 Claude Fable 5.2\n      The most capable, at twice Opus's price\n      $8 / $40 per million tokens\n    2 Claude Haiku 5.5\n      The fastest and cheapest\n      $0.10 / $0.50 per million tokens\n    3 Claude Opus 5.5\n      The Opus before 5.6\n      $4 / $20 per million tokens\n  › 4 Claude Opus 5.6\n      Very capable\n      $4 / $20 per million tokens\n    5 Claude Sonnet 5.5\n      The Sonnet before 5.6\n      $2 / $10 per million tokens\n    6 Claude Sonnet 5.6\n      Balanced\n      $2 / $10 per million tokens\n"
           excludes: { $.stdout_text: ["pe…", "per mi…"] }
 
   - id: nw-08-help-stacks-at-40-columns
@@ -612,7 +612,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Shell up ${run.id}\..*─{80}\n / for commands · autopilot on {2,}Opus 5\.5 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*|.*Shell up ${run.id}\..*─{80}\n autopilot on {2,}Opus 5\.5 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*' }
+          matches: { $.stdout_text: '(?s).*Shell up ${run.id}\..*─{80}\n / for commands · autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*|.*Shell up ${run.id}\..*─{80}\n autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*' }
       - id: to-46
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "46", "20"] }
@@ -623,7 +623,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{46}\n[^\n]*\n─{46}\n autopilot on {2,}Opus 5\.5 · 1 shell · \$[0-9]\.[0-9]{2}\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{46}\n[^\n]*\n─{46}\n autopilot on {2,}Opus 5\.6 · 1 shell · \$[0-9]\.[0-9]{2}\n\n*' }
       - id: to-40
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "20"] }
@@ -634,7 +634,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{40}\n[^\n]*\n─{40}\n autopilot on {2,}Opus 5\.5 · \$[0-9]\.[0-9]{2}\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{40}\n[^\n]*\n─{40}\n autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
       - id: to-34
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "34", "20"] }
@@ -645,7 +645,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{34}\n[^\n]*\n─{34}\n autopilot on {2,}Opus 5\.5 · \$[0-9]\.[0-9]{2}\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{34}\n[^\n]*\n─{34}\n autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
       - id: to-24
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "24", "20"] }
@@ -656,7 +656,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{24}\n[^\n]*\n─{24}\n autopilot on {2,}Opus 5\.5\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{24}\n[^\n]*\n─{24}\n autopilot on {2,}Opus 5\.6\n\n*' }
       - id: to-20
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "20", "20"] }
@@ -747,7 +747,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ resumed session\n  [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n  model Opus 5\.5\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ resumed session\n  [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n  model Opus 5\.6\n.*' }
       - id: sessions
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }

@@ -49,7 +49,7 @@ The session this run belongs to.
 | `read_only` | boolean | whether the run is in [read-only mode](commands.md#read-only-mode) |
 
 ```json
-{"schema_version":1,"type":"session","session_id":"20261219-142530-3f9a0c1e","model":"claude-opus-5-5","provider":"anthropic","root":"/work/proj","zest_version":"v0.4.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
+{"schema_version":1,"type":"session","session_id":"20261219-142530-3f9a0c1e","model":"claude-opus-5-6","provider":"anthropic","root":"/work/proj","zest_version":"v0.4.0","shell_path":"/bin/bash","shell_version":"5.2.37(1)-release","read_only":false}
 ```
 
 ### `recovery`

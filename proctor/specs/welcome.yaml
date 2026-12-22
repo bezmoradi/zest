@@ -1,6 +1,6 @@
 scenarios:
   - id: wl-01-first-run-welcome
-    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list in alphabetical order with Fable 5.2 first and Opus 5.5 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
+    name: the first zest with no API key opens a welcome screen that hides the key as it is typed, checks the key with one model-list request, stores it, offers the models as a numbered list in alphabetical order with Fable 5.2 first and Opus 5.6 preselected, where a digit jumps to its row, stores the key and the chosen model, then opens the session with that key, and the next start goes straight to the session
     steps:
       - id: answer
         do: anthropic.respond
@@ -61,8 +61,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "› 3 Claude Opus 5.5", "  4 Claude Sonnet 5.5", "  2 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
-          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n    2 Claude Haiku 5\.5 [^\n]*\n  › 3 Claude Opus 5\.5 [^\n]*\n    4 Claude Sonnet 5\.5 .*' }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "› 4 Claude Opus 5.6", "  5 Claude Sonnet 5.5", "  6 Claude Sonnet 5.6", "  2 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
+          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n    2 Claude Haiku 5\.5 [^\n]*\n    3 Claude Opus 5\.5 +The Opus before 5\.6 [^\n]*\n  › 4 Claude Opus 5\.6 +Very capable [^\n]*\n    5 Claude Sonnet 5\.5 +The Sonnet before 5\.6 [^\n]*\n    6 Claude Sonnet 5\.6 +Balanced .*' }
           excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest] }
       - id: digit
         do: zest.run
@@ -85,7 +85,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 2 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  3 Claude Opus 5.5"] }
+          contains: { $.stdout_text: ["› 2 Claude Haiku 5.5", "  1 Claude Fable 5.2", "  3 Claude Opus 5.5", "  4 Claude Opus 5.6"] }
       - id: choose
         do: zest.run
         with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
@@ -355,7 +355,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› 3 Claude Opus 5.5"] }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "› 4 Claude Opus 5.6"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -366,7 +366,7 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "✓ Model    Claude Opus 5.5 (kept)", "Setup is done."] }
+          contains: { $.stdout_text: ["✓ API key  kept, from $ANTHROPIC_API_KEY", "✓ Model    Claude Opus 5.6 (kept)", "Setup is done."] }
           excludes: { $.stdout_text: "? Model" }
       - id: exited
         do: zest.run
@@ -1185,7 +1185,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› 3 Claude Opus 5.5"] }
+          contains: { $.stdout_text: ["› 4 Claude Opus 5.6"] }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
@@ -1196,7 +1196,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.5 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: ["resize", "w14-${run.id}", "70", "40"] }
@@ -1207,7 +1207,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.5 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest runs commands and edits files with the permissions of your\n  operating-system account.", "\n! using the API endpoint ", "\n! /allowlist-defaults offers "] }
+          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest runs commands and edits files with the permissions of your\n  operating-system account.", "\n! using the API endpoint ", "\n! /allowlist-defaults offers "] }
 
   - id: wl-15-steps-leave-no-copy
     name: "in a terminal whose first program is Zest, going through the welcome screen's provider, key and model steps, and back with Esc, leaves one copy of the welcome screen in the scrollback, what it settled, not one per step"
@@ -1276,7 +1276,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 3 Claude Opus 5.5" }
+          contains: { $.stdout_text: "› 4 Claude Opus 5.6" }
       - id: keep-model
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1294,7 +1294,7 @@ scenarios:
         with: { command: tmux-history, args: ["w15-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n\n✓ Provider Anthropic \(kept\)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5\.5 \(kept\)\n(?:[^W]|W[^e])*' }
+          matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n\n✓ Provider Anthropic \(kept\)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5\.6 \(kept\)\n(?:[^W]|W[^e])*' }
 
   - id: wl-16-short-window-leaves-no-copy
     name: "in a window as tall as the welcome screen's model step, going back with Esc leaves no copy of the model step in the scrollback"
@@ -1341,7 +1341,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› 3 Claude Opus 5.5" }
+          contains: { $.stdout_text: "› 4 Claude Opus 5.6" }
       - id: back
         do: zest.run
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Escape"] }
@@ -1360,7 +1360,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key" }
-          excludes: { $.stdout_text: ["? Model", "Claude Opus 5.5"] }
+          excludes: { $.stdout_text: ["? Model", "Claude Opus 5.6"] }
 
   - id: wl-17-narrow-welcome
     name: "in a window of 24 columns the welcome screen names its keys in fewer whole words, and below 20 columns it shows only the too narrow line, as the session does, and comes back when the window is wider"

@@ -256,7 +256,7 @@ tables:
         save: { extension: "$.spans[0].span_id" }
       - id: chat-span
         do: otel.spans
-        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        with: { trace_id: "${trace}", name: chat claude-opus-5-6, attributes: { zest.request.purpose: extension } }
         expect: { equal: { $.count: 1 } }
         save: { chat: "$.spans[0].span_id" }
       - id: exec-span
@@ -366,7 +366,7 @@ tables:
         save: { extension: "$.spans[0].span_id" }
       - id: chat-span
         do: otel.spans
-        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        with: { trace_id: "${trace}", name: chat claude-opus-5-6, attributes: { zest.request.purpose: extension } }
         expect: { equal: { $.count: 1 } }
         save: { chat: "$.spans[0].span_id" }
       - id: exec-span

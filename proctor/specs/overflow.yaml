@@ -553,7 +553,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*cursor-row=› \[pasted text, 1 line\]\n.*\n✗ the prompt is too large to send: by Zest''s estimate it is about\s+1,050,000\s+tokens,\s+and\s+with\s+the\s+system\s+prompt\s+and\s+tool\s+definitions,\s+about\s+[1-9][0-9,]*\s+more,\s+it\s+can''t\s+fit\s+in\s+the\s+1,000,000-token\s+context\s+window\s+of\s+claude-opus-5-5,\s+even\s+after\s+compaction;.*\n› \[pasted text, 1 line\]\n.*' }
+          matches: { $.stdout_text: '(?s).*cursor-row=› \[pasted text, 1 line\]\n.*\n✗ the prompt is too large to send: by Zest''s estimate it is about\s+1,050,000\s+tokens,\s+and\s+with\s+the\s+system\s+prompt\s+and\s+tool\s+definitions,\s+about\s+[1-9][0-9,]*\s+more,\s+it\s+can''t\s+fit\s+in\s+the\s+1,000,000-token\s+context\s+window\s+of\s+claude-opus-5-6,\s+even\s+after\s+compaction;.*\n› \[pasted text, 1 line\]\n.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

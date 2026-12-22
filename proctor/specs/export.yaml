@@ -87,12 +87,12 @@ scenarios:
           contains:
             $.text:
               - "# Zest session ${id}\n"
-              - "- Model: Opus 5.5\n"
+              - "- Model: Opus 5.6\n"
               - "## You\n\nExport prompt ${run.id}\n"
               - "echo exported-${run.id} # \\u001b]0;t-${run.id}\\u0007"
               - "exit 0"
               - "exported-${run.id}\n"
-              - "## Opus 5.5\n\nDone red-${run.id} here\n"
+              - "## Opus 5.6\n\nDone red-${run.id} here\n"
           excludes: { $.text: "\e" }
         save: { hash: $.sha256 }
       - id: again
@@ -858,7 +858,7 @@ scenarios:
         with: { root: project, path: "exp8-${run.id}/proj/my talk.md" }
         expect:
           equal: { $.type: file }
-          matches: { $.text: '(?s).*\n## You\n\nAsk ${run.id}\n\n## Opus 5\.5\n\n\*\*bash\*\*\n\n```sh\necho ran\n```\n.*\n## Opus 5\.5\n\nAnswer for exp8-${run.id}\n' }
+          matches: { $.text: '(?s).*\n## You\n\nAsk ${run.id}\n\n## Opus 5\.6\n\n\*\*bash\*\*\n\n```sh\necho ran\n```\n.*\n## Opus 5\.6\n\nAnswer for exp8-${run.id}\n' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

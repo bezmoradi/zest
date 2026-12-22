@@ -380,7 +380,7 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[0].configId": model
             "$.stdout_json.got.new.result.configOptions[0].category": model
             "$.stdout_json.got.new.result.configOptions[0].type": select
-            "$.stdout_json.got.new.result.configOptions[0].currentValue": claude-opus-5-5
+            "$.stdout_json.got.new.result.configOptions[0].currentValue": claude-opus-5-6
             "$.stdout_json.got.new.result.configOptions[1].configId": effort
             "$.stdout_json.got.new.result.configOptions[1].category": thought_level
             "$.stdout_json.got.new.result.configOptions[1].currentValue": default
