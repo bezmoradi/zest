@@ -85,8 +85,8 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 			return plan, running, fmt.Errorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run /undo again; the tasks before it can't be undone until then", target.Named(), err)
 		}
 		if !plan.Empty() {
-			plan.OtherSessions, err = r.deps.OtherSessions(target.At, target.Ended)
-			return plan, running, err
+			plan.OtherSessions, plan.OtherSessionsErr = r.deps.OtherSessions(target.At, target.Ended)
+			return plan, running, nil
 		}
 		r.markUnchanged(target.ID)
 	}

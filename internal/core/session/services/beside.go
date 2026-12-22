@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -13,14 +14,26 @@ func (s *Sessions) RanDuring(own domain.Header, from, to time.Time) ([]string, e
 		return nil, fmt.Errorf("finding the other sessions of this folder: %w", err)
 	}
 	var found []string
+	var unknown []error
 	for _, sum := range summaries {
-		if sum.ID == own.SessionID || sum.Root != own.Root || sum.Created.After(to) || sum.LastActivity.Before(from) || sum.Unreadable != "" {
+		if sum.ID == own.SessionID || sum.Root != own.Root || sum.Created.After(to) {
+			continue
+		}
+		if sum.Unreadable != "" {
+			unknown = append(unknown, fmt.Errorf("session %s: %s", sum.ID, sum.Unreadable))
+			continue
+		}
+		if sum.LastActivity.Before(from) {
 			continue
 		}
 		loaded, err := s.cfg.Store.Peek(sum.ID)
-		if err != nil || domain.RanTaskDuring(loaded.Entries, from, to) {
+		if err != nil {
+			unknown = append(unknown, err)
+			continue
+		}
+		if domain.RanTaskDuring(loaded.Entries, from, to) {
 			found = append(found, sum.ID)
 		}
 	}
-	return found, nil
+	return found, errors.Join(unknown...)
 }

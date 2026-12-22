@@ -161,6 +161,10 @@ func (m *model) besideRows(plan session.UndoPlan) []reportRow {
 	if len(plan.OtherSessions) > 0 {
 		rows = append(rows, m.undoRow("Other session", strings.Join(plan.OtherSessions, ", ")+" worked in this folder meanwhile; what it changed is listed and goes back too", m.th.warning))
 	}
+	if plan.OtherSessionsErr != nil {
+		reason := strings.ReplaceAll(plan.OtherSessionsErr.Error(), "\n", "; ")
+		rows = append(rows, m.undoRow("Other session", "Zest couldn't tell whether another session worked in this folder meanwhile: "+m.sanitize(reason), m.th.warning))
+	}
 	if plan.BesideRunning {
 		rows = append(rows, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
 	}

@@ -90,7 +90,8 @@ type UndoPlan struct {
 	RepositoryErr   error
 	CommitsUnknown  bool
 
-	OtherSessions []string
+	OtherSessions    []string
+	OtherSessionsErr error
 
 	Running       string
 	BesideRunning bool
@@ -316,18 +317,31 @@ func (e *CantUndoError) Error() string {
 }
 
 func RanTaskDuring(entries []Entry, from, to time.Time) bool {
-	open := map[string]bool{}
+	open := map[string]int{}
+	background := map[string]bool{}
 	for _, e := range entries {
 		switch e.Type {
 		case RecordSnapshotBefore:
 			if !e.Time.After(to) {
-				open[e.RunID] = true
+				open[e.RunID] = 1
 			}
-		case RecordSnapshotAfter:
-			if open[e.RunID] && !e.Time.Before(from) {
+		case RecordToolRequested:
+			background[e.CallID] = e.Action.Kind == ActionCommand && e.Action.Background
+		case RecordToolStarted:
+			if open[e.RunID] > 0 && background[e.CallID] {
+				open[e.RunID]++
+			}
+		case RecordSnapshotAfter, RecordBackgroundEnded:
+			if open[e.RunID] > 0 && !e.Time.Before(from) {
 				return true
 			}
-			delete(open, e.RunID)
+			if open[e.RunID]--; open[e.RunID] <= 0 {
+				delete(open, e.RunID)
+			}
+		case RecordUndo:
+			if len(e.Undo.Changed()) > 0 && !e.Time.Before(from) && !e.Time.After(to) {
+				return true
+			}
 		}
 	}
 	return len(open) > 0
