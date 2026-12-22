@@ -108,7 +108,7 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
 		if err != nil {
-			return nil, fmt.Errorf("finding which edited files /undo doesn't cover: %w", err)
+			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys)
 		}
 		found.AddNotCovered(names)
 	}
@@ -335,7 +335,7 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 		if tooBig, ok := errors.AsType[*session.TooBigError](err); ok {
 			largest, err := r.deps.Snapshots.Largest(ctx)
 			if ctx.Err() == nil {
-				opened <- undoOff(tooBig, largest, err)
+				opened <- domain.HideKeysInProse(undoOff(tooBig, largest, err), r.cfg.HiddenKeys)
 			}
 		}
 	}()
@@ -465,6 +465,7 @@ func (rn *run) takeBefore() string {
 func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(ctx)
+	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys)
 	rn.trace("snapshot", "of", when, "ok", err == nil, "duration_ms", since(started))
 	if err != nil && rn.task != nil {
 		rn.task.failure = err.Error()
@@ -565,7 +566,7 @@ func (rn *run) noteCheckFiles() string {
 	}
 	changed, err := rn.deps.Snapshots.Changed(context.WithoutCancel(rn.ctx), t.before, t.checked)
 	if err != nil {
-		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", err)
+		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys))
 	}
 	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.RootSpellings, changed)
 	return ""
@@ -579,7 +580,7 @@ func (rn *run) refusedNotice() string {
 	var fresh []string
 	for _, path := range left {
 		if !r.toldLeftOut[path] {
-			fresh = append(fresh, strconv.Quote(path))
+			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys)))
 		}
 	}
 	if len(fresh) == 0 {

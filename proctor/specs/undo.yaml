@@ -4123,3 +4123,30 @@ scenarios:
         with: { root: project, path: "un51-${run.id}/app/a.txt" }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.type: file, $.text: "a\n" } }
+
+  - id: un-52-key-in-a-folder-name
+    name: "the notice that names what the undo snapshots leave out hides an API key in a folder's name, on stderr and in JSON Lines"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "git init -q x-proctor-dummy-key-not-a-secret && printf 'made\\n' > made.txt"}}}}, {"anthropic": {"text": "Made un52 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["un52-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], "env": {"ZEST_HOME": "${state}/un52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Made un52 ${run.id}.", "$.stderr_text": "\nzest: the undo snapshots leave out \"x-[Zest's API key, hidden]\", which git refuses to store, so /undo can't take back changes there\n"}, "excludes": {"$.stderr_text": "proctor-dummy-key-not-a-secret"}}
+      - id: made
+        do: files.read
+        with: {"root": "hostile", "path": "un52-${run.id}/made.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "made\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
