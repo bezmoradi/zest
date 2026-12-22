@@ -4426,7 +4426,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
 
   - id: al-60-ctrl-c-while-judging
-    name: "Ctrl+C while Zest judges a command that takes long to judge stops the judging, so the journal gives the reason of a judgment cut short and not the verdict, the command never runs, no approval prompt is left, and the next message works"
+    name: "Ctrl+C while Zest judges a command that takes long to judge stops the judging, so the journal says it was cancelled while Zest was judging it and not the verdict, the command never runs, no approval prompt is left, and the next message works"
     steps:
       - id: answer
         do: anthropic.respond
@@ -4476,7 +4476,7 @@ scenarios:
           contains:
             $.text:
               - '"source":"cancelled"'
-              - '"reason":"autopilot asks: it''s too long or too nested for Zest to check"'
+              - '"reason":"cancelled while Zest was judging it"'
           excludes: { $.text: ["it writes a git hook"] }
       - id: next
         do: zest.run

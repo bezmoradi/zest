@@ -17,6 +17,7 @@ const (
 	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
 	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
 	detailCancelled     = "the approval prompt was cancelled"
+	detailStopped       = "cancelled while Zest was judging it"
 	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
 	detailInsideRead    = "a read inside the project"
 	detailExplore       = "the explore helper only reads and searches inside the project, and never asks"
@@ -159,6 +160,9 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
 	req.Shell = p.classify(ctx, req)
+	if req.Action.Kind == domain.ActionCommand && ctx.Err() != nil {
+		return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailStopped, Reason: detailStopped}, nil
+	}
 	if req.Action.Kind == domain.ActionCommand && req.Extension != "" {
 		return p.extensionExec(ctx, req)
 	}
