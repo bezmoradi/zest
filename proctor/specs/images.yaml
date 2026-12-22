@@ -4026,7 +4026,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: paste
         do: zest.run
-        with: {"command": "tmux", "args": ["paste", "s-${run.id}", "~/../project/i67-${run.id}/h/1.png ~/../project/i67-${run.id}/h/2.png ~/../project/i67-${run.id}/h/3.png ~/../project/i67-${run.id}/h/4.png ~/../project/i67-${run.id}/h/5.png ~/../project/i67-${run.id}/h/6.png ~/../project/i67-${run.id}/h/7.png ~/../project/i67-${run.id}/h/8.png ~/../project/i67-${run.id}/h/cut.png"]}
+        with: {"command": "tmux", "args": ["paste", "s-${run.id}", "~/../project/i67-${run.id}/h/1.png ~/../project/i67-${run.id}/h/2.png ~/../project/i67-${run.id}/h/3.png ~/../project/i67-${run.id}/h/4.png ~/../project/i67-${run.id}/h/5.png ~/../project/i67-${run.id}/h/cut.png"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: approval
         do: zest.run

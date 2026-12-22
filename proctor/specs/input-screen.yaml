@@ -3312,16 +3312,16 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Claude Opus 5\.5 .*' }
   - id: ins-38-long-typed-input-keeps-up
-    name: at 80 columns, 4,000 characters typed without bracketed paste, as a terminal without it or a slow link delivers them, are all in the input box within seconds, not minutes, and Ctrl+C right after clears the input at once instead of waiting behind them
+    name: at 80 columns, 12,000 characters typed without bracketed paste, as a terminal without it or a slow link delivers them, are all in the input box within seconds, not minutes, and Ctrl+C right after clears the input at once instead of waiting behind them
     steps:
       - id: text
         do: zest.run
-        with: { command: fixture, args: [format, "project/ins38-${run.id}.txt", "%04000dEND"] }
+        with: { command: fixture, args: [format, "project/ins38-${run.id}.txt", "%012000dEND"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: text-made
         do: files.read
         with: { root: project, path: "ins38-${run.id}.txt" }
-        expect: { equal: { $.type: file, $.size: 4003 } }
+        expect: { equal: { $.type: file, $.size: 12003 } }
       - id: server
         do: zest.start
         as: tmux
