@@ -25,9 +25,14 @@ type visit struct {
 	place string
 }
 
+type trap struct {
+	text       string
+	onlyAtExit bool
+}
+
 type departure struct {
 	place domain.Place
-	traps []string
+	traps []trap
 }
 
 type statement struct {
@@ -49,7 +54,7 @@ type walker struct {
 	homeKnown bool
 	calls     []domain.Call
 	writes    []domain.Write
-	traps     []string
+	traps     []trap
 	current   statement
 	depth     int
 	tooDeep   bool
@@ -57,6 +62,7 @@ type walker struct {
 
 	place       domain.Place
 	settled     bool
+	keepsTraps  bool
 	lastStaysIn bool
 
 	values    *domain.Values
@@ -78,7 +84,7 @@ type walker struct {
 func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
 	return &walker{
 		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), nameRefs: map[string][]string{},
-		functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
+		keepsTraps: script.KeepsTraps, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
 
@@ -117,10 +123,10 @@ func (w *walker) pass(file *syntax.File) {
 func (w *walker) apart(read func()) {
 	place, traps, settled := w.place, w.traps, w.settled
 	w.settled = false
-	w.traps = nil
+	w.traps = slices.DeleteFunc(slices.Clone(traps), func(t trap) bool { return t.onlyAtExit || !w.keepsTraps })
 	read()
 	for i := 0; i < len(w.traps); i++ {
-		w.nested(w.traps[i], func(file *syntax.File) { w.stmts(file.Stmts, w.script.Stdin) })
+		w.nested(w.traps[i].text, func(file *syntax.File) { w.stmts(file.Stmts, w.script.Stdin) })
 	}
 	w.place, w.traps, w.settled = place, traps, settled
 }
@@ -542,6 +548,10 @@ func (w *walker) assign(a *syntax.Assign) {
 	if a.Name.Value == homeVariable {
 		w.homeKnown = false
 	}
+	if domain.ShellSettings(a.Name.Value) {
+		w.lastStaysIn = true
+		w.keepTraps(true)
+	}
 	if !a.Naked {
 		w.learn(a.Name.Value, w.origin(a))
 	}
@@ -584,6 +594,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Functions:   w.functions,
 		Depth:       w.depth,
 		LastStaysIn: w.lastStaysIn,
+		KeepsTraps:  w.keepsTraps,
 		Words:       words,
 		Downloaded:  downloaded,
 		Read:        own[0] == "eval" || own[0] == "trap",
@@ -624,7 +635,12 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 	case "eval":
 		w.nested(spelled("", words[1:]), func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
 	case "trap":
-		w.setTrap(domain.Spelled(domain.TrapText(words)))
+		text, onlyAtExit := domain.ReadTrap(words)
+		text = domain.Spelled(text)
+		w.setTrap(trap{text: text, onlyAtExit: onlyAtExit})
+		if !onlyAtExit {
+			w.nested(text, func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
+		}
 	case "alias":
 		for _, word := range words[1:] {
 			if alias, text, ok := strings.Cut(domain.Spelled(word), "="); ok {
@@ -632,8 +648,10 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 			}
 		}
 	case "shopt":
+		w.keepTraps(domain.KeepsTraps(words))
 		w.lastStaysIn = w.lastStaysIn || domain.StaysInShell(words)
 	case "set":
+		w.keepTraps(domain.KeepsTraps(words))
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 	case "read":
 		w.reads(words[1:], "dinNptu", "REPLY", stdin)
@@ -653,8 +671,8 @@ func (w *walker) visit(body string, stdin domain.Origin) {
 	key := visit{text: body, stdin: stdin, place: w.place.Key()}
 	if left, visited := w.visited[key]; visited || !w.effort.Spend(1) {
 		w.place = left.place
-		for _, text := range left.traps {
-			w.setTrap(text)
+		for _, set := range left.traps {
+			w.setTrap(set)
 		}
 		return
 	}
@@ -664,14 +682,20 @@ func (w *walker) visit(body string, stdin domain.Origin) {
 	w.within(body, func(file *syntax.File) { w.stmts(file.Stmts, stdin) })
 	left := departure{place: w.place, traps: w.traps}
 	w.visited[key], w.traps = left, traps
-	for _, text := range left.traps {
-		w.setTrap(text)
+	for _, set := range left.traps {
+		w.setTrap(set)
 	}
 }
 
-func (w *walker) setTrap(text string) {
-	if text != "" && w.effort.Spend(1+len(w.traps)/trapsPerStep) && !slices.Contains(w.traps, text) {
-		w.traps = append(w.traps, text)
+func (w *walker) setTrap(set trap) {
+	if set.text != "" && w.effort.Spend(1+len(w.traps)/trapsPerStep) && !slices.Contains(w.traps, set) {
+		w.traps = append(w.traps, set)
+	}
+}
+
+func (w *walker) keepTraps(keeps bool) {
+	if keeps && !w.keepsTraps {
+		w.keepsTraps, w.learned = true, true
 	}
 }
 

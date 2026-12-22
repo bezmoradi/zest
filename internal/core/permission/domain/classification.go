@@ -38,6 +38,7 @@ type Context struct {
 	Functions   *Definitions
 	Depth       int
 	LastStaysIn bool
+	KeepsTraps  bool
 }
 
 type Call struct {

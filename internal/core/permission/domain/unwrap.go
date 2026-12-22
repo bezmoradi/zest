@@ -30,6 +30,9 @@ type wrapper struct {
 }
 
 var (
+	exitSignals     = []string{"EXIT", "SIGEXIT", "0"}
+	trapOptions     = []string{"errtrace", "extdebug", "functrace"}
+	shellSettings   = []string{"BASHOPTS", "SHELLOPTS"}
 	lineReaders     = []string{"mapfile", "readarray"}
 	shells          = []string{"bash", "sh", "zsh", "dash", "ksh", "fish", "csh", "tcsh"}
 	foreignShells   = []string{"fish", "csh", "tcsh"}
@@ -245,14 +248,29 @@ func (u *unwrapper) command(call Call, start int) {
 }
 
 func TrapText(words []string) string {
+	text, _ := ReadTrap(words)
+	return text
+}
+
+func ReadTrap(words []string) (text string, onlyAtExit bool) {
 	args := words[1:]
 	if len(args) > 0 && args[0] == "--" {
 		args = args[1:]
 	}
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
-		return ""
+		return "", false
 	}
-	return args[0]
+	return args[0], !slices.ContainsFunc(args[1:], func(signal string) bool { return !slices.Contains(exitSignals, strings.ToUpper(signal)) })
+}
+
+func KeepsTraps(words []string) bool {
+	return slices.ContainsFunc(words, func(word string) bool {
+		return shortFlag(word, 'E') || shortFlag(word, 'T') || slices.Contains(trapOptions, word)
+	})
+}
+
+func ShellSettings(variable string) bool {
+	return slices.Contains(shellSettings, variable)
 }
 
 func StaysInShell(words []string) bool {
@@ -326,6 +344,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		for ; i < len(words) && strings.IndexByte(words[i], '=') > 0; i++ {
 			name, _, _ := strings.Cut(Written(words[i]), "=")
 			values.Hold(name, call.origin(words[i:i+1]))
+			call.LastStaysIn, call.KeepsTraps = call.LastStaysIn || ShellSettings(name), call.KeepsTraps || ShellSettings(name)
 		}
 		call.Values = values
 	}
@@ -338,7 +357,8 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 func (u *unwrapper) shell(name string, call Call) {
 	words := call.Words
 	command := false
-	call.LastStaysIn = slices.Contains(lastStageStays, name) || slices.Contains(words, lastStageOption)
+	call.KeepsTraps = call.KeepsTraps || KeepsTraps(words)
+	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(words, lastStageOption)
 	i := 1
 	for ; i < len(words); i++ {
 		word := words[i]
