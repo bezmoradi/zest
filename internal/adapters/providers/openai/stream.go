@@ -190,10 +190,12 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	resp, err := asm.response(requestID, body)
+	asm.model = key.Redact(asm.model)
+	resp, err := asm.response(key.Redact(requestID), body)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
+	resp.ID = key.Redact(resp.ID)
 	resp.Stop.Raw, resp.Stop.Detail = key.Redact(resp.Stop.Raw), key.Redact(resp.Stop.Detail)
 	for _, call := range resp.Web {
 		asm.forwardWeb(call, onText)

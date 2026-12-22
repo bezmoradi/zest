@@ -713,3 +713,145 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: err-43-key-in-a-reply-s-ids
+    name: "a complete reply whose request ID, message ID and model name hold the API key shows [redacted] in their place in the trace and on stderr"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["format", "zest-home/err43-${run.id}/config.toml", "schema_version = 1\\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err43-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err43-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream, request-id: req-proctor-dummy-key-not-a-secret }
+              text: |+
+                event: message_start
+                data: {"type": "message_start", "message": {"id": "msg-proctor-dummy-key-not-a-secret", "type": "message", "role": "assistant", "model": "odd-proctor-dummy-key-not-a-secret", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 12, "output_tokens": 0}}}
+
+                event: content_block_start
+                data: {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
+
+                event: content_block_delta
+                data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Fine ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type": "content_block_stop", "index": 0}
+
+                event: message_delta
+                data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"output_tokens": 9}}
+
+                event: message_stop
+                data: {"type": "message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: ["--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err43-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "odd-[redacted]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: "state", path: "err43-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["\"request_id\":\"req-[redacted]\"", "\"response_id\":\"msg-[redacted]\"", "\"response_model\":\"odd-[redacted]\""] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: log
+        do: files.read
+        with: { root: "state", path: "err43-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: err-44-key-in-an-openai-reply-s-ids
+    name: "with OpenAI, a complete reply whose request ID, message ID and model name hold the API key shows [redacted] in their place in the trace and on stderr"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["format", "zest-home/err44-${run.id}/config.toml", "schema_version = 1\\n\\n[provider]\\nname = \"openai\"\\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err44-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err44-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream, x-request-id: req-proctor-dummy-key-not-a-secret }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "odd-proctor-dummy-key-not-a-secret", "output": [{"type": "message", "id": "msg_err44", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Fine ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}, "id": "msg-proctor-dummy-key-not-a-secret"}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["err44-${run.id}", "--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err44-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "odd-[redacted]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: "state", path: "err44-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["\"request_id\":\"req-[redacted]\"", "\"response_id\":\"msg-[redacted]\"", "\"response_model\":\"odd-[redacted]\""] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: log
+        do: files.read
+        with: { root: "state", path: "err44-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+

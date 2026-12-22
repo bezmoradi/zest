@@ -192,6 +192,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if *asm.stopReason == "stop_sequence" {
 		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", key.Redact(requestID))
 	}
+	asm.model = key.Redact(asm.model)
 	usage := priced(pricingModel(asm, model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
@@ -200,8 +201,8 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		Message:   asm.message(),
 		Stop:      stop,
 		Usage:     usage,
-		ID:        asm.id,
-		RequestID: requestID,
+		ID:        key.Redact(asm.id),
+		RequestID: key.Redact(requestID),
 		Model:     asm.model,
 		Web:       asm.web.done,
 	}}
