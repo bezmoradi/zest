@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A Zest killed during an `/undo` leaves no `.zest-undo-…` file in the project for good: the next start there clears them and finishes the file it was at, and the next `/undo` brings back the rest.
 - Unfinished copies of the config file, of the key file and of the MCP token file, and an interrupted `--isolate` probe's files, are deleted also when their folder's path holds a `[`.
 - A damaged record of a session's last snapshot no longer turns snapshots and `/undo` off for the session.
+- The plan of an `/undo` that only sets modes back no longer says that files are moved.
 - Files in a folder that you made read-only since the task are under Leave alone in `/undo`'s plan; before, it offered them and then failed on them.
 - A file name or a path longer than a row in the terminal UI's result lines breaks where the row is full; before, it took one row for each character.
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.

@@ -48,6 +48,11 @@ func identify(info fs.FileInfo) (fileID, bool) {
 	return fileID{device: uint64(stat.Dev), inode: stat.Ino}, true
 }
 
+func hasOtherNames(info fs.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Nlink > 1
+}
+
 func newSpelling(listed []fs.DirEntry, foldsCase bool) spelling {
 	found := spelling{names: make(map[string]bool, len(listed)), byFold: map[string]string{}}
 	for _, e := range listed {

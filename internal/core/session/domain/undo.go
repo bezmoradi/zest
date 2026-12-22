@@ -100,6 +100,7 @@ type UndoPlan struct {
 
 	Target          Undoable
 	Edited          map[string]bool
+	OnlyModes       map[string]bool
 	NotCovered      []string
 	Uncovered       []Uncovered
 	RepositoryMoved bool
@@ -119,7 +120,7 @@ func (p UndoPlan) Empty() bool {
 }
 
 func (p UndoPlan) ReplacesFiles() bool {
-	return slices.ContainsFunc(slices.Concat(p.Restore, p.Remove, p.Conflicts), func(name string) bool { return !IsFolder(name) })
+	return slices.ContainsFunc(slices.Concat(p.Restore, p.Remove, p.Conflicts), func(name string) bool { return !IsFolder(name) && !p.OnlyModes[name] })
 }
 
 func (p UndoPlan) UncoveredPaths() []string {

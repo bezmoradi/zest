@@ -30,6 +30,11 @@ type change struct {
 	oldMode string
 	newMode string
 	oldID   string
+	newID   string
+}
+
+func (c change) onlyMode() bool {
+	return c.oldMode == modeChanged || c.oldID != "" && c.oldID == c.newID && (c.oldMode == linkEntry) == (c.newMode == linkEntry) && c.newMode != unread
 }
 
 func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]change, error) {
@@ -45,7 +50,7 @@ func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]c
 		if len(meta) < 5 {
 			return nil, fmt.Errorf("git diff-tree printed a line Zest can't read: %q", fields[i])
 		}
-		name, c := string(fields[i+1]), change{oldMode: meta[0], newMode: meta[1], oldID: meta[2]}
+		name, c := string(fields[i+1]), change{oldMode: meta[0], newMode: meta[1], oldID: meta[2], newID: meta[3]}
 		switch {
 		case c.oldMode == absent && from.modes.hid(name):
 			appeared[name] = true
@@ -262,10 +267,30 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
+	if w.plan.OnlyModes, err = onlyModes(p, w.paths, different); err != nil {
+		return nil, err
+	}
 	w.plan.RepositoryErr, w.plan.RepositoryTook = repositoryErr, repositoryTook
 	w.plan.CommitsUnknown = repositoryErr != nil || target.Repository == domain.RepositoryUnknown
 	w.plan.RepositoryMoved = !w.plan.CommitsUnknown && repository != target.Repository
 	return w, nil
+}
+
+func onlyModes(p *project, paths map[string]domain.PathChange, different map[string]change) (map[string]bool, error) {
+	only := map[string]bool{}
+	for name := range paths {
+		if c, differs := different[name]; domain.IsFolder(name) || !differs || !c.onlyMode() {
+			continue
+		}
+		info, err := p.lstat(name)
+		if err != nil {
+			return nil, err
+		}
+		if info != nil && !hasOtherNames(info) {
+			only[name] = true
+		}
+	}
+	return only, nil
 }
 
 func (w *undoWork) sort(p *project, name string, changed, different map[string]change) error {

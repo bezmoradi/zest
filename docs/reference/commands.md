@@ -342,7 +342,7 @@ Zest can't tell who wrote a file while a command ran, so a task's changes are ev
 
 #### What undo keeps
 
-Before `/undo yes`, `/undo overwrite` or `/fork <n> undo` removes or replaces a file, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/` in Zest's [state folder](files.md), under its path in the project. Each undo has its own number, from 1 on. What is kept is what is there at that moment, an edit you saved while the undo worked included. The plan says so before you answer, and the result says how many files were kept and in which folder; an undo that only brings files back or sets modes keeps nothing and says nothing. To get a file back, copy it from there:
+Before `/undo yes`, `/undo overwrite` or `/fork <n> undo` removes or replaces a file, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/` in Zest's [state folder](files.md), under its path in the project. Each undo has its own number, from 1 on. What is kept is what is there at that moment, an edit you saved while the undo worked included. The plan says so before you answer, and the result says how many files were kept and in which folder; an undo that only brings files back or sets modes keeps nothing, and neither its plan nor its result speaks of it. To get a file back, copy it from there:
 
 ```sh
 cp -p '<folder the result named>/src/notes.md' src/notes.md
