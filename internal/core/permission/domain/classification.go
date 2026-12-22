@@ -11,11 +11,20 @@ const (
 	HintProjectCode   Hint = "runs project code"
 )
 
+type Input int
+
+const (
+	InputNone Input = iota
+	InputShown
+	InputHidden
+)
+
 type Call struct {
-	Words   []string
-	AfterCd bool
-	Pipe    int
-	Stdin   bool
+	Words      []string
+	AfterCd    bool
+	Pipe       int
+	Stdin      Input
+	Downloaded []string
 }
 
 type Write struct {

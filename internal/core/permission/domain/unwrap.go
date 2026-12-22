@@ -32,10 +32,11 @@ type wrapper struct {
 	long     map[string]option
 	assigns  bool
 	operands int
+	verb     string
 }
 
 var (
-	shells          = []string{"bash", "sh", "zsh", "dash"}
+	shells          = []string{"bash", "sh", "zsh", "dash", "ksh", "fish"}
 	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
 	findRunsCommand = []string{"-exec", "-execdir", "-ok", "-okdir"}
 	commandWrappers = map[string]wrapper{
@@ -73,6 +74,15 @@ var (
 			long:     table(map[option][]string{optFlag: {"foreground", "preserve-status", "verbose"}, optValue: {"kill-after", "signal"}}),
 			operands: 1,
 		},
+		"uv": {
+			verb:  "run",
+			short: table(map[option][]byte{optFlag: []byte("Uqsv"), optValue: []byte("Ccfipw")}),
+			long: table(map[option][]string{
+				optFlag:  {"active", "all-extras", "all-groups", "all-packages", "exact", "frozen", "gui-script", "isolated", "locked", "managed-python", "no-config", "no-dev", "no-env-file", "no-project", "no-sync", "offline", "only-dev", "quiet", "refresh", "reinstall", "script", "upgrade", "verbose"},
+				optValue: {"cache-dir", "color", "config-file", "default-index", "directory", "env-file", "extra", "find-links", "group", "index", "index-url", "no-extra", "no-group", "only-group", "package", "project", "python", "with", "with-editable", "with-requirements"},
+			}),
+		},
+		"poetry": {verb: "run"},
 		"xargs": {
 			short: table(map[option][]byte{optFlag: []byte("0oprtx"), optAttached: []byte("eil"), optValue: []byte("EIJLPRSadns")}),
 			long: table(map[option][]string{
@@ -142,9 +152,18 @@ func (u *unwrapper) command(start, end int) {
 		u.open = true
 		u.shell(start+1, end)
 	default:
-		if w, ok := commandWrappers[name]; ok {
-			u.wrapped(name, w, start+1, end)
+		w, ok := commandWrappers[name]
+		if !ok {
+			return
 		}
+		if w.verb != "" {
+			at := slices.Index(u.words[start+1:end], w.verb)
+			if at < 0 {
+				return
+			}
+			start += at + 1
+		}
+		u.wrapped(name, w, start+1, end)
 	}
 }
 
@@ -183,7 +202,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, i, end int) {
 	for w.assigns && i < end && strings.IndexByte(u.words[i], '=') > 0 {
 		i++
 	}
-	if i+w.operands >= end {
+	if i+w.operands >= end && w.verb == "" {
 		u.open = true
 	}
 	u.command(i+w.operands, end)

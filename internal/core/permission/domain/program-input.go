@@ -46,17 +46,20 @@ func programHold(name string, words []string, call Call, before [][]string) stri
 	if name == "source" || name == "." {
 		return sourceHold(words, call)
 	}
-	known, ok := interpreterOf(name)
+	p, ok := programOf(words, before)
 	if !ok {
 		return ""
 	}
-	p := known.reads(words[1:])
+	if runByUV(words, before) {
+		words = before[len(before)-1]
+	}
+	downloaded := func(word string) bool { return slices.Contains(call.Downloaded, word) }
 	switch {
-	case slices.ContainsFunc(p.code, substitutesDownload):
+	case slices.ContainsFunc(p.code, downloaded), isWebAddress(p.script):
 		return HoldOn(HoldDownloadProgram, shown(words))
-	case Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || substitutesDownload(p.script)):
+	case Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)):
 		return HoldOn(HoldUnreadCommand, shown(words))
-	case call.Stdin && p.fromInput && !fedByXargs(before):
+	case call.Stdin == InputHidden && p.fromInput && !fedByXargs(before):
 		return HoldOn(HoldStdinProgram, shown(words))
 	}
 	return ""
@@ -72,7 +75,7 @@ func sourceHold(words []string, call Call) string {
 		return ""
 	case Unread(args[0]):
 		return HoldOn(HoldUnreadCommand, shown(words))
-	case call.Stdin && slices.Contains(stdinNames, args[0]):
+	case call.Stdin != InputNone && slices.Contains(stdinNames, args[0]):
 		return HoldOn(HoldStdinScript, shown(words))
 	}
 	return ""
@@ -80,6 +83,26 @@ func sourceHold(words []string, call Call) string {
 
 func fedByXargs(before [][]string) bool {
 	return slices.ContainsFunc(before, func(w []string) bool { return len(w) > 0 && ProgramKey(w[0]) == "xargs" })
+}
+
+func programOf(words []string, before [][]string) (program, bool) {
+	if runByUV(words, before) {
+		return program{fromInput: !isWebAddress(words[0]), script: words[0]}, true
+	}
+	known, ok := interpreterOf(ProgramKey(words[0]))
+	if !ok {
+		return program{}, false
+	}
+	return known.reads(words[1:]), true
+}
+
+func runByUV(words []string, before [][]string) bool {
+	return len(before) > 0 && ProgramKey(before[len(before)-1][0]) == "uv" && (slices.Contains(stdinNames, words[0]) || isWebAddress(words[0]))
+}
+
+func isWebAddress(word string) bool {
+	address := strings.ToLower(Written(word))
+	return strings.HasPrefix(address, "https://") || strings.HasPrefix(address, "http://")
 }
 
 func interpreterOf(name string) (interpreter, bool) {
@@ -154,12 +177,8 @@ func (in interpreter) flag(word string) (flagKind, bool) {
 	return flagOther, false
 }
 
-func substitutesDownload(word string) bool {
-	written := Written(word)
-	if !Unread(word) || !strings.Contains(written, "$(") && !strings.Contains(written, "`") {
-		return false
-	}
-	return slices.ContainsFunc(strings.FieldsFunc(written, func(r rune) bool { return strings.ContainsRune(" \t\n/;|&()`\"'", r) }), func(part string) bool {
-		return slices.Contains(downloaders, ProgramKey(part))
+func Downloads(words []string) bool {
+	return slices.ContainsFunc(Unwrap(words).Commands, func(command []string) bool {
+		return len(command) > 0 && slices.Contains(downloaders, ProgramKey(command[0]))
 	})
 }

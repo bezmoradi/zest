@@ -207,7 +207,7 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 		if script, ok := shellScript(args); ok && Unread(script) {
 			return HoldOn(HoldUnreadCommand, shown(words))
 		}
-		if call.Stdin && shellReadsInput(args) {
+		if call.Stdin != InputNone && shellReadsInput(args) {
 			return HoldOn(HoldStdinScript, shown(words))
 		}
 	}
@@ -730,16 +730,17 @@ func PipeHold(calls []Call) string {
 		if call.Pipe == 0 {
 			continue
 		}
-		for _, words := range Unwrap(call.Words).Commands {
-			if len(words) == 0 {
-				continue
-			}
+		commands := Unwrap(call.Words).Commands
+		for i, words := range commands {
 			name := ProgramKey(words[0])
+			if runByUV(words, commands[:i]) {
+				name = "uv"
+			}
 			if from, ok := download[call.Pipe]; ok {
 				if slices.Contains(shells, name) {
 					return HoldOn(HoldDownloadShell, from+" | "+name)
 				}
-				if known, ok := interpreterOf(name); ok && known.reads(words[1:]).fromInput {
+				if p, ok := programOf(words, commands[:i]); ok && p.fromInput {
 					return HoldOn(HoldDownloadProgram, from+" | "+name)
 				}
 			}

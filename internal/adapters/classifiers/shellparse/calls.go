@@ -27,32 +27,72 @@ type walker struct {
 	calls     []domain.Call
 	writes    []domain.Write
 	folders   []string
+	fetched   map[string]bool
 
 	tooManyFolders bool
 }
 
-func (w *walker) stmts(list []*syntax.Stmt, pipe int, stdin bool) {
+func (w *walker) stmts(list []*syntax.Stmt, pipe int, stdin domain.Input) {
 	for _, s := range list {
 		w.stmt(s, pipe, stdin)
 	}
 }
 
-func (w *walker) stmt(s *syntax.Stmt, pipe int, stdin bool) {
+func (w *walker) stmt(s *syntax.Stmt, pipe int, stdin domain.Input) {
 	if s == nil {
 		return
 	}
 	for _, r := range s.Redirs {
 		w.substitutions(r)
 		switch {
-		case r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc || r.Op == syntax.WordHdoc:
-			stdin = true
+		case r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc:
+			stdin = w.inlineInput(r.Hdoc)
+		case r.Op == syntax.WordHdoc:
+			stdin = w.inlineInput(r.Word)
 		case r.Op == syntax.RdrIn && fromProcess(r.Word):
-			stdin = true
+			stdin = domain.InputHidden
 		case writesFile(r):
 			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), AfterCd: w.afterCd})
 		}
 	}
 	w.command(s.Cmd, pipe, stdin)
+}
+
+func (w *walker) inlineInput(text *syntax.Word) domain.Input {
+	shown := domain.InputShown
+	if text == nil {
+		return shown
+	}
+	syntax.Walk(text, func(n syntax.Node) bool {
+		switch x := n.(type) {
+		case *syntax.CmdSubst, *syntax.ProcSubst:
+			shown = domain.InputHidden
+		case *syntax.ParamExp:
+			if x.Param != nil && w.fetched[x.Param.Value] {
+				shown = domain.InputHidden
+			}
+		}
+		return shown == domain.InputShown
+	})
+	return shown
+}
+
+func (w *walker) downloads(node syntax.Node) bool {
+	found := false
+	syntax.Walk(node, func(n syntax.Node) bool {
+		switch x := n.(type) {
+		case *syntax.CallExpr:
+			words := make([]string, len(x.Args))
+			for i, arg := range x.Args {
+				words[i] = w.value(arg)
+			}
+			found = found || domain.Downloads(words)
+		case *syntax.ParamExp:
+			found = found || x.Param != nil && w.fetched[x.Param.Value]
+		}
+		return !found
+	})
+	return found
 }
 
 func fromProcess(word *syntax.Word) bool {
@@ -62,7 +102,7 @@ func fromProcess(word *syntax.Word) bool {
 	})
 }
 
-func (w *walker) command(cmd syntax.Command, pipe int, stdin bool) {
+func (w *walker) command(cmd syntax.Command, pipe int, stdin domain.Input) {
 	switch c := cmd.(type) {
 	case nil:
 	case *syntax.CallExpr:
@@ -71,8 +111,9 @@ func (w *walker) command(cmd syntax.Command, pipe int, stdin bool) {
 		if c.Op == syntax.Pipe || c.Op == syntax.PipeAll {
 			w.pipes++
 			id := w.pipes
-			for i, stage := range stages(c) {
-				w.stmt(stage, id, stdin || i > 0)
+			for _, stage := range stages(c) {
+				w.stmt(stage, id, stdin)
+				stdin = domain.InputHidden
 			}
 			return
 		}
@@ -130,12 +171,18 @@ func stages(b *syntax.BinaryCmd) []*syntax.Stmt {
 
 func (w *walker) assign(a *syntax.Assign) {
 	w.substitutions(a)
-	if a.Name != nil && a.Name.Value == homeVariable {
+	if a.Name == nil {
+		return
+	}
+	if a.Name.Value == homeVariable {
 		w.homeKnown = false
+	}
+	if !a.Naked {
+		w.fetched[a.Name.Value] = a.Append && w.fetched[a.Name.Value] || w.downloads(a)
 	}
 }
 
-func (w *walker) call(c *syntax.CallExpr, pipe int, stdin bool) {
+func (w *walker) call(c *syntax.CallExpr, pipe int, stdin domain.Input) {
 	for _, a := range c.Assigns {
 		w.assign(a)
 	}
@@ -146,10 +193,14 @@ func (w *walker) call(c *syntax.CallExpr, pipe int, stdin bool) {
 		return
 	}
 	words := make([]string, len(c.Args))
+	var downloaded []string
 	for i, arg := range c.Args {
 		words[i] = w.value(arg)
+		if w.downloads(arg) {
+			downloaded = append(downloaded, words[i])
+		}
 	}
-	w.calls = append(w.calls, domain.Call{Words: words, AfterCd: w.afterCd, Pipe: pipe, Stdin: stdin})
+	w.calls = append(w.calls, domain.Call{Words: words, AfterCd: w.afterCd, Pipe: pipe, Stdin: stdin, Downloaded: downloaded})
 	w.changesFolder(words)
 }
 
@@ -195,10 +246,10 @@ func (w *walker) substitutions(node syntax.Node) {
 	syntax.Walk(node, func(n syntax.Node) bool {
 		switch x := n.(type) {
 		case *syntax.CmdSubst:
-			w.stmts(x.Stmts, 0, false)
+			w.stmts(x.Stmts, 0, domain.InputNone)
 			return false
 		case *syntax.ProcSubst:
-			w.stmts(x.Stmts, 0, false)
+			w.stmts(x.Stmts, 0, domain.InputNone)
 			return false
 		}
 		return true
