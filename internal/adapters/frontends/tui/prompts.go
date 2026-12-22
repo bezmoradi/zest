@@ -503,6 +503,9 @@ func (m *model) promptKeys() []span {
 		return []span{{"n", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop")
+	if held := m.heldKeys(); held != nil {
+		return held
+	}
 	switch {
 	case a.texting && m.takesText():
 		return join(key("Enter", "send it"), key("Esc", "back to answers"))

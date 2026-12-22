@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	letterPause = 250 * time.Millisecond
+	letterPause = 400 * time.Millisecond
 	freshDraft  = 10 * time.Second
 )
 
@@ -85,10 +85,119 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	case !a.answers(stroke):
 		pause = keyGuard
 	}
+	a.heldDoes = m.letterDoes(k)
 	a.held = &k
 	m.letterGen++
 	gen := m.letterGen
 	return tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} })
+}
+
+func (m *model) heldKeys() []span {
+	a := m.approval
+	if a.held == nil || a.heldDoes == "" {
+		return nil
+	}
+	th := m.th
+	return []span{{a.held.Text, th.strong}, {": " + a.heldDoes, th.muted}, {separator, th.rule}, {"Enter", th.strong}, {" does it now", th.muted}}
+}
+
+func (m *model) letterDoes(k tea.KeyPressMsg) string {
+	a := m.approval
+	if !a.answers(k.Keystroke()) {
+		return ""
+	}
+	letter := strings.ToLower(k.Text)
+	if a.kind == promptQuestion {
+		return "chooses it"
+	}
+	if letter == "n" {
+		return m.heldNo()
+	}
+	if !m.mayApprove() {
+		return m.heldElsewhere(letter)
+	}
+	switch {
+	case a.kind == promptRecovery:
+		return heldRecovery(letter, a.call.Identity == execSame)
+	case letter == "y":
+		return m.heldYes()
+	case letter == "a" && m.offersAlways() && a.isTool():
+		return "always allows this tool"
+	case letter == "a" && m.offersAlways():
+		return "shows what to always allow"
+	case letter == "s" && m.offersSession():
+		return "allows it this session"
+	}
+	return m.heldElsewhere(letter)
+}
+
+func (m *model) heldElsewhere(letter string) string {
+	a := m.approval
+	switch {
+	case letter == "p" && a.always != nil:
+		return "shows another entry"
+	case letter == "o" && a.batch:
+		return "goes one at a time"
+	case letter == "b" && m.offersBatch():
+		return "shows all of them"
+	}
+	return ""
+}
+
+func (m *model) heldNo() string {
+	a := m.approval
+	switch {
+	case a.kind == promptDefaults:
+		return "adds nothing"
+	case a.kind == promptLeftovers:
+		return "leaves them running"
+	case a.always != nil:
+		return "goes back"
+	case a.batch:
+		return "denies all of them"
+	}
+	return "denies it"
+}
+
+func (m *model) heldYes() string {
+	a := m.approval
+	switch {
+	case a.kind == promptDefaults && len(a.defaults) == 1:
+		return "adds it"
+	case a.kind == promptDefaults:
+		return "adds them"
+	case a.kind == promptLeftovers:
+		return "stops them"
+	case a.always != nil:
+		return "adds it and runs"
+	case a.batch && !m.batchPathsKnown():
+		return ""
+	case a.batch:
+		return "allows all of them"
+	case a.isEdit() && a.req.Action.Edit.Path == "":
+		return ""
+	case a.isEdit():
+		return "applies it"
+	case a.isTool():
+		return "calls it"
+	case a.isRead():
+		return "reads it"
+	case a.isSearch():
+		return "searches"
+	}
+	return "runs it"
+}
+
+func heldRecovery(letter string, mayTerminate bool) string {
+	switch {
+	case letter == "w":
+		return "waits for it"
+	case letter == "t" && mayTerminate:
+		return "terminates it"
+	case letter == "c":
+		return "carries on"
+	}
+	return ""
 }
 
 func (m *model) onLetter(gen int) tea.Cmd {

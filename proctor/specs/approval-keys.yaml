@@ -1193,9 +1193,135 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: ak-14-letter-taken
+    name: "a letter that answers is acknowledged at once: until its pause ends the key line says what it will do and that Enter does it now, and Enter then does; a letter that would do nothing changes nothing"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak14-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak14-${run.id}-2" } } } }
+            - { anthropic: { text: "Done for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "ak14-${run.id}", "Make markers for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak14-${run.id}\n", "┃ y or Enter run"] }
+      - id: a-taken
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "150", "a"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ a: shows what to always allow · Enter does it now\n"] }
+      - id: always
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Always allow this command?", "┃ y or Enter add it and run"] }
+      - id: back
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "┃ y or Enter run"] }
+      - id: z
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "150", "z"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ y or Enter run"] }
+      - id: enter-now
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "120", "a", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Always allow this command?"] }
+      - id: back-2
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-third
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "┃ y or Enter run"] }
+      - id: n-taken
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "150", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ n: denies it · Enter does it now\n"] }
+      - id: next
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak14-${run.id}-2\n", "┃ y or Enter run"] }
+      - id: denied
+        do: files.read
+        with: { root: project, path: "ak14-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: y-taken
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "150", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ y: runs it · Enter does it now\n"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak14-${run.id}-2" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done for ${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
 tables:
   - id: ak-04-sentences
-    name: "a sentence typed at a command prompt at 110 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"
+    name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"
     steps:
       - id: answer
         do: anthropic.respond
@@ -1226,7 +1352,7 @@ tables:
       - id: sentence
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: [type-slowly, "s-${run.id}-${row.key}", "110", "${row.sentence}"] }
+        with: { command: tmux, args: [type-slowly, "s-${run.id}-${row.key}", "${row.pace}", "${row.sentence}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter
         do: zest.run
@@ -1271,12 +1397,18 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[-1].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n${row.sentence}" }
-    columns: [case, key, sentence]
+    columns: [case, key, pace, sentence]
     rows:
-      - [ak-04-stop, stop, stop]
-      - [ak-04-no, yarn, "no, use yarn instead"]
-      - [ak-04-any, any, "any reason?"]
-      - [ak-04-add, add, add tests first]
+      - [ak-04-stop, stop, "110", stop]
+      - [ak-04-no, yarn, "110", "no, use yarn instead"]
+      - [ak-04-any, any, "110", "any reason?"]
+      - [ak-04-add, add, "110", add tests first]
+      - [ak-04-stop-300, stop300, "300", stop that]
+      - [ak-04-yes-300, yes300, "300", yes but not here]
+      - [ak-04-wait-300, wait300, "300", "no, wait"]
+      - [ak-04-stop-350, stop350, "350", stop that]
+      - [ak-04-yes-350, yes350, "350", yes but not here]
+      - [ak-04-wait-350, wait350, "350", "no, wait"]
 
   - id: ak-12-fresh-draft
     name: "text that stands in the input when a prompt opens, edited in the last 10 seconds, goes to the model as a steer when Enter is pressed, instead of the command running, however the text got there; the prompt then takes its own answers"

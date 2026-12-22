@@ -89,6 +89,7 @@ type pendingApproval struct {
 	viewed    time.Time
 	pasteTail bool
 	held      *tea.KeyPressMsg
+	heldDoes  string
 	texting   bool
 	draft     bool
 	sent      bool

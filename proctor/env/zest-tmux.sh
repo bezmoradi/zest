@@ -244,6 +244,20 @@ tap)
 	done
 	t "$@"
 	;;
+press)
+	[ $# -ge 2 ] || fail "usage: press SESSION MILLISECONDS KEY..."
+	number "$1" milliseconds
+	pause=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
+	shift
+	left=$#
+	while [ "$left" -gt 0 ]; do
+		key=$1
+		shift
+		set -- "$@" send-keys -t "$pane" -- "$key" ";" run-shell -d "$pause" ";"
+		left=$((left - 1))
+	done
+	t "$@" capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
 hex)
 	[ $# -ge 1 ] || fail "usage: hex SESSION BYTE..."
 	for byte in "$@"; do
@@ -318,6 +332,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac
