@@ -694,7 +694,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*go back: n\r\nAllow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o or Enter: $' }
+          matches: { $.stdout_text: '(?s).*go back: n\r\nAllow\? \[y\]es once / \[a\]lways allow / \[s\] run it and don''t ask again for this exact command this session / \[n\]o or Enter: $' }
       - id: deny
         do: zest.stdin
         on: tty
