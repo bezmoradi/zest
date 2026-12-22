@@ -84,7 +84,11 @@ func (rn *run) appendSaved(u update, text string, images []conversation.Image) {
 	rn.webTold = rn.webNow()
 }
 
-func (rn *run) dropRefusedThinking(err error) (bool, error) {
+type endedError struct{ end domain.RunEnd }
+
+func (e *endedError) Error() string { return e.end.Message }
+
+func (rn *run) dropRefusedThinking(err error) (bool, *endedError) {
 	perr, ok := errors.AsType[*conversation.ProviderError](err)
 	if !ok || perr.Kind != conversation.ErrorThinkingRefused || rn.dropThinking || rn.ctx.Err() != nil {
 		return false, nil
@@ -92,7 +96,10 @@ func (rn *run) dropRefusedThinking(err error) (bool, error) {
 	rn.dropThinking = true
 	rn.trace("resend", "error", err.Error(), "drop_thinking", true)
 	if err := rn.record(session.Entry{Type: session.RecordThinkingDropped}); err != nil {
-		return false, err
+		return false, &endedError{end: journalEnd(err)}
 	}
-	return true, rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.ThinkingDroppedNotice})
+	if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.ThinkingDroppedNotice}); err != nil {
+		return false, &endedError{end: outputError(err)}
+	}
+	return true, nil
 }

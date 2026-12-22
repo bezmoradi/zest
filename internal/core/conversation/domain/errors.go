@@ -30,25 +30,27 @@ const (
 	ErrorMalformedStream
 	ErrorCancelled
 	ErrorThinkingRefused
+	ErrorToolChangeRefused
 )
 
 var errorKindNames = map[ErrorKind]string{
-	ErrorAuthentication:  "authentication",
-	ErrorPermission:      "permission",
-	ErrorBilling:         "billing",
-	ErrorInvalidRequest:  "invalid request",
-	ErrorNotFound:        "not found",
-	ErrorTooLarge:        "request too large",
-	ErrorContextOverflow: "prompt too long",
-	ErrorRateLimit:       "rate limit",
-	ErrorSpendLimit:      "spend limit",
-	ErrorOverloaded:      "overloaded",
-	ErrorServer:          "server error",
-	ErrorTransport:       "connection error",
-	ErrorTimeout:         "request time limit",
-	ErrorMalformedStream: "malformed response",
-	ErrorCancelled:       "cancelled",
-	ErrorThinkingRefused: "earlier thinking refused",
+	ErrorAuthentication:    "authentication",
+	ErrorPermission:        "permission",
+	ErrorBilling:           "billing",
+	ErrorInvalidRequest:    "invalid request",
+	ErrorNotFound:          "not found",
+	ErrorTooLarge:          "request too large",
+	ErrorContextOverflow:   "prompt too long",
+	ErrorRateLimit:         "rate limit",
+	ErrorSpendLimit:        "spend limit",
+	ErrorOverloaded:        "overloaded",
+	ErrorServer:            "server error",
+	ErrorTransport:         "connection error",
+	ErrorTimeout:           "request time limit",
+	ErrorMalformedStream:   "malformed response",
+	ErrorCancelled:         "cancelled",
+	ErrorThinkingRefused:   "earlier thinking refused",
+	ErrorToolChangeRefused: "change of tools refused",
 }
 
 func (k ErrorKind) String() string {

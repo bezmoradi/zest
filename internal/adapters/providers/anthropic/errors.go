@@ -121,6 +121,9 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), thinkingBound) {
 		pe.Kind = domain.ErrorThinkingRefused
 	}
+	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
+		pe.Kind = domain.ErrorToolChangeRefused
+	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit
 		retry = false

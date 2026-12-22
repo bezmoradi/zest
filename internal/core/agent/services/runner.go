@@ -27,6 +27,9 @@ const (
 	badRequest     = 400
 	notFound       = 404
 
+	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; start a new session (/new)"
+	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; start a new session (/new) without them, or turn web access back on with zest config set web.enabled true and open this session again"
+
 	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
 
@@ -609,9 +612,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
 			return conversation.Response{}, cancelledEnd(), false
 		}
-		dropped, failed := rn.dropRefusedThinking(err)
-		if failed != nil {
-			return conversation.Response{}, outputError(failed), false
+		dropped, ended := rn.dropRefusedThinking(err)
+		if ended != nil {
+			return conversation.Response{}, ended.end, false
 		}
 		if dropped {
 			continue
@@ -644,6 +647,8 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	}
 	switch {
 	case perr == nil:
+	case refusalHint(perr) != "":
+		msg += refusalHint(perr)
 	case perr.About("model", notFound):
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
@@ -652,6 +657,16 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
+}
+
+func refusalHint(perr *conversation.ProviderError) string {
+	switch perr.Kind {
+	case conversation.ErrorThinkingRefused:
+		return thinkingRefusedHint
+	case conversation.ErrorToolChangeRefused:
+		return toolChangeHint
+	}
+	return ""
 }
 
 func (rn *run) wait(d time.Duration) bool {

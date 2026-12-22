@@ -1573,3 +1573,120 @@ scenarios:
         do: files.read
         with: {"root": "hostile", "path": "apo23-${run.id}/apo23-refused"}
         expect: {"equal": {"$.exists": false}}
+
+  - id: apo-24-recovery-cannot-be-saved
+    name: "when the disk is full just as the API refuses earlier thinking, the run ends with one line that says the session journal couldn't be recorded and how to go on, not with an output error, and nothing is sent again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Never ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo24-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo24-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "print-brim", "args": ["apo24-${run.id}", "Second"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "matches": {"$.stderr_text": "(?s)^(?:[^\\n]*\\n)*?[^\\n]*error: recording the session journal: [^\\n;]*thinking_dropped[^\\n;]*file too large; quit and run zest --resume [^\\n;]* to go on\\n.*"}, "excludes": {"$.stderr_text": ["writing output", "an earlier write to the journal failed"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo24-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-25-second-refusal-names-a-way-on
+    name: "when the API refuses the conversation again without its earlier thinking, the error names /new and doesn't blame the web tools"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Never ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo25-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo25-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo25-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo25-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["bound to a different conversation", "sending it again fails the same way; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo25-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-26-tool-change-refused
+    name: "an endpoint that refuses the tool-change beta header gets the request once: compaction stays on, the error names /new and turning web access back on, and with it back on the session goes on without that header"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `mid-conversation-tool-changes-2026-07-01` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo26-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo26-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo26-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo26-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["mid-conversation-tool-changes-2026-07-01", "start a new session (/new) without them, or turn web access back on with zest config set web.enabled true"]}, "excludes": {"$.stderr_text": "rejected compaction"}}
+      - id: on
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo26-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-written
+        do: files.read
+        with: {"root": "state", "path": "apo26-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo26-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[2].headers.anthropic-beta[0]": "mid-conversation-tool-changes"}, "equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo26-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

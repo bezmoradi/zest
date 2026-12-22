@@ -185,9 +185,9 @@ func (rn *run) compactCall(req conversation.Request, focus string) (conversation
 		return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
 	}
 	resp, err := send()
-	dropped, failed := rn.dropRefusedThinking(err)
-	if failed != nil {
-		return conversation.Response{}, failed
+	dropped, ended := rn.dropRefusedThinking(err)
+	if ended != nil {
+		return conversation.Response{}, ended
 	}
 	if !dropped {
 		return resp, err
@@ -229,7 +229,11 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		if end, ok := rn.compactionFailed(err); !ok {
 			return end
 		}
-		return domain.RunEnd{Reason: domain.EndError, Message: "the compaction request failed: " + err.Error() + "; the conversation is unchanged"}
+		msg := "the compaction request failed: " + err.Error() + "; the conversation is unchanged"
+		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
+			msg += refusalHint(perr)
+		}
+		return domain.RunEnd{Reason: domain.EndError, Message: msg}
 	}
 	if err := rn.countUsage(resp.Usage); err != nil {
 		return outputError(err)
@@ -329,6 +333,9 @@ func (rn *run) autoCompactNotice(text string) (domain.RunEnd, bool) {
 }
 
 func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
+	if ended, ok := errors.AsType[*endedError](err); ok {
+		return ended.end, false
+	}
 	var perr *conversation.ProviderError
 	isProvider := errors.As(err, &perr)
 	if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {

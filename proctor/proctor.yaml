@@ -3253,6 +3253,31 @@ drivers:
           timeout: 10s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-brim:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; dir=$1; cd "$dir"; trap '' XFSZ;
+              journal=$(ls "$ZEST_HOME"/sessions/*.jsonl);
+              size=$(LC_ALL=C awk '{ at += length($0) + 1; if (index($0, "\"type\":\"user_message\"")) grown = length($0) + 1 } END { print at + grown }' "$journal");
+              (ulimit -f 1; head -c 2048 /dev/zero >"$ZEST_HOME/unit" 2>/dev/null) || true;
+              unit=$(($(wc -c <"$ZEST_HOME/unit"))); rm -f "$ZEST_HOME/unit"; [ "$unit" -gt 0 ];
+              blocks=$(((size + 80) / unit + 1));
+              pad=$(head -c $((blocks * unit - 80 - size)) /dev/zero | tr '\000' a);
+              ulimit -f "$blocks"; exec zest --print --continue "$2$pad"
+            - print-brim
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-no-room:
           program: /bin/sh
           args: [-c, "trap '' XFSZ; ulimit -f 0; exec zest --print \"$1\"", print-no-room]
