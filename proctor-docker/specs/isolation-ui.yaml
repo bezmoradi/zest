@@ -135,6 +135,7 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.system[0].text": "every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user" }
+
   - id: iui-20-no-package-installs-told
     name: "under --isolate the model is told not to install or reinstall packages, why, and to name a missing one to the user, and Zest itself still blocks no such command"
     steps:

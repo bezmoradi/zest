@@ -1250,7 +1250,7 @@ scenarios:
           equal: { $.count: 6, $.unmatched: 0, "$.entries[5].body.tool_choice": { type: none } }
 
   - id: bg-41-no-turn-past-the-messages-limit
-    name: "in the terminal UI, once a message has used exactly its limit of replies, a watched command that ends starts no turn: Zest says why, once, leaves the other shell running, and the next message brings the model the news with a count of its own"
+    name: "in the terminal UI, once a message has used exactly its limit of replies, a watched command that ends starts no turn: Zest says why, once however many of them end, leaves the other shell running, and the next message brings the model all the news with a count of its own"
     steps:
       - id: config
         do: zest.run
@@ -1283,11 +1283,11 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }, { tool_use: { name: bash, input: {"command": "until [ -e b ]; do sleep 0.2; done", "background": true} } }] } }
-            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }, { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }, { tool_use: { name: bash, input: {"command": "until [ -e b ]; do sleep 0.2; done", "background": true} } }, { tool_use: { name: bash, input: {"command": "until [ -e c ]; do sleep 0.2; done", "background": true} } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }, { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } }, { tool_use: { name: shell_watch, input: { id: bg3, watch: true } } }] } }
             - { anthropic: { text: "Waiting bg41 for ${run.id}." } }
             - { anthropic: { text: "Went on bg41 for ${run.id}." } }
-            - { anthropic: { text: "Saw b bg41 for ${run.id}." } }
+            - { anthropic: { text: "Saw c bg41 for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -1323,7 +1323,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Waiting bg41 for ${run.id}.", "2 shells", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Waiting bg41 for ${run.id}.", "3 shells", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: release-a
         do: zest.run
@@ -1339,7 +1339,23 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n! a watched background command has news, but no turn starts for it: since your last message, Zest\n  has reached its limit of model replies (max_turns = 3). Your next message brings the model the\n  news and starts a new count; /shells lists the commands.\n", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["\n! a watched background command has news, but no turn starts for it: since your last message, Zest\n  has reached its limit of model replies (max_turns = 3). Your next message brings the model the\n  news and starts a new count; /shells lists the commands.\n", "2 shells", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: release-b
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bg41-${run.id}/b", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-b-written
+        do: files.read
+        with: { root: project, path: "bg41-${run.id}/b" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: said-once
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg41-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  ran without asking: 3 commands (autopilot)\n! a watched background command has news, but no turn starts for it: since your last message, Zest\n  has reached its limit of model replies (max_turns = 3). Your next message brings the model the\n  news and starts a new count; /shells lists the commands.\n\n────────────────────", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: no-turn
         do: anthropic.received
@@ -1364,13 +1380,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Went on bg41 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
-      - id: release-b
+      - id: release-c
         do: zest.run
-        with: { command: fixture, args: [write, "project/bg41-${run.id}/b", "go\n"] }
+        with: { command: fixture, args: [write, "project/bg41-${run.id}/c", "go\n"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: release-b-written
+      - id: release-c-written
         do: files.read
-        with: { root: project, path: "bg41-${run.id}/b" }
+        with: { root: project, path: "bg41-${run.id}/c" }
         expect: { equal: { $.text: "go\n" } }
       - id: woken
         do: zest.run
@@ -1378,7 +1394,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saw b bg41 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Saw c bg41 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: requests
         do: anthropic.received
@@ -1386,8 +1402,8 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
           contains:
-            "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
-            "$.entries[4].body.messages[-1].content[0].text": "Background shell bg2 that you watch ended: exit code 0."
+            "$.entries[3].body.messages[-1].content[0].text": ["Background shell bg1 that you watch ended: exit code 0.", "Background shell bg2 that you watch ended: exit code 0."]
+            "$.entries[4].body.messages[-1].content[0].text": "Background shell bg3 that you watch ended: exit code 0."
 
   - id: bg-42-woken-turns-count-for-the-message
     name: "in the terminal UI, the turn a watched command starts counts toward the last message's limit of replies, so it stops there with a summary, and the next command that ends starts no turn"

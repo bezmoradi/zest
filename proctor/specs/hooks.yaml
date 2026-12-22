@@ -2315,7 +2315,6 @@ scenarios:
               event = "after_tool"
               tools = ["bash"]
               command = "echo by-bash-hook >> code.txt"
-
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -2377,7 +2376,6 @@ scenarios:
               tools = ["edit"]
               command = "case $(cat a.txt) in back) echo old > a.txt;; gone) rm a.txt;; slow) echo half > a.txt; sleep 30;; bad) echo worse > a.txt; echo broke-hk81; exit 1;; esac"
               timeout_seconds = 2
-
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -2440,7 +2438,6 @@ scenarios:
               event = "after_tool"
               tools = ["edit"]
               command = "echo formatted > a.txt; sleep 60"
-
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
