@@ -46,11 +46,20 @@ func (w *walker) stmt(s *syntax.Stmt, pipe int, stdin bool) {
 		switch {
 		case r.Op == syntax.Hdoc || r.Op == syntax.DashHdoc || r.Op == syntax.WordHdoc:
 			stdin = true
+		case r.Op == syntax.RdrIn && fromProcess(r.Word):
+			stdin = true
 		case writesFile(r):
 			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), AfterCd: w.afterCd})
 		}
 	}
 	w.command(s.Cmd, pipe, stdin)
+}
+
+func fromProcess(word *syntax.Word) bool {
+	return word != nil && slices.ContainsFunc(word.Parts, func(part syntax.WordPart) bool {
+		_, ok := part.(*syntax.ProcSubst)
+		return ok
+	})
 }
 
 func (w *walker) command(cmd syntax.Command, pipe int, stdin bool) {

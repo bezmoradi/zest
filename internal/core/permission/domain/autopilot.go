@@ -33,6 +33,8 @@ const (
 	HoldWriteOwn        = autopilotAsks + "it writes to Zest's own config or state folder"
 	HoldEditOwn         = autopilotAsks + "an edit in Zest's own config or state folder"
 	HoldDownloadShell   = autopilotAsks + "it pipes a download into a shell"
+	HoldDownloadProgram = autopilotAsks + "it runs a download as a program"
+	HoldStdinProgram    = autopilotAsks + "an interpreter runs a program from its input, which Zest can't see"
 	HoldPublish         = autopilotAsks + "it publishes"
 	HoldDisk            = autopilotAsks + "it can wipe a disk"
 	HoldReadSecret      = autopilotAsks + "a read of a secret-looking file"
@@ -168,10 +170,13 @@ func (s Spot) CallHold(commands [][]string, call Call) string {
 }
 
 func (s Spot) commandHold(name string, words []string, call Call, before [][]string) string {
+	if hold := programHold(name, words, call, before); hold != "" {
+		return hold
+	}
 	args := words[1:]
 	switch {
 	case name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args):
-		if slices.ContainsFunc(before, func(w []string) bool { return len(w) > 0 && ProgramKey(w[0]) == "xargs" }) {
+		if fedByXargs(before) {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
 		return s.deletes(operands(args), call.AfterCd, nil)
@@ -667,7 +672,7 @@ func shellReadsInput(args []string) bool {
 			return true
 		case a == "-c" || shortFlag(a, 'c'):
 			return false
-		case a == "--" || a == "-":
+		case a == "--" || slices.Contains(stdinNames, a):
 			return true
 		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+"):
 			continue
@@ -766,8 +771,13 @@ func PipeHold(calls []Call) string {
 				continue
 			}
 			name := ProgramKey(words[0])
-			if from, ok := download[call.Pipe]; ok && slices.Contains(shells, name) {
-				return HoldOn(HoldDownloadShell, from+" | "+name)
+			if from, ok := download[call.Pipe]; ok {
+				if slices.Contains(shells, name) {
+					return HoldOn(HoldDownloadShell, from+" | "+name)
+				}
+				if known, ok := interpreterOf(name); ok && known.reads(words[1:]).fromInput {
+					return HoldOn(HoldDownloadProgram, from+" | "+name)
+				}
 			}
 			if slices.Contains(downloaders, name) {
 				download[call.Pipe] = name
@@ -810,8 +820,8 @@ func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldPublish, HoldDisk,
-		HoldUnreadCommand, HoldStdinScript, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
+		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldDisk,
+		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))
 	for _, e := range builtinAsk {

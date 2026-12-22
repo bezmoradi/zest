@@ -280,6 +280,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Under autopilot, a write through a link whose target doesn't exist yet asks where it would write, such as `echo x >> bl` with `bl` leading to a missing `~/.bashrc` or git hook; before, it ran and made the file.
 - Under autopilot, `>&` with a file name, such as `echo x >& ~/.zshrc`, asks as `&>` does; before, it ran.
 - Under autopilot, the prompt for an edit of a read-only file that asks for another reason too, such as a secret-looking name, names both reasons, as with autopilot off; before, it named only the first.
+- Under autopilot, `source` and `.` given a script Zest can't read, such as `source <(curl …)`, and `python`, `node`, `perl`, `ruby`, `php`, `deno`, `bun` and `osascript` reading their program from a pipe, a here-document, `<(…)` or a `$(…)` that downloads ask; before, they ran. `python3 script.py` and `curl … | python3 -c '…'` still run.
 
 ## 0.4.0 (2026-12-18)
 
