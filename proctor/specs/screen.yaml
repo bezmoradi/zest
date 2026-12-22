@@ -2052,7 +2052,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: scr-031-narrow-approval-title
-    name: in a window too narrow for an approval's title, the title is cut with … instead of clipped by the terminal
+    name: in a window too narrow for an approval's title, the title wraps between words onto a second row, with nothing cut
     steps:
       - id: answer
         do: anthropic.respond
@@ -2078,7 +2078,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ Run this command in the [a-z]*…\n.*sleep 30.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command in the\n┃ background\?\n┃ ▶ sleep 30.*' }
       - id: deny
         do: zest.run
         wait: 1s

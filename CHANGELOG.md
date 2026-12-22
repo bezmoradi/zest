@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The question of an approval, such as `Add these to the allowlist?`, wraps between words in a narrow window; before, it was cut with `…`.
 - With `--print` on a terminal, an approval shows a change of spacing as the session does: `·` and `→` at the end of a line, and `→` for each tab of two lines that differ only in spacing.
 - Ctrl+W, Alt+Backspace and Alt+D take a chip as one word, and Ctrl+U and Ctrl+K with the cursor inside a chip take all of it; before, they left part of its label, and the pasted text or the image wasn't sent.
 - With messages waiting during a run in a short window, opening the `/` list no longer pushes the line with the time and `Ctrl+C to stop` off the screen: fewer of the waiting messages show instead.

@@ -16,8 +16,7 @@ const (
 	toApprove    = "scroll to the end to approve"
 	repaintPause = 80 * time.Millisecond
 
-	approvalTitleRows = 1
-	scrollNoteRows    = 1
+	scrollNoteRows = 1
 
 	glyphEdit  = "✎"
 	repeatNote = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
@@ -66,6 +65,10 @@ func (m *model) promptTitle() string {
 		return "The " + m.sanitize(asker) + " asks: " + title
 	}
 	return title
+}
+
+func (m *model) promptTitleRows(bar string, inner int) []string {
+	return barred(bar, wrapSpans([]span{{m.promptTitle(), m.th.warning.Bold(true)}}, inner))
 }
 
 func (m *model) actionTitle() string {
@@ -387,7 +390,7 @@ func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
 	total = len(m.approvalBody())
 	seenKeys := len(keyRows(m.promptKeys(true), m.th.rule, inner))
 	unseenKeys := len(keyRows(m.promptKeys(false), m.th.rule, inner))
-	room := m.approvalRoom() - approvalTitleRows - len(m.promptExtras("", inner))
+	room := m.approvalRoom() - len(m.promptTitleRows("", inner)) - len(m.promptExtras("", inner))
 	if total <= room-seenKeys {
 		return total, total, false
 	}
@@ -441,7 +444,7 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	title := bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))
+	title := m.promptTitleRows(bar, inner)
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
@@ -455,13 +458,13 @@ func (m *model) approvalLines(room int) []string {
 		for _, row := range wrapLines(way+", or make the window taller to see all of it", inner) {
 			rows = append(rows, bar+th.warning.Render(row))
 		}
-		if room > len(rows) {
-			return append([]string{title}, rows...)
+		if spare := room - len(rows); spare > 0 {
+			return append(title[:min(spare, len(title))], rows...)
 		}
 		return rows[:max(room, 1)]
 	}
 	top := min(a.scroll, total-visible)
-	lines := []string{title}
+	lines := title
 	for _, l := range m.approvalBody()[top : top+visible] {
 		if a.repaint {
 			lines = append(lines, bar)
