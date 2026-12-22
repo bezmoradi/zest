@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
+	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
 const (
@@ -38,6 +39,19 @@ type undoneMsg struct {
 	plan session.UndoPlan
 	rec  session.UndoRecord
 	err  error
+}
+
+type openedMsg struct {
+	undoer sessionports.Undoer
+	notice string
+}
+
+func (m *model) waitOpened() tea.Cmd {
+	undoer, ctx := m.session.Undoer, m.parent
+	if undoer == nil {
+		return nil
+	}
+	return func() tea.Msg { return openedMsg{undoer: undoer, notice: undoer.Opened(ctx)} }
 }
 
 func (m *model) undoCommand(args []string) tea.Cmd {

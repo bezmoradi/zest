@@ -163,6 +163,7 @@ type Runner struct {
 	undone           bool
 	passedOver       map[string]bool
 	edited           []string
+	opened           <-chan string
 	parent           *Runner
 	lent             *domain.Budget
 }

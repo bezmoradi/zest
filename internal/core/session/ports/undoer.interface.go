@@ -11,5 +11,6 @@ type Undoer interface {
 	PlanUndo(ctx context.Context) (domain.UndoPlan, error)
 	Undo(ctx context.Context, plan domain.UndoPlan, overwrite bool) (domain.UndoRecord, error)
 	Since(t time.Time) []domain.Undoable
+	Opened(ctx context.Context) string
 	UndoSince(ctx context.Context, t time.Time) (domain.UndoneSince, error)
 }

@@ -279,6 +279,19 @@ func (e *NothingToUndoError) Error() string {
 	return text
 }
 
+type TooBigError struct {
+	Limit int64
+}
+
+func (e *TooBigError) Error() string {
+	return fmt.Sprintf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", e.Limit>>20)
+}
+
+type Largest struct {
+	Path string
+	Size int64
+}
+
 type CantUndoError struct {
 	Target Undoable
 	Reason string

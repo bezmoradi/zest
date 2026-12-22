@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
@@ -245,14 +246,10 @@ func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
 
 func (r *Repo) checkIndexed(idx snapshotIndex) error {
 	if idx.size > sizeLimit {
-		r.off = tooBig()
+		r.off = &domain.TooBigError{Limit: sizeLimit}
 		return r.off
 	}
 	return nil
-}
-
-func tooBig() error {
-	return fmt.Errorf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", sizeLimit>>20)
 }
 
 func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) error {
@@ -266,35 +263,38 @@ func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) er
 	return err
 }
 
-func (r *Repo) checkSize(ctx context.Context, g *git) (err error) {
+func (r *Repo) checkSize(ctx context.Context, g *git) error {
+	var total int64
+	return r.eachSize(ctx, g, func(_ string, size int64) error {
+		if total += size; total > sizeLimit {
+			r.off = &domain.TooBigError{Limit: sizeLimit}
+			return r.off
+		}
+		return nil
+	})
+}
+
+func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, size int64) error) error {
 	out, err := g.run(ctx, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(r.root)
-	if err != nil {
-		return fmt.Errorf("opening the project folder: %w", err)
-	}
-	defer func() {
-		if cerr := root.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
-		}
-	}()
-	var total int64
 	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("measuring the project's files: %w", err)
+		}
 		if len(name) == 0 {
 			continue
 		}
-		info, err := root.Lstat(filepath.FromSlash(string(name)))
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		info, err := lstatIn(r.root, string(name))
+		if info == nil && err == nil || errors.Is(err, fs.ErrPermission) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
-		if total += info.Size(); total > sizeLimit {
-			r.off = tooBig()
-			return r.off
+		if err := visit(string(name), info.Size()); err != nil {
+			return err
 		}
 	}
 	return nil
