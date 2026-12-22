@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"syscall"
@@ -111,7 +112,8 @@ func (u *undoProgress) add(files int) {
 
 type putBack struct {
 	name     string
-	part     string
+	at       int
+	taken    takenFile
 	mode     fs.FileMode
 	stored   storedFile
 	content  []byte
@@ -129,7 +131,7 @@ func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []str
 	k.forget()
 	files := make([]putBack, 0, len(names))
 	for _, name := range names {
-		f := putBack{name: name, part: k.record.part(name), mode: k.work.before.modes.of(name), stored: k.work.before.files[name]}
+		f := putBack{name: name, at: k.record.at[name], mode: k.work.before.modes.of(name), stored: k.work.before.files[name]}
 		if above, err := k.replacedAbove(name); err != nil || above != "" {
 			f.err = errors.Join(err, fmt.Errorf("%s isn't a folder now", above))
 		}
@@ -192,13 +194,7 @@ func (r *Repo) writeMissing(ctx context.Context, g *git, k *folderKeeper, missin
 			size += len(f.content)
 		}
 		batch := missing[first:next]
-		if err := inParallel(ctx, len(batch), func(i int) error {
-			if f := batch[i]; f.err == nil {
-				f.err = k.replace(*f)
-				f.asBefore = f.err == nil
-			}
-			return nil
-		}); err != nil && ctx.Err() == nil {
+		if err := k.replace(context.WithoutCancel(ctx), batch); err != nil {
 			errs = append(errs, err)
 		}
 		for _, f := range batch {
@@ -259,16 +255,56 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 	return p.root.Chmod(localPath(name), mode)
 }
 
-func (k *folderKeeper) replace(f putBack) (err error) {
-	part := localPath(f.part)
-	defer func() {
-		if err == nil {
-			return
+func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
+	err := inParallel(ctx, len(batch), func(i int) error {
+		if f := batch[i]; f.err == nil {
+			f.err = k.makeRoom(f)
 		}
-		if rmErr := k.root.Remove(part); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			err = errors.Join(err, rmErr)
+		return nil
+	})
+	taken := make([]*takenFile, 0, len(batch))
+	for _, f := range batch {
+		if f.err == nil {
+			taken = append(taken, &f.taken)
 		}
-	}()
+	}
+	flushErr := k.settle(taken)
+	return errors.Join(err, inParallel(ctx, len(batch), func(i int) error {
+		f := batch[i]
+		if f.err == nil {
+			f.err = k.putInPlace(f, flushErr)
+			f.asBefore = f.err == nil
+		}
+		if f.err != nil {
+			f.err = errors.Join(f.err, k.removePart(f))
+		}
+		return nil
+	}))
+}
+
+func (k *folderKeeper) settle(taken []*takenFile) error {
+	if err := k.kept.flush(taken); err != nil {
+		return err
+	}
+	var copied []string
+	for _, t := range taken {
+		if t.copied {
+			copied = append(copied, t.name)
+		}
+	}
+	if len(copied) == 0 {
+		return nil
+	}
+	if err := k.record.copied(copied); err != nil {
+		return err
+	}
+	return k.kept.placeCopies(taken)
+}
+
+func (k *folderKeeper) makeRoom(f *putBack) error {
+	f.taken = k.record.taking(f.name)
+	part := localPath(path.Join(path.Dir(f.name), k.record.part(f.at)))
+	var err error
 	if f.stored.mode == linkEntry {
 		err = k.root.Symlink(string(f.content), part)
 	} else {
@@ -280,14 +316,46 @@ func (k *folderKeeper) replace(f putBack) (err error) {
 	if err := k.removeEmptyFolder(f.name); err != nil {
 		return err
 	}
-	moved, err := k.files.keep(f.name)
-	if err != nil {
-		return err
+	return k.kept.take(k.project, &f.taken)
+}
+
+func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
+	return k.within(f.name, func(dir *os.Root, base string) error {
+		if flushErr != nil && f.taken.copied {
+			return errors.Join(flushErr, k.kept.giveBack(k.project, dir, &f.taken, base))
+		}
+		for range mostTries {
+			err := putInto(dir, k.record.part(f.at), base)
+			if err == nil {
+				return f.taken.drop(dir)
+			}
+			if !errors.Is(err, fs.ErrExist) {
+				return errors.Join(err, k.kept.giveBack(k.project, dir, &f.taken, base))
+			}
+			if err := f.taken.drop(dir); err != nil {
+				return err
+			}
+			if err := k.record.again(f.name); err != nil {
+				return err
+			}
+			f.taken = k.record.taking(f.name)
+			if err := k.kept.take(k.project, &f.taken); err != nil {
+				return err
+			}
+			if err := k.settle([]*takenFile{&f.taken}); err != nil {
+				return errors.Join(err, k.kept.giveBack(k.project, dir, &f.taken, base))
+			}
+		}
+		return errors.Join(errComesBack, k.kept.giveBack(k.project, dir, &f.taken, base))
+	})
+}
+
+func (k *folderKeeper) removePart(f *putBack) error {
+	err := k.within(f.name, func(dir *os.Root, _ string) error { return dir.Remove(k.record.part(f.at)) })
+	if isGone(err) {
+		return nil
 	}
-	if err := k.root.Rename(part, localPath(f.name)); err != nil {
-		return errors.Join(err, k.files.giveBack(f.name, moved))
-	}
-	return nil
+	return err
 }
 
 func (p *project) writePart(part string, mode fs.FileMode, content []byte) error {

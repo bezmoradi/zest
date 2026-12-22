@@ -46,8 +46,8 @@ func (s *Store) Remove(sessionID string) error {
 	if err := checkSessionID(sessionID); err != nil {
 		return err
 	}
-	if err := finishStopped(filepath.Join(s.dir, sessionID), ""); err != nil {
-		return fmt.Errorf("delete the snapshots of session %s: %w", sessionID, err)
+	if _, err := finishStopped(filepath.Join(s.dir, sessionID), finishing{}); err != nil {
+		s.left(sessionID, err)
 	}
 	if err := os.RemoveAll(filepath.Join(s.dir, sessionID)); err != nil {
 		return fmt.Errorf("delete the snapshots of session %s: %w", sessionID, err)
@@ -110,6 +110,8 @@ type Repo struct {
 	written   int
 	cleared   bool
 
+	notCleared []string
+
 	asking     sync.Mutex
 	unanswered error
 }
@@ -126,7 +128,9 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		r.off = err
 		return nil, err
 	}
-	r.finishStoppedUndos()
+	if !r.cleared {
+		r.finishStoppedUndos()
+	}
 	gitDir := filepath.Join(r.store, r.id)
 	g := newGit(path, gitDir, r.root, r.env)
 	if err := clearStaleLocks(gitDir); err != nil {
@@ -153,21 +157,24 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 }
 
 func (r *Repo) finishStoppedUndos() {
-	ids := []string{r.id}
-	real, err := filepath.EvalSymlinks(r.root)
-	if err == nil && !r.cleared {
-		ids, err = (&Store{dir: r.store}).IDs()
+	r.cleared, r.notCleared = true, nil
+	here, err := placeOf(r.root)
+	if err != nil {
+		r.left(r.id, err)
+		return
 	}
+	ids, err := (&Store{dir: r.store}).IDs()
 	if err != nil {
 		r.left(r.id, err)
 		return
 	}
 	for _, id := range ids {
-		if err := finishStopped(filepath.Join(r.store, id), real); err != nil {
+		left, err := finishStopped(filepath.Join(r.store, id), finishing{here: here, own: id == r.id})
+		r.notCleared = append(r.notCleared, left...)
+		if err != nil {
 			r.left(id, err)
 		}
 	}
-	r.cleared = true
 }
 
 func (r *Repo) forgetIndex() {
@@ -295,12 +302,12 @@ func removeSnapshots(gitDir string) error {
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == keptFolder }) {
+	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == keptName }) {
 		return os.RemoveAll(gitDir)
 	}
 	var errs []error
 	for _, e := range entries {
-		if e.Name() != keptFolder {
+		if e.Name() != keptName {
 			errs = append(errs, os.RemoveAll(filepath.Join(gitDir, e.Name())))
 		}
 	}

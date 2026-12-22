@@ -7,11 +7,14 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` and `/fork <n> undo` keep every file they remove or replace: before one goes, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/`, and the result says how many and where. The copies are deleted with the session. A file that can't be kept is left alone, with the reason.
 - `/undo` leaves alone a file that is older than the task: one git ignored before the task changed `.gitignore`, or one the task moved in from an ignored folder or from outside the project, also when Zest was killed during the task. The plan lists it under Not covered; before, `/undo yes` deleted it.
 - A Zest killed during an `/undo` leaves no `.zest-undo-…` file in the project for good: the next start there clears them and finishes the file it was at, and the next `/undo` brings back the rest.
-- Unfinished copies of the config file, of the key file and of the MCP token file, and an interrupted `--isolate` probe's files, are deleted also when their folder's path holds a `[`.
-- A damaged record of a session's last snapshot no longer turns snapshots and `/undo` off for the session.
+- A killed `/undo` never blocks the next one or the deletion of its session, also when a folder it wrote in is now a link, read-only or gone: what can't be cleared is named, and the rest goes on. The next `/undo` of that task keeps its files in the same folder, so one place holds everything, and a project moved in between is cleared too.
+- `/undo` never overwrites or loses a file that you save at the moment it replaces or removes it: it keeps yours too. Only on a disk without hard links, such as exFAT, a tiny gap remains.
+- `/undo` with the project and Zest's state folder on two disks takes a few seconds for 3,000 files instead of about 20, and its copies are safe against a power cut before the originals go.
+- `/undo` no longer changes the mode of a file outside the project that shares its content with one inside through a hard link, and never moves a file from outside when a folder turns into a link while it works.
 - The plan of an `/undo` that only sets modes back no longer says that files are moved.
-- `/undo` no longer changes the mode of a file outside the project that shares its content with one inside through a hard link.
+- A damaged record of a session's last snapshot no longer turns snapshots and `/undo` off for the session.
 - A named pipe called `.gitignore`, which makes git wait for ever, is named in the message when a snapshot or `/undo` stops because of it; before, a session's first snapshot could hang on it.
+- Unfinished copies of the config file, of the key file and of the MCP token file, and an interrupted `--isolate` probe's files, are deleted also when their folder's path holds a `[`.
 - Files in a folder that you made read-only since the task are under Leave alone in `/undo`'s plan; before, it offered them and then failed on them.
 - A file name or a path longer than a row in the terminal UI's result lines breaks where the row is full; before, it took one row for each character.
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.

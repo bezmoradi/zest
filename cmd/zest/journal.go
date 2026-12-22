@@ -19,8 +19,8 @@ import (
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), cfg.Paths.Originals(), newSnapshots(cfg, takesNone))
+func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer, left func(sessionID string, err error)) (*jsonl.Store, error) {
+	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), cfg.Paths.Originals(), newSnapshots(cfg, left))
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}

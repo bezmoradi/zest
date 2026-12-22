@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -186,6 +187,7 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
+	r.cleared = false
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoPlan{}, err
@@ -596,6 +598,7 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, 
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
+	r.cleared = false
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoRecord{}, err
@@ -655,20 +658,33 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		return domain.UndoRecord{}, err
 	}
 	slices.Sort(s.restore)
-	if err := finishStopped(g.gitDir, ""); err != nil {
-		return domain.UndoRecord{}, err
-	}
-	files, err := newKeeper(p, g.gitDir)
+	older, number, err := stoppedFor(g.gitDir, shown.Target.ID)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	record, err := startUndoing(g.gitDir, r.root, files.folder, s.restore)
+	if next, err := nextKeptNumber(g.gitDir); err != nil {
+		return domain.UndoRecord{}, err
+	} else if number == 0 {
+		number = next
+	}
+	kept := newKeptFolder(g.gitDir, number)
+	if kept.files, err = kept.count(); err != nil {
+		return domain.UndoRecord{}, err
+	}
+	record, err := startUndoing(g.gitDir, p, number, shown.Target.ID, slices.Concat(s.restore, s.remove))
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	rec, err := r.apply(ctx, g, p, w, s, newFolderKeeper(p, w, files, record, s.folders), tell)
-	rec.Kept = files.kept()
-	return rec, errors.Join(err, record.end())
+	for _, path := range older {
+		if err := removeRecord(path); err != nil {
+			return domain.UndoRecord{}, errors.Join(err, record.file.Close())
+		}
+	}
+	rec, err := r.apply(ctx, g, p, w, s, newFolderKeeper(p, w, kept, record, s.folders), tell)
+	rec.Kept = kept.kept()
+	left, endErr := record.end(g.gitDir)
+	rec.NotCleared = slices.Concat(r.notCleared, left)
+	return rec, errors.Join(err, endErr)
 }
 
 func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s undoSteps, keeper *folderKeeper, tell domain.UndoProgress) (domain.UndoRecord, error) {
@@ -757,33 +773,30 @@ func (r *Repo) notBack(ctx context.Context, g *git, before *layout) (map[string]
 
 func (k *folderKeeper) remove(ctx context.Context, names []string, progress *undoProgress) (removed map[string]bool, err error) {
 	removed = map[string]bool{}
+	folders := k.madeFolders(names)
+	if err := k.record.empties(folders); err != nil {
+		return removed, err
+	}
 	var errs []error
-	dirs := map[string]bool{}
-	for _, name := range names {
+	emptied := map[string]bool{}
+	for batch := range slices.Chunk(names, batchFiles) {
 		if ctx.Err() != nil {
 			break
 		}
-		progress.add(1)
-		moved, err := k.files.keep(name)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
-			continue
-		}
-		if moved == "" {
-			if err := k.root.Remove(localPath(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				errs = append(errs, fmt.Errorf("removing %s: %w", name, err))
+		for _, f := range k.takeAway(context.WithoutCancel(ctx), batch) {
+			if f.err != nil {
+				errs = append(errs, fmt.Errorf("removing %s: %w", f.taken.name, f.err))
 				continue
 			}
+			removed[f.taken.name] = true
+			for dir := path.Dir(f.taken.name); dir != "."; dir = path.Dir(dir) {
+				emptied[dir] = true
+			}
 		}
-		removed[name] = true
-		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
-			dirs[dir] = true
-		}
+		progress.add(len(batch))
 	}
-	ordered := slices.Sorted(maps.Keys(dirs))
-	slices.Reverse(ordered)
-	for _, dir := range ordered {
-		if k.work.before.has(dir + "/") {
+	for _, dir := range folders {
+		if !emptied[dir] {
 			continue
 		}
 		entries, err := fs.ReadDir(k.root.FS(), dir)
@@ -799,4 +812,61 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 		}
 	}
 	return removed, fewErrors(errs)
+}
+
+func (k *folderKeeper) madeFolders(names []string) []string {
+	made := map[string]bool{}
+	for _, name := range names {
+		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+			if !k.work.before.has(dir + "/") {
+				made[dir] = true
+			}
+		}
+	}
+	ordered := slices.Sorted(maps.Keys(made))
+	slices.Reverse(ordered)
+	return ordered
+}
+
+type removal struct {
+	taken takenFile
+	err   error
+}
+
+func (k *folderKeeper) takeAway(ctx context.Context, names []string) []removal {
+	files := make([]removal, len(names))
+	each := func(work func(f *removal)) {
+		err := inParallel(ctx, len(files), func(i int) error {
+			if files[i].err == nil {
+				work(&files[i])
+			}
+			return nil
+		})
+		for i := range files {
+			files[i].err = errors.Join(files[i].err, err)
+		}
+	}
+	for i, name := range names {
+		files[i].taken = k.record.taking(name)
+	}
+	each(func(f *removal) { f.err = k.kept.take(k.project, &f.taken) })
+	taken := make([]*takenFile, 0, len(files))
+	for i := range files {
+		if files[i].err == nil {
+			taken = append(taken, &files[i].taken)
+		}
+	}
+	flushErr := k.settle(taken)
+	each(func(f *removal) {
+		if !f.taken.copied {
+			return
+		}
+		f.err = k.within(f.taken.name, func(dir *os.Root, base string) error {
+			if flushErr != nil {
+				return errors.Join(flushErr, k.kept.giveBack(k.project, dir, &f.taken, base))
+			}
+			return f.taken.drop(dir)
+		})
+	})
+	return files
 }

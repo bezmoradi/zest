@@ -9,6 +9,7 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -269,6 +270,42 @@ func (p *project) replacedAbove(name string) (string, error) {
 	return "", nil
 }
 
+var errFolderReplaced = errors.New("isn't a folder now")
+
+func (p *project) within(name string, work func(dir *os.Root, base string) error) (err error) {
+	var parent fs.FileInfo
+	for folder := range foldersAbove(name) {
+		if parent, err = p.root.Lstat(localPath(folder)); err != nil {
+			return err
+		}
+		if !parent.IsDir() {
+			return fmt.Errorf("%s %w", strings.TrimSuffix(folder, "/"), errFolderReplaced)
+		}
+	}
+	above := path.Dir(name)
+	dir, err := p.root.OpenRoot(localPath(above))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, dir.Close()) }()
+	opened, err := dir.Lstat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(opened, parent) {
+		return fmt.Errorf("%s %w", above, errFolderReplaced)
+	}
+	return work(dir, path.Base(name))
+}
+
+func (p *project) pathBeside(name, other string) string {
+	return filepath.Join(p.dir, localPath(path.Dir(name)), other)
+}
+
+func isGone(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, errFolderReplaced)
+}
+
 func (p *project) setMode(name string, mode fs.FileMode) error {
 	delete(p.seen, name)
 	if err := p.root.Chmod(localPath(name), mode); err != nil {
@@ -287,15 +324,15 @@ func (p *project) setMode(name string, mode fs.FileMode) error {
 type folderKeeper struct {
 	*project
 	work   *undoWork
-	files  *keeper
+	kept   *keptFolder
 	record *undoing
 	wanted map[string]bool
 	final  map[string]fs.FileMode
 	made   map[string]bool
 }
 
-func newFolderKeeper(p *project, work *undoWork, files *keeper, record *undoing, wanted []string) *folderKeeper {
-	k := &folderKeeper{project: p, work: work, files: files, record: record, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
+func newFolderKeeper(p *project, work *undoWork, kept *keptFolder, record *undoing, wanted []string) *folderKeeper {
+	k := &folderKeeper{project: p, work: work, kept: kept, record: record, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
 	for _, name := range wanted {
 		k.wanted[name] = true
 	}
@@ -413,7 +450,7 @@ func (k *folderKeeper) makeMissing(names []string) error {
 		for folder := range foldersAbove(name) {
 			state, err := k.look(folder)
 			if err == nil && state.kind == folderMissing {
-				if err = k.record.opens(folder, privateFolder, k.work.before.modes.of(folder)); err == nil {
+				if err = k.record.makes(folder, k.work.before.modes.of(folder)); err == nil {
 					err = k.root.Mkdir(localPath(folder), privateFolder)
 				}
 				if err == nil {

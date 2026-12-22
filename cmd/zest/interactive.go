@@ -112,7 +112,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}()
 
 	var notes bytes.Buffer
-	store, err := newJournalStore(cfg, sanitizer, &notes)
+	store, err := newJournalStore(cfg, sanitizer, &notes, logLeftFiles(ctx, logger))
 	if err != nil {
 		return agentdomain.ExitError, err
 	}

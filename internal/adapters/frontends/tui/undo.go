@@ -32,6 +32,7 @@ const (
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
+	undoLeftovers = "couldn't clear what a stopped undo left: "
 	hintUndoing   = "/undo is working: wait for it"
 	hintPutting   = "/undo is working; Ctrl+C stops it"
 	hintForking   = "/fork is undoing tasks: wait for it"
@@ -328,6 +329,9 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	}
 	if len(rec.NotCovered) > 0 {
 		details = append(details, span{"not covered, left as it is: " + m.pathList(rec.NotCovered), m.th.warning})
+	}
+	if len(rec.NotCleared) > 0 {
+		details = append(details, span{undoLeftovers + m.pathList(rec.NotCleared), m.th.warning})
 	}
 	if rec.Kept.Count > 0 {
 		details = append(details, span{m.reveal(rec.Kept.Line()), m.th.muted})

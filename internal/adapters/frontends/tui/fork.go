@@ -25,6 +25,7 @@ type forkOpening struct {
 	undone    []string
 	left      []string
 	uncovered []string
+	leftovers []string
 	kept      []session.KeptFiles
 	cant      string
 	keptFiles bool
@@ -103,7 +104,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 		m.showForkUndoFailure(done, msg.err)
 		return m.wakeIfDue()
 	}
-	f.undone, f.left, f.uncovered, f.kept = done.Changed, done.Left, done.NotCovered, done.Kept
+	f.undone, f.left, f.uncovered, f.leftovers, f.kept = done.Changed, done.Left, done.NotCovered, done.NotCleared, done.Kept
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
@@ -147,6 +148,9 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	if len(done.NotCovered) > 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, "not covered, left as it is: "+m.pathList(done.NotCovered), m.th.warning)
 	}
+	if len(done.NotCleared) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, undoLeftovers+m.pathList(done.NotCleared), m.th.warning)
+	}
 	for _, kept := range done.Kept {
 		m.commitWrapped(span{"  ", m.th.plain}, m.reveal(kept.Line()), m.th.muted)
 	}
@@ -178,6 +182,9 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	if len(f.uncovered) > 0 {
 		m.commitInfo([]span{{"not covered, left as it is: " + m.pathList(f.uncovered), m.th.warning}})
+	}
+	if len(f.leftovers) > 0 {
+		m.commitInfo([]span{{undoLeftovers + m.pathList(f.leftovers), m.th.warning}})
 	}
 	for _, kept := range f.kept {
 		m.commitInfo([]span{{m.reveal(kept.Line()), m.th.muted}})
