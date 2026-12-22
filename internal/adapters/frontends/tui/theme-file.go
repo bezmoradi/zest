@@ -220,7 +220,10 @@ func decodeProblem(err error) string {
 		if errors.Is(serr.Err, jsontext.ErrDuplicateName) {
 			return fmt.Sprintf("duplicate key %q", dotted(serr.JSONPointer))
 		}
-		return "it isn't valid JSON: " + serr.Err.Error()
+		if errors.Is(serr.Err, io.ErrUnexpectedEOF) {
+			return "it isn't valid JSON: it ends too early"
+		}
+		return fmt.Sprintf("it isn't valid JSON at byte %d", serr.ByteOffset+1)
 	}
 	if serr, ok := errors.AsType[*json.SemanticError](err); ok {
 		key := dotted(serr.JSONPointer)

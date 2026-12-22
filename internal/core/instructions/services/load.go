@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
@@ -79,7 +80,7 @@ func (out *Loaded) readFirst(ctx context.Context, src ports.InstructionSource, r
 		case errors.Is(err, domain.ErrNotFound):
 			continue
 		case err != nil:
-			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: %v", path, err))
+			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: %s", path, plainReason(err)))
 			return domain.File{}, false
 		case c.Truncated:
 			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: instruction files are capped at %d KiB in total, and it would go past the cap", path, domain.MaxBytes/1024))
@@ -91,4 +92,11 @@ func (out *Loaded) readFirst(ctx context.Context, src ports.InstructionSource, r
 		return f, !f.Empty()
 	}
 	return domain.File{}, false
+}
+
+func plainReason(err error) string {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err.Error()
+	}
+	return err.Error()
 }

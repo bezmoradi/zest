@@ -3491,3 +3491,51 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: acp-70-thinking-between-texts
+    name: "over ACP an answer with thinking between two texts holds a paragraph break where the thinking stood, as the finished answer does everywhere else"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a70-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: Before. }, { thinking: { text: Hm., signature: "sig-${run.id}" } }, { text: After }, { text: "wards for ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a70-${run.id}/script.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Think between ${run.id}\"}]}}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a70-${run.id}/script.json" }
+        expect:
+          contains: { $.text: "Think between ${run.id}" }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a70-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a70-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
+          contains: { "$.stdout_json.messages[?@.params.update.sessionUpdate=='agent_message_chunk'].params.update.content.text": { some: ["\n\nAfter"] } }
+          length: { $.stdout_json.unparsed: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

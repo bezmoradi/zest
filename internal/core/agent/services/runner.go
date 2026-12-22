@@ -26,6 +26,8 @@ const (
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
 	notFound       = 404
+
+	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
 
 type Deps struct {
@@ -118,6 +120,7 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	overheadChecked  bool
+	unsure           []session.Action
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool
@@ -168,6 +171,9 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passedOver       map[string]bool
+	edited           []string
+	opened           <-chan string
 	parent           *Runner
 	lent             *domain.Budget
 }
@@ -200,6 +206,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		instructionBytes: used,
 		deps:             deps,
 		cfg:              cfg,
+		unsure:           slices.Clone(cfg.AskAgain),
 		tools:            tools,
 		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
 		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
@@ -252,6 +259,7 @@ type run struct {
 	sentBack        int
 	continued       int
 	textErr         error
+	streamed        conversation.TextParts
 	asked           []string
 	notesWarning    string
 	usageMu         sync.Mutex
@@ -517,7 +525,11 @@ func (rn *run) emitKept(resp conversation.Response) error {
 			return err
 		}
 	}
-	if text := resp.Message.Text(); text != "" {
+	text := resp.Message.Text()
+	if resp.Stop.Kind == conversation.StopFinished && strings.TrimSpace(text) == "" {
+		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: emptyAnswerNotice})
+	}
+	if text != "" {
 		return rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
 	}
 	return nil
@@ -569,6 +581,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if kind == summaryRequest {
 			purpose = "summary"
 		}
+		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.compactAt = resp.CompactAt
@@ -680,11 +693,18 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
 		return
 	}
+	if d.Apart {
+		rn.streamed.Apart()
+		return
+	}
+	if d.Discard || d.Web.Kind != 0 {
+		rn.streamed = conversation.TextParts{}
+	}
 	if d.Web.Kind != 0 {
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
 		return
 	}
-	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
+	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
 }
 
 func cancelledEnd() domain.RunEnd {

@@ -43,14 +43,18 @@ func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
 	return rn.deliver(notices)
 }
 
-func (rn *run) deliver(notices []string) (domain.RunEnd, bool) {
+func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
+	notices := make([]string, len(news))
+	for i, n := range news {
+		notices[i] = n.ForModel
+	}
 	block := session.NoticeBlock(notices)
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block}); err != nil {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))
-	for _, text := range notices {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+	for _, n := range news {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: n.ForUser}); err != nil {
 			return outputError(err), false
 		}
 	}

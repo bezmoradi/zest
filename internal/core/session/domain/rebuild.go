@@ -123,7 +123,7 @@ func (t *turn) pending() []PendingCall {
 }
 
 func Rebuild(entries []Entry) (Resumed, error) {
-	var r Resumed
+	r := Resumed{Unknown: unsureActions(entries)}
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
@@ -146,6 +146,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	for _, e := range entries {
 		if e.Agent == AgentBuilder {
 			builder = append(builder, e)
+			undo.edited(e, undo.runs[e.ParentCallID])
 			if e.Type == RecordUserMessage {
 				r.BuilderUndo = ""
 			}
@@ -247,13 +248,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			undo.started(e, actions)
+			undo.edited(e, e.RunID)
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
-			}
-			if e.Type == RecordRecovery && !e.Recovery.Pending && e.Recovery.Result.Status == ResultOutcomeUnknown {
-				if a, ok := actions[e.CallID]; ok {
-					r.Unknown = append(r.Unknown, a)
-				}
 			}
 		}
 	}
@@ -453,10 +450,12 @@ type taskLog struct {
 	open       map[string]bool
 	ran        map[string]bool
 	background map[string]string
+	runs       map[string]string
+	edits      map[string]string
 }
 
 func newTaskLog() taskLog {
-	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}}
+	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
 }
 
 func (u *taskLog) find(runID string) *Undoable {
@@ -471,7 +470,7 @@ func (u *taskLog) find(runID string) *Undoable {
 func (u *taskLog) apply(e Entry) {
 	switch e.Type {
 	case RecordSnapshotBefore:
-		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot})
+		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot, Repository: e.Repository})
 		u.open[e.RunID] = true
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
@@ -499,10 +498,29 @@ func (u *taskLog) apply(e Entry) {
 	}
 }
 
+func (u *taskLog) edited(e Entry, runID string) {
+	if e.Type == RecordToolRequested && e.Action.Kind == ActionEdit {
+		u.edits[e.CallID] = e.Action.Path
+	}
+	t := u.find(runID)
+	if t == nil {
+		return
+	}
+	switch {
+	case e.Type == RecordEditWriting:
+		t.Edited = append(t.Edited, u.edits[e.CallID])
+	case e.Type == RecordToolCompleted && e.Result.Status != ResultCompleted:
+		if i := slices.Index(t.Edited, u.edits[e.CallID]); i >= 0 {
+			t.Edited = slices.Delete(t.Edited, i, i+1)
+		}
+	}
+}
+
 func (u *taskLog) started(e Entry, actions map[string]Action) {
 	if e.Type != RecordToolStarted {
 		return
 	}
+	u.runs[e.CallID] = e.RunID
 	t := u.find(e.RunID)
 	if t == nil {
 		return

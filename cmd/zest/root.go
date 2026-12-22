@@ -119,7 +119,6 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.Flags().BoolVar(&opts.version, "version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
-	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().StringVar(&opts.config, "config", "", "use this config file instead of the default one")
 	load := func() (configs.Config, error) { return loadConfig(opts.config) }

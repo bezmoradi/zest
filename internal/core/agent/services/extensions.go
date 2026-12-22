@@ -310,7 +310,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 	if len(names) == 0 {
 		return nil
 	}
-	out.Content = rn.renderFiltered(current, names, raw.TotalBytes())
+	out.Content, out.OutputLines = rn.renderFiltered(current, names, raw.TotalBytes()), 0
 	return nil
 }
 

@@ -9,12 +9,12 @@ The model can also open an image file itself with the [`read` tool](read.md): th
 | Where | How |
 |---|---|
 | Session | **Ctrl+V** reads an image from the system clipboard (below). |
-| Session | **Drag an image file into the terminal**, or paste its path. When a paste is nothing but one or more paths to image files (absolute, `~/…` or `file://…`, quoted or with `\`-escaped spaces, as terminals write a dropped file), each becomes a chip. |
+| Session | **Drag an image file into the terminal**, or paste its path. When a paste is nothing but one or more paths to image files (absolute, `~/…` or `file://…`, quoted or with `\`-escaped spaces, as terminals write a dropped file; one path alone may also have plain spaces, and a no-break space, as macOS puts before `PM` in a screenshot's name, never ends a path), each becomes a chip. |
 | Session and `--print` | **`@path`**: an `@` before a path, such as `@screenshot.png` or `@docs/flow.gif`, attaches that file. |
 | Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
 | `--print` | **`--image <file>`**, repeatable. It works only with `--print`. |
 
-An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole wherever in it the cursor stands; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
 
 Images go to the model in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
 

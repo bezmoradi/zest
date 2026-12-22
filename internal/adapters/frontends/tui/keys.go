@@ -58,7 +58,7 @@ func (m *model) flushTyped() tea.Cmd {
 	text := string(m.typed)
 	m.typed = m.typed[:0]
 	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(tea.PasteMsg{Content: text})
+	m.input, cmd = m.input.Update(tea.PasteMsg{Content: inputForm.Replace(text)})
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
@@ -125,7 +125,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 			return m.quit(agentdomain.ExitSuccess)
 		}
-		if m.deleteChip(false) {
+		if m.deleteUnit(false) {
 			return nil
 		}
 	case "enter":
@@ -168,13 +168,25 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 	case "backspace", "shift+backspace", "ctrl+h":
-		if m.deleteChip(true) {
+		if m.deleteUnit(true) {
 			return nil
 		}
 	case "delete":
-		if m.deleteChip(false) {
+		if m.deleteUnit(false) {
 			return nil
 		}
+	case "ctrl+w", "alt+backspace", "ctrl+backspace":
+		if m.deleteWord(true) {
+			return nil
+		}
+	case "alt+delete", "alt+d", "ctrl+delete":
+		if m.deleteWord(false) {
+			return nil
+		}
+	case "ctrl+u":
+		m.leaveChip(true)
+	case "ctrl+k":
+		m.leaveChip(false)
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -203,6 +215,7 @@ func (m *model) continueLine() bool {
 	if col < 1 || col != len(line) || line[col-1] != '\\' {
 		return false
 	}
+	m.input.ClearSelection()
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return true
@@ -264,7 +277,7 @@ func (m *model) noteHiddenKey(typed, sent string) {
 }
 
 func (m *model) submit(queue bool) tea.Cmd {
-	text := m.input.Value()
+	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
 			return m.showQueueUsage()

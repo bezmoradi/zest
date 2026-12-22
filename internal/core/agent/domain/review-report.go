@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -161,6 +162,7 @@ type ReviewReport struct {
 	Merged        MergedFindings
 	MergeFailed   string
 	Unmerged      []NamedReport
+	Nowhere       map[int]string
 	Judged        map[int]Adjudication
 	HeadMoved     string
 	HeadUnchecked string
@@ -216,6 +218,9 @@ func (r ReviewReport) Text() string {
 	}
 	if r.Focus != "" {
 		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", oneLine(r.Focus))
+		if NamesOtherChange(r.Focus) {
+			s.WriteString("\n" + reviewOpensNoOther + "so what was reviewed is " + r.Change.What() + ".\n")
+		}
 	}
 	s.WriteString("\nReviewers:\n\n")
 	for _, row := range r.Reviewers {
@@ -227,14 +232,17 @@ func (r ReviewReport) Text() string {
 			fmt.Fprintf(&s, "- %s (%s)\n", sk.Name, sk.Why)
 		}
 	}
+	unmerged := 0
 	switch {
 	case r.MergeFailed != "":
-		fmt.Fprintf(&s, "\nThe merge failed (%s), so each reviewer's findings follow as it reported them, unmerged and not adjudicated.\n", r.MergeFailed)
+		fmt.Fprintf(&s, "\nThe merge failed (%s), so each reviewer's findings follow as it reported them, unmerged and not adjudicated. Their numbers run on from one reviewer to the next.\n", r.MergeFailed)
 		for _, u := range r.Unmerged {
-			fmt.Fprintf(&s, "\n## Findings of the %s reviewer\n\n%s\n", u.Name, findingsSection(u.Text))
+			var section string
+			section, unmerged = renumbered(findingsSection(u.Text), unmerged)
+			fmt.Fprintf(&s, "\n## Findings of the %s reviewer\n\n%s\n", u.Name, section)
 		}
 	case len(r.Merged.Findings) == 0 && len(r.Merged.Risks) == 0:
-		s.WriteString("\nNo reviewer reported a finding.\n")
+		s.WriteString("\n" + r.nothingFound() + "\n")
 	default:
 		groups := r.groups()
 		for _, g := range []string{GroupFixNow, GroupDecision, GroupWontFix} {
@@ -250,7 +258,10 @@ func (r ReviewReport) Text() string {
 	}
 	s.WriteString("\n")
 	s.WriteString(r.movedLine())
-	s.WriteString("\nZest fixes nothing by itself: ask for the fixes you want by number, such as \"fix 1 and 3\".\n")
+	fixNow, decision, wontFix := r.Counts()
+	if example := fixExample(fixNow + decision + wontFix + unmerged); example != "" {
+		s.WriteString("\nZest fixes nothing by itself: ask for the fixes you want by number, such as " + example + ".\n")
+	}
 	if r.Path != "" {
 		fmt.Fprintf(&s, "\nSaved to %s\n", r.Path)
 	}
@@ -266,7 +277,7 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
 		return
 	}
 	f := it.finding
-	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), oneLine(f.Location), strings.Join(f.Sources, ", "))
+	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), oneLine(f.Location)+r.nowhere(it.index), strings.Join(f.Sources, ", "))
 	if f.Serious() {
 		a, ok := r.Judged[it.index]
 		switch {
@@ -317,7 +328,128 @@ func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string 
 	} else if total > 0 {
 		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", countOf(total, "finding", "findings"), fixNow, decision, wontFix)
 	}
-	return fmt.Sprintf("review finished: %s, %s in %s, %s", countOf(len(r.Reviewers), "reviewer", "reviewers"), what, FormatElapsed(elapsed), FormatMicroUSD(costMicroUSD))
+	return fmt.Sprintf("review finished: %s, %s in %s, %s", r.whoFinished(), what, FormatElapsed(elapsed), FormatMicroUSD(costMicroUSD))
+}
+
+func (r ReviewReport) unfinished() []string {
+	var names []string
+	for _, row := range r.Reviewers {
+		if row.State != RowDone {
+			names = append(names, row.Name)
+		}
+	}
+	return names
+}
+
+func (r ReviewReport) AnyFailed() bool {
+	return slices.ContainsFunc(r.Reviewers, func(row ReviewRow) bool { return row.State == RowFailed })
+}
+
+func (r ReviewReport) whoFinished() string {
+	total := countOf(len(r.Reviewers), "reviewer", "reviewers")
+	var failed, stopped []string
+	for _, row := range r.Reviewers {
+		switch row.State {
+		case RowFailed:
+			failed = append(failed, row.Name)
+		case RowStopped:
+			stopped = append(stopped, row.Name)
+		}
+	}
+	if len(failed) == 0 {
+		return total
+	}
+	who := fmt.Sprintf("%d of %s, %s failed", len(r.Reviewers)-len(failed)-len(stopped), total, listed(failed))
+	if len(stopped) > 0 {
+		who += ", " + listed(stopped) + " stopped"
+	}
+	return who
+}
+
+func (r ReviewReport) nothingFound() string {
+	names := r.unfinished()
+	if len(names) == 0 {
+		return "No reviewer reported a finding."
+	}
+	return "No reviewer that finished reported a finding, and " + listed(names) + " didn't finish."
+}
+
+func (r ReviewReport) nowhere(i int) string {
+	if why := r.Nowhere[i]; why != "" {
+		return ", " + why
+	}
+	return ""
+}
+
+func fixExample(findings int) string {
+	switch findings {
+	case 0:
+		return ""
+	case 1:
+		return `"fix 1"`
+	case 2:
+		return `"fix 1 and 2"`
+	}
+	return `"fix 1 and 3"`
+}
+
+func listed(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+var lineLocation = regexp.MustCompile("^`?([^`:]+):([0-9]+)(?:[-:][0-9]+)?`?$")
+
+func (f MergedFinding) PathAndLine() (path string, line int, ok bool) {
+	m := lineLocation.FindStringSubmatch(strings.TrimSpace(f.Location))
+	if m == nil {
+		return "", 0, false
+	}
+	line, err := strconv.Atoi(m[2])
+	return m[1], line, err == nil
+}
+
+const NoSuchFile = "which doesn't exist: no such file"
+
+func PastTheEnd(lines int) string {
+	return "which is past the file's current end: the file has " + countOf(lines, "line", "lines")
+}
+
+func renumbered(section string, last int) (string, int) {
+	lines := strings.Split(section, "\n")
+	fenced, header, numbers := false, false, false
+	for i, line := range lines {
+		if fenceLine.MatchString(line) {
+			fenced = !fenced
+		}
+		row := strings.TrimLeft(line, " \t")
+		if fenced || !strings.HasPrefix(row, "|") {
+			continue
+		}
+		first, rest, _ := strings.Cut(row[1:], "|")
+		if !header {
+			header, numbers = true, strings.TrimSpace(first) == "#"
+			if !numbers {
+				lines[i] = "| # " + row
+			}
+			continue
+		}
+		cell := " --- "
+		if !separatorRow.MatchString(line) {
+			last++
+			cell = fmt.Sprintf(" %d ", last)
+		} else if numbers {
+			continue
+		}
+		if numbers {
+			lines[i] = "|" + cell + "|" + rest
+		} else {
+			lines[i] = "|" + cell + row
+		}
+	}
+	return strings.Join(lines, "\n"), last
 }
 
 func ReviewRowsList(rows []ReviewRow) string {

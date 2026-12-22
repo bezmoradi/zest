@@ -246,7 +246,7 @@ func (s *Sink) result(o domain.Outcome) string {
 	case domain.StatusFailed:
 		return "failed: " + s.firstLine(o.Reason())
 	case domain.StatusTimedOut:
-		return "timed out"
+		return o.TimedOut()
 	case domain.StatusCancelled:
 		return "cancelled"
 	case domain.StatusNotRun:

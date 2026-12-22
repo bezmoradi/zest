@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -30,7 +31,15 @@ func ServerOf(u *url.URL) Server {
 
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
+func usablePort(port string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n > 0
+}
+
 func Endpoint(base string) (*url.URL, error) {
+	if base == "" {
+		return nil, errors.New("it is empty; leave the key out for the provider's own address")
+	}
 	u, err := url.Parse(base)
 	switch {
 	case err != nil:
@@ -41,6 +50,8 @@ func Endpoint(base string) (*url.URL, error) {
 		return nil, errors.New("it has no host")
 	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "":
 		return nil, errors.New("it must not have a query or fragment")
+	case u.Port() != "" && !usablePort(u.Port()):
+		return nil, fmt.Errorf("%s isn't a port, which is 1 to 65535", u.Port())
 	case u.Scheme == "https":
 		return u, nil
 	case u.Scheme == "http" && slices.Contains(loopbackHosts, u.Hostname()):

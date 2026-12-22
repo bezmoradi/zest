@@ -46,6 +46,13 @@ func (m *model) readOnlyCommand(args []string) {
 	m.switchReadOnly(true)
 }
 
+func (m *model) hooksOffNote() string {
+	if len(m.session.Hooks) == 0 {
+		return ""
+	}
+	return "; no hook runs while it is on, so your before_tool guards are off too"
+}
+
 func (m *model) switchReadOnly(on bool) {
 	if err := m.session.ReadOnly.SetReadOnly(m.parent, on); err != nil {
 		m.commitError("couldn't switch read-only mode: " + m.sanitize(err.Error()))
@@ -56,7 +63,7 @@ func (m *model) switchReadOnly(on bool) {
 		m.commitDone([]span{{"read-only: off", m.th.plain}})
 		return
 	}
-	m.commitDone([]span{{"read-only: on" + m.runningShellsNote(), m.th.plain}})
+	m.commitDone([]span{{"read-only: on" + m.hooksOffNote() + m.runningShellsNote(), m.th.plain}})
 }
 
 func (m *model) runningShellsNote() string {

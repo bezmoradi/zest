@@ -1,8 +1,10 @@
 package ports
 
+import "github.com/bezmoradi/zest/internal/core/agent/domain"
+
 type ShellWatch interface {
 	Ready() <-chan struct{}
-	Take() []string
+	Take() []domain.ShellNews
 	Watching() bool
 	Pending() bool
 }

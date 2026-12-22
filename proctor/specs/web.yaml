@@ -496,3 +496,279 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Search oddly for ${run.id}" }
+
+  - id: web-10-text-around-a-search
+    name: "text before and after a search in one reply shows in the terminal UI as two answers with the search between them, in the order they came, and neighboring text blocks with nothing between them stay joined"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - text: "Searching w10 ${run.id}."
+                  - block: { type: server_tool_use, id: "srvtoolu_w10_${run.id}", name: web_search, input: { query: "w10 query ${run.id}" } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w10_${run.id}", content: [] }
+                  - text: "Found "
+                  - text: "it in w10 ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Search between ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ Searching w10 ${run.id}\.\n⊙ web search w10 query ${run.id} · \$0\.01\n\n◆ Found it in w10 ${run.id}\.\n\n─.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+
+  - id: web-11-text-around-a-search-printed
+    name: "with --print, text and JSON Lines alike, a paragraph break stands where a search came between two texts of one reply, and neighboring text blocks with nothing between them stay joined"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - text: "Searching w11 ${run.id}."
+                  - block: { type: server_tool_use, id: "srvtoolu_w11_${run.id}", name: web_search, input: { query: "w11 query ${run.id}" } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w11_${run.id}", content: [] }
+                  - text: "Found "
+                  - text: "it in w11 ${run.id}."
+            - anthropic:
+                content:
+                  - text: "Searching w11 ${run.id}."
+                  - block: { type: server_tool_use, id: "srvtoolu_w11_${run.id}", name: web_search, input: { query: "w11 query ${run.id}" } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w11_${run.id}", content: [] }
+                  - text: "Found "
+                  - text: "it in w11 ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: text
+        do: zest.run
+        with: { command: print-auto, args: ["Search and print ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searching w11 ${run.id}.\n\nFound it in w11 ${run.id}.\n" }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Search as JSON Lines ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Searching w11 ${run.id}.\n\nFound it in w11 ${run.id}."
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+
+  - id: web-12-openai-text-around-a-search
+    name: "with OpenAI, text before and after a search in one reply shows in the terminal UI in the order it came, with the search between the two texts"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/w12-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/w12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Searching w12 ${run.id}."}
+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "output_index": 1, "item": {"type": "web_search_call", "id": "ws_w12", "status": "completed", "action": {"type": "search", "query": "w12 query ${run.id}"}}}
+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Found it in w12 ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Searching w12 ${run.id}.", "annotations": []}]}, {"type": "web_search_call", "id": "ws_w12", "status": "completed", "action": {"type": "search", "query": "w12 query ${run.id}"}}, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Found it in w12 ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "w12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Search between ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ Searching w12 ${run.id}\.\n⊙ web search w12 query ${run.id} · \$0\.01\n\n◆ Found it in w12 ${run.id}\.\n\n─.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: web-13-openai-text-around-a-search-printed
+    name: "with OpenAI and --print a paragraph break stands where a search came between two texts of one reply"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/w13-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/w13-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Searching w12 ${run.id}."}
+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "output_index": 1, "item": {"type": "web_search_call", "id": "ws_w12", "status": "completed", "action": {"type": "search", "query": "w12 query ${run.id}"}}}
+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Found it in w12 ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Searching w12 ${run.id}.", "annotations": []}]}, {"type": "web_search_call", "id": "ws_w12", "status": "completed", "action": {"type": "search", "query": "w12 query ${run.id}"}}, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Found it in w12 ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: jsonl
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "Search and print ${run.id}"], env: { ZEST_HOME: "${state}/keys/w13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[?@.type=='assistant_text'].text": "Searching w12 ${run.id}.\n\nFound it in w12 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: web-14-thinking-around-a-search
+    name: "thinking between two texts of a reply that also searched leaves one answer with a paragraph break where it stood, and the search stays between the texts it came between"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: "Before ${run.id}." }, { thinking: { text: "Hm one.", signature: "sig-one-${run.id}" } }, { block: { type: server_tool_use, id: "srvtoolu_w14_${run.id}", name: web_search, input: { query: "w14 ${run.id}" } } }, { block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w14_${run.id}", content: [] } }, { thinking: { text: "Hm two.", signature: "sig-two-${run.id}" } }, { text: "Found ${run.id}." }, { thinking: { text: "Hm three.", signature: "sig-three-${run.id}" } }, { text: "Then ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Search and think ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ Before ${run.id}\.\n⊙ web search w14 ${run.id} · \$0\.01\n\n◆ Found ${run.id}\.\n\n  Then ${run.id}\.\n\n─.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

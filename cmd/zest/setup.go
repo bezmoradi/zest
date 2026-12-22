@@ -27,6 +27,7 @@ const (
 	modelKey      = "model.id"
 	costKey       = "agent.max_run_cost_usd"
 	themeKey      = "ui.theme"
+	shellKey      = "shell.executable"
 	notifyKey     = "ui.notify"
 	providerKey   = "provider.name"
 	webKey        = "web.enabled"
@@ -404,7 +405,7 @@ func (s uiSettings) SetKey(key, value string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := themeLoads(paths, key, value); err != nil {
+	if err := valueWorks(context.Background(), paths, key, value); err != nil {
 		return "", err
 	}
 	change, err := configs.SetValue(s.src, key, value)

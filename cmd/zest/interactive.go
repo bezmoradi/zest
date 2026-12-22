@@ -127,7 +127,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw); terr != nil {
+		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
@@ -193,6 +193,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	sessions.provider, sessions.configFile, sessions.configPath = provider, cfg.Paths.File, cfg.Paths.UserConfig()
+	sessions.providerTables = make(map[string]map[string]any, len(providerWirings))
+	maps.Copy(sessions.providerTables, cfg.User.Providers)
 	firstShell, _, err := sessions.shellFor(root)
 	if err != nil {
 		return isolateExit(err), err
@@ -225,6 +227,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
+	}
+	for _, text := range hookNotices(cfg, root, opts.isolate) {
+		notices = append(notices, sanitizer.Sanitize(text))
 	}
 	notices = append(notices, release.start...)
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
@@ -274,7 +279,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  providerWirings[cfg.Provider].efforts,
 		Effort:        effortSwitch(provider),
-		Update:        func(notify func(string) error) (tui.UpdateOutcome, error) { return updateZest(ctx, os.Getenv, notify) },
+		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
+			return updateZest(ctx, os.Getenv, notify, progress)
+		},
 		Attach:        attach,
 		Notify:        notifier(cfg.Notify),
 		Notifier:      notifier,
@@ -371,32 +378,34 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 }
 
 type uiSessions struct {
-	ctx        context.Context
-	cfg        configs.Config
-	extensions startedExtensions
-	auto       bool
-	readOnly   bool
-	clean      bool
-	cwd        string
-	store      *jsonl.Store
-	lifecycle  sessionports.Sessions
-	core       *agentservices.Sessions
-	kills      *killSwitch
-	sanitizer  contracts.Sanitizer
-	chooser    sessionports.RecoveryChooser
-	allowlist  *userConfig
-	prompter   permissionports.Prompter
-	asker      agentports.Questioner
-	sink       agentports.EventSink
-	logger     contracts.Logger
-	modelFlag  string
-	mcp        *uiMCP
-	provider   conversationports.Provider
-	configFile string
-	configPath string
+	ctx            context.Context
+	cfg            configs.Config
+	extensions     startedExtensions
+	auto           bool
+	readOnly       bool
+	clean          bool
+	cwd            string
+	store          *jsonl.Store
+	lifecycle      sessionports.Sessions
+	core           *agentservices.Sessions
+	kills          *killSwitch
+	sanitizer      contracts.Sanitizer
+	chooser        sessionports.RecoveryChooser
+	allowlist      *userConfig
+	prompter       permissionports.Prompter
+	asker          agentports.Questioner
+	sink           agentports.EventSink
+	logger         contracts.Logger
+	modelFlag      string
+	mcp            *uiMCP
+	provider       conversationports.Provider
+	configFile     string
+	providerTables map[string]map[string]any
+	configPath     string
 
 	mu               sync.Mutex
 	first            *sessionports.Opened
+	hooksChecked     bool
 	policy           *services.Policy
 	shells           map[string]shell
 	retired          []shell
@@ -463,6 +472,17 @@ func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root
 	return fresh, nil
 }
 
+func (s *uiSessions) warnAboutHooks(cfg configs.Config, root string, isolated bool) error {
+	s.mu.Lock()
+	warned := s.hooksChecked
+	s.hooksChecked = true
+	s.mu.Unlock()
+	if !warned {
+		return nil
+	}
+	return emitNotices(s.sink, hookNotices(cfg, root, isolated))
+}
+
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
@@ -477,6 +497,9 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	}
 	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput, extensions)
 	if err != nil {
+		return agentports.Workspace{}, err
+	}
+	if err := s.warnAboutHooks(cfg, root, sh.isolated); err != nil {
 		return agentports.Workspace{}, err
 	}
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)

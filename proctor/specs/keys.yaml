@@ -751,6 +751,43 @@ scenarios:
         expect:
           equal: { $.exists: true, $.type: file, $.mode: "0600", $.text: "proctor-typed-key-not-a-secret\n" }
 
+  - id: k33-key-file-byte-order-mark
+    name: a key file that starts with a UTF-8 byte order mark holds the key without the mark, so Zest finds and hides the real key in what it reads
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/k33-${run.id}.txt", "it is proctor-file-key-not-a-secret here\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes-written
+        do: files.read
+        with: { root: project, path: "k33-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.text: "it is proctor-file-key-not-a-secret here\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "k33-${run.id}.txt" } } } }
+            - { anthropic: { text: "Read with the marked key file ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: write
+        do: zest.run
+        with: { command: key-file, args: ["k33-${run.id}", "0600", "\uFEFFproctor-file-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: print
+        do: zest.run
+        with: { command: key-print, args: ["k33-${run.id}", "Read the notes ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Read with the marked key file ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": proctor-file-key-not-a-secret }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "it is " }
+
   - id: k30-key-hidden-from-prompts
     name: "a prompt that holds the key in use and the other provider's key from its key file reaches the model and the journal with both replaced by a placeholder, stderr says so once, and the output, the session list and the log never show either"
     steps:

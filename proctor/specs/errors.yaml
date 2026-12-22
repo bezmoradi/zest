@@ -521,6 +521,31 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[0].status": 529 }
 
+  - id: err-30-web-page-answered-with-200
+    name: a web page answered with status 200 is reported as not the API's format with the page's text in one line, not as a dropped connection, and the request isn't sent again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { Content-Type: text/html }, text: "<html>\n<body>Sign in for ${run.id}</body>\n</html>\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet a sign-in page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html> <body>Sign in for ${run.id}</body> </html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: s13-model-gone
     name: "under --print, which has no /model, a 404 that names the model says that --model picks another"
     steps:

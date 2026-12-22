@@ -81,7 +81,7 @@ The session shows the line you typed and `loaded skill <name>`; `--print` writes
 
 Typing `/` lists the skill commands after Zest's own commands, each with `Skill:` and its description. During a run, a skill command waits in the queue like a prompt.
 
-A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` sends the text as typed, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
+A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 
 A skill with `disable-model-invocation: true` is a command only: Zest leaves it out of the list the model sees and of the skill tool, so only you can start it, and its instructions tell the model to read its files and run its scripts with `bash`, which asks as usual. `/skills` marks it `command only`.
 

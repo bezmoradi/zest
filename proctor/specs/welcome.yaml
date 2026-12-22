@@ -1361,3 +1361,46 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key" }
           excludes: { $.stdout_text: ["? Model", "Claude Opus 5.5"] }
+
+  - id: wl-17-narrow-welcome
+    name: "in a window of 24 columns the welcome screen names its keys in fewer whole words, and below 20 columns it shows only the too narrow line, as the session does, and comes back when the window is wider"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "s-${run.id}", "24", "20", "wl17-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: short-keys
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ · Enter\n  › Anthropic\n    OpenAI\n.*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "18", "20"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: too-narrow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*too narrow: w[a-z]*…\n\n*' }
+      - id: wide
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "60", "20"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: ["too narrow"] }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    OpenAI\n.*' }

@@ -399,6 +399,89 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4 } }
 
+  - id: eh-06-each-helper-its-own-time-and-cost
+    name: "of three explore helpers that run together, each line shows that helper's own time and cost, not the time and cost of all of them: the one that answers at once shows less time than the slow one, and the one whose request fails shows no cost"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "eh06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "eh06-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/eh06-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "eh06-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: main
+        do: anthropic.respond
+        as: main
+        with: { route: messages, answers: [{ anthropic: { content: [{ tool_use: { name: "explore", input: { question: "First eh06 ${run.id}?" } } }, { tool_use: { name: "explore", input: { question: "Second eh06 ${run.id}?" } } }, { tool_use: { name: "explore", input: { question: "Third eh06 ${run.id}?" } } }] } }, { anthropic: { text: "Quick.", usage: { input_tokens: 3000, output_tokens: 10 } } }, { delay: "4s", anthropic: { text: "Slow.", usage: { input_tokens: 3000, output_tokens: 10 } } }, { status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "refused eh06" } } }, { anthropic: { text: "All in ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "40", "eh06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Explore three things ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lines
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["All in ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: quick
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore-[1-3] answered[^\\n]* · [0-2]s · \\$0\\.0[1-9]\\n.*" }
+      - id: slow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore-[1-3] answered[^\\n]* · [4-9]s · \\$0\\.0[1-9]\\n.*" }
+      - id: failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore failed: explore-[1-3][^\\n]*(\\n[^\\n↳]*)* · [0-2]s · \\$0\\.00\\n.*" }
+      - id: main-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5 } }
+
   - id: eh-30-explore-model-gone
     name: "when the explore helper's model is gone, what the main conversation gets back names explore.model, not /model"
     steps:

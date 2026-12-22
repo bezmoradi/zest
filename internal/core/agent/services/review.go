@@ -142,6 +142,10 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	rn.setReview(rv)
 	defer rn.setReview(nil)
 
+	if err := rn.reviewNotices(change, reviewers, req.Focus); err != nil {
+		return domain.ReviewEnd{RunEnd: outputError(err)}
+	}
+
 	var wg sync.WaitGroup
 	ids := make([]int, len(reviewers))
 	for i, p := range reviewers {
@@ -181,6 +185,12 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			report.Unmerged = reports
 		}
 	}
+	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Merged.Findings)
+	if err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
+			return domain.ReviewEnd{RunEnd: outputError(err)}
+		}
+	}
 	rv.adjudicate(change, report.Merged.Findings, report.Judged)
 	if end, over := rv.interrupted(); over {
 		return end
@@ -199,12 +209,28 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	return rv.finish(report)
 }
 
+func (rn *run) reviewNotices(change domain.ReviewChange, reviewers []domain.ReviewerPrompt, focus string) error {
+	notices := []string{domain.ReviewStart(change, reviewers)}
+	if domain.NamesOtherChange(focus) {
+		notices = append(notices, domain.ReviewFocusNotice(change, focus))
+	}
+	if rn.Autopilot() {
+		notices = append(notices, domain.ReviewAsksNotice)
+	}
+	for _, notice := range notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func baseName(c domain.ReviewChange) string {
 	if c.Uncommitted {
 		return "HEAD at " + c.Head
 	}
 	if c.Base == "" {
-		return "no base"
+		return ""
 	}
 	return c.Base + " at " + c.BaseCommit
 }
@@ -556,6 +582,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
 	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
+	rv.progress.Partial = report.AnyFailed()
 	rv.progress.Summary = report.Summary(time.Since(rv.progress.Started), cost)
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()

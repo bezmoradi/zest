@@ -35,6 +35,7 @@ type Captured struct {
 	Head  []byte
 	Tail  []byte
 	Total int64
+	Lines int64
 }
 
 func (c Captured) Truncated() bool {
@@ -44,13 +45,13 @@ func (c Captured) Truncated() bool {
 func (c Captured) CutTo(limit int) Captured {
 	quarter := limit / 4
 	if c.Total <= int64(2*quarter) {
-		return Captured{Head: append(append([]byte(nil), c.Head...), c.Tail...), Total: c.Total}
+		return Captured{Head: append(append([]byte(nil), c.Head...), c.Tail...), Total: c.Total, Lines: c.Lines}
 	}
 	rest := c.Tail
 	if !c.Truncated() {
 		rest = append(append([]byte(nil), c.Head...), c.Tail...)
 	}
-	return Captured{Head: c.Head[:quarter], Tail: rest[len(rest)-quarter:], Total: c.Total}
+	return Captured{Head: c.Head[:quarter], Tail: rest[len(rest)-quarter:], Total: c.Total, Lines: c.Lines}
 }
 
 type RunResult struct {

@@ -11,7 +11,7 @@ const (
 	keyDefault      = "\x00default"
 	keyFieldMax     = 2048
 	panelKeyText    = "Enter to save, an empty value removes the key so its default applies · Esc to go back"
-	keyDefaultLabel = "default"
+	keyDefaultLabel = "unset"
 	keyDefaultAbout = "remove the key from the file, so its default applies"
 )
 

@@ -8,9 +8,10 @@ import (
 )
 
 const (
-	glyphHook  = "⚑"
-	hooksNone  = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
-	hooksAbout = "turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
+	glyphHook     = "⚑"
+	hooksNone     = "No hooks set: add a [[hooks]] entry to the config file, then /reload, and the next session (/new) runs it."
+	hooksReadOnly = "Read-only mode is on, so none of these run, before_tool guards included"
+	hooksAbout    = "turn_end runs when the model finishes a reply, before_tool before each tool call and after_tool after each call that ran, each event's hooks in this order, parallel ones next to each other at the same time. A config file change applies from the next session (/new) after /reload."
 )
 
 func (m *model) hooksCommand(args []string) {
@@ -38,7 +39,11 @@ func (m *model) hooksCommand(args []string) {
 		}
 		groups = append(groups, group)
 	}
-	m.commitReport(report{heading: "Hooks", groups: append(groups, file), closing: hooksAbout})
+	closing := hooksAbout
+	if m.readOnly {
+		closing = hooksReadOnly
+	}
+	m.commitReport(report{heading: "Hooks", groups: append(groups, file), closing: closing})
 	m.openRules(true)
 }
 
@@ -74,7 +79,7 @@ func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 			style = th.warning
 		}
 		lines := gutter(span{glyphHook + " ", th.muted}, "  ", wrapLines(head, m.width-2), th.muted)
-		return append(lines, spans(span{"  " + glyphResult + " ", th.muted}, span{fit(status, m.width-4), style}))
+		return append(lines, gutter(span{"  " + glyphResult + " ", th.muted}, "    ", wrapLines(status, m.width-4), style)...)
 	}
 }
 

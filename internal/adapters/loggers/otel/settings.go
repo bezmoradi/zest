@@ -3,6 +3,7 @@ package otel
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -26,6 +27,8 @@ const (
 	instrumentationName = "github.com/bezmoradi/zest"
 )
 
+var endpointVariables = []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint}
+
 var HeaderVariables = []string{
 	envHeaders,
 	"OTEL_EXPORTER_OTLP_TRACES_HEADERS",
@@ -48,6 +51,7 @@ type Settings struct {
 
 type signal struct {
 	on       bool
+	variable string
 	url      string
 	shownURL string
 }
@@ -69,9 +73,31 @@ func (p plan) destinations() string {
 	return p.metrics.shownURL
 }
 
+func (p plan) fromEnvironment() string {
+	const sends = " in your environment has Zest send its "
+	t, m := p.traces, p.metrics
+	switch {
+	case t.variable == "" && m.variable == "":
+		return ""
+	case t.variable == m.variable:
+		return t.variable + sends + "traces and metrics to " + p.destinations()
+	case m.variable == "":
+		return t.variable + sends + "traces to " + t.shownURL
+	case t.variable == "":
+		return m.variable + sends + "metrics to " + m.shownURL
+	}
+	return t.variable + sends + "traces to " + t.shownURL + ", and " + m.variable + " its metrics to " + m.shownURL
+}
+
+const wayOff = envSDKDisabled + "=true turns telemetry off"
+
+func (s Settings) variableNamesEndpoint() bool {
+	return slices.ContainsFunc(endpointVariables, func(name string) bool { return strings.TrimSpace(s.Getenv(name)) != "" })
+}
+
 func planFor(s Settings) (plan, error) {
 	getenv := s.Getenv
-	for _, name := range []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint} {
+	for _, name := range endpointVariables {
 		if err := checkEndpointVariable(name, getenv(name)); err != nil {
 			return plan{}, err
 		}
@@ -79,9 +105,12 @@ func planFor(s Settings) (plan, error) {
 	if strings.EqualFold(strings.TrimSpace(getenv(envSDKDisabled)), "true") {
 		return plan{}, nil
 	}
+	if s.Endpoint == "" && !s.variableNamesEndpoint() {
+		return plan{}, nil
+	}
 	for _, name := range []string{envProtocol, envTracesProtocol, envMetricsProtocol} {
 		if v := strings.TrimSpace(getenv(name)); v != "" && v != protocolHTTP {
-			return plan{}, SettingError(fmt.Sprintf("%s is %q; Zest sends telemetry only as OTLP over HTTP with protobuf, %q", name, v, protocolHTTP))
+			return plan{}, SettingError(fmt.Sprintf("%s is %q; Zest sends telemetry only as OTLP over HTTP with protobuf, %q\n%s", name, v, protocolHTTP, wayOff))
 		}
 	}
 	traces, err := signalFor(s, getenv, envTracesExporter, envTracesEndpoint, tracesPath)
@@ -101,17 +130,17 @@ func signalFor(s Settings, getenv func(string) string, exporterVar, endpointVar,
 	case exporterNone:
 		return signal{}, nil
 	default:
-		return signal{}, SettingError(fmt.Sprintf("%s is %q; Zest exports only %q or %q", exporterVar, v, exporterOTLP, exporterNone))
+		return signal{}, SettingError(fmt.Sprintf("%s is %q; Zest exports only %q or %q\n%s", exporterVar, v, exporterOTLP, exporterNone, wayOff))
 	}
 	if s.Endpoint != "" {
 		url := JoinPath(s.Endpoint, path)
 		return signal{on: true, url: url, shownURL: url}, nil
 	}
 	if v := strings.TrimSpace(getenv(endpointVar)); v != "" {
-		return signal{on: true, shownURL: v}, nil
+		return signal{on: true, variable: endpointVar, shownURL: v}, nil
 	}
 	if v := strings.TrimSpace(getenv(envEndpoint)); v != "" {
-		return signal{on: true, shownURL: JoinPath(v, path)}, nil
+		return signal{on: true, variable: envEndpoint, shownURL: JoinPath(v, path)}, nil
 	}
 	return signal{}, nil
 }
@@ -133,6 +162,9 @@ func checkEndpointVariable(name, raw string) error {
 		return SettingError(fmt.Sprintf("%s isn't an http or https URL Zest can read; its value isn't shown, since it may hold a password", name))
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
 		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, raw))
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return SettingError(fmt.Sprintf("%s must not have a query or fragment; its value isn't shown, since it may hold a credential", name))
 	}
 	return nil
 }

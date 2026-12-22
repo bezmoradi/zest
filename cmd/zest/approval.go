@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -18,7 +19,17 @@ import (
 
 func newApprover(sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
 	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
-	return services.NewPolicy(policyConfig(store, home, cfg), prompter)
+	return services.NewPolicy(policyConfig(store, home, cfg), openPrompter{prompter})
+}
+
+type openPrompter struct {
+	permissionports.Prompter
+}
+
+func (p openPrompter) Ask(ctx context.Context, req permission.ApprovalRequest) (permission.Answer, error) {
+	promptOpen.Store(true)
+	defer promptOpen.Store(false)
+	return p.Prompter.Ask(ctx, req)
 }
 
 func denyFirst(store *userConfig, inner permissionports.Approver) permissionports.Approver {

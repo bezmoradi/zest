@@ -189,6 +189,9 @@ func decode(raw []byte) (string, string, string, error) {
 	if strings.TrimSpace(*in.Path) == "" {
 		return "", "", "", errors.New(`"path" is empty`)
 	}
+	if err := toolinput.CheckPath(*in.Path); err != nil {
+		return "", "", "", err
+	}
 	return *in.Path, *in.OldText, *in.NewText, nil
 }
 

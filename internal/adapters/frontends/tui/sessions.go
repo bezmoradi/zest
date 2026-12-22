@@ -164,7 +164,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
-	listen := m.listenWatch()
+	listen := tea.Batch(m.listenWatch(), m.waitOpened())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}
@@ -311,7 +311,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {
-		return spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(text, m.width-4), m.th.warning})
+		return strings.Join(gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(text, m.width-4), m.th.warning), "\n")
 	})
 	if choice == session.ChoiceWait && m.opening != nil {
 		m.opening.waiting = fmt.Sprintf("waiting for process group %d to end", pgid)
@@ -477,15 +477,12 @@ func (m *model) commitResumed(s Session) {
 	size := tokensInContext(s.ContextTokens)
 	m.commit(func() string {
 		th := m.th
-		head := spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain})
-		out := []string{"\n" + fit(head, m.width)}
-		switch {
-		case size == "":
-		case cellWidth(head)+cellWidth(separator+size) <= m.width:
-			out[0] += th.muted.Render(separator + size)
-		default:
-			out = append(out, th.muted.Render(fit("  "+size, m.width)))
+		parts := []span{{"resumed session ", th.muted}, {id, th.accent}, {separator, th.muted}, {"model ", th.muted}, {model, th.plain}}
+		if size != "" {
+			parts = append(parts, span{separator, th.muted}, span{size, th.muted})
 		}
+		out := barred("  ", keyRows(parts, th.muted, m.width-2))
+		out[0] = "\n" + spans(span{glyphDone + " ", th.success.Bold(true)}) + strings.TrimPrefix(out[0], "  ")
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}

@@ -1244,8 +1244,8 @@ scenarios:
             "$.entries[7].body.messages[3].content[0].text": "Did one fork07 ${run.id}."
           length: { "$.entries[6].body.messages": 5, "$.entries[7].body.messages": 5 }
           contains:
-            "$.entries[6].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\", so its file changes are gone. These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
-            "$.entries[7].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\", so its file changes are gone. These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+            "$.entries[6].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\". These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+            "$.entries[7].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\". These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
       - id: fork-keeps-times
         do: files.read
         with: { root: state, path: "keys/fork07-${run.id}/sessions/${fork}.jsonl" }
@@ -1363,3 +1363,148 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n(?:› |  )[0-9]{8}-[0-9]{6}-[0-9a-f]{8}   [^\n]*\n +\(fork of [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
           excludes: { $.stdout_text: "(fork of 2026…" }
+
+  - id: fork-09-long-prompts-keep-one-row
+    name: "at 80 columns, and at 40, the /fork list gives each prompt one row, its number, time and first line, a line too long for the window cut with …, however long the prompt; the title and the marked row stay on screen, and closing the list leaves no copy of a prompt in the scrollback"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First done ${run.id}." } }
+            - { anthropic: { text: "Second done ${run.id}." } }
+            - { anthropic: { text: "Third done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: type-1
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Rename the add function"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-1
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*First done ${run.id}\..*\n / for commands.*' }
+      - id: type-2
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Now please add a subtract function next to it and call it from main too"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-2
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Second done ${run.id}\..*\n / for commands.*' }
+      - id: type-3
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor end"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-3
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Third done ${run.id}\..*\n / for commands.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,2\ncursor-row=› Ask Zest to do something\n.*' }
+      - id: fork
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n› /fork\n\nFork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsu…\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a subtract function next to it and call it …\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add function\na new session starts with the conversation before the prompt you choose\n─{80}\n[^\n]+\n\n*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "40", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem …\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a s…\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add fun…\n.*' }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Fork from a prompt"] }
+      - id: no-copy
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["lorem", "subtract", "Fork from a prompt"] }

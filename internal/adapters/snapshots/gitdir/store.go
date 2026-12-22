@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
@@ -90,6 +91,7 @@ type Repo struct {
 	seenAt    uint32
 	lastModes pathModes
 	refused   []string
+	spelled   map[string]spelling
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -105,7 +107,12 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		return nil, err
 	}
 	gitDir := filepath.Join(r.store, r.id)
+	folds, err := foldsCase(r.root)
+	if err != nil {
+		return nil, err
+	}
 	g := newGit(path, gitDir, r.root, r.env)
+	g.foldsCase = folds
 	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
@@ -239,14 +246,10 @@ func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
 
 func (r *Repo) checkIndexed(idx snapshotIndex) error {
 	if idx.size > sizeLimit {
-		r.off = tooBig()
+		r.off = &domain.TooBigError{Limit: sizeLimit}
 		return r.off
 	}
 	return nil
-}
-
-func tooBig() error {
-	return fmt.Errorf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", sizeLimit>>20)
 }
 
 func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) error {
@@ -260,35 +263,38 @@ func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) er
 	return err
 }
 
-func (r *Repo) checkSize(ctx context.Context, g *git) (err error) {
+func (r *Repo) checkSize(ctx context.Context, g *git) error {
+	var total int64
+	return r.eachSize(ctx, g, func(_ string, size int64) error {
+		if total += size; total > sizeLimit {
+			r.off = &domain.TooBigError{Limit: sizeLimit}
+			return r.off
+		}
+		return nil
+	})
+}
+
+func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, size int64) error) error {
 	out, err := g.run(ctx, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(r.root)
-	if err != nil {
-		return fmt.Errorf("opening the project folder: %w", err)
-	}
-	defer func() {
-		if cerr := root.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the project folder: %w", cerr))
-		}
-	}()
-	var total int64
 	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("measuring the project's files: %w", err)
+		}
 		if len(name) == 0 {
 			continue
 		}
-		info, err := root.Lstat(filepath.FromSlash(string(name)))
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		info, err := lstatIn(r.root, string(name))
+		if info == nil && err == nil || errors.Is(err, fs.ErrPermission) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
-		if total += info.Size(); total > sizeLimit {
-			r.off = tooBig()
-			return r.off
+		if err := visit(string(name), info.Size()); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -317,6 +323,11 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	idx, err := readIndex(index)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return taken{}, err
+	}
+	if g.foldsCase {
+		if idx.entries, err = r.asSpelled(ctx, idx.entries); err != nil {
+			return taken{}, err
+		}
 	}
 	reading, err := r.readModes(ctx, index, idx.entries, unseen)
 	if err != nil {

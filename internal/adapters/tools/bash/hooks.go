@@ -6,7 +6,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -34,6 +37,7 @@ type hookAction struct {
 	Kind        string     `json:"kind"`
 	Command     string     `json:"command,omitzero"`
 	Path        string     `json:"path,omitzero"`
+	RealPath    string     `json:"real_path,omitzero"`
 	Location    string     `json:"location,omitzero"`
 	Pattern     string     `json:"pattern,omitzero"`
 	Query       string     `json:"query,omitzero"`
@@ -96,7 +100,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		Args:           hook.Command,
 		Stdin:          stdin,
 		Dir:            h.cfg.SessionRoot,
-		Env:            h.cfg.Env,
+		Env:            append(slices.Clone(h.cfg.Env), execution.StartedByHook+"="+string(hook.Event)),
 		Timeout:        hook.Timeout,
 		MaxOutputBytes: h.cfg.MaxOutputBytes,
 	}, nil)
@@ -109,9 +113,9 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
 	case errors.Is(err, execution.ErrProgramNotFound):
-		return domain.HookRun{Status: domain.HookNotStarted, NotFound: true, Output: h.cfg.Sanitizer.Sanitize("couldn't start: its program " + execution.CommandLine(hook.Command[:1]) + " wasn't found")}, nil
+		return domain.HookRun{Status: domain.HookNotStarted, Why: execution.StartReason(err, hook.Command[0]), Output: h.cfg.Sanitizer.Sanitize("couldn't start: its program " + execution.CommandLine(hook.Command[:1]) + " wasn't found")}, nil
 	case err != nil:
-		return domain.HookRun{Status: domain.HookNotStarted, Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
+		return domain.HookRun{Status: domain.HookNotStarted, Why: h.cfg.Sanitizer.Sanitize(execution.StartReason(err, hook.Command[0])), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}
 	out, _ := h.cfg.outcome(res, hook.Timeout, "")
 	run := domain.HookRun{
@@ -153,6 +157,9 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if action.Path != "" {
+			action.RealPath, _ = contain.RealPathOnDisk(absolutePath(in.SessionRoot, action.Path))
+		}
 		w.Action = action
 	}
 	data, err := json.Marshal(w)
@@ -160,6 +167,13 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 		return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
 	}
 	return append(data, '\n'), nil
+}
+
+func absolutePath(root, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(root, path)
 }
 
 func encodeHookAction(a permission.Action) (*hookAction, error) {
