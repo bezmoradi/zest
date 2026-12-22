@@ -163,7 +163,7 @@ tables:
         with: { command: wx-print, args: ["ext-62-${row.key}-${run.id}", project, "Call it for ${row.key} ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Tool failed ${row.key} ${run.id}.\n" }
-          contains: { $.stderr_text: "⚑ the tool of broken failed: ${row.shown}" }
+          contains: { $.stderr_text: "⚑ the tool run of the extension broken failed: ${row.shown}" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

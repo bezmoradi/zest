@@ -300,6 +300,7 @@ type ExtensionRun struct {
 	Entry    string
 	SHA256   string
 	Kind     string
+	Tool     string
 	CallID   string
 	Status   string
 	Reason   string
@@ -339,7 +340,7 @@ func (r ExtensionRun) Line() string {
 	case RunBlocked:
 		return r.Entry + " blocked it: " + r.Message
 	case RunFailed:
-		line := fmt.Sprintf("the %s %s failed: %s", kindNoun(r.Kind), r.Entry, r.Detail)
+		line := fmt.Sprintf("the %s failed: %s", r.what(), r.Detail)
 		if r.Original != "" && !r.Chained {
 			line += " · original: " + r.Original
 		}
@@ -348,14 +349,14 @@ func (r ExtensionRun) Line() string {
 	return r.Entry + " passed"
 }
 
-func kindNoun(kind string) string {
-	switch kind {
+func (r ExtensionRun) what() string {
+	switch r.Kind {
 	case KindOutputFilter:
-		return "filter"
+		return "filter " + r.Entry
 	case KindTool:
-		return "tool of"
+		return "tool " + r.Tool + " of the extension " + r.Entry
 	}
-	return "check"
+	return "check " + r.Entry
 }
 
 type RunError struct {

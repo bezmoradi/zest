@@ -95,7 +95,7 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 		return agentdomain.Outcome{}, fmt.Errorf("extension tool %s: call %s is not one of its calls", t.Name(), call.CallID)
 	}
 	started := time.Now()
-	run := agentdomain.ExtensionRun{Entry: t.ext.Name, SHA256: t.ext.SHA256, Kind: agentdomain.KindTool, CallID: call.CallID, Status: agentdomain.RunPassed, InBytes: int64(len(x.Input))}
+	run := agentdomain.ExtensionRun{Entry: t.ext.Name, SHA256: t.ext.SHA256, Kind: agentdomain.KindTool, Tool: t.tool.Name, CallID: call.CallID, Status: agentdomain.RunPassed, InBytes: int64(len(x.Input))}
 	var text string
 	var isError bool
 	var err error
