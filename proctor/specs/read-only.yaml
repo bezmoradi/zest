@@ -444,6 +444,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Writing again for ${run.id}." }
+      - id: first-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3 } }
+        save: { system: "$.entries[0].body.system", tools: "$.entries[0].body.tools" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -451,6 +456,10 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
+            "$.entries[1].body.system": "${system}"
+            "$.entries[1].body.tools": "${tools}"
+            "$.entries[2].body.system": "${system}"
+            "$.entries[2].body.tools": "${tools}"
             "$.entries[0].body.tools[0].name": bash
             "$.entries[1].body.tools[2].name": read
             "$.entries[2].body.tools[0].name": bash
@@ -458,9 +467,6 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "turned read-only mode on", "read, search, explore, shell_output", "Second for ${run.id}"]
             "$.entries[2].body.messages[4].content[0].text": ["<read-only-mode>", "turned read-only mode off", "bash, edit", "Third for ${run.id}"]
-          excludes:
-            "$.entries[0].body.system[0].text": "This session is in read-only mode"
-            "$.entries[2].body.system[0].text": "This session is in read-only mode"
       - id: journal-file
         do: files.tree
         with: { root: state, path: "keys/ro04-${run.id}/sessions", depth: 1 }

@@ -432,7 +432,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: bm-14-read-only-offers-no-builder
-    name: under --read-only builder mode offers neither build nor build_diff, only the read-only tools
+    name: under --read-only with builder mode on Zest refuses both build and build_diff, naming read-only mode
     steps:
       - id: state
         do: zest.run
@@ -453,7 +453,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Change something for bm14", tasks: [{ id: "1", task: "Change something for bm14", done_when: "it is done" }] } } } }
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Change something for bm14", tasks: [{ id: "1", task: "Change something for bm14", done_when: "it is done" }] } } }, { tool_use: { name: build_diff, input: {} } }] } }
             - { anthropic: { text: "Read-only for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -473,6 +473,7 @@ scenarios:
           contains:
             "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
             "$.entries[1].body.messages[2].content[0].content": "build can't be used now: read-only mode is on and doesn't allow it, so nothing ran"
+            "$.entries[1].body.messages[2].content[1].content": "build_diff can't be used now: read-only mode is on and doesn't allow it, so nothing ran"
 
   - id: bm-16-build-diff-shows-the-builders-work
     name: build_diff returns the unified diff of what the builder changed in this prompt, and with nothing changed it answers no changes in this prompt, as its description says
