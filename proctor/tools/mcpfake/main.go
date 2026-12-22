@@ -890,7 +890,9 @@ func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
 	issuer := s.base
 	if s.failure == failIssuer {
 		s.note("failed with %s", s.failure)
-		issuer += "/other"
+		s.mu.Lock()
+		issuer += "/other?" + s.query
+		s.mu.Unlock()
 	}
 	meta := map[string]any{
 		"issuer":                                issuer,

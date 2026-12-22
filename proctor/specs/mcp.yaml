@@ -3639,7 +3639,7 @@ tables:
       - ["mcp-42-page", "page", "page", "it answered with \"text/html\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/html\", not as an MCP server does; check the server's url"]
       - ["mcp-42-page-echo", "page-echo", "page-echo", "it answered with \"text/…\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/…\", not as an MCP server does; check the server's url"]
       - ["mcp-42-address", "address", "echo-address", "bad address /mcp?…", "it failed to start: bad address /mcp?…"]
-      - ["mcp-42-issuer", "issuer", "other-issuer", "failed to get authorization server metadata: metadata issuer \"${base}/other\" does not match issuer URL \"${base}\"", "it needs you to sign in: run zest mcp login s"]
+      - ["mcp-42-issuer", "issuer", "other-issuer", "failed to get authorization server metadata: metadata issuer \"${base}/other?…\" does not match issuer URL \"${base}\"", "it needs you to sign in: run zest mcp login s"]
 
   - id: mcp-70-named-as-the-metadata-says
     name: "zest mcp login names a server whose address has a query, or only a question mark, as its metadata does: it looks at the address the refusal gives for the Bearer scheme, then where such metadata belongs, and asks for it once"
