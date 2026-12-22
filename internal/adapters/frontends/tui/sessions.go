@@ -138,12 +138,14 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
 	}
 	if o.purpose != openFirst {
+		m.forgetSentImages()
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
 	switch {
 	case o.purpose == openFork:
+		m.keepResumedImages(msg.session)
 		m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:
 		m.next = ""

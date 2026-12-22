@@ -13,11 +13,20 @@ import (
 
 const hintImageGone = " isn't attached: paste it, drop it or name the file with @ to send it again"
 
-var imageLabels = regexp.MustCompile(`\[image (\d+): [^\[\]]+\]`)
+var (
+	imageLabels       = regexp.MustCompile(`\[image \d+: .+?, [\d.]+ (?:B|KB|MB)\]`)
+	imageLabelNumbers = regexp.MustCompile(`\[image (\d+): `)
+)
 
-func (m *model) keepSentImages(prompt string, chips []pastedText) {
-	if len(chips) > 0 {
-		m.sentImages[strings.TrimSpace(prompt)] = chips
+type pastPrompt struct {
+	text  string
+	chips []pastedText
+}
+
+func (m *model) forgetSentImages() {
+	m.resumedImages = nil
+	for i := range m.history {
+		m.history[i].chips = nil
 	}
 }
 
@@ -30,26 +39,63 @@ func (m *model) keepResumedImages(s Session) {
 		if !ok {
 			text = typedText(msg.Text())
 		}
-		images := msg.Images()
-		var chips []pastedText
-		for n, label := range imageLabels.FindAllStringSubmatch(text, len(images)) {
-			number, err := strconv.Atoi(label[1])
-			if err != nil {
-				continue
-			}
-			chips = append(chips, pastedText{label: label[0], text: label[0], image: &images[n], number: number})
+		if chips := m.labelledImages(text, msg.Images()); len(chips) > 0 {
+			m.resumedImages = append(m.resumedImages, pastPrompt{text: text, chips: chips})
 		}
-		m.keepSentImages(text, chips)
+	}
+	m.giveImages(m.history)
+}
+
+func (m *model) giveImages(prompts []pastPrompt) {
+	next := len(prompts)
+	for _, resumed := range slices.Backward(m.resumedImages) {
+		for i := next - 1; i >= 0; i-- {
+			if strings.TrimSpace(prompts[i].text) == strings.TrimSpace(resumed.text) {
+				prompts[i].chips = resumed.chips
+				next = i
+				break
+			}
+		}
 	}
 }
 
-func (m *model) attachRecalled(prompt string) tea.Cmd {
-	for _, chip := range m.sentImages[strings.TrimSpace(prompt)] {
-		if !m.attachedAs(chip.label) {
-			m.pastes = append(m.pastes, chip)
+func (m *model) labelledImages(text string, images []conversation.Image) []pastedText {
+	var chips []pastedText
+	places := imageLabelNumbers.FindAllStringSubmatchIndex(text, -1)
+	taken := map[int]bool{}
+	for _, img := range images {
+		var chip pastedText
+		at := -1
+		for _, place := range places {
+			number, err := strconv.Atoi(text[place[2]:place[3]])
+			if err != nil || taken[place[0]] {
+				continue
+			}
+			label := m.imageLabel(number, img)
+			if !strings.HasPrefix(text[place[0]:], label) {
+				continue
+			}
+			repeated := slices.ContainsFunc(chips, func(p pastedText) bool { return p.label == label })
+			if repeated && at >= 0 {
+				continue
+			}
+			at = place[0]
+			chip = pastedText{label: label, text: label, image: &img, number: number}
+			if !repeated {
+				break
+			}
+		}
+		if at >= 0 {
+			taken[at] = true
+			chips = append(chips, chip)
 		}
 	}
-	for _, label := range imageLabels.FindAllString(prompt, -1) {
+	return chips
+}
+
+func (m *model) attachRecalled(prompt pastPrompt) tea.Cmd {
+	m.pastes = slices.Clone(prompt.chips)
+	for _, label := range imageLabels.FindAllString(prompt.text, -1) {
 		if !m.attachedAs(label) {
 			return m.setHint(label+hintImageGone, true)
 		}

@@ -152,22 +152,35 @@ func (m *model) onHistory(msg historyMsg) {
 		return
 	}
 	loaded := msg.prompts
-	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0] {
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0].text {
 		loaded = loaded[:n-1]
 	}
-	m.history = append(append([]string{}, loaded...), m.history...)
+	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
+	for _, text := range loaded {
+		past = append(past, pastPrompt{text: text})
+	}
+	m.giveImages(past)
+	m.history = append(past, m.history...)
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
 }
 
 func (m *model) remember(text string) {
+	m.rememberPrompt(pastPrompt{text: text})
+}
+
+func (m *model) rememberPrompt(prompt pastPrompt) {
 	m.histPos = 0
-	m.draft = ""
-	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
+	m.draft = pastPrompt{}
+	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
-	m.history = append(m.history, text)
+	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
+		m.history[last] = prompt
+		return
+	}
+	m.history = append(m.history, prompt)
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
@@ -182,15 +195,17 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if m.histPos == 0 {
-		m.draft = m.input.Value()
+		m.draft = pastPrompt{text: m.input.Value(), chips: m.pastes}
 	}
 	m.histPos = pos
 	if pos == 0 {
-		m.setInput(m.draft)
+		m.setInput(m.draft.text)
+		m.pastes = m.draft.chips
+		m.draft = pastPrompt{}
 		return nil, true
 	}
 	prompt := m.history[len(m.history)-pos]
-	m.input.SetValue(prompt)
+	m.input.SetValue(prompt.text)
 	m.menuClosed = m.input.Value()
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -221,6 +236,7 @@ func (m *model) queuePrompt(shown, text string, att attached) {
 }
 
 func (m *model) takeBack() {
+	m.pastes = nil
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
 	m.setInput(m.restoreQueued(last, ""))
@@ -296,7 +312,7 @@ func (m *model) paste(text string) bool {
 }
 
 func (m *model) prunePastes() int {
-	shown := m.input.Value() + "\n" + m.draft
+	shown := m.input.Value()
 	kept := m.pastes[:0]
 	dropped := 0
 	for _, p := range m.pastes {

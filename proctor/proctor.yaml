@@ -2432,6 +2432,13 @@ drivers:
               cd "$d"
               printf '%s\n%s\n' "$TMPDIR/term-clipboard-$3.png" "$(pwd -P)/clipboard-$3.png"
               ;;
+              twins)
+              put "$d/a/shot-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=='
+              put "$d/a/shot[1]-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg=='
+              put "$d/b/shot-$3.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg=='
+              cd "$d"
+              pwd -P
+              ;;
               *) echo "img-fixture: unknown operation $op" >&2; exit 2;;
               esac
             - img-fixture

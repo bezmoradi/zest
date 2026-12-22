@@ -176,4 +176,5 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
 	m.setInput(f.point.Text)
+	m.pastes = m.labelledImages(f.point.Text, f.point.Images)
 }
