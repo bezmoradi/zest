@@ -49,21 +49,21 @@ func UnknownToolRefusal(name, tools string) string {
 	return fmt.Sprintf("unknown tool %q, so nothing ran; the tools are %s", name, tools)
 }
 
-func ToolNames(specs []conversation.ToolSpec) string {
-	names := make([]string, 0, len(specs))
+func ToolNames(specs []conversation.ToolSpec, web []string) string {
+	names := make([]string, 0, len(specs)+len(web))
 	for _, s := range specs {
 		names = append(names, s.Name)
 	}
-	return strings.Join(names, ", ")
+	return strings.Join(append(names, web...), ", ")
 }
 
-func ReadOnlyFromStart(tools []conversation.ToolSpec) string {
-	return "This session is in read-only mode. Your tools are " + ToolNames(tools) + ": " + readOnlyRules
+func ReadOnlyFromStart(tools string) string {
+	return "This session is in read-only mode. Your tools are " + tools + ": " + readOnlyRules
 }
 
-func ReadOnlySwitched(on bool, tools []conversation.ToolSpec) string {
+func ReadOnlySwitched(on bool, tools string) string {
 	if on {
-		return "The user turned read-only mode on before this prompt. Your tools are now " + ToolNames(tools) + ": " + readOnlyRules
+		return "The user turned read-only mode on before this prompt. Your tools are now " + tools + ": " + readOnlyRules
 	}
-	return "The user turned read-only mode off before this prompt. Your tools are now " + ToolNames(tools) + "; " + approvalRules
+	return "The user turned read-only mode off before this prompt. Your tools are now " + tools + "; " + approvalRules
 }

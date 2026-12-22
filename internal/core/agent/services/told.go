@@ -30,17 +30,17 @@ func modeNamed(name string) domain.ToolMode {
 
 func (rn *run) dueUpdate() update {
 	var u update
-	var texts []string
+	var modeText, webText string
+	web := rn.webNow()
+	if want := rn.cfg.Web; (want != rn.webTold || want != web) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, want) {
+		webText = session.WebBlock(domain.WebSwitched(want))
+		u.web, web = conversation.SwitchWeb(want), want
+	}
 	if mode := rn.mode().InForce(); mode != rn.told || rn.restateMode {
-		texts = append(texts, rn.modeText(mode))
+		modeText = rn.modeText(mode, web)
 		u.mode = modeName(mode)
 	}
-	web := rn.cfg.Web
-	if (web != rn.webTold || web != rn.webNow()) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, web) {
-		texts = append(texts, session.WebBlock(domain.WebSwitched(web)))
-		u.web = conversation.SwitchWeb(web)
-	}
-	u.text = domain.Blocks(texts...)
+	u.text = domain.Blocks(modeText, webText)
 	return u
 }
 
@@ -48,27 +48,27 @@ func (rn *run) webNow() bool {
 	return conversation.WebNow(rn.messages, rn.cfg.WebDeclared)
 }
 
-func (rn *run) modeText(mode domain.ToolMode) string {
-	allowed := rn.allowedTools(rn.tools, mode)
+func (rn *run) modeText(mode domain.ToolMode, web bool) string {
+	usable := rn.usableTools(rn.tools, mode, web)
 	if len(rn.messages) == 0 || mode == rn.told {
 		if mode.ReadOnly {
-			return session.ReadOnlyBlock(domain.ReadOnlyFromStart(allowed))
+			return session.ReadOnlyBlock(domain.ReadOnlyFromStart(usable))
 		}
-		return session.BuilderBlock(domain.BuilderFromStart(allowed))
+		return session.BuilderBlock(domain.BuilderFromStart(usable))
 	}
 	var left, entered string
 	switch {
 	case mode.ReadOnly:
-		return session.ReadOnlyBlock(domain.ReadOnlySwitched(true, allowed))
+		return session.ReadOnlyBlock(domain.ReadOnlySwitched(true, usable))
 	case rn.told.ReadOnly:
-		left = session.ReadOnlyBlock(domain.ReadOnlySwitched(false, allowed))
+		left = session.ReadOnlyBlock(domain.ReadOnlySwitched(false, usable))
 	case rn.told.Builder:
-		left = session.BuilderBlock(domain.BuilderSwitched(false, allowed))
+		left = session.BuilderBlock(domain.BuilderSwitched(false, usable))
 	}
 	if mode.Builder {
-		entered = session.BuilderBlock(domain.BuilderSwitched(true, allowed))
+		entered = session.BuilderBlock(domain.BuilderSwitched(true, usable))
 		if rn.told.ReadOnly {
-			entered = session.BuilderBlock(domain.BuilderFromStart(allowed))
+			entered = session.BuilderBlock(domain.BuilderFromStart(usable))
 		}
 	}
 	return domain.Blocks(left, entered)

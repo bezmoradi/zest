@@ -52,8 +52,12 @@ func (r *Runner) recordReadOnly(on bool) error {
 	return nil
 }
 
-func (r *Runner) allowedTools(specs []conversation.ToolSpec, mode domain.ToolMode) []conversation.ToolSpec {
-	return domain.AllowedTools(specs, mode, specOf(r.deps.Tools))
+func (rn *run) usableTools(specs []conversation.ToolSpec, mode domain.ToolMode, web bool) string {
+	var names []string
+	if web {
+		names = rn.deps.Provider.WebTools()
+	}
+	return domain.ToolNames(domain.AllowedTools(specs, mode, specOf(rn.deps.Tools)), names)
 }
 
 func specOf(tools ports.ToolRegistry) func(name string) (conversation.ToolSpec, bool) {

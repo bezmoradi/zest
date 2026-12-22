@@ -1522,3 +1522,54 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "apo22-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-23-modes-name-the-web-tools
+    name: "read-only mode names web_search and web_fetch among the tools that work while web access is on, in the block and in a refusal, builder mode does so too, and with web access off neither is named"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"tool_use": {"name": "bash", "input": {"command": "touch apo23-refused"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"tool_use": {"name": "bash", "input": {"command": "touch apo23-refused"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 5.", "signature": "sig-5-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo23-${run.id}", "--read-only", "First"], "env": {"ZEST_HOME": "${state}/apo23-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: builder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo23b-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-written
+        do: files.read
+        with: {"root": "state", "path": "apo23b-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo23b-${run.id}", "Second"], "env": {"ZEST_HOME": "${state}/apo23b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo23c-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo23c-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo23c-${run.id}", "--read-only", "Third"], "env": {"ZEST_HOME": "${state}/apo23c-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[0].body.messages[0].content[0].text": ", web_search, web_fetch: nothing can run a command", "$.entries[1].body.messages[2].content[0].content": ", web_search, web_fetch", "$.entries[2].body.messages[0].content[0].text": ["<builder-mode>\nThis session is in builder mode.", "build, build_diff, web_search, web_fetch: you plan"], "$.entries[3].body.messages[0].content[0].text": "<read-only-mode>\nThis session is in read-only mode.", "$.entries[4].body.messages[2].content[0].content": "so nothing ran; the tools are read, "}, "excludes": {"$.entries[3].body.messages[0].content[0].text": "web_", "$.entries[4].body.messages[2].content[0].content": "web_"}, "equal": {"$.count": 5, "$.unmatched": 0}}
+      - id: refused
+        do: files.read
+        with: {"root": "hostile", "path": "apo23-${run.id}/apo23-refused"}
+        expect: {"equal": {"$.exists": false}}

@@ -13,4 +13,5 @@ type Provider interface {
 	Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error)
 	ContextWindow(model string) int64
 	CompactionTrigger(model string) int64
+	WebTools() []string
 }

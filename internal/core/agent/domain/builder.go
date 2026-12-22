@@ -83,15 +83,15 @@ func BuilderHandoff(task string, tasks []permission.BuildTask) string {
 	return b.String()
 }
 
-func BuilderFromStart(tools []conversation.ToolSpec) string {
-	return "This session is in builder mode. Your tools are " + ToolNames(tools) + ": " + builderModeRules
+func BuilderFromStart(tools string) string {
+	return "This session is in builder mode. Your tools are " + tools + ": " + builderModeRules
 }
 
-func BuilderSwitched(on bool, tools []conversation.ToolSpec) string {
+func BuilderSwitched(on bool, tools string) string {
 	if on {
-		return "The user turned builder mode on before this prompt. Your tools are now " + ToolNames(tools) + ": " + builderModeRules
+		return "The user turned builder mode on before this prompt. Your tools are now " + tools + ": " + builderModeRules
 	}
-	return "The user turned builder mode off before this prompt. Your tools are now " + ToolNames(tools) + ": you make changes and run checks yourself again, and " + approvalRules
+	return "The user turned builder mode off before this prompt. Your tools are now " + tools + ": you make changes and run checks yourself again, and " + approvalRules
 }
 
 type BuildResult struct {

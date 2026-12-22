@@ -35,6 +35,14 @@ type webFetchTool struct {
 	URLSources urlSources `json:"url_sources"`
 }
 
+func (*Adapter) WebTools() []string {
+	return webToolNames()
+}
+
+func webToolNames() []string {
+	return []string{webSearchName, webFetchName}
+}
+
 func webTools() []any {
 	return []any{
 		webSearchTool{Type: "web_search_20250305", Name: webSearchName},

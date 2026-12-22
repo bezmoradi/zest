@@ -75,6 +75,12 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
+const webSearchName = "web_search"
+
+func (*Adapter) WebTools() []string {
+	return []string{webSearchName}
+}
+
 type webSearchTool struct {
 	Type string `json:"type"`
 }
@@ -113,7 +119,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
 		if req.WebNow() {
-			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
+			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
 		}
 		if req.NoToolUse || summarize {
 			body.ToolChoice = "none"

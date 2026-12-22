@@ -75,7 +75,7 @@ func webChange(on bool) (apiMessage, error) {
 		kind = "tool_addition"
 	}
 	msg := apiMessage{Role: "system"}
-	for _, name := range []string{webSearchName, webFetchName} {
+	for _, name := range webToolNames() {
 		block, err := json.Marshal(toolChange{Type: kind, Tool: toolReference{Type: "tool_reference", Name: name}})
 		if err != nil {
 			return msg, fmt.Errorf("encoding the change of the web tools: %w", err)
