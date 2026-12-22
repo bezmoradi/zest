@@ -266,6 +266,26 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-loop:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-loop: not a name in the project: $1" >&2; exit 64;; esac;
+              while read -r file; do zest --print "Summarize $file"; echo "zest-exit=$?"; done <"$1"
+            - print-loop
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto:
           program: zest
           args: [--print, --autopilot]

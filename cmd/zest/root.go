@@ -240,10 +240,12 @@ func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPro
 	if !utf8.Valid(data) {
 		return printPrompt{}, usageError{"the input on stdin isn't valid UTF-8 text"}
 	}
-	if piped := strings.TrimRightFunc(string(data), unicode.IsSpace); strings.TrimSpace(piped) != "" {
-		prompt.text = typed + "\n\n" + piped
+	piped := strings.TrimRightFunc(string(data), unicode.IsSpace)
+	if strings.TrimSpace(piped) == "" {
+		return prompt, nil
 	}
-	return prompt, nil
+	prompt.text = typed + "\n\n" + piped
+	return prompt, printNotice(stderr, fmt.Sprintf("added %s from stdin to the prompt", plural(len(piped), "byte", "bytes")))
 }
 
 const pipedInputWait = 3 * time.Second

@@ -870,6 +870,40 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "/deploy prod ${run.id}" }
 
+  - id: prt-40-loop-says-it-read-stdin
+    name: in a shell loop that reads a list of files, the first zest --print takes the rest of the list as piped input, and says on stderr how much of stdin it added to the prompt, so the loop that ends after one file is explained
+    steps:
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "project/prt40-${run.id}", "one.txt\ntwo.txt\nthree.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-written
+        do: files.read
+        with: { root: project, path: "prt40-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Summary for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-loop, args: ["prt40-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Summary for ${run.id}.\nzest-exit=0\n" }
+          contains: { $.stderr_text: "zest: added 17 bytes from stdin to the prompt\n" }
+          excludes: { $.stderr_text: "no input arrived" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Summarize one.txt\n\ntwo.txt\nthree.txt" }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

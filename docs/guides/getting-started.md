@@ -144,7 +144,15 @@ zest --print "list the TODO comments in this project"
 git diff | zest --print "write a commit message for this diff"
 ```
 
-The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait.
+The request comes from the arguments, or from standard input when there are none (up to 1 MiB). With both, as in the second example, Zest sends the arguments, a blank line and what came on standard input. Zest waits up to 3 seconds for piped input to start; when none comes, it says so on stderr and sends the arguments alone, so pass `</dev/null` from a script that has nothing to pipe in to skip that wait. When it adds piped input, it says how much on stderr, such as `zest: added 45 bytes from stdin to the prompt`.
+
+In a loop that reads a list, give Zest its own standard input; otherwise the first run takes the rest of the list as piped input and the loop ends after one file:
+
+```sh
+while read -r file; do
+  zest --print "summarize $file" </dev/null
+done < files.txt
+```
 
 Approvals in `--print`:
 
