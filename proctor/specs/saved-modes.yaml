@@ -1,6 +1,6 @@
 scenarios:
   - id: sm-01-print-config-read-only
-    name: with agent.read_only = true in the config file zest --print starts in read-only mode, says so on stderr and offers only the read tools, so a bash call is refused as an unknown tool; --read-only=false overrides the config file and offers bash again
+    name: with agent.read_only = true in the config file zest --print starts in read-only mode, says so on stderr and tells the model it may use only the read tools, so a bash call is refused by Zest; --read-only=false overrides the config file and offers bash again
     steps:
       - id: state
         do: zest.run
@@ -45,11 +45,11 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, explore, shell_output, shell_watch"
             "$.entries[2].body.tools[0].name": bash
           contains:
-            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+            "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
       - id: bash-not-run
         do: files.read
         with: { root: project, path: "sm01-${run.id}-bash" }
@@ -164,7 +164,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
   - id: sm-04-acp-config-modes
-    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says read-only mode wins over autopilot and where each came from, and offers only the read tools
+    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says read-only mode wins over autopilot and where each came from, and tells the model it may use only the read tools
     steps:
       - id: state
         do: zest.run
@@ -234,8 +234,8 @@ scenarios:
         expect:
           equal:
             $.count: 1
-            "$.entries[0].body.tools[0].name": read
-          length: { "$.entries[0].body.tools": 7 }
+            "$.entries[0].body.tools[2].name": read
+          length: { "$.entries[0].body.tools": 13 }
 
   - id: sm-05-ui-config-modes
     name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so but has nothing to let through while read-only mode wins; the /settings rows show both on without this session only, since the session matches the saved values

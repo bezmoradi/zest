@@ -81,6 +81,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
+	betas = withToolChanges(betas, req)
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {

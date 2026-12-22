@@ -1,0 +1,1184 @@
+scenarios:
+  - id: apo-01-read-only-switched
+    name: "a session continued with --read-only sends the system prompt, the tools and the earlier messages of its first request unchanged; the switch is said at the start of the new message and stays there, and a bash call is refused by Zest, though the tool list shows bash"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"tool_use": {"name": "bash", "input": {"command": "touch apo01-refused"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo01-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo01-${run.id}", "--continue", "--read-only", "Second"], "env": {"ZEST_HOME": "${state}/apo01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo01-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo01-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[3].body.messages[6].content[0].text": "Third", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>\nThe user turned read-only mode on before this prompt. Your tools are now read, search,", "Second"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search,"}, "any": {"$.entries[1].body.tools": {"name": "bash"}}}
+      - id: refused
+        do: files.read
+        with: {"root": "hostile", "path": "apo01-${run.id}/apo01-refused"}
+        expect: {"equal": {"$.exists": false}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo01-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-02-builder-switched
+    name: "a session continued with builder mode on and then off sends the system prompt, the tools and the earlier messages of its first request unchanged; with the mode on a bash call is refused by Zest, and with it off a build call is"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"tool_use": {"name": "bash", "input": {"command": "touch apo02-refused"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"tool_use": {"name": "build", "input": {"task": "Do it", "tasks": [{"id": "1", "task": "Do it", "done_when": "done"}]}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 5.", "signature": "sig-5-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo02-${run.id}", "--autopilot", "First"], "env": {"ZEST_HOME": "${state}/apo02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: on
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo02-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-written
+        do: files.read
+        with: {"root": "state", "path": "apo02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo02-${run.id}", "--continue", "--autopilot", "Second"], "env": {"ZEST_HOME": "${state}/apo02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo02-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo02-${run.id}", "--continue", "--autopilot", "Third"], "env": {"ZEST_HOME": "${state}/apo02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]", "m3x0": "$.entries[3].body.messages[0]", "m3x1": "$.entries[3].body.messages[1]", "m3x2": "$.entries[3].body.messages[2]", "m3x3": "$.entries[3].body.messages[3]", "m3x4": "$.entries[3].body.messages[4]", "m3x5": "$.entries[3].body.messages[5]", "m3x6": "$.entries[3].body.messages[6]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[4].body.system": "${system}", "$.entries[4].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[4].body.messages[0]": "${m3x0}", "$.entries[4].body.messages[1]": "${m3x1}", "$.entries[4].body.messages[2]": "${m3x2}", "$.entries[4].body.messages[3]": "${m3x3}", "$.entries[4].body.messages[4]": "${m3x4}", "$.entries[4].body.messages[5]": "${m3x5}", "$.entries[4].body.messages[6]": "${m3x6}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<builder-mode>\nThe user turned builder mode on before this prompt.", "you plan, talk with the user"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, explore, notes, build, build_diff", "$.entries[3].body.messages[6].content[0].text": "<builder-mode>\nThe user turned builder mode off before this prompt.", "$.entries[4].body.messages[8].content[0].content": "build can't be used now: it works only in builder mode, which is off, so nothing ran"}}
+      - id: refused
+        do: files.read
+        with: {"root": "hostile", "path": "apo02-${run.id}/apo02-refused"}
+        expect: {"equal": {"$.exists": false}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo02-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-03-web-turned-off
+    name: "web.enabled = false on a continued session keeps the system prompt, the tools and the earlier messages as they were and takes the web tools away with a tool_removal message right after the new prompt, under the beta header tool changes need; the next request keeps that message in its place, and turning web on again adds a tool_addition message"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo03-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo03-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo03-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo03-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: on
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo03-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-written
+        do: files.read
+        with: {"root": "state", "path": "apo03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo03-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/apo03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m1x3": "$.entries[1].body.messages[3]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]", "m2x5": "$.entries[2].body.messages[5]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.messages[8]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[2].body.messages[3]": "${m1x3}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[3].body.messages[5]": "${m2x5}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<web-access>\nThe user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01"}, "excludes": {"$.entries[0].headers.anthropic-beta[0]": "mid-conversation-tool-changes"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo03-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-04-web-turned-on
+    name: "web.enabled = true on a session that started without the web tools leaves its system prompt, tools and earlier messages as they were, and Zest says the web tools stay off until /new"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo04-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo04-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: on
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo04-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-written
+        do: files.read
+        with: {"root": "state", "path": "apo04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo04-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}, "contains": {"$.stderr_text": "web.enabled is true, but this session started without the web tools"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "none": {"$.entries[1].body.tools": {"name": "web_search"}}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo04-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-05-builder-resumed
+    name: "the builder of a continued session keeps the system prompt and tools of its own first request after a command tool's description changed in the config file"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "apo05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Look", "tasks": [{"id": "1", "task": "Look", "done_when": "done"}]}}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "looked"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Built."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"tool_use": {"name": "build", "input": {"task": "Look", "tasks": [{"id": "1", "task": "Look", "done_when": "done"}]}}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "looked"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 5.", "signature": "sig-5-${run.id}"}}, {"text": "Built."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 6.", "signature": "sig-6-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo05-${run.id}", "--autopilot", "First"], "env": {"ZEST_HOME": "${state}/apo05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: changed
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[tools]]\nname = \"probe\"\ndescription = \"After, reworded.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed-written
+        do: files.read
+        with: {"root": "state", "path": "apo05-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[tools]]\nname = \"probe\"\ndescription = \"After, reworded.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo05-${run.id}", "--continue", "--autopilot", "Second"], "env": {"ZEST_HOME": "${state}/apo05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 8, "$.unmatched": 0}}
+        save: {"system": "$.entries[1].body.system", "tools": "$.entries[1].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m5x0": "$.entries[5].body.messages[0]", "m5x1": "$.entries[5].body.messages[1]", "m5x2": "$.entries[5].body.messages[2]", "m5x3": "$.entries[5].body.messages[3]", "m5x4": "$.entries[5].body.messages[4]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[5].body.system": "${system}", "$.entries[5].body.tools": "${tools}", "$.entries[6].body.system": "${system}", "$.entries[6].body.tools": "${tools}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[5].body.messages[0]": "${m2x0}", "$.entries[5].body.messages[1]": "${m2x1}", "$.entries[5].body.messages[2]": "${m2x2}", "$.entries[6].body.messages[0]": "${m5x0}", "$.entries[6].body.messages[1]": "${m5x1}", "$.entries[6].body.messages[2]": "${m5x2}", "$.entries[6].body.messages[3]": "${m5x3}", "$.entries[6].body.messages[4]": "${m5x4}"}, "any": {"$.entries[5].body.tools": {"name": "build_report"}}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo05-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-06-tool-list-changed
+    name: "a continued session keeps its system prompt, tools and earlier messages after a command tool was reworded, another added and an MCP server configured, and after the project's instruction file changed"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo06-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "apo06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"Before.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: instructions
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/apo06-${run.id}/AGENTS.md", "Rule one.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: instructions-written
+        do: files.read
+        with: {"root": "hostile", "path": "apo06-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule one.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo06-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: changed
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo06-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed-written
+        do: files.read
+        with: {"root": "state", "path": "apo06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"probe\"\ndescription = \"After.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"}}
+      - id: reworded
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/apo06-${run.id}/AGENTS.md", "Rule two.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reworded-written
+        do: files.read
+        with: {"root": "hostile", "path": "apo06-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule two.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo06-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "contains": {"$.entries[1].body.messages[0].content[0].text": "Rule one."}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo06-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-07-model-there-and-back
+    name: "a session switched to another model and back sends the same system prompt, tools and earlier messages, every thinking block among them"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo07-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo07-${run.id}", "--continue", "--model=claude-haiku-5-5", "Second"], "env": {"ZEST_HOME": "${state}/apo07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo07-${run.id}", "--continue", "--model=claude-opus-5-5", "Third"], "env": {"ZEST_HOME": "${state}/apo07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.model": "claude-haiku-5-5", "$.entries[2].body.model": "claude-opus-5-5", "$.entries[2].body.messages[1].content[0].signature": "sig-1-${run.id}", "$.entries[2].body.messages[3].content[0].signature": "sig-2-${run.id}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo07-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-08-empty-and-blank-text
+    name: "a reply with an empty text block beside its thinking, and one that holds only thinking and blank text, are sent back the same way on every later request, so nothing before a later thinking block changes"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "", "signature": "sig-1-${run.id}"}}, {"text": ""}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Hm.", "signature": "sig-2-${run.id}"}}, {"text": " "}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 4.", "signature": "sig-4-${run.id}"}}, {"text": "Four ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo08-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo08-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo08-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo08-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/apo08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Four ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[1].content[0]": {"type": "thinking", "thinking": "", "signature": "sig-1-${run.id}"}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo08-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-09-secret-removed
+    name: "a key that Zest hides in new text leaves the system prompt, tools and earlier messages of a continued session as they were sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo09-${run.id}", "First with proctor-dummy-key-not-a-secret inside"], "env": {"ZEST_HOME": "${state}/apo09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo09-${run.id}", "--continue", "Second with proctor-dummy-key-not-a-secret inside"], "env": {"ZEST_HOME": "${state}/apo09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo09-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-dummy-key", "$.entries[2].body.messages[2].content[0].text": "proctor-dummy-key"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo09-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-10-refused-thinking-recovers
+    name: "when the API says a thinking block is bound to a different conversation, Zest says so and sends the conversation once more with drop_block, and a later run of the session sends drop_block from its first request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo10-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo10-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}, "contains": {"$.stderr_text": "the API refused this conversation's earlier thinking, because something sent before it has changed; Zest sends the conversation again without that thinking"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo10-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}, "excludes": {"$.stderr_text": "refused this conversation's earlier thinking"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo10-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-11-refused-thinking-stops
+    name: "when the API refuses the thinking again after drop_block, Zest ends the run with the API's error after that one retry"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Never."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo11-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo11-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["refused this conversation's earlier thinking", "bound to a different conversation"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo11-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-12-reload
+    name: "/reload after a command tool was added keeps the system prompt, tools and earlier messages of the open session"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo12-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/apo12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo12-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo12-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo12-${run.id}", "160", "50", "apo12-${run.id}", "apo12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: changed
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo12-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed-written
+        do: files.read
+        with: {"root": "state", "path": "keys/apo12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo12-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo12-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-13-autopilot
+    name: "turning autopilot on keeps the system prompt, tools and earlier messages"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo13-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo13-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo13-${run.id}", "160", "50", "apo13-${run.id}", "apo13-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo13-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: toggle
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "apo13-${run.id}", "BTab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: toggled
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "autopilot on"}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo13-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo13-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo13-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-14-undo
+    name: "/undo keeps the system prompt, tools and earlier messages, and is said in the next prompt"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"tool_use": {"name": "edit", "input": {"path": "made.txt", "old_text": "", "new_text": "made\n"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo14-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo14-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo14-${run.id}", "160", "50", "apo14-${run.id}", "apo14-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: undo
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "/undo yes"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: undone
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["undo", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo14-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-15-resume
+    name: "a session opened with /resume in place of a new one sends the system prompt, tools and earlier messages it was left with"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo15-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo15-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo15-${run.id}", "160", "50", "apo15-${run.id}", "apo15-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: resume
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "/resume"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resume-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pick
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "apo15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo15-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-16-fork
+    name: "a session forked before its last prompt sends the system prompt and tools of the session it came from and the messages before the fork unchanged"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer zero ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo16-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo16-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo16-${run.id}", "160", "50", "apo16-${run.id}", "apo16-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: zero
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "Start"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: zero-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: zero-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer zero ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "/fork 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: clear
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "apo16-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo16-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo16-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-17-compact
+    name: "/compact sends the system prompt, tools and earlier messages it summarizes unchanged, and the request after it keeps the system prompt and tools and says again that read-only mode is on"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"model": "claude-opus-5-5", "usage": {"input_tokens": 0, "output_tokens": 0, "iterations": [{"type": "compaction", "input_tokens": 200, "output_tokens": 90}]}, "stop_reason": "compaction", "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo17-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo17-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo17-${run.id}", "160", "50", "apo17-${run.id}", "apo17-${run.id}", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compacted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "contains": {"$.entries[0].body.messages[0].content[0].text": "<read-only-mode>\nThis session is in read-only mode.", "$.entries[2].body.messages[1].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "Second"]}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo17-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-18-compact-recovers
+    name: "a /compact whose thinking the API refuses is sent once more with drop_block, and the request after the summary goes back to error, since no old thinking is left"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\"."}}}, {"anthropic": {"model": "claude-opus-5-5", "usage": {"input_tokens": 0, "output_tokens": 0, "iterations": [{"type": "compaction", "input_tokens": 200, "output_tokens": 90}]}, "stop_reason": "compaction", "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo18-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo18-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo18-${run.id}", "160", "50", "apo18-${run.id}", "apo18-${run.id}", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "First"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compacted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+      - id: unchanged
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.messages[0]": "${m0x0}"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo18-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

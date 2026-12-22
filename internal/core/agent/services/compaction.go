@@ -151,11 +151,12 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 func (rn *run) compactionRequest() conversation.Request {
 	return conversation.Request{
 		Model:           rn.cfg.Model,
-		System:          domain.SystemFor(rn.cfg.System, rn.mode()),
-		Tools:           rn.offered,
+		System:          rn.cfg.System,
+		Tools:           rn.tools,
 		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,
-		Web:             rn.cfg.Web,
+		Web:             rn.cfg.WebDeclared,
+		DropThinking:    rn.dropThinking,
 		Trace:           rn.scope(),
 	}
 }
@@ -180,7 +181,19 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 }
 
 func (rn *run) compactCall(req conversation.Request, focus string) (conversation.Response, error) {
-	return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
+	send := func() (conversation.Response, error) {
+		return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
+	}
+	resp, err := send()
+	dropped, failed := rn.dropRefusedThinking(err)
+	if failed != nil {
+		return conversation.Response{}, failed
+	}
+	if !dropped {
+		return resp, err
+	}
+	req.DropThinking = true
+	return send()
 }
 
 func doesNotFit(err error) bool {
@@ -287,19 +300,24 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 }
 
 func (rn *run) sendBlocksIfDue() error {
-	if !rn.resendBlocks || len(rn.messages) == 0 {
+	if len(rn.messages) == 0 {
 		return nil
 	}
 	justCompacted := rn.compacted && len(rn.messages) == 1
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	if blocks := domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), session.RequestBlock(rn.asked)); blocks != "" {
+	u := rn.takeUpdate()
+	blocks := u.text
+	if rn.resendBlocks {
+		blocks = domain.Blocks(u.text, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), session.RequestBlock(rn.asked))
+	}
+	if blocks != "" {
 		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
-		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
+		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, Mode: u.mode, Web: u.web}); err != nil {
 			return err
 		}
-		rn.messages = append(rn.messages, conversation.UserMessage(blocks, nil))
+		rn.messages = append(rn.messages, u.message(blocks, nil))
 	}
 	rn.resendBlocks = false
 	return nil

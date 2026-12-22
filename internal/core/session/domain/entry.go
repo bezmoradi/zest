@@ -47,6 +47,8 @@ const (
 	RecordSnapshotAfter       RecordType = "snapshot_after"
 	RecordExtensionRun        RecordType = "extension_run"
 	RecordExtensionIO         RecordType = "extension_io"
+	RecordBuilderStarted      RecordType = "builder_started"
+	RecordThinkingDropped     RecordType = "thinking_dropped"
 )
 
 const (
@@ -84,6 +86,8 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
+	Mode         string
+	Web          conversation.WebSwitch
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string
@@ -111,9 +115,21 @@ type Entry struct {
 	ReadOnly bool
 	Builder  bool
 	Agent    string
+	System   string
+	Tools    []conversation.ToolSpec
 }
 
 const AgentBuilder = "builder"
+
+const (
+	ModeNormal   = "normal"
+	ModeReadOnly = "read_only"
+	ModeBuilder  = "builder"
+)
+
+func ValidMode(mode string) bool {
+	return mode == ModeNormal || mode == ModeReadOnly || mode == ModeBuilder
+}
 
 type Assistant struct {
 	Message conversation.Message

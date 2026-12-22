@@ -505,8 +505,8 @@ scenarios:
             "$.entries[0].body.tools[6].name": shell_stop
             "$.entries[0].body.tools[7].name": shell_watch
             "$.entries[0].body.tools[8].name": notes
-            "$.entries[0].body.tools[9].name": web_search
-            "$.entries[0].body.tools[10].name": web_fetch
+            "$.entries[0].body.tools[11].name": web_search
+            "$.entries[0].body.tools[12].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -516,9 +516,9 @@ scenarios:
             "$.entries[1].body.tools[6].name": shell_stop
             "$.entries[1].body.tools[7].name": shell_watch
             "$.entries[1].body.tools[8].name": notes
-            "$.entries[1].body.tools[9].name": web_search
-            "$.entries[1].body.tools[10].name": web_fetch
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11, "$.entries[1].body.messages": 2 }
+            "$.entries[1].body.tools[11].name": web_search
+            "$.entries[1].body.tools[12].name": web_fetch
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.messages": 2 }
           contains:
             "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done"]
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04

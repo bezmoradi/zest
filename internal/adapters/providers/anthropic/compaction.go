@@ -131,7 +131,7 @@ func betaHeader(features ...string) string {
 }
 
 func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
-	if pe == nil || pe.Status != 400 || strings.HasPrefix(errorCode, "compaction_") {
+	if pe == nil || pe.Status != 400 || pe.Kind == domain.ErrorThinkingRefused || strings.HasPrefix(errorCode, "compaction_") {
 		return false
 	}
 	msg := strings.ToLower(pe.Message)

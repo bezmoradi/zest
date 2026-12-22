@@ -29,6 +29,7 @@ const (
 	ErrorTimeout
 	ErrorMalformedStream
 	ErrorCancelled
+	ErrorThinkingRefused
 )
 
 var errorKindNames = map[ErrorKind]string{
@@ -47,6 +48,7 @@ var errorKindNames = map[ErrorKind]string{
 	ErrorTimeout:         "request time limit",
 	ErrorMalformedStream: "malformed response",
 	ErrorCancelled:       "cancelled",
+	ErrorThinkingRefused: "earlier thinking refused",
 }
 
 func (k ErrorKind) String() string {

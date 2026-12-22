@@ -75,6 +75,9 @@ type Config struct {
 	RootSpellings         []string
 	SavedOutput           string
 	Web                   bool
+	WebDeclared           bool
+	Told                  domain.ToolMode
+	DropThinking          bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	Tools                 []conversation.ToolSpec
@@ -136,7 +139,6 @@ type Runner struct {
 	autopilot        bool
 	readOnly         bool
 	recordedReadOnly bool
-	readOnlySaid     bool
 	activeRun        string
 	steers           []string
 	steerWake        chan struct{}
@@ -162,7 +164,8 @@ type Runner struct {
 	stopWarm         context.CancelFunc
 	builderOn        bool
 	recordedBuilder  bool
-	builderSaid      bool
+	told             domain.ToolMode
+	dropThinking     bool
 	builder          *builder
 	activeBuilder    *builder
 	builderResume    *session.Resumed
@@ -213,7 +216,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		autopilot:        cfg.Autopilot,
 		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly,
 		recordedReadOnly: cfg.LeftReadOnly,
-		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
 		lastEnd:          cfg.LastEnd,
 		lastActivity:     cfg.LastActivity,
 		resendBlocks:     cfg.ResendBlocks,
@@ -230,7 +232,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
-		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
+		told:             cfg.Told,
+		dropThinking:     cfg.DropThinking,
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
 		builderUndo:      cfg.BuilderUndo,
@@ -271,7 +274,6 @@ type run struct {
 	readOnlyRun     bool
 	builderRun      bool
 	builderLimit    domain.LimitKind
-	offered         []conversation.ToolSpec
 	prompt          string
 	task            *task
 	doors           *doorKeeper
@@ -363,8 +365,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
+	update := rn.takeUpdate()
 	var notes []string
-	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), update.text, rn.takeReview()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -379,13 +382,13 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
 	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Mode: update.mode, Web: update.web}); err != nil {
 		return journalEnd(err)
 	}
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
+	rn.messages = append(rn.messages, update.message(sent, prompt.Images))
 	rn.resendBlocks, rn.resendNotes = false, false
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
@@ -569,12 +572,13 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
-			System:          domain.SystemFor(rn.cfg.System, rn.mode()),
-			Tools:           rn.offered,
+			System:          rn.cfg.System,
+			Tools:           rn.tools,
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
-			Web:             rn.cfg.Web,
+			Web:             rn.cfg.WebDeclared,
+			DropThinking:    rn.dropThinking,
 			Trace:           rn.scope(),
 		}
 		purpose := "turn"
@@ -600,6 +604,13 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
 			return conversation.Response{}, cancelledEnd(), false
+		}
+		dropped, failed := rn.dropRefusedThinking(err)
+		if failed != nil {
+			return conversation.Response{}, outputError(failed), false
+		}
+		if dropped {
+			continue
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
@@ -633,7 +644,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
-	case req.Web && perr.CustomEndpoint && perr.Status == badRequest:
+	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}

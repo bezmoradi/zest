@@ -14,6 +14,7 @@ type wireHeader struct {
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
+	WebAccess     *bool      `json:"web_access,omitzero"`
 	ForkedFrom    string     `json:"forked_from,omitzero"`
 	ForkedAtSeq   int64      `json:"forked_at_seq,omitzero"`
 }
@@ -80,6 +81,10 @@ type wireEntry struct {
 	Model       string         `json:"model,omitzero"`
 	ReadOnly    *bool          `json:"read_only,omitzero"`
 	Builder     *bool          `json:"builder,omitzero"`
+	Mode        string         `json:"mode,omitzero"`
+	WebAccess   *bool          `json:"web_access,omitzero"`
+	System      string         `json:"system,omitzero"`
+	Tools       []wireTool     `json:"tools,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
 	Extension   *wireExtension `json:"extension,omitzero"`
 	Door        *wireDoor      `json:"door,omitzero"`

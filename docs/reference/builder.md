@@ -13,7 +13,7 @@ Builder mode is off by default. Turn it on with the Builder row in `/settings`, 
 | Instruction files and skills | as without builder mode | the same `AGENTS.md` or `CLAUDE.md` files and skills list, in its first message and again after each compaction |
 | Notes | the session notes | its own notes, kept apart from the session notes |
 
-With builder mode on, a call the main conversation makes to any other tool is refused as an unknown tool and nothing runs, even under `--autopilot`. With builder mode off, `build` and `build_diff` aren't offered and Zest works as it does without it. Under `--read-only` neither `build` nor `build_diff` is offered, since nothing may change.
+With builder mode on, a call the main conversation makes to any other tool is refused by Zest and nothing runs, even under `--autopilot`. With builder mode off, a call to `build` or `build_diff` is refused the same way and Zest works as it does without it. Under `--read-only` both are refused, since nothing may change. The model's tool list holds every tool in every mode and never changes in a session; a block at the start of a message tells the model which mode is on ([why](../development.md#why-a-conversation-only-grows)).
 
 ## build
 

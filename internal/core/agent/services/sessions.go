@@ -118,6 +118,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
+		Web:   conversation.SwitchWeb(settings.Web),
 	}
 	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
@@ -155,6 +156,11 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	instructions := s.deps.Instructions.Load(ctx, sess.Header.Root)
 	for _, notice := range instructions.Notices {
 		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess, settings.Web), true) {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: domain.WebStaysOffNotice}); err != nil {
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
@@ -205,6 +211,9 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
+		WebDeclared:           webAtStart(sess, settings.Web),
+		Told:                  modeNamed(sess.State.Mode),
+		DropThinking:          sess.State.DropThinking,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
@@ -240,6 +249,18 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	})
 	runner.warmSnapshots(ctx)
 	return runner, nil
+}
+
+func webAtStart(sess Session, setting bool) bool {
+	declared := setting
+	if sess.Header.Web != conversation.WebUnchanged {
+		declared = sess.Header.Web == conversation.WebTurnedOn
+	}
+	return conversation.WebAtStart(sess.State.History, declared)
+}
+
+func liveHistory(state session.Resumed) []conversation.Message {
+	return state.History[min(state.ContextFrom, len(state.History)):]
 }
 
 func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {

@@ -41,6 +41,10 @@ type Resumed struct {
 	BuilderUndo                  string
 	Policy                       *Policy
 	Undone                       bool
+	Mode                         string
+	DropThinking                 bool
+	System                       string
+	Tools                        []conversation.ToolSpec
 }
 
 const contextLimitReason = "context_limit"
@@ -176,7 +180,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				}
 				r.Typed[len(r.History)] = e.Typed
 			}
-			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
+			sent := conversation.UserMessage(e.Text, e.Images)
+			sent.Web = e.Web
+			r.History = append(r.History, sent)
+			if e.Mode != "" {
+				r.Mode = e.Mode
+			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
 			r.LastEnd = ""
@@ -188,6 +197,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
 				r.ContextFrom, r.Context = len(r.History), 0
+				r.Mode, r.DropThinking = "", false
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
 				r.NoUserMessageSinceCompaction = true
@@ -213,10 +223,15 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {
 				r.NoUserMessageSinceCompaction = true
+				r.Mode, r.DropThinking = "", false
 			}
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}
+		case RecordBuilderStarted:
+			r.System, r.Tools = e.System, e.Tools
+		case RecordThinkingDropped:
+			r.DropThinking = true
 		case RecordUsage:
 			r.Usage = r.Usage.Add(e.Usage)
 		case RecordReview:

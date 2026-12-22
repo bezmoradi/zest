@@ -1,6 +1,6 @@
 scenarios:
   - id: ro-01-print-offers-only-read-tools
-    name: under --print --read-only the first request offers only the tools that can't change anything, the MCP toolbox among them, and its system prompt says the session is read-only; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused as unknown tools even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
+    name: under --print --read-only the first request lists every tool, and its message says the session is read-only and names the tools that can't change anything, the MCP toolbox among them; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused by Zest even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
     steps:
       - id: state
         do: zest.run
@@ -51,20 +51,20 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[0].body.tools[1].name": search
-            "$.entries[0].body.tools[2].name": toolbox
-            "$.entries[0].body.tools[3].name": explore
-            "$.entries[0].body.tools[4].name": shell_output
-            "$.entries[0].body.tools[5].name": shell_watch
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
-            "$.entries[1].body.messages[2].content[1].content": 'unknown tool "edit", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
-            "$.entries[1].body.messages[2].content[2].content": 'unknown tool "make_file", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[5].name": toolbox
+            "$.entries[0].body.tools[6].name": explore
+            "$.entries[0].body.tools[7].name": shell_output
+            "$.entries[0].body.tools[9].name": shell_watch
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch"
+            "$.entries[1].body.messages[2].content[1].content": "edit can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch"
+            "$.entries[1].body.messages[2].content[2].content": "make_file can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch"
             "$.entries[1].body.messages[2].content[3].content": 'unknown tool "fake__echo", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
-            "$.entries[1].body.messages[2].content[4].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch'
-          length: { "$.entries[0].body.tools": 8 }
+            "$.entries[1].body.messages[2].content[4].content": "shell_stop can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, toolbox, explore, shell_output, shell_watch"
+          length: { "$.entries[0].body.tools": 15 }
           contains:
-            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+            "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
             "$.entries[1].body.messages[2].content[5].content": "ro01-${run.id}-missing.txt"
       - id: bash-not-run
         do: files.read
@@ -103,7 +103,7 @@ scenarios:
           excludes: { $.text: ['"type":"hook_run"', '"type":"hook_started"', '"source":"autopilot"'] }
 
   - id: ro-02-resume-keeps-the-mode
-    name: a session started with --read-only and continued without the flag stays read-only, so the continued request still offers only the read tools; JSON Lines output reports read_only in its session record
+    name: a session started with --read-only and continued without the flag stays read-only, so the continued request still tells the model it may use only the read tools; JSON Lines output reports read_only in its session record
     steps:
       - id: state
         do: zest.run
@@ -144,9 +144,9 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.tools[0].name": read
-          length: { "$.entries[0].body.tools": 7, "$.entries[1].body.tools": 7 }
-          contains: { "$.entries[1].body.system[0].text": "This session is in read-only mode" }
+            "$.entries[1].body.tools[2].name": read
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13 }
+          contains: { "$.entries[1].body.messages[0].content[0].text": "This session is in read-only mode" }
       - id: plain
         do: zest.run
         with: { command: jsonl-home, args: ["Normal for ${run.id}"], env: { ZEST_HOME: "${state}/ro02b-${run.id}" } }
@@ -167,7 +167,7 @@ scenarios:
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
 
   - id: ro-03-acp-read-only
-    name: zest acp --read-only offers only the read tools, reports read-only as a config option that the editor can't switch, and refuses a hostile bash call as an unknown tool without asking for permission or running it
+    name: zest acp --read-only tells the model it may use only the read tools, reports read-only as a config option that the editor can't switch, and refuses a hostile bash call without asking for permission or running it
     steps:
       - id: state
         do: zest.run
@@ -231,16 +231,16 @@ scenarios:
         expect:
           equal:
             $.count: 2
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
-          length: { "$.entries[0].body.tools": 7 }
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, explore, shell_output, shell_watch"
+          length: { "$.entries[0].body.tools": 13 }
       - id: bash-not-run
         do: files.read
         with: { root: project, path: "ro03-${run.id}/ro03-${run.id}-bash" }
         expect: { equal: { $.exists: false } }
 
   - id: ro-04-ui-switch
-    name: in the terminal UI /read-only on switches at once, the status line shows read-only with autopilot's label muted, /status and /settings show it, the next request offers only the read tools and tells the model it changed, and the journal records the switch; /read-only off asks first, n keeps it on, and y turns it off so the next request offers bash again and is told so
+    name: in the terminal UI /read-only on switches at once, the status line shows read-only with autopilot's label muted, /status and /settings show it, the next request tells the model it may use only the read tools and tells the model it changed, and the journal records the switch; /read-only off asks first, n keeps it on, and y turns it off so the next request offers bash again and is told so
     steps:
       - id: state
         do: zest.run
@@ -452,16 +452,15 @@ scenarios:
             $.count: 3
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
-            "$.entries[1].body.tools[0].name": read
+            "$.entries[1].body.tools[2].name": read
             "$.entries[2].body.tools[0].name": bash
-          length: { "$.entries[1].body.tools": 7 }
+          length: { "$.entries[1].body.tools": 13 }
           contains:
             "$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "turned read-only mode on", "read, search, explore, shell_output", "Second for ${run.id}"]
-            "$.entries[1].body.system[0].text": "This session is in read-only mode"
             "$.entries[2].body.messages[4].content[0].text": ["<read-only-mode>", "turned read-only mode off", "bash, edit", "Third for ${run.id}"]
           excludes:
-            "$.entries[0].body.system[0].text": "read-only"
-            "$.entries[2].body.system[0].text": "read-only"
+            "$.entries[0].body.system[0].text": "This session is in read-only mode"
+            "$.entries[2].body.system[0].text": "This session is in read-only mode"
       - id: journal-file
         do: files.tree
         with: { root: state, path: "keys/ro04-${run.id}/sessions", depth: 1 }
@@ -580,7 +579,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.tools[0].name": bash }
 
   - id: ro-06-ui-background-command
-    name: switching read-only on while a background command runs says how many still run; the command keeps running, the model can still read its output with shell_output but its shell_stop is refused as an unknown tool
+    name: switching read-only on while a background command runs says how many still run; the command keeps running, the model can still read its output with shell_output but its shell_stop is refused by Zest
     steps:
       - id: answer
         do: anthropic.respond
@@ -673,8 +672,8 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[3].body.messages[6].content[1].content": 'unknown tool "shell_stop", so nothing ran; the tools are read, search, explore, shell_output, shell_watch'
-          length: { "$.entries[2].body.tools": 7 }
+            "$.entries[3].body.messages[6].content[1].content": "shell_stop can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, explore, shell_output, shell_watch"
+          length: { "$.entries[2].body.tools": 13 }
           matches:
             "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\n.*'
       - id: shells
@@ -757,7 +756,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: ro-08-review-without-commands
-    name: in read-only mode /review's reviewers get no bash and run no hook, so a reviewer's command is refused as an unknown tool without asking, and the review still finishes
+    name: in read-only mode /review's reviewers get no bash and run no hook, so a reviewer's command is refused by Zest without asking, and the review still finishes
     steps:
       - id: config
         do: zest.run
@@ -860,7 +859,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/ro08-${run.id}/reviews/${review}" }
         expect:
-          contains: { $.text: 'unknown tool "bash", so nothing ran' }
+          contains: { $.text: 'bash can''t be used now: read-only mode is on and doesn''t allow it, so nothing ran' }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial_read_only } }
@@ -1011,10 +1010,10 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[2].body.tools[4].name": shell_watch
+            "$.entries[2].body.tools[7].name": shell_watch
             "$.entries[3].body.messages[6].content[0].content": "Watching bg1. You can end your turn: when it ends, Zest tells you how, and starts a new turn for it if you are idle."
             "$.entries[3].body.messages[6].content[1].content": "Stopped watching bg1. It keeps running until it ends, you stop it with shell_stop, or the session ends."
-          length: { "$.entries[2].body.tools": 7 }
+          length: { "$.entries[2].body.tools": 13 }
 
   - id: ro-45-acp-off-names-autopilot
     name: "over ACP with autopilot on, the read-only option's off value says commands and edits run as the approval rules and autopilot allow, not under the approval rules alone"

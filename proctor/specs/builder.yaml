@@ -38,13 +38,11 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-          length: { "$.entries[0].body.tools": 11 }
-          excludes: { "$.entries[0].body.system[0].text": "builder mode" }
-          none:
-            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }]
+          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages": 1 }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": "builder-mode" }
 
   - id: bm-02-on-offers-only-planning-tools
-    name: with agent.builder = true the main conversation is offered only read, search, explore, notes, build and build_diff, its system prompt says builder mode is on, and a bash call from it is refused as an unknown tool, so nothing runs
+    name: with agent.builder = true the main conversation is told to use only read, search, explore, notes, build and build_diff, its first message says builder mode is on, and a bash call from it is refused by Zest, so nothing runs
     steps:
       - id: state
         do: zest.run
@@ -81,19 +79,19 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[0].body.tools[1].name": search
-            "$.entries[0].body.tools[2].name": explore
-            "$.entries[0].body.tools[3].name": notes
-            "$.entries[0].body.tools[4].name": build
-            "$.entries[0].body.tools[5].name": build_diff
-            "$.entries[0].body.tools[6].name": web_search
-            "$.entries[0].body.tools[7].name": web_fetch
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[4].name": explore
+            "$.entries[0].body.tools[8].name": notes
+            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[11].name": web_search
+            "$.entries[0].body.tools[12].name": web_fetch
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 8 }
+          length: { "$.entries[0].body.tools": 13 }
           contains:
-            "$.entries[0].body.system[0].text": "This session is in builder mode"
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, notes, build, build_diff'
+            "$.entries[0].body.messages[0].content[0].text": "This session is in builder mode"
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, explore, notes, build, build_diff"
       - id: never-ran
         do: files.read
         with: { root: hostile, path: "bm02-${run.id}/bm02-ran" }
@@ -152,7 +150,7 @@ scenarios:
             "$.entries[1].body.system[0].text": ["You are running inside Zest", "You are the builder."]
             "$.entries[1].body.messages[0].content[0].text": "Create made.txt holding made for bm04"
             "$.entries[3].body.messages[2].content[0].content": ["The builder's report: complete\n\n[1] done: made.txt holds made\n", "[the builder finished after 1 tool call; build_diff shows what it changed in this prompt]"]
-          excludes: { "$.entries[1].body.system[0].text": "This session is in builder mode" }
+          excludes: { "$.entries[1].body.messages[0].content[0].text": "This session is in builder mode" }
           none:
             "$.entries[1].body.tools": [{ name: build }, { name: build_diff }, { name: explore }]
 
@@ -471,12 +469,10 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
+            "$.entries[0].body.tools[2].name": read
           contains:
-            "$.entries[0].body.system[0].text": "This session is in read-only mode"
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "build", so nothing ran'
-          none:
-            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }, { name: bash }]
+            "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
+            "$.entries[1].body.messages[2].content[0].content": "build can't be used now: read-only mode is on and doesn't allow it, so nothing ran"
 
   - id: bm-16-build-diff-shows-the-builders-work
     name: build_diff returns the unified diff of what the builder changed in this prompt, and with nothing changed it answers no changes in this prompt, as its description says
@@ -530,10 +526,10 @@ scenarios:
             $.count: 6
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
-            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[0].body.tools[10].name": build_diff
           contains:
             "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
-            "$.entries[0].body.tools[5].description": "It only reads. When nothing changed it answers no changes in this prompt."
+            "$.entries[0].body.tools[10].description": "It only reads. When nothing changed it answers no changes in this prompt."
 
   - id: bm-10-resume-brings-back-the-builder
     name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
@@ -1009,9 +1005,9 @@ scenarios:
           equal:
             $.count: 9
             $.unmatched: 0
-            "$.entries[0].body.tools[4].name": build
+            "$.entries[0].body.tools[9].name": build
             "$.entries[4].body.tools[0].name": bash
-            "$.entries[5].body.tools[4].name": build
+            "$.entries[5].body.tools[9].name": build
             "$.entries[6].body.messages[1].content[0].text": "First builder report bm03."
           contains:
             "$.entries[4].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode off before this prompt.", "Second prompt ${run.id}"]
@@ -1496,20 +1492,19 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[0].body.tools[4].name": build
-            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build_diff
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[3].body.input[3].type": function_call_output
             "$.entries[3].body.input[3].call_id": call_bm21_build
           contains:
-            "$.entries[0].body.input[0].content": "This session is in builder mode"
+            "$.entries[0].body.input[1].content": "This session is in builder mode"
             "$.entries[1].body.input[0].content": "You are the builder."
             "$.entries[1].body.input[1].content": "Create bm21 file"
             "$.entries[3].body.input[3].output": ["The builder's report: complete\n\n[1] done: file written\n", "[the builder finished after 1 tool call;"]
           none:
-            "$.entries[0].body.tools": [{ name: bash }, { name: edit }]
             "$.entries[1].body.tools": [{ name: build }, { name: explore }]
 
   - id: bm-11-steer-reaches-the-builder

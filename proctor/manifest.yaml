@@ -233,3 +233,5 @@ specifications:
     path: specs/builder.yaml
   - id: narrow-screen
     path: specs/narrow-screen.yaml
+  - id: append-only
+    path: specs/append-only.yaml

@@ -16,6 +16,7 @@ import (
 const (
 	maxErrorBody  = 64 << 10
 	promptTooLong = "prompt is too long"
+	thinkingBound = "the block is bound to a different conversation"
 )
 
 type apiErrorBody struct {
@@ -116,6 +117,9 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, key apiKey
 	}
 	if status == http.StatusBadRequest && strings.HasPrefix(strings.ToLower(body.Error.Message), promptTooLong) {
 		pe.Kind = domain.ErrorContextOverflow
+	}
+	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), thinkingBound) {
+		pe.Kind = domain.ErrorThinkingRefused
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

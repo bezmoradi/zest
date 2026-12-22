@@ -40,7 +40,6 @@ func (r *Runner) SetBuilder(_ context.Context, on bool) error {
 		return nil
 	}
 	r.builderOn = on
-	r.builderSaid = len(r.messages) == 0 || on == r.recordedBuilder
 	return nil
 }
 
@@ -57,19 +56,8 @@ func (r *Runner) recordPendingBuilder() error {
 	return nil
 }
 
-func (rn *run) takeBuilderNotice() string {
-	if rn.builderSaid {
-		return ""
-	}
-	rn.builderSaid = true
-	if len(rn.messages) == 0 && !rn.builderRun {
-		return ""
-	}
-	return domain.BuilderSwitched(rn.builderRun, rn.offered)
-}
-
 func (rn *run) build(ctx context.Context, callID string, a permission.Action) domain.BuildResult {
-	b, start, err := rn.builderFor(a.Fresh)
+	b, start, err := rn.builderFor(callID, a.Fresh)
 	if err != nil {
 		return domain.BuildResult{End: domain.RunEnd{Reason: domain.EndError, Message: err.Error()}}
 	}
@@ -169,7 +157,7 @@ const (
 	startRestarted
 )
 
-func (rn *run) builderFor(restart bool) (*builder, builderStart, error) {
+func (rn *run) builderFor(callID string, restart bool) (*builder, builderStart, error) {
 	r := rn.Runner
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -189,12 +177,16 @@ func (rn *run) builderFor(restart bool) (*builder, builderStart, error) {
 	if restart {
 		resumed = nil
 	}
-	r.builder = rn.newBuilder(resumed)
+	b, err := rn.newBuilder(callID, resumed)
+	if err != nil {
+		return nil, startNew, err
+	}
+	r.builder = b
 	r.builderResume, r.builderFresh = nil, false
 	return r.builder, start, nil
 }
 
-func (rn *run) newBuilder(resumed *session.Resumed) *builder {
+func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, error) {
 	sink := &builderSink{outer: rn.deps.Sink}
 	b := &builder{sink: sink}
 	deps := Deps{
@@ -244,10 +236,19 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		cfg.LastEnd = resumed.LastEnd
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
+		cfg.DropThinking = resumed.DropThinking
+		if resumed.System != "" {
+			cfg.System, cfg.Tools = resumed.System, resumed.Tools
+		}
+	} else if b.journal != nil {
+		b.journal.parent = callID
+		if err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {
+			return nil, rn.unsaved(err)
+		}
 	}
 	b.runner = NewRunner(deps, cfg)
 	b.runner.parent = rn.Runner
-	return b
+	return b, nil
 }
 
 func (b *builder) start(callID string, rn *run, h *handoff) {

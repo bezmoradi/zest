@@ -59,7 +59,11 @@ func (rn *run) helper(h helperRun) *Runner {
 		NoFilters:             !h.filters,
 		ChangesClosed:         true,
 	}
-	cfg.LeftReadOnly = rn.readOnlyRun
+	if rn.readOnlyRun {
+		cfg.LeftReadOnly, cfg.Told = true, domain.ToolMode{ReadOnly: true}
+		cfg.Tools = domain.AllowedTools(h.tools.Specs(), cfg.Told, specOf(h.tools))
+		cfg.System += "\n\n" + domain.ReadOnlyFromStart(cfg.Tools)
+	}
 	if h.toolRecords && rn.deps.Journal != nil {
 		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
 	}

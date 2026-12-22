@@ -10,9 +10,11 @@ import (
 func (rn *run) startAt(m conversation.Message) {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
+	rn.cfg.WebDeclared = conversation.WebAtStart(rn.messages, rn.cfg.WebDeclared)
 	rn.messages = []conversation.Message{m}
 	rn.measuredLen = 1
 	rn.compacted = true
+	rn.told, rn.dropThinking = domain.ToolMode{}, false
 }
 
 func (rn *run) measure(u conversation.Usage, kept bool) {
@@ -28,16 +30,16 @@ func (rn *run) warnOverhead() error {
 	}
 	rn.overheadChecked = true
 	trigger := rn.deps.Provider.CompactionTrigger(rn.cfg.Model)
-	overhead := rn.overheadTokens(rn.mode(), rn.offered)
+	overhead := rn.overheadTokens()
 	if trigger == 0 || overhead*2 < trigger {
 		return nil
 	}
 	return rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.OverheadNotice(overhead, trigger)})
 }
 
-func (r *Runner) overheadTokens(mode domain.ToolMode, offered []conversation.ToolSpec) int64 {
-	texts := []string{domain.SystemFor(r.cfg.System, mode), r.instructionsText(), r.cfg.Skills}
-	for _, t := range offered {
+func (r *Runner) overheadTokens() int64 {
+	texts := []string{r.cfg.System, r.instructionsText(), r.cfg.Skills}
+	for _, t := range r.tools {
 		texts = append(texts, t.Name, t.Description, string(t.InputSchema))
 	}
 	return domain.EstimateTextTokens(texts...)
@@ -46,9 +48,7 @@ func (r *Runner) overheadTokens(mode domain.ToolMode, offered []conversation.Too
 func (r *Runner) CanSend(prompt domain.Prompt) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	mode := r.toolMode()
-	overhead := r.overheadTokens(mode, r.offeredTools(slices.Clone(r.tools), mode))
-	return domain.CheckPromptSize(prompt, overhead, r.deps.Provider.ContextWindow(r.cfg.Model), r.cfg.Model)
+	return domain.CheckPromptSize(prompt, r.overheadTokens(), r.deps.Provider.ContextWindow(r.cfg.Model), r.cfg.Model)
 }
 
 func (rn *run) nextRequestSize() (int64, int64) {
@@ -75,8 +75,8 @@ func (r *Runner) Context() (domain.ContextSnapshot, error) {
 	snap := domain.ContextSnapshot{
 		ContextFill:      r.fill(),
 		Model:            r.cfg.Model,
-		System:           domain.SystemFor(r.cfg.System, r.toolMode()),
-		Tools:            r.offeredTools(slices.Clone(r.tools), r.toolMode()),
+		System:           r.cfg.System,
+		Tools:            slices.Clone(r.tools),
 		Messages:         slices.Clone(r.messages),
 		Compacted:        r.compacted,
 		InstructionFiles: r.instructionFiles(),

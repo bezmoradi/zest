@@ -68,6 +68,8 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordSnapshotAfter:   true,
 	domain.RecordExtensionRun:    true,
 	domain.RecordExtensionIO:     true,
+	domain.RecordBuilderStarted:  true,
+	domain.RecordThinkingDropped: true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -223,17 +225,58 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		ShellRunner:   runner,
 		ZestVersion:   h.ZestVersion,
 		System:        h.System,
+		WebAccess:     encodeWebAccess(h.Web),
 		Tools:         []wireTool{},
 		ForkedFrom:    h.ForkedFrom,
 		ForkedAtSeq:   h.ForkedAtSeq,
 	}
-	for _, t := range h.Tools {
+	tools, err := encodeTools(h.Tools)
+	if err != nil {
+		return nil, err
+	}
+	w.Tools = append(w.Tools, tools...)
+	return encodeLine(w)
+}
+
+func encodeWebAccess(s conversation.WebSwitch) *bool {
+	if s == conversation.WebUnchanged {
+		return nil
+	}
+	on := s == conversation.WebTurnedOn
+	return &on
+}
+
+func decodeWebAccess(on *bool) conversation.WebSwitch {
+	if on == nil {
+		return conversation.WebUnchanged
+	}
+	return conversation.SwitchWeb(*on)
+}
+
+func encodeTools(specs []conversation.ToolSpec) ([]wireTool, error) {
+	tools := make([]wireTool, 0, len(specs))
+	for _, t := range specs {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
 		}
-		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
+		tools = append(tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
 	}
-	return encodeLine(w)
+	return tools, nil
+}
+
+func decodeTools(wire []wireTool) ([]conversation.ToolSpec, error) {
+	var specs []conversation.ToolSpec
+	for _, t := range wire {
+		native, ok := nativeByName[t.Native]
+		if t.Native != "" && !ok {
+			return nil, fmt.Errorf("tool %q has an unknown native hint %q", t.Name, t.Native)
+		}
+		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
+			return nil, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
+		}
+		specs = append(specs, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+	}
+	return specs, nil
 }
 
 func newerRoot(line []byte, err error) string {
@@ -296,21 +339,15 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ShellRunner:   runner,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
+		Web:           decodeWebAccess(w.WebAccess),
 		ForkedFrom:    w.ForkedFrom,
 		ForkedAtSeq:   w.ForkedAtSeq,
 	}
 	if (w.ForkedFrom == "") != (w.ForkedAtSeq == 0) || (w.ForkedFrom != "" && !domain.ValidSessionID(w.ForkedFrom)) || w.ForkedAtSeq < 0 {
 		return domain.Header{}, errors.New("the header has forked_from without forked_at_seq, or the other way round")
 	}
-	for _, t := range w.Tools {
-		native, ok := nativeByName[t.Native]
-		if t.Native != "" && !ok {
-			return domain.Header{}, fmt.Errorf("tool %q has an unknown native hint %q", t.Name, t.Native)
-		}
-		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
-			return domain.Header{}, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
-		}
-		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+	if h.Tools, err = decodeTools(w.Tools); err != nil {
+		return domain.Header{}, err
 	}
 	return h, nil
 }
@@ -324,7 +361,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text, w.Typed, w.Note = &text, e.Typed, e.Note
+		w.Text, w.Typed, w.Note, w.Mode = &text, e.Typed, e.Note, e.Mode
+		w.WebAccess = encodeWebAccess(e.Web)
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
 			return nil, err
@@ -375,6 +413,13 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordBuilderChanged:
 		on := e.Builder
 		w.Builder = &on
+	case domain.RecordBuilderStarted:
+		tools, err := encodeTools(e.Tools)
+		if err != nil {
+			return nil, err
+		}
+		w.System, w.Tools = e.System, tools
+	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
 		if err != nil {
@@ -825,7 +870,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		e.Text, e.Typed, e.Note = *w.Text, w.Typed, w.Note
+		if w.Mode != "" && !domain.ValidMode(w.Mode) {
+			return domain.Entry{}, fmt.Errorf("a user_message record with an unknown mode %q", w.Mode)
+		}
+		e.Text, e.Typed, e.Note, e.Mode = *w.Text, w.Typed, w.Note, w.Mode
+		e.Web = decodeWebAccess(w.WebAccess)
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
 			return domain.Entry{}, err
@@ -906,6 +955,16 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a builder_changed record without builder")
 		}
 		e.Builder = *w.Builder
+	case domain.RecordBuilderStarted:
+		if w.System == "" || len(w.Tools) == 0 {
+			return domain.Entry{}, errors.New("a builder_started record without its system prompt or tools")
+		}
+		tools, err := decodeTools(w.Tools)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.System, e.Tools = w.System, tools
+	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {

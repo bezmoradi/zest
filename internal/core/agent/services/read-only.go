@@ -32,7 +32,6 @@ func (r *Runner) SetReadOnly(_ context.Context, on bool) error {
 		}
 	}
 	r.readOnly = on
-	r.readOnlySaid = len(r.messages) == 0
 	return nil
 }
 
@@ -53,30 +52,20 @@ func (r *Runner) recordReadOnly(on bool) error {
 	return nil
 }
 
-func (rn *run) takeReadOnlyNotice() string {
-	if rn.readOnlySaid {
-		return ""
-	}
-	rn.readOnlySaid = true
-	return domain.ReadOnlySwitched(rn.readOnlyRun, rn.offered)
+func (r *Runner) allowedTools(specs []conversation.ToolSpec, mode domain.ToolMode) []conversation.ToolSpec {
+	return domain.AllowedTools(specs, mode, specOf(r.deps.Tools))
 }
 
-func (r *Runner) offeredTools(specs []conversation.ToolSpec, mode domain.ToolMode) []conversation.ToolSpec {
-	return domain.OfferedTools(specs, mode, r.liveSpec)
-}
-
-func (r *Runner) liveSpec(name string) (conversation.ToolSpec, bool) {
-	tool, ok := r.deps.Tools.Lookup(name)
-	if !ok {
-		return conversation.ToolSpec{}, false
+func specOf(tools ports.ToolRegistry) func(name string) (conversation.ToolSpec, bool) {
+	return func(name string) (conversation.ToolSpec, bool) {
+		tool, ok := tools.Lookup(name)
+		if !ok {
+			return conversation.ToolSpec{}, false
+		}
+		return tool.Spec(), true
 	}
-	return tool.Spec(), true
 }
 
 func (rn *run) mode() domain.ToolMode {
 	return domain.ToolMode{ReadOnly: rn.readOnlyRun, Builder: rn.builderRun}
-}
-
-func (r *Runner) toolMode() domain.ToolMode {
-	return domain.ToolMode{ReadOnly: r.readOnly, Builder: r.builderOn}
 }

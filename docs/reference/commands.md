@@ -383,10 +383,10 @@ The list guards against everyday mistakes, not against a model trying to get aro
 
 ### Read-only mode
 
-Read-only mode is for investigating or planning without changing anything. It isn't an instruction to the model: the tools that could change something aren't offered at all, and a call to one is refused as an unknown tool and nothing runs, whatever the model, a project file or a tool's output says, also under autopilot or with an allowlist entry that would match.
+Read-only mode is for investigating or planning without changing anything. It isn't an instruction to the model: Zest itself refuses a call to any tool that could change something, though the model's tool list still shows it, and nothing runs, whatever the model, a project file or a tool's output says, also under autopilot or with an allowlist entry that would match.
 
-- Offered: `read`, `search`, `explore`, `web_search` and `web_fetch` while [web search](web.md) is on, `skill` (it only loads instructions), `shell_output` and `shell_watch`, which read the output of a [background command](background-shells.md) started before read-only mode was turned on and watch it, and, in a session with MCP tools, the [toolbox](mcp.md) for its `list`, `search` and `open`; its `call` is refused, naming the tool, and nothing runs.
-- Not offered: `bash`, `shell_stop`, `edit` and [command tools](command-tools.md), and no [MCP](mcp.md) tool runs. Every command stays out, read-only-looking ones such as `git log` or a test run included, since a command can always change something.
+- Allowed: `read`, `search`, `explore`, `web_search` and `web_fetch` while [web search](web.md) is on, `skill` (it only loads instructions), `shell_output` and `shell_watch`, which read the output of a [background command](background-shells.md) started before read-only mode was turned on and watch it, and, in a session with MCP tools, the [toolbox](mcp.md) for its `list`, `search` and `open`; its `call` is refused, naming the tool, and nothing runs.
+- Refused: `bash`, `shell_stop`, `edit` and [command tools](command-tools.md), and no [MCP](mcp.md) tool runs. Every command stays out, read-only-looking ones such as `git log` or a test run included, since a command can always change something.
 - No [hook](hooks.md) runs, `before_tool`, `after_tool` and `turn_end` alike, since a hook runs a command.
 - [`/review`](review.md)'s reviewers and adjudicators, and the explore helper, get the same limits: no `bash` and no hooks.
 
@@ -394,7 +394,7 @@ Read-only mode is for investigating or planning without changing anything. It is
 
 Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, and the start notice says so (`--autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.`) instead of claiming commands and edits run without asking. A session that starts read-only says why, on stderr with `--print` and as a `notice` update right after `session/new` or `session/resume` in `zest acp`: `read-only mode is on, as --read-only says`, `as agent.read_only in the config file says` or `as the session was left`. While read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
 
-The system prompt says when the session is read-only, and the first prompt after a switch tells the model the mode changed and which tools it now has. The tool list changes with the mode, so the API's prompt cache starts over and that request costs more.
+The first message of a session that starts read-only, and the first prompt after a switch, tell the model the mode and which tools it may use; after a compaction the next message says it again. The system prompt and the tool list stay as they were, so the prompt cache holds ([why](../development.md#why-a-conversation-only-grows)).
 
 ## Exit codes
 

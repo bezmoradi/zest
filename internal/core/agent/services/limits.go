@@ -47,7 +47,6 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 		return nil, err
 	}
 	rn.readOnlyRun, rn.builderRun = r.readOnly, r.builderOn
-	rn.offered = r.offeredTools(r.tools, rn.mode())
 	r.activeRun = rn.id
 	return rn, nil
 }

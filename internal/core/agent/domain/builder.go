@@ -14,8 +14,8 @@ const (
 	BuildTool     = "build"
 	BuildDiffTool = "build_diff"
 
-	builderModePrompt = "\n\nThis session is in builder mode: you plan, talk with the user, read the code and review, and one builder makes every change. " +
-		"You have no tool that runs a command, edits a file, or calls a command tool or MCP tool. " +
+	builderModeRules = "you plan, talk with the user, read the code and review, and one builder makes every change. " +
+		"Zest refuses every call of yours that runs a command, edits a file, or calls a command tool or MCP tool, also when your tool list shows the tool. " +
 		"Hand each change, and each check such as a build or the tests, to the builder with build: write the handoff so it stands on its own, with the goal, the files that matter and the rules to follow, and split the work into numbered tasks, each with what shows it is done. " +
 		"The builder keeps its own conversation for the whole session, so a follow-up build can build on what it already did; set fresh when a new builder should start without it. " +
 		"Review its work with build_diff before you tell the user it is done, and send it back with build when something is wrong."
@@ -34,7 +34,7 @@ type ToolMode struct {
 	Builder  bool
 }
 
-func (m ToolMode) Offers(spec conversation.ToolSpec) bool {
+func (m ToolMode) Allows(spec conversation.ToolSpec) bool {
 	switch {
 	case m.ReadOnly:
 		return spec.ReadOnly && spec.Role != conversation.RoleOrchestrating
@@ -44,24 +44,21 @@ func (m ToolMode) Offers(spec conversation.ToolSpec) bool {
 	return spec.Role != conversation.RoleOrchestrating
 }
 
-func OfferedTools(all []conversation.ToolSpec, mode ToolMode, live func(name string) (conversation.ToolSpec, bool)) []conversation.ToolSpec {
+func AllowedTools(all []conversation.ToolSpec, mode ToolMode, live func(name string) (conversation.ToolSpec, bool)) []conversation.ToolSpec {
 	return slices.DeleteFunc(slices.Clone(all), func(s conversation.ToolSpec) bool {
 		spec, ok := live(s.Name)
 		if !ok {
 			spec = conversation.ToolSpec{Name: s.Name}
 		}
-		return !mode.Offers(spec)
+		return !mode.Allows(spec)
 	})
 }
 
-func SystemFor(system string, mode ToolMode) string {
-	switch {
-	case mode.ReadOnly:
-		return system + readOnlyPrompt
-	case mode.Builder:
-		return system + builderModePrompt
+func (m ToolMode) InForce() ToolMode {
+	if m.ReadOnly {
+		return ToolMode{ReadOnly: true}
 	}
-	return system
+	return m
 }
 
 func BuilderSystemPrompt(system string) string {
@@ -86,12 +83,15 @@ func BuilderHandoff(task string, tasks []permission.BuildTask) string {
 	return b.String()
 }
 
+func BuilderFromStart(tools []conversation.ToolSpec) string {
+	return "This session is in builder mode. Your tools are " + ToolNames(tools) + ": " + builderModeRules
+}
+
 func BuilderSwitched(on bool, tools []conversation.ToolSpec) string {
-	text := "The user turned builder mode off before this prompt. Your tools are now " + ToolNames(tools) + ": you make changes and run checks yourself again, and calls that need approval ask for it as usual."
 	if on {
-		text = "The user turned builder mode on before this prompt. Your tools are now " + ToolNames(tools) + ": hand every change and every check to the builder with build, and review its work with build_diff."
+		return "The user turned builder mode on before this prompt. Your tools are now " + ToolNames(tools) + ": " + builderModeRules
 	}
-	return "<builder-mode>\n" + text + "\n</builder-mode>"
+	return "The user turned builder mode off before this prompt. Your tools are now " + ToolNames(tools) + ": you make changes and run checks yourself again, and " + approvalRules
 }
 
 type BuildResult struct {

@@ -112,7 +112,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
-		if req.Web {
+		if req.WebNow() {
 			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
 		}
 		if req.NoToolUse || summarize {
