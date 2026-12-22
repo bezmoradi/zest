@@ -98,7 +98,7 @@ The model asked for an action.
 | `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
 | `action.operation`, `action.id` | string | for `shell`, `output`, `stop`, `watch` or `unwatch`, and the shell's ID, such as `bg1` |
 | `action.wait_seconds` | integer, optional | for a `shell` `output`, the seconds the model asked `shell_output` to wait, 1 to 60; absent when it didn't ask to wait and the read returns at once |
-| `action.helper` | string | for `explore`, the helper's ID, such as `explore-2` |
+| `action.helper` | string | for `explore`, the helper's ID, such as `explore-2`; left out for a question that never ran, since no helper was started for it |
 | `action.operation` | string | for `explore`, `follow_up` for a further question to an open helper or `close` for closing one; left out for a question that starts a new helper |
 | `action.question` | string | for `explore`, the question the model asked, left out for `close`; the helper's own calls get no records, and its answer is the `action_result` output |
 | `action.operation`, `action.query`, `action.server`, `action.name`, `action.page` | string, integer, optional | for `toolbox`, the lookup, `list`, `search` or `open`, and when given, the search's words, the server it is narrowed to, the tool opened and the page past the first |
