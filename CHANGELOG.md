@@ -4,7 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
-- `/extensions` shows a long list of doors from the top, says how many lines there are and offers the yes answer only once you scrolled to the end; before, in a short window the first doors were hidden without a sign. A list of entries that doesn't fit says how many are hidden, Space checks a box as Enter does, and an extension that couldn't start in this session says so instead of a plain `on`.
+- `/extensions` shows a long list of doors from the top, says how many lines there are and offers the yes answer only once you scrolled to the end, also after a resize; before, in a short window the first doors were hidden without a sign. A list of entries that doesn't fit says how many are hidden, Space checks a box as Enter does, and an extension that couldn't start in this session says so instead of a plain `on`.
 - `zest extension add` and `pin` wrap the doors between words, mark a new door before its words, and say that `state` is kept across sessions and projects. A refused `pin` names every `--grant` to leave out and the `--yes` to add in one message.
 - An extension's module that its group can write, or in a folder its group can write, is refused, since on a Mac every local user is in one group; `chmod g-w` fixes it.
 - A start that an extension stops says how to go on without it: `zest extension off <name>`, or `--clean` once. A module that prints a debug line, or that was built for a browser, is told what to do instead.

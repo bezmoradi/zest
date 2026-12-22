@@ -98,6 +98,7 @@ const (
 	keysExtensionChecks   = "↑↓ to move · Space or Enter to check · Esc to go back"
 	keysExtensionLead     = "↑↓ PgUp PgDn End to scroll · Esc to go back"
 	extensionLeadUnread   = "scroll to the end to say yes"
+	extensionLeadRead     = "PgUp PgDn to scroll"
 	extensionLeadShort    = "make the window taller to see all of it"
 	extensionDown         = "unavailable in this session"
 	keysExtensionList     = "↑↓ to move · Enter to choose · Esc to close"
@@ -129,13 +130,16 @@ type extensionFlow struct {
 	tools   []string
 	plan    ExtensionPlan
 	lead    []string
-	leadTop int
-	leadEnd bool
 	busy    bool
 	cancel  context.CancelFunc
 	listing int
 	counted bool
 	stop    context.CancelFunc
+
+	leadTop   int
+	leadSeen  int
+	leadWidth int
+	leadEnd   bool
 }
 
 type extensionDoneMsg struct {
@@ -384,7 +388,7 @@ func (m *model) extensionsKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) leadKey(stroke string) bool {
 	f := m.panel.ext
-	_, visible := m.leadWindow()
+	rows, visible := m.leadWindow()
 	switch stroke {
 	case "up", "down":
 		if f.leadEnd {
@@ -398,7 +402,10 @@ func (m *model) leadKey(stroke string) bool {
 	case "home":
 		f.leadTop = 0
 	case "end":
-		f.leadTop = len(m.leadRows())
+		f.leadTop = len(rows) - visible
+		if visible > 0 {
+			f.leadSeen = max(f.leadSeen, f.leadTop)
+		}
 	default:
 		return false
 	}
@@ -416,7 +423,7 @@ func (m *model) leadRows() []string {
 func (m *model) leadWindow() (rows []string, visible int) {
 	p := m.panel
 	rows = m.leadRows()
-	room := m.approvalRoom() - len(m.confirmTitle()) - linesIn(choiceRows(m.th, p.choices, p.pick, m.width))
+	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(panelListKeys))) - linesIn(choiceRows(m.th, p.choices, p.pick, m.width))
 	if p.ext.busy {
 		room -= len(wrapSpans([]span{{extensionWorking, m.th.muted}}, m.width))
 	}
@@ -424,26 +431,18 @@ func (m *model) leadWindow() (rows []string, visible int) {
 		room -= len(problemRows(m.th, p.problem, m.width))
 	}
 	if len(rows) > room {
-		room -= len(m.leadNote(len(rows), len(rows), len(rows)))
+		last := len(rows)
+		room -= max(len(m.leadNote(last, last, last, extensionLeadUnread)), len(m.leadNote(last, last, last, extensionLeadRead)))
 	}
 	return rows, min(max(room, 0), len(rows))
 }
 
-func (m *model) leadNote(first, last, total int) []string {
-	note := fmt.Sprintf("lines %d-%d of %d%s", first, last, total, separator)
-	if m.panel.ext.leadEnd {
-		note += "PgUp PgDn to scroll"
-	} else {
-		note += extensionLeadUnread
-	}
+func (m *model) leadNote(first, last, total int, hint string) []string {
+	note := fmt.Sprintf("lines %d-%d of %d%s%s", first, last, total, separator, hint)
 	return wrapSpans([]span{{note, m.th.muted}}, m.width)
 }
 
-func (m *model) confirmTitle() []string {
-	keys := panelListKeys
-	if !m.panel.ext.leadEnd {
-		keys = keysExtensionLead
-	}
+func (m *model) confirmTitle(keys string) []string {
 	return wrapSpans([]span{{m.panel.title, m.th.strong}, {separator + keys, m.th.muted}}, m.width)
 }
 
@@ -451,25 +450,28 @@ func (m *model) confirmLines() []string {
 	th := m.th
 	p := m.panel
 	f := p.ext
+	if f.leadWidth != m.width && !f.leadEnd {
+		f.leadTop, f.leadSeen = 0, 0
+	}
+	f.leadWidth = m.width
 	rows, visible := m.leadWindow()
 	f.leadTop = min(max(f.leadTop, 0), len(rows)-visible)
-	if !f.leadEnd && visible > 0 && f.leadTop+visible >= len(rows) {
-		f.leadEnd = true
-		rows, visible = m.leadWindow()
-		f.leadTop = len(rows) - visible
+	if f.leadTop <= f.leadSeen {
+		f.leadSeen = max(f.leadSeen, f.leadTop+visible)
+	}
+	f.leadEnd = f.leadEnd || visible > 0 && f.leadSeen >= len(rows)
+	keys, hint, choices := panelListKeys, extensionLeadRead, p.choices
+	if !f.leadEnd {
+		keys, hint, choices = keysExtensionLead, extensionLeadUnread, p.choices[:1]
 	}
 	lines := slices.Clone(rows[f.leadTop : f.leadTop+visible])
 	switch {
 	case visible == 0:
 		lines = append(lines, wrapSpans([]span{{extensionLeadShort, th.warning}}, m.width)...)
 	case visible < len(rows):
-		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows))...)
+		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows), hint)...)
 	}
-	lines = append(lines, m.confirmTitle()...)
-	choices := p.choices
-	if !f.leadEnd {
-		choices = choices[:1]
-	}
+	lines = append(lines, m.confirmTitle(keys)...)
 	for _, row := range choiceRows(th, choices, p.pick, m.width) {
 		lines = append(lines, row...)
 	}
@@ -668,7 +670,7 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 		return
 	}
 	p.ext.plan = plan
-	p.ext.leadTop, p.ext.leadEnd = 0, false
+	p.ext.leadTop, p.ext.leadSeen, p.ext.leadEnd = 0, 0, false
 	p.ext.lead = strings.Split(strings.TrimSuffix(m.reveal(plan.Prompt), "\n"), "\n")
 	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, plan.Question, false, 0, 0, ""
 	p.choices = []settingChoice{{value: extensionNo, cols: []string{"no, change nothing"}}, {value: extensionYes, cols: []string{plan.Yes}}}

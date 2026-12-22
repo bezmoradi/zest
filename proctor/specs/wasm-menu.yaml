@@ -1311,6 +1311,595 @@ scenarios:
         expect:
           contains: { $.text: "\"random\"" }
           excludes: { $.text: "0000000000000000000000000000000000000000000000000000000000000000" }
+  - id: ext-220-menu-doors-shown-before-yes-at-65
+    name: "at 65 columns, where the panel's title takes one row more once yes can be chosen, a window that grows a row at a time never offers yes with the first doors above the screen"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-220-${run.id}", "x", "wasm:words", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-220-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "65", "34", "ext-220-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: extensions
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: extensions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: menu
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add an extension\n"] }
+      - id: entry
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: entry-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Turn on\n"] }
+      - id: pin
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: doors
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-", "scroll to the end to say yes"] }
+          excludes: { $.stdout_text: ["yes, allow all of these"] }
+      - id: grow-35
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "35"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-35
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-36
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "36"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-36
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-37
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "37"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-37
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-38
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "38"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-38
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-39
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "39"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-39
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-40
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "40"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-40
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-41
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "41"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-41
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-42
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "42"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-42
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-43
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "43"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-43
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-44
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "44"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-44
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-45
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "65", "45"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-45
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "  yes, allow all of these\n"] }
+          excludes: { $.stdout_text: ["lines 1-"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-220-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"" }
+  - id: ext-221-menu-doors-shown-before-yes-at-66
+    name: "at 66 columns, where the panel's title takes one row more once yes can be chosen, a window that grows a row at a time never offers yes with the first doors above the screen"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-221-${run.id}", "x", "wasm:words", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-221-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "66", "34", "ext-221-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: extensions
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: extensions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: menu
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add an extension\n"] }
+      - id: entry
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: entry-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Turn on\n"] }
+      - id: pin
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: doors
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-", "scroll to the end to say yes"] }
+          excludes: { $.stdout_text: ["yes, allow all of these"] }
+      - id: grow-35
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "35"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-35
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-36
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "36"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-36
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-37
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "37"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-37
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-38
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "38"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-38
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-39
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "39"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-39
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-40
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "40"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-40
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-41
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "41"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-41
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-42
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "42"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-42
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-43
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "43"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-43
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-44
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "44"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-44
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: grow-45
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "66", "45"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: at-45
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "Allow all of these?"] }
+          excludes: { $.stdout_text: ["lines 2-", "lines 3-"] }
+      - id: whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "  yes, allow all of these\n"] }
+          excludes: { $.stdout_text: ["lines 1-"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-221-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"" }
+  - id: ext-222-menu-doors-start-over-after-resize
+    name: "doors scrolled part of the way in a narrow window start over from the heading once the window is wider, where they wrap onto fewer rows, and yes isn't offered until those were scrolled through"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-222-${run.id}", "x", "wasm:words", "0000000000000000000000000000000000000000000000000000000000000000", "grants = []\nenabled = false\noutput_filter = { tools = [\"bash\"] }"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ext-222-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"x\"\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "30", "24", "ext-222-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: extensions
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: extensions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: menu
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add an extension\n"] }
+      - id: entry
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: entry-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Turn on\n"] }
+      - id: pin
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: doors
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-"] }
+          excludes: { $.stdout_text: ["yes, allow all of these"] }
+      - id: scroll
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "PageDown", "PageDown", "PageDown"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: scrolled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["lines ", "to say yes"] }
+          excludes: { $.stdout_text: ["lines 1-", "yes, allow all of these"] }
+      - id: widen
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "100", "24"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: widened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["x has a new build:\n", "lines 1-", "scroll to the end to say yes\n", "› no, change nothing\n"] }
+          excludes: { $.stdout_text: ["yes, allow all of these"] }
+      - id: through
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "PageDown", "PageDown", "PageDown"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: offered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  (new) use real random numbers\n", "  yes, allow all of these\n"] }
+          excludes: { $.stdout_text: ["scroll to the end"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/ext-222-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"" }
   - id: ext-209-menu-marks-hidden-entries
     name: "at 60x16, the /extensions panel says how many entries are below the ones shown, and above them after moving to the last one"
     steps:
