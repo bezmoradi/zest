@@ -96,6 +96,68 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› /notes\n"] }
           excludes: { $.stdout_text: ["› /\n", "› /n\n", "› /no\n", "› /not\n", "› /note\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowli…\n"] }
+  - id: scr-100-clear-keeps-the-cursor-in-the-input
+    name: after /clear the cursor is in the input row, not on the rule below it, and stays there while you type and after a resize
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /clear] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,2\ncursor-row=› Ask Zest to do something\n.*\nscreen:\n\n─{80}\n› Ask Zest to do something\n─{80}\n[^\n]*\n\n*' }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "after clear"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› after clear\n" }
+      - id: resize
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "70", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: resized
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9]+,[0-9]+\ncursor-row=› after clear\n.*\n─{70}\n› after clear\n─{70}\n.*' }
+
   - id: scr-052-clear-leaves-no-copy
     name: after /clear, typing /he one key at a time and Esc leave no frame of the / list in the scrollback, which holds only the screen after the clear
     steps:

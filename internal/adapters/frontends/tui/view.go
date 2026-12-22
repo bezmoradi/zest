@@ -18,8 +18,11 @@ func (m *model) View() tea.View {
 		return *m.shownView
 	}
 	v := m.view()
-	if m.blankAbove {
-		v.Content = strings.TrimPrefix(v.Content, "\n")
+	if rest, blank := strings.CutPrefix(v.Content, "\n"); m.blankAbove && blank {
+		v.Content = rest
+		if v.Cursor != nil {
+			v.Cursor.Y--
+		}
 	}
 	v.Content = m.plain(v.Content)
 	m.shownView = &v
