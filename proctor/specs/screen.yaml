@@ -4181,6 +4181,55 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
 
+  - id: scr-116-backslash-enter-keeps-the-selection
+    name: "a backslash at the end of a selected line and Enter start a new line and keep the selected text, without the backslash"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: line
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "keep ${run.id}\\"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: select
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Left, Left, S-Right, S-Right] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: next
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", next] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two-rows
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› keep ${run.id}\n  next\n"] }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder by its path, from ~ when it is under the home folder, shortened to … and the last three folders when the path has more than four parts, the same inside a git project, a .git file included, as outside one
