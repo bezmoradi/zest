@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -29,16 +30,23 @@ type telemetryNotices struct {
 
 func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, sanitizer contracts.Sanitizer, logger contracts.Logger) (*telemetry, error) {
 	notices := &telemetryNotices{stderr: stderr, sanitizer: sanitizer, logger: logger}
-	exporter, err := otel.New(ctx, otel.Settings{
+	settings := otel.Settings{
 		Endpoint:       cfg.Telemetry.Endpoint,
 		Headers:        cfg.Telemetry.Headers,
 		IncludeContent: cfg.Telemetry.IncludeContent,
 		ServiceVersion: zestVersion,
 		Getenv:         os.Getenv,
 		OnFailure:      notices.failed,
-	})
+	}
+	exporter, err := otel.New(ctx, settings)
 	if err != nil || exporter == nil {
 		return nil, err
+	}
+	if name := settings.EndpointVariable(); name != "" && settings.Endpoint == "" {
+		text := fmt.Sprintf("%s in your environment has Zest send its traces and metrics to %s; OTEL_SDK_DISABLED=true turns that off", name, exporter.Destinations())
+		if err := printNotice(stderr, sanitizer.Sanitize(text)); err != nil {
+			return nil, err
+		}
 	}
 	return &telemetry{exporter: exporter, notices: notices}, nil
 }
