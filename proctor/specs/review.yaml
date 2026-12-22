@@ -6645,6 +6645,136 @@ scenarios:
           length: { "$.entries[0].body.messages": 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["1. High: Notes leak rv58", "</review-report>\n\nCome back rv58 ${run.id}"] }
 
+  - id: rv-59-prompt-typed-during-review
+    name: "a prompt typed while /review runs shows as queued, not as steering, and goes out once the review has ended"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv59-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv59-${run.id}", "base"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rv59-${run.id}", "main"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv59-${run.id}", "feature"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv59-${run.id}/notes.txt", "Plain notes rv59 ${run.id}.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv59-${run.id}/notes.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarials
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { delay: 6s, anthropic: { text: "Report rv59.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: securitys
+        with:
+          route: reviewer_security
+          answers:
+            - { anthropic: { text: "Report too rv59.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Queued answer rv59 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "120", "40", "rv59-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reviewing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/review of ", "adversarial"] }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Typed rv59 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  queued: Typed rv59 ${run.id}", "/review of "] }
+          excludes: { $.stdout_text: ["steering:"] }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Queued answer rv59 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+      - id: asked-adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+      - id: asked-security
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect:
+          equal: { $.count: 1 }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

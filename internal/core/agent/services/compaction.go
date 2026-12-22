@@ -25,6 +25,7 @@ var (
 	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
 	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
 	errNoLongerFits     = errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way; summarize it with /compact, or start a new session (/new)")
+	errCompactedAlready = errors.New("nothing to compact yet: nothing was said since the last compaction")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
@@ -115,6 +116,9 @@ func (r *Runner) CanCompact() error {
 	}
 	if len(r.messages) == 0 {
 		return ErrNothingToCompact
+	}
+	if r.resendBlocks {
+		return errCompactedAlready
 	}
 	if callsPending(r.messages) {
 		return ErrCallsPending

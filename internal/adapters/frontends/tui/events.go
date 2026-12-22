@@ -462,7 +462,7 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 		})
 	default:
 		text := "error (" + end.Reason.String() + ")"
-		if end.Reason == agentdomain.EndError {
+		if end.Reason == agentdomain.EndError || end.Reason == agentdomain.EndCompactionFailed {
 			text = "error"
 		}
 		if message != "" {

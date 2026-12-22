@@ -11,7 +11,7 @@ const (
 )
 
 func (m *model) steer(text, full string, att attached) bool {
-	if m.session.Runner == nil || len(att.images) > 0 || !m.session.Runner.Steer(full) {
+	if m.session.Runner == nil || m.run.label != unlabeledRun || len(att.images) > 0 || !m.session.Runner.Steer(full) {
 		return false
 	}
 	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att})
