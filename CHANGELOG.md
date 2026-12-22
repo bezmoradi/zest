@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A tab where a long line of a command or an edit wraps shows as one `→`, in an approval, the session and the Ctrl+O view; before, it showed as spaces, `····`, or as `→···`.
 - A short paste that holds an en quad or an em quad (U+2000, U+2001) reaches the model with it; before, each became a plain space.
 - A cut output counts the lines the command or the MCP tool printed, also when they are few: one very long line is `1 line`; before, it was `3 lines`, the pieces Zest kept of it.
 - A table in Chinese or Japanese keeps its columns in a narrow window, and such text fills its rows: it breaks between characters, never before a mark such as `。`; before, a sentence without spaces counted as one word, so nearly every such table became blocks.

@@ -188,8 +188,8 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 	inner := m.width - 2
 	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	shown, marks := markSpacing(text)
-	rows := exactRows(shown, inner-leadWidth, inner-cellWidth(wrap.text))
+	line := spacedText(text)
+	rows := exactRows(line.text, inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
 	start := 0
 	for i, row := range rows {
@@ -197,14 +197,9 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 		if i > 0 {
 			l = wrap
 		}
-		var here []spaceMark
-		for len(marks) > 0 && marks[0].at < start+len(row) {
-			here = append(here, spaceMark{marks[0].at - start, marks[0].glyph})
-			marks = marks[1:]
-		}
+		marks := line.rowMarks(start, row, i > 0, i < len(rows)-1)
 		start += len(row)
-		here = append(here, breakSpaces(row, i > 0, i < len(rows)-1)...)
-		out = append(out, bodyLine{lead: l, parts: markedSpans(row, here, style, m.th.muted)})
+		out = append(out, bodyLine{lead: l, parts: markedSpans(row, marks, style, m.th.muted)})
 	}
 	return out
 }

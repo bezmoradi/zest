@@ -53,7 +53,7 @@ func (m *model) openDetail() tea.Cmd {
 	if m.last == nil {
 		return m.setHint(detailEmpty, true)
 	}
-	text := expandTabs(m.sanitize(m.last.content))
+	text := m.sanitize(m.last.content)
 	m.detail = &detailView{title: m.revealLine(m.last.title), lines: strings.Split(text, "\n")}
 	return nil
 }
@@ -102,9 +102,14 @@ func (m *model) layOutDetail() {
 		if i == topLine {
 			d.top = len(d.rows)
 		}
-		pieces := exactRows(line, m.width, m.width-cellWidth(wrap))
+		spaced := spacedText(line)
+		spaced.marks = nil
+		pieces := exactRows(spaced.text, m.width, m.width-cellWidth(wrap))
+		start := 0
 		for n, piece := range pieces {
-			parts := markedSpans(piece, breakSpaces(piece, n > 0, n < len(pieces)-1), m.th.plain, m.th.muted)
+			marks := spaced.rowMarks(start, piece, n > 0, n < len(pieces)-1)
+			start += len(piece)
+			parts := markedSpans(piece, marks, m.th.plain, m.th.muted)
 			if n > 0 {
 				parts = append([]span{{wrap, m.th.muted}}, parts...)
 			}

@@ -20,35 +20,50 @@ type spaceMark struct {
 	glyph string
 }
 
-func markSpacing(text string) (string, []spaceMark) {
+type spacedLine struct {
+	text  string
+	marks []spaceMark
+	pads  map[int]string
+}
+
+func spacedText(text string) spacedLine {
 	ends := len(strings.TrimRight(text, blanks+string(shownTab)))
-	if ends == len(text) && !strings.ContainsRune(text, shownTab) {
-		return expandTabs(text), nil
+	if ends == len(text) && !strings.ContainsAny(text, "\t"+string(shownTab)) {
+		return spacedLine{text: text}
 	}
-	var marks []spaceMark
+	line := spacedLine{pads: map[int]string{}}
 	var b strings.Builder
 	column := 0
 	for i, r := range text {
 		switch {
 		case r == shownTab || r == '\t':
 			if r == shownTab || i >= ends {
-				marks = append(marks, spaceMark{b.Len(), glyphTab})
+				line.marks = append(line.marks, spaceMark{b.Len(), glyphTab})
 			}
+			line.pads[b.Len()] = glyphTab
 			pad := tabWidth - column%tabWidth
+			for n := 1; n < pad; n++ {
+				line.pads[b.Len()+n] = ""
+			}
 			b.WriteString(strings.Repeat(" ", pad))
 			column += pad
 			continue
 		case r == ' ' && i >= ends:
-			marks = append(marks, spaceMark{b.Len(), glyphSpace})
+			line.marks = append(line.marks, spaceMark{b.Len(), glyphSpace})
 		}
 		b.WriteRune(r)
 		column += cellWidth(string(r))
 	}
-	return b.String(), marks
+	line.text = b.String()
+	return line
 }
 
-func breakSpaces(row string, continued, broken bool) []spaceMark {
+func (l *spacedLine) rowMarks(start int, row string, continued, broken bool) []spaceMark {
 	var marks []spaceMark
+	for len(l.marks) > 0 && l.marks[0].at < start+len(row) {
+		marks = append(marks, spaceMark{l.marks[0].at - start, l.marks[0].glyph})
+		l.marks = l.marks[1:]
+	}
 	lead, tail := 0, len(row)
 	if continued {
 		lead = len(row) - len(strings.TrimLeft(row, " "))
@@ -56,11 +71,20 @@ func breakSpaces(row string, continued, broken bool) []spaceMark {
 	if broken {
 		tail = max(len(strings.TrimRight(row, " ")), lead)
 	}
+	add := func(i int) {
+		glyph, tab := l.pads[start+i]
+		if !tab {
+			glyph = glyphSpace
+		}
+		if glyph != "" {
+			marks = append(marks, spaceMark{i, glyph})
+		}
+	}
 	for i := range lead {
-		marks = append(marks, spaceMark{i, glyphSpace})
+		add(i)
 	}
 	for i := tail; i < len(row); i++ {
-		marks = append(marks, spaceMark{i, glyphSpace})
+		add(i)
 	}
 	return marks
 }
