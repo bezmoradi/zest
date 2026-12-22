@@ -13,14 +13,14 @@ import (
 const glyphExplore = "◎"
 
 type exploreStart struct {
-	at    time.Time
-	cost  int64
-	close bool
-	build bool
+	at       time.Time
+	cost     int64
+	costless bool
+	build    bool
 }
 
 func (m *model) commitExploreCall(callID string, a permission.Action) {
-	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, close: a.HelperOp == permission.HelperClose}
+	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, costless: a.HelperOp == permission.HelperClose}
 	m.commit(func() string {
 		var lines []string
 		add := func(lead span, text string, style lipgloss.Style) {
@@ -48,7 +48,7 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 		lead = span{glyphBuild + " ", m.th.command}
 	}
 	took := separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
-	if start.close {
+	if start.costless {
 		took = ""
 	}
 	switch {

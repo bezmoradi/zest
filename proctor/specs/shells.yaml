@@ -371,7 +371,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "stopped bg1" }
+          contains: { $.stdout_text: "\n✓ stopped bg1\n" }
           excludes: { $.stdout_text: " · 1 shell · " }
       - id: requests
         do: anthropic.received
@@ -1003,7 +1003,7 @@ scenarios:
         on: zest
         eventually: { within: 30s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Waiting(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+it.*that(?:\x1b\[[0-9;:]*m|[ ])+you(?:\x1b\[[0-9;:]*m|[ ])+watch(?:\x1b\[[0-9;:]*m|[ ])+ended.*Woken(?:\x1b\[[0-9;:]*m|[ ])+by(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+build.*' }
+          matches: { $.stdout_text: '(?s).*Waiting(?:\x1b\[[0-9;:]*m|[ ])+on(?:\x1b\[[0-9;:]*m|[ ])+it.*bg1(?:\x1b\[[0-9;:]*m|[ ])+ended:(?:\x1b\[[0-9;:]*m|[ ])+exit(?:\x1b\[[0-9;:]*m|[ ])+code(?:\x1b\[[0-9;:]*m|[ ])+0(?:\x1b\[[0-9;:]*m|[ ])+·.*Woken(?:\x1b\[[0-9;:]*m|[ ])+by(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+build.*' }
       - id: model-got-notice
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -1157,3 +1157,99 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-46-spacing-changes-show
+    name: "an edit that changes only spacing shows what changed: spaces and tabs at the end of a removed or added line show as · and →, and a tab shows as → in a removed and an added line that differ only in spacing, but not in a line the edit leaves alone; a command's spaces at the end of a line show as · in the prompt and in the conversation; what runs is exactly what the model sent"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "ah46-${run.id}.mk", old_text: "all:\n\techo a\n    four\nplain ${run.id}\n\tkeep\n", new_text: "all: \n\techo a\n\tfour\nplain ${run.id}\t\n\tkeep\n" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat > ah46-${run.id}.out <<EOF\n  two   \n\ttab\t\nEOF\ntrue " } } } }
+            - { anthropic: { text: "Spacing done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: target
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ah46-${run.id}.mk", "all:\n\techo a\n    four\nplain ${run.id}\n\tkeep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: target-written
+        do: files.read
+        with: { root: project, path: "ah46-${run.id}.mk" }
+        expect: { equal: { $.type: file, $.text: "all:\n\techo a\n    four\nplain ${run.id}\n\tkeep\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Fix the spacing ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n┃ @@ -1,5 \+1,5 @@\n┃ -all:\n┃ \+all:·\n┃     echo a\n┃ -    four\n┃ -plain ${run.id}\n┃ \+→  four\n┃ \+plain ${run.id}→\n┃     keep\n.*' }
+      - id: allow-edit
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: files.read
+        with: { root: project, path: "ah46-${run.id}.mk" }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "all: \n\techo a\n\tfour\nplain ${run.id}\t\n\tkeep\n" } }
+      - id: command-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command\?\n┃ ▶ cat > ah46-${run.id}\.out <<EOF\n┃     two···\n┃       tab→\n┃   EOF\n┃   true·\n.*' }
+      - id: allow-command
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n▶ cat > ah46-${run.id}\.out <<EOF\n    two···\n      tab→\n  EOF\n  true·\n.*Spacing done ${run.id}\..*' }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ah46-${run.id}.out" }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "  two   \n\ttab\t\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0

@@ -14,7 +14,7 @@ const (
 )
 
 func (m *model) commitBuildCall(callID string, a permission.Action) {
-	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, build: a.Kind == permission.ActionBuild, close: a.Kind == permission.ActionBuildReport}
+	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, build: a.Kind == permission.ActionBuild, costless: a.Kind != permission.ActionBuild}
 	glyph, text := glyphBuild+" ", "build "+m.reveal(strings.TrimSpace(a.Task))
 	switch a.Kind {
 	case permission.ActionBuildDiff:

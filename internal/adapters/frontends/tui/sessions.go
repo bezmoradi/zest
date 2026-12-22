@@ -303,7 +303,7 @@ func (m *model) chooseRecovery(choice session.RecoveryChoice) {
 	m.commitCommand(a.call.Action.Command)
 	text := choiceText[choice]
 	m.commit(func() string {
-		return spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(text, m.width-4), m.th.warning})
+		return strings.Join(gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(text, m.width-4), m.th.warning), "\n")
 	})
 	if choice == session.ChoiceWait && m.opening != nil {
 		m.opening.waiting = fmt.Sprintf("waiting for process group %d to end", pgid)
@@ -459,7 +459,8 @@ func (m *model) commitResumed(s Session) {
 	}
 	m.commit(func() string {
 		th := m.th
-		out := []string{"\n" + fit(spans(span{glyphDone + " ", th.success.Bold(true)}, span{"resumed session ", th.muted}, span{id, th.accent}, span{separator + "model ", th.muted}, span{model, th.plain}), m.width)}
+		out := barred("  ", keyRows([]span{{"resumed session ", th.muted}, {id, th.accent}, {separator, th.muted}, {"model ", th.muted}, {model, th.plain}}, th.muted, m.width-2))
+		out[0] = "\n" + spans(span{glyphDone + " ", th.success.Bold(true)}) + strings.TrimPrefix(out[0], "  ")
 		if earlier > 0 {
 			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
 		}

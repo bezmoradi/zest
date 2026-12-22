@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	toApprove    = "scroll to the end to approve"
 	repaintPause = 80 * time.Millisecond
 	glyphEdit    = "✎"
 	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
@@ -183,14 +184,23 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 	inner := m.width - 2
 	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	rows := exactRows(expandTabs(text), inner-leadWidth, inner-cellWidth(wrap.text))
+	shown, marks := markSpacing(text)
+	rows := exactRows(shown, inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
+	start := 0
 	for i, row := range rows {
 		l := lead
 		if i > 0 {
 			l = wrap
 		}
-		out = append(out, bodyLine{lead: l, parts: breakSpaces(row, i > 0, i < len(rows)-1, style, m.th.muted)})
+		var here []spaceMark
+		for len(marks) > 0 && marks[0].at < start+len(row) {
+			here = append(here, spaceMark{marks[0].at - start, marks[0].glyph})
+			marks = marks[1:]
+		}
+		start += len(row)
+		here = append(here, breakSpaces(row, i > 0, i < len(rows)-1)...)
+		out = append(out, bodyLine{lead: l, parts: markedSpans(row, here, style, m.th.muted)})
 	}
 	return out
 }
@@ -198,7 +208,7 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 func (m *model) addCommand(add func(span, string, lipgloss.Style), command string) {
 	th := m.th
 	lead := span{glyphCommand + " ", th.command.Bold(true)}
-	for line := range strings.SplitSeq(expandTabs(m.reveal(command)), "\n") {
+	for line := range strings.SplitSeq(m.reveal(command), "\n") {
 		add(lead, line, th.command)
 		lead = span{"  ", th.plain}
 	}
@@ -268,17 +278,23 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		return
 	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
+		removed, added := strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n")
+		marked := onlySpacingDiffers(removed, added)
+		addText := func(lines []string, style lipgloss.Style) {
+			for _, line := range lines {
+				if marked[line] {
+					line = showTabs(line)
+				}
+				add(span{"  ", th.plain}, line, style)
+			}
+		}
 		add(none, "old text:", th.muted)
-		for line := range strings.SplitSeq(m.reveal(change.OldText), "\n") {
-			add(span{"  ", th.plain}, line, th.danger)
-		}
+		addText(removed, th.danger)
 		add(none, "new text:", th.muted)
-		for line := range strings.SplitSeq(m.reveal(change.NewText), "\n") {
-			add(span{"  ", th.plain}, line, th.success)
-		}
+		addText(added, th.success)
 		return
 	}
-	for line := range strings.SplitSeq(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n") {
+	for _, line := range showDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
@@ -311,7 +327,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	var lines []string
 	if a.req.Waiting != nil {
 		if n := a.req.Waiting(); n > 0 {
-			lines = append(lines, bar+th.muted.Render(fit(plural(n, "more approval waiting", "more approvals waiting"), inner)))
+			lines = append(lines, barred(bar, wrapSpans([]span{{plural(n, "more approval waiting", "more approvals waiting"), th.muted}}, inner))...)
 		}
 	}
 	if hints := a.req.Shell.Hints; len(hints) > 0 && !a.isEdit() {
@@ -351,7 +367,7 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 			size += cellWidth(p.text)
 		}
 		if len(row) > 0 && used+cellWidth(separator)+size > width {
-			rows = append(rows, fit(spans(row...), width))
+			rows = append(rows, wrapSpans(row, width)...)
 			row, used = nil, 0
 		}
 		if len(row) > 0 {
@@ -361,7 +377,7 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 		row = append(row, g...)
 		used += size
 	}
-	return append(rows, fit(spans(row...), width))
+	return append(rows, wrapSpans(row, width)...)
 }
 
 func barred(bar string, rows []string) []string {
@@ -394,8 +410,10 @@ func (m *model) markApprovalSeen() {
 		return
 	}
 	a.scroll = min(max(a.scroll, 0), total-visible)
-	if a.scroll+visible >= total {
+	if !a.seenAll && a.scroll+visible >= total {
 		a.seenAll = true
+		visible, total, _ = m.approvalWindow()
+		a.scroll = total - visible
 	}
 }
 
@@ -458,11 +476,13 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+spans(append([]span{l.lead}, l.parts...)...))
 	}
 	if visible < total {
-		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)
+		at := fmt.Sprintf("lines %d-%d of %d", a.scroll+1, a.scroll+visible, total)
+		keys := at + separator + "↑ ↓ PgUp PgDn End scroll"
+		notes := []string{keys, at + separator + "↑ ↓ to scroll", at}
 		if !a.seenAll {
-			note += separator + "scroll to the end to approve"
+			notes = append([]string{keys + separator + toApprove, at + separator + toApprove}, notes...)
 		}
-		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
+		lines = append(lines, bar+th.muted.Render(firstFitting(notes, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
 	lines = append(lines, barred(bar, keyRows(m.promptKeys(), m.th.rule, inner))...)

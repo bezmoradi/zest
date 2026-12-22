@@ -2362,6 +2362,7 @@ drivers:
               mkdir -p "$d/sub"
               cp "$d/dot.png" "$d/sub/photo.txt"
               cp "$d/dot.png" "$d/my shot.png"
+              cp "$d/dot.png" "$d/$(printf 'Shot at 9.41\342\200\257PM.png')"
               printf 'Plain notes, not an image.\n' >"$d/notes.txt"
               printf 'Text that only claims to be a PNG.\n' >"$d/fake.png"
               cd "$d"

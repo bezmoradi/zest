@@ -11,6 +11,8 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
+const frameChrome = 4
+
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
@@ -29,9 +31,16 @@ func (m *model) View() tea.View {
 	return v
 }
 
+func (m *model) shownRows() int {
+	if m.shownView == nil {
+		return 0
+	}
+	return strings.Count(m.shownView.Content, "\n") + 1
+}
+
 func (m *model) view() tea.View {
 	v := tea.View{ReportFocus: m.cfg.Notify.on()}
-	if m.quitting || !m.ready {
+	if m.quitting || m.away || !m.ready {
 		return v
 	}
 	if m.narrowWidth > 0 {
@@ -55,7 +64,7 @@ func (m *model) view() tea.View {
 		v.SetContent(strings.Join(lines, "\n"))
 		return v
 	}
-	bottom := m.bottomLines()
+	bottom, inputAt := m.bottomLines()
 	poll := m.pollLine()
 	var top []string
 	if m.live != nil {
@@ -64,8 +73,12 @@ func (m *model) view() tea.View {
 	lines := []string{""}
 	lines = append(lines, top...)
 	lines = append(lines, poll...)
-	above := len(lines) + m.inputOffset()
+	above := len(lines) + inputAt
 	lines = append(lines, bottom...)
+	if over := len(lines) - m.frameRows(); over > 0 {
+		lines = lines[over:]
+		above -= over
+	}
 	v.SetContent(strings.Join(lines, "\n"))
 	if c := m.input.Cursor(); c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
@@ -159,14 +172,14 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 	return append(lines, barred(bar, wrapSpans([]span{{identity, th.muted}}, inner))...)
 }
 
-func (m *model) bottomLines() []string {
-	lines := m.activityLines()
-	lines = append(lines, m.hintLines()...)
-	lines = append(lines, m.steeringLines()...)
-	lines = append(lines, m.queuedLines()...)
-	lines = append(lines, m.leavingLines()...)
+func (m *model) bottomLines() ([]string, int) {
+	lines := append(m.activityLines(), m.hintLines()...)
+	leaving := m.leavingLines()
+	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-len(leaving)-m.input.Height())...)
+	lines = append(lines, leaving...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
+	inputAt := len(lines)
 	lines = append(lines, strings.Split(m.inputView(), "\n")...)
 	if items := m.menuItems(); len(items) > 0 {
 		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
@@ -174,7 +187,23 @@ func (m *model) bottomLines() []string {
 		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-4)...)
 	}
 	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
-	return lines
+	return lines, inputAt
+}
+
+func (m *model) fitInput() {
+	rows := m.frameRows() - frameChrome - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines()) - len(m.leavingLines())
+	if len(m.steering)+len(m.queued) > 0 {
+		rows--
+	}
+	if m.fileListOpen() {
+		rows -= minFileListRows
+	}
+	rows = min(max(rows, 1), inputMaxHeight)
+	if rows == m.input.MaxHeight {
+		return
+	}
+	m.input.MaxHeight = rows
+	m.input.SetWidth(m.width)
 }
 
 func (m *model) hintLines() []string {
@@ -188,10 +217,6 @@ func (m *model) hintLines() []string {
 		lead = span{glyphNotice + " ", m.th.warning.Bold(true)}
 	}
 	return gutter(lead, "  ", wrapLines(m.hint, m.width-2), style)
-}
-
-func (m *model) inputOffset() int {
-	return 1 + len(m.steering) + len(m.queued) + len(m.activityLines()) + len(m.hintLines()) + len(m.leavingLines())
 }
 
 func (m *model) activityLines() []string {
@@ -286,11 +311,10 @@ func (m *model) statusLine(empty bool) string {
 	}
 	left := m.statusLeft(empty, right, cellWidth(root))
 	if m.picking && m.approval == nil {
-		left = []span{{reviewPickKeys, th.accentRegular}}
+		left = []span{{firstFitting(reviewPickKeys, m.width-1), th.accentRegular}}
 	}
-	fixed := leftWidth(left) + right
-	if room := m.width - fixed; cellWidth(root) > room {
-		root = cellTruncateLeft(root, cellWidth(root)-max(room-1, 1), ellipsis)
+	for len(left) > 1 && leftWidth(left) > m.width {
+		left = left[1:]
 	}
 	leftSpans := []span{{" ", th.plain}}
 	for i, item := range left {
@@ -299,22 +323,60 @@ func (m *model) statusLine(empty bool) string {
 		}
 		leftSpans = append(leftSpans, item)
 	}
-	parts := []span{{name, th.model}, sep, {root, th.muted}}
-	if fillOn {
-		parts = append(parts, sep, fill)
+	room := m.width - leftWidth(left)
+	folder := span{root, th.muted}
+	if free := room - right; free < cellWidth(root) {
+		folder.text = ""
+		if free >= minFolderWidth {
+			folder.text = cellTruncateLeft(root, cellWidth(root)-free+1, ellipsis)
+		}
 	}
-	if shells != "" {
-		parts = append(parts, sep, span{shells, th.plain})
+	items := []span{{name, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
+	for _, drop := range []int{statusShells, statusFill, statusCost, statusModel} {
+		if statusWidth(items) > room {
+			items[drop].text = ""
+		}
 	}
-	if cost != "" {
-		parts = append(parts, sep, span{cost, th.muted})
+	var parts []span
+	for _, item := range items {
+		if item.text == "" {
+			continue
+		}
+		if len(parts) > 0 {
+			parts = append(parts, sep)
+		}
+		parts = append(parts, item)
 	}
 	rightText := spans(append(parts, span{" ", th.plain})...)
 	leftText := spans(leftSpans...)
-	pad := max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)
-	line := leftText + strings.Repeat(" ", pad) + rightText
-	return cellTruncate(line, max(m.width, 1), ellipsis)
+	return leftText + strings.Repeat(" ", max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)) + rightText
 }
+
+const (
+	statusModel = iota
+	statusFolder
+	statusFill
+	statusShells
+	statusCost
+)
+
+func statusWidth(items []span) int {
+	width := 1
+	shown := 0
+	for _, item := range items {
+		if item.text == "" {
+			continue
+		}
+		if shown > 0 {
+			width += cellWidth(separator)
+		}
+		width += cellWidth(item.text)
+		shown++
+	}
+	return width
+}
+
+const minFolderWidth = 4
 
 const shortFolderWidth = 12
 

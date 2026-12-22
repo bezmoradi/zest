@@ -27,7 +27,7 @@ func summary(o agentdomain.Outcome, firstLine func(string) string) (string, stri
 		}
 		return text, kind
 	case agentdomain.StatusTimedOut:
-		return "timed out", "warn"
+		return o.TimedOut(), "warn"
 	case agentdomain.StatusCancelled:
 		return "cancelled", "warn"
 	case agentdomain.StatusNotRun:
@@ -57,7 +57,7 @@ func commandOutput(o agentdomain.Outcome) []string {
 	default:
 		return nil
 	}
-	lines := strings.Split(o.Content, "\n")
+	lines := strings.Split(o.OwnContent(), "\n")
 	i := 0
 	for i < len(lines) && i < 2 && isStatusLine(lines[i]) {
 		i++

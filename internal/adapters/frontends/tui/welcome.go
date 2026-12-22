@@ -22,7 +22,6 @@ const (
 	welcomeRefused  = "%s refused this key"
 	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
 	welcomeLabel    = 8
-	welcomeListKeys = "↑↓ to move · Enter to choose"
 	welcomeKeyMax   = 4096
 	blankTopRow     = "\r\n"
 )
@@ -31,6 +30,8 @@ var (
 	ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
 	ErrKeyRejected    = errors.New("the key was refused")
 )
+
+var welcomeListKeys = []string{"↑↓ to move · Enter to choose", "↑↓ · Enter", "Enter"}
 
 type ModelChoice struct {
 	ID    string
@@ -84,6 +85,7 @@ type keyCheckedMsg struct {
 }
 
 type welcome struct {
+	unicode       unicodeMode
 	cfg           WelcomeConfig
 	checks        context.Context
 	step          welcomeStep
@@ -159,6 +161,7 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) (*Welcomed, error) {
 		}
 	}()
 	_, runErr := p.Run()
+	runErr = errors.Join(runErr, w.unicode.putBack(cfg.Out))
 	close(watchDone)
 	switch {
 	case runErr != nil:
@@ -208,6 +211,7 @@ func (w *welcome) Init() tea.Cmd {
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.ModeReportMsg:
+		w.unicode.note(msg)
 		measureLikeTerminal(msg)
 	case tea.WindowSizeMsg:
 		width := max(msg.Width, minWidth)
@@ -433,6 +437,10 @@ func (w *welcome) View() tea.View {
 	if w.stopped {
 		return v
 	}
+	if w.width < minWidth {
+		v.SetContent(fit(tooNarrow, w.width))
+		return v
+	}
 	lines := w.lines()
 	over := max(len(lines)-max(w.height-1, 1), 0)
 	v.SetContent(strings.Join(lines[over:], "\n"))
@@ -444,7 +452,7 @@ func (w *welcome) lines() []string {
 	lines := []string{spans(span{welcomeTitle, th.strong}), ""}
 	switch w.step {
 	case stepProvider:
-		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", th.muted.Render(welcomeListKeys)))
+		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))))
 		lines = append(lines, w.providerRows()...)
 	case stepKey:
 		lines = append(lines, w.providerRow())
@@ -462,7 +470,7 @@ func (w *welcome) lines() []string {
 	case stepModel:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
-		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render(welcomeListKeys)))
+		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))))
 		lines = append(lines, w.modelRows()...)
 	case stepDone:
 		lines = append(lines, w.providerRow())

@@ -2770,3 +2770,65 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: hk-40-failed-hook-stays-out-of-the-output
+    name: "in the terminal UI a failed after_tool hook's text is neither counted nor shown as the command's output: a command that prints one line says 1 line, one that prints nothing says no output, and one that fails shows only its own lines; the hook's lines come after, and the model still gets both"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/hk40-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo formatter failed >&2; exit 1\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo formatter failed >&2; exit 1\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo hi-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "true ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo own-one-${run.id}; echo own-two; exit 3" } } } }
+            - { anthropic: { text: "Hooked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "50", "hk40-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Run with a hook ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n▶ echo hi-${run.id}\n  ↳ exit 0 · 1 line\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n▶ true ${run.id}\n  ↳ exit 0 · no output\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n▶ echo own-one-${run.id}; echo own-two; exit 3\n  ↳ exit 3\n    own-one-${run.id}\n    own-two\n⚑ hook after_tool: sh -c ''echo formatter failed >&2; exit 1''\n  ↳ failed: exit code 1 · formatter failed\n\n◆ Hooked ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["hi-${run.id}", "the call's result above stands", "formatter failed"] }

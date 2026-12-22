@@ -174,6 +174,7 @@ func (m *model) keyRows() [][2]string {
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"@", "List the project's files: Up and Down select, Tab fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},

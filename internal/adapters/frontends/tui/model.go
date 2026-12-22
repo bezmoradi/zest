@@ -137,6 +137,8 @@ type model struct {
 	narrowWidth     int
 	stops           chan os.Signal
 	watchStop       chan struct{}
+	unicode         unicodeMode
+	away            bool
 	releaseTerminal func() error
 	restoreTerminal func() error
 	haveSize        bool
@@ -156,17 +158,18 @@ type model struct {
 	pendingAlerts string
 	poll          *shellPoll
 
-	usage    conversation.Usage
-	run      *activeRun
-	review   *agentdomain.ReviewProgress
-	undoPlan *session.UndoPlan
-	undoing  string
-	picking  bool
-	picked   int
-	live     *liveText
-	approval *pendingApproval
-	panel    *settingsPanel
-	opening  *openingSession
+	usage     conversation.Usage
+	run       *activeRun
+	review    *agentdomain.ReviewProgress
+	undoPlan  *session.UndoPlan
+	undoing   string
+	picking   bool
+	picked    int
+	live      *liveText
+	liveSplit bool
+	approval  *pendingApproval
+	panel     *settingsPanel
+	opening   *openingSession
 
 	hint     string
 	hintWarn bool
@@ -340,6 +343,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.update(msg)
 	m.refreshPlaceholder()
 	m.syncMenu()
+	m.fitInput()
 	return m, tea.Batch(cmd, m.flush())
 }
 
@@ -357,7 +361,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.narrowWidth = max(msg.Width, 1)
 		}
 		var redraw tea.Cmd
-		if m.haveSize && (width != m.width || wasNarrow && m.narrowWidth == 0) {
+		if m.haveSize && (width != m.width || wasNarrow && m.narrowWidth == 0 || m.shownRows() > msg.Height) {
 			m.resizeGen++
 			gen := m.resizeGen
 			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
@@ -387,7 +391,14 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case backgroundTimeout:
 		m.haveColors = true
 		return m.checkReady()
+	case awayMsg:
+		m.away = true
+		return nil
+	case handledMsg:
+		close(msg.handled)
+		return nil
 	case tea.ModeReportMsg:
+		m.unicode.note(msg)
 		measureLikeTerminal(msg)
 		if m.live != nil {
 			m.live.shown = liveRender{}
@@ -419,6 +430,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return flushed
 		}
 		var cmd tea.Cmd
+		msg.Content = keepTabs(msg.Content)
 		m.input, cmd = m.input.Update(msg)
 		return tea.Batch(flushed, cmd)
 	case clipboardMsg:
@@ -532,6 +544,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case suspendMsg:
 		return m.suspend()
 	case resumedMsg:
+		m.backFromAway()
 		if msg.err != nil {
 			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
 		}
@@ -674,6 +687,7 @@ func (m *model) stopRun() {
 func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
+	m.liveSplit = false
 	m.closeApproval()
 	m.lastStarted = time.Time{}
 	if m.run != nil {

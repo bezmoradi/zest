@@ -120,7 +120,16 @@ func (m *model) stackedRowLines(lead []span, row reportRow) []string {
 	}
 	var out []string
 	indent := strings.Repeat(" ", len(reportIndent))
-	for i, line := range wrapChoices(strings.Join(texts, " "), m.width-len(reportIndent)) {
+	width := m.width - len(reportIndent)
+	joined := strings.Join(texts, " ")
+	keys := wrapChoices(joined, width)
+	if len(texts) > 1 && cellWidth(joined) > width {
+		keys = nil
+		for _, text := range texts {
+			keys = append(keys, wrapChoices(text, width)...)
+		}
+	}
+	for i, line := range keys {
 		if i == 0 {
 			out = append(out, spans(append(lead, span{line, style})...))
 			continue

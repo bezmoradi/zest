@@ -6,15 +6,17 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	hintReturned  = "the run didn't finish, so the queued prompt is back in the input"
+	hintReturned  = "the run didn't finish, so the queued %s back in the input"
 	chipLabelHead = "[pasted text"
 )
 
@@ -42,7 +44,7 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	typed := m.input.Value()
-	if !strings.HasPrefix(typed, "/") || strings.ContainsAny(typed, " \t\n") || typed == m.menuClosed {
+	if !strings.HasPrefix(typed, "/") || strings.ContainsFunc(typed, unicode.IsSpace) || typed == m.menuClosed {
 		return nil
 	}
 	var items []slashCommand
@@ -104,7 +106,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	var lines []string
 	if m.run != nil {
 		room--
-		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when the model finishes", th.muted}), m.width))
+		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
 	}
 	room = max(room, 1)
 	keyWidth := 0
@@ -131,7 +133,7 @@ func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
 }
 
 func (m *model) setInput(text string) {
-	m.input.SetValue(text)
+	m.input.SetValue(keepTabs(text))
 	m.input.MoveToEnd()
 }
 
@@ -162,6 +164,7 @@ func (m *model) onHistory(msg historyMsg) {
 }
 
 func (m *model) remember(text string) {
+	text = typedText(text)
 	m.histPos = 0
 	m.draft = ""
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
@@ -189,7 +192,7 @@ func (m *model) recall(older bool) bool {
 		m.setInput(m.draft)
 		return true
 	}
-	m.input.SetValue(m.history[len(m.history)-pos])
+	m.input.SetValue(keepTabs(m.history[len(m.history)-pos]))
 	m.menuClosed = m.input.Value()
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -260,18 +263,13 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 	if rest := m.input.Value(); rest != "" {
 		texts = append(texts, rest)
 	}
+	back := "prompt is"
+	if len(m.queued) > 1 {
+		back = "prompts are"
+	}
 	m.queued = nil
 	m.setInput(strings.Join(texts, "\n"))
-	return m.setHint(hintReturned, true)
-}
-
-func (m *model) queuedLines() []string {
-	lines := make([]string, 0, len(m.queued))
-	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
-	}
-	return lines
+	return m.setHint(fmt.Sprintf(hintReturned, back), true)
 }
 
 func unixLineEndings(text string) string {
@@ -328,6 +326,7 @@ func (m *model) chipTaken(label string) bool {
 }
 
 func (m *model) expandPastes(text string) string {
+	text = typedText(text)
 	if len(m.pastes) == 0 {
 		return text
 	}
@@ -340,38 +339,70 @@ func (m *model) expandPastes(text string) string {
 
 func (m *model) deleteChip(backward bool) bool {
 	lines := strings.Split(m.input.Value(), "\n")
-	row, col := m.input.Line(), m.input.Column()
+	row := m.input.Line()
 	if row >= len(lines) {
 		return false
 	}
 	line := []rune(lines[row])
-	col = min(col, len(line))
-	for i, p := range m.pastes {
-		label := []rune(p.label)
-		var at int
-		switch {
-		case backward && col >= len(label) && string(line[col-len(label):col]) == p.label:
-			at = col - len(label)
-		case !backward && col+len(label) <= len(line) && string(line[col:col+len(label)]) == p.label:
-			at = col
-		default:
-			continue
-		}
-		key := tea.KeyPressMsg{Code: tea.KeyBackspace}
-		if at == col {
-			key = tea.KeyPressMsg{Code: tea.KeyDelete}
-		}
-		for range label {
-			m.input, _ = m.input.Update(key)
-		}
-		m.pastes = append(m.pastes[:i], m.pastes[i+1:]...)
-		return true
+	at := min(m.input.Column(), len(line))
+	if backward {
+		at--
 	}
-	return false
+	if at < 0 || at >= len(line) {
+		return false
+	}
+	for i, p := range m.pastes {
+		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
+			m.deleteRunes(start, size)
+			m.pastes = slices.Delete(m.pastes, i, i+1)
+			return true
+		}
+	}
+	start, size, ok := unitAround(line, []rune(tabCell), at)
+	if !ok && backward {
+		start, size, ok = letterAround(string(line), at)
+	}
+	if ok {
+		m.deleteRunes(start, size)
+	}
+	return ok
+}
+
+func (m *model) deleteRunes(start, size int) {
+	m.input.SetCursorColumn(start + size)
+	for m.input.Column() > start {
+		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+}
+
+func unitAround(line, unit []rune, at int) (int, int, bool) {
+	for start := max(at-len(unit)+1, 0); start <= at && start+len(unit) <= len(line); start++ {
+		if slices.Equal(line[start:start+len(unit)], unit) {
+			return start, len(unit), true
+		}
+	}
+	return 0, 0, false
+}
+
+func letterAround(line string, at int) (int, int, bool) {
+	if !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return at, 1, false
+	}
+	start := 0
+	for line != "" {
+		letter, _ := ansi.FirstGraphemeCluster(line, ansi.GraphemeWidth)
+		size := utf8.RuneCountInString(letter)
+		if at < start+size {
+			return start, size, size > 1
+		}
+		start += size
+		line = line[len(letter):]
+	}
+	return 0, 0, false
 }
 
 func (m *model) inputView() string {
-	view := m.input.View()
+	view := plainSpaces.Replace(m.input.View())
 	word := m.knownCommand()
 	if word == "" {
 		return view

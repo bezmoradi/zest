@@ -1522,3 +1522,155 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ba-14-counter-stays-within-the-total
+    name: "at the end of a long command in a 60 by 16 window the counter's last line is the total, with no empty row above it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo line-00\necho line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho line-06\necho line-07\necho line-08\necho line-09\necho line-10\necho line-11\necho line-12\necho line-13\necho line-14\necho line-15\necho line-16\necho line-17\necho line-18\necho line-19\necho line-20\necho line-21\necho line-22\necho line-23\necho line-24\necho line-25\necho line-26\necho line-27\necho line-28\necho line-29\necho line-30\necho line-31\necho line-32\necho line-33\necho line-34\necho line-35\necho line-36\necho line-37\necho line-38\necho line-39\necho line-40\necho line-41\necho line-42\necho line-43\necho line-44\necho line-45\necho line-46\necho line-47\necho line-48\necho line-49\necho line-50\necho line-51\necho line-52\necho line-53\necho line-54\necho line-55\necho line-56\necho line-57\necho line-58\necho line-59\necho ${run.id}" } } } }
+            - { anthropic: { text: "Never ran ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "60", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Long ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?"] }
+      - id: end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*  echo line-59\n┃   echo ${run.id}\n.*┃ lines [0-9]+-63 of 63[^\n]*\n.*' }
+      - id: deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Never ran "] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+
+  - id: ba-16-counter-stays-within-the-total
+    name: "at the end of a long command in a 60 by 16 window the counter's last line is the total, with no empty row above it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo line-00\necho line-01\necho line-02\necho line-03\necho line-04\necho line-05\necho line-06\necho line-07\necho line-08\necho line-09\necho line-10\necho line-11\necho line-12\necho line-13\necho line-14\necho line-15\necho line-16\necho line-17\necho line-18\necho line-19\necho line-20\necho line-21\necho line-22\necho line-23\necho line-24\necho line-25\necho line-26\necho line-27\necho line-28\necho line-29\necho line-30\necho line-31\necho line-32\necho line-33\necho line-34\necho line-35\necho line-36\necho line-37\necho line-38\necho line-39\necho line-40\necho line-41\necho line-42\necho line-43\necho line-44\necho line-45\necho line-46\necho line-47\necho line-48\necho line-49\necho line-50\necho line-51\necho line-52\necho line-53\necho line-54\necho line-55\necho line-56\necho line-57\necho line-58\necho line-59\necho ${run.id}" } } } }
+            - { anthropic: { text: "Never ran ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "60", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Long ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command?"] }
+      - id: end
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-end
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*  echo line-59\n┃   echo ${run.id}\n.*┃ lines [0-9]+-63 of 63[^\n]*\n.*' }
+      - id: deny
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never ran"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0

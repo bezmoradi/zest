@@ -176,7 +176,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
 	}
 	p := tea.NewProgram(m, opts...)
-	m.releaseTerminal, m.restoreTerminal = p.ReleaseTerminal, p.RestoreTerminal
+	m.holdTerminal(p)
 	u.mu.Lock()
 	u.program = p
 	u.mu.Unlock()
@@ -201,6 +201,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}()
 	final, runErr := p.Run()
+	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	close(watchDone)
 	close(u.done)
 
