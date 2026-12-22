@@ -1499,3 +1499,84 @@ tables:
       - ["ak-12-typed", "typed", "type", "run the", "type", " tests"]
       - ["ak-12-pasted", "pasted", "type", "run the", "paste", " tests"]
       - ["ak-12-erased", "erased", "type", "run the testsx", "keys", "BSpace"]
+
+  - id: ak-15-letter-dropped
+    name: "after y, any key but Enter within its pause drops the letter: Ctrl+U, Ctrl+W, Delete, Tab, an arrow and Backspace run nothing, the prompt stays, and y on its own then runs the command"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak15-${run.id}-${row.key}" } } } }
+            - { anthropic: { text: "Done for ${run.id}-${row.key}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}-${row.key}", "80", "24", "ak15-${run.id}-${row.key}", "Make a marker for ${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak15-${run.id}-${row.key}\n", "y or Enter run"] }
+      - id: y-then
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}-${row.key}", "100", "y", "${row.after}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["y or Enter run"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "ak15-${run.id}-${row.key}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: still-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak15-${run.id}-${row.key}\n", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: y-again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}-${row.key}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak15-${run.id}-${row.key}" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done for ${run.id}-${row.key}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+    columns: [case, key, after]
+    rows:
+      - ["ak-15-ctrl-u", "ctrlu", "C-u"]
+      - ["ak-15-ctrl-w", "ctrlw", "C-w"]
+      - ["ak-15-delete", "delete", "DC"]
+      - ["ak-15-tab", "tab", "Tab"]
+      - ["ak-15-left", "left", "Left"]
+      - ["ak-15-down", "down", "Down"]
+      - ["ak-15-backspace", "backspace", "BSpace"]

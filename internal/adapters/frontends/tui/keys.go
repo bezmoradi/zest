@@ -387,16 +387,10 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if printable(k) {
 		return m.promptLetter(stroke, k)
 	}
-	if a.held != nil {
-		switch {
-		case erasesBack(stroke):
-			a.held = nil
-			return nil
-		case stroke != "esc":
-			return m.answerHeld()
-		}
-		a.held = nil
+	if a.held != nil && stroke == "enter" {
+		return m.answerHeld()
 	}
+	a.held = nil
 	return m.promptAction(stroke)
 }
 
