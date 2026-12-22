@@ -119,7 +119,12 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		title, last = "", undoApart+". "+undoFinal
 	}
 	if plan.BesideRunning {
-		apart = append(apart, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
+		running := m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning)
+		if title == "" {
+			apart = append(apart, running)
+		} else {
+			files = append(files, running)
+		}
 	}
 	closing := undoAskClean
 	switch {
