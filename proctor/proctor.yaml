@@ -1438,7 +1438,9 @@ drivers:
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
               before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
-              today) date +%F; exit 0;;
+              noon) mk "$p"; now=$(date -u +%s); east=$((43200 - now % 86400)); [ "$east" -ge 0 ] || east=$((4294967296 + east));
+              { printf 'TZif\0'; head -c 31 /dev/zero; printf '\0\0\0\001\0\0\0\005';
+              for shift in 24 16 8 0; do printf "\\$(printf %03o $((east >> shift & 255)))"; done; printf '\0\0NOON\0'; } >"$p"; TZ=":$PWD/$p" date +%F; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
               echo "fixture: $op $p"

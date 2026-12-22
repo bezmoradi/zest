@@ -375,7 +375,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	sent, typed := prompt.Text, prompt.Typed
 	now := time.Now()
 	update := rn.dueUpdate(now)
-	dated := cmp.Or(rn.reopenedNote(now), domain.DateNote(update.date))
+	dated := rn.datedNote(update, now)
 	var notes []string
 	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote()} {
 		if note != "" {
@@ -415,6 +415,10 @@ func (rn *run) reopenedNote(now time.Time) string {
 		return ""
 	}
 	return domain.ReopenedNote(rn.lastActivity, now, rn.cfg.Forked)
+}
+
+func (rn *run) datedNote(u update, now time.Time) string {
+	return cmp.Or(rn.reopenedNote(now), domain.DateNote(u.date))
 }
 
 func (rn *run) notesSaved() {

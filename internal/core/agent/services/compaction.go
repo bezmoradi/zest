@@ -306,10 +306,12 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	u := rn.dueUpdate(time.Now())
-	blocks := domain.Blocks(domain.DateNote(u.date), u.text)
+	now := time.Now()
+	u := rn.dueUpdate(now)
+	dated := rn.datedNote(u, now)
+	blocks := domain.Blocks(dated, u.text)
 	if rn.resendBlocks {
-		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), domain.DateNote(u.date), u.text, session.RequestBlock(rn.asked))
+		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), dated, u.text, session.RequestBlock(rn.asked))
 	}
 	if blocks != "" {
 		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
@@ -317,6 +319,7 @@ func (rn *run) sendBlocksIfDue() error {
 			return err
 		}
 		rn.appendSaved(u, blocks, nil)
+		rn.lastActivity = time.Time{}
 	}
 	rn.resendBlocks = false
 	return nil

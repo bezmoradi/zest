@@ -118,7 +118,9 @@ start-in-home)
 	shift 4
 	mkdir -p "$home"
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
+	[ -f "$home/zone" ] || set -- "$self" hold "$@"
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)
 	[ $# -ge 4 ] || fail "usage: start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ZEST ARGUMENTS...]"

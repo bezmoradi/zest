@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/retry` in a session opened again tells the model once that time has passed and files may have changed, with the date; before, it told the date, and your next prompt told it again.
 - The input shows its end and the cursor when a long text comes back to it, as with Up on a queued prompt or Down to a draft of more than 8 lines, and when the window gets narrower; before, the cursor stood below the input until the next key.
 - After `/fork` or in a session opened again, Up ties each image to its own label: a lost image with the same name and size no longer takes it, and an image named with `@`, as the hint says, goes out once; before, removing the label still sent the image, or it went out twice.
 - Up shows a prompt at once however large its images are, and the screen goes on while Zest reads and scales the images of a prompt or a drop: a hint says so, keys wait, and Ctrl+C stops it. Before, two large screenshots with one file name held the screen for a second at each Up.

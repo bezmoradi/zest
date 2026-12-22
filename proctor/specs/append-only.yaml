@@ -3243,7 +3243,7 @@ scenarios:
     steps:
       - id: today
         do: zest.run
-        with: {"command": "fixture", "args": ["today", "-", "-"]}
+        with: {"command": "fixture", "args": ["noon", "zest-home/keys/apo47-${run.id}/zone", "-"]}
         expect: {"equal": {"$.exit_code": 0}}
         save: {"today": {"from": "$.stdout_text", "capture": "^([0-9-]{10})\n"}}
       - id: folder
@@ -3870,7 +3870,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: today
         do: zest.run
-        with: {"command": "fixture", "args": ["today", "-", "-"]}
+        with: {"command": "fixture", "args": ["noon", "zest-home/keys/apo55-${run.id}/zone", "-"]}
         expect: {"equal": {"$.exit_code": 0}}
         save: {"today": {"from": "$.stdout_text", "capture": "^([0-9-]{10})\n"}}
       - id: config
@@ -3953,7 +3953,7 @@ scenarios:
         save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
       - id: today
         do: zest.run
-        with: {"command": "fixture", "args": ["today", "-", "-"]}
+        with: {"command": "fixture", "args": ["noon", "zest-home/keys/apo56-${run.id}/zone", "-"]}
         expect: {"equal": {"$.exit_code": 0}}
         save: {"today": {"from": "$.stdout_text", "capture": "^([0-9-]{10})\n"}}
       - id: config
@@ -4009,7 +4009,7 @@ scenarios:
       - id: not-shown
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo56-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Before midnight"}, "excludes": {"$.stdout_text": "today is"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Before midnight"}, "excludes": {"$.stdout_text": ["${today}", "Zest note"]}}
       - id: next
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo56-${run.id}", "Next"]}
@@ -4027,4 +4027,4 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0].text": "Before midnight", "$.entries[0].body.messages[1].content[0].text": "Zest note: today is ${today}."}, "length": {"$.entries[0].body.messages": 2, "$.entries[1].body.messages": 4}, "excludes": {"$.entries[1].body.messages[3].content[0].text": "today is"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0].text": "Before midnight", "$.entries[0].body.messages[1].content[0].text": "Zest note: the user opened this session again on ${today}. Files may have changed since your last turn, so read a file again before you rely on its content.", "$.entries[1].body.messages[3].content[0].text": "Next"}, "length": {"$.entries[0].body.messages": 2, "$.entries[1].body.messages": 4}}
