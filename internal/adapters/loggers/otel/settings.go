@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -108,10 +110,11 @@ func signalFor(s Settings, getenv func(string) string, exporterVar, endpointVar,
 		return signal{on: true, url: url, shownURL: url}, nil
 	}
 	if v := strings.TrimSpace(getenv(endpointVar)); v != "" {
-		return signal{on: true, shownURL: v}, nil
+		return signal{on: true, shownURL: conversation.ShownURL(v)}, nil
 	}
 	if v := strings.TrimSpace(getenv(envEndpoint)); v != "" {
-		return signal{on: true, shownURL: JoinPath(v, path)}, nil
+		base, _, _ := strings.Cut(v, "?")
+		return signal{on: true, shownURL: conversation.ShownURL(JoinPath(base, path))}, nil
 	}
 	return signal{}, nil
 }
@@ -131,8 +134,10 @@ func checkEndpointVariable(name, raw string) error {
 		return SettingError(fmt.Sprintf("%s must not hold a user name or password: put credentials in %s", name, envHeaders))
 	case err != nil && strings.Contains(raw, "@"):
 		return SettingError(fmt.Sprintf("%s isn't an http or https URL Zest can read; its value isn't shown, since it may hold a password", name))
+	case err != nil && strings.Contains(raw, "://"):
+		return SettingError(fmt.Sprintf("%s is %q, which %s", name, conversation.ShownURL(raw), conversation.UnreadableURL(raw)))
 	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
-		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, raw))
+		return SettingError(fmt.Sprintf("%s is %q; it must be an http or https URL with a host, such as \"https://collector.example.com:4318\"", name, conversation.ShownURL(raw)))
 	}
 	return nil
 }

@@ -21,6 +21,9 @@ func ConnectionFailure(err error) string {
 	if host != "" {
 		at = " " + host
 	}
+	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "proxyconnect" {
+		at = " the proxy the environment names"
+	}
 	var unknownAuthority x509.UnknownAuthorityError
 	var hostname x509.HostnameError
 	var invalid x509.CertificateInvalidError

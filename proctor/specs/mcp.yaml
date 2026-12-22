@@ -1873,6 +1873,71 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
 
+  - id: mcp-38-address-keeps-its-query-to-itself
+    name: "an MCP server's address that holds a query string, which can be a token, works as before but is never shown whole: zest mcp list, zest mcp login and the config's own errors show … in its place, and an address that can't be read says why"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: down
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp38-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"http://127.0.0.1:1/mcp?token=secret-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: down-written
+        do: files.read
+        with: { root: state, path: "mcp38-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp38-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "down: off: it failed to start: nothing is listening at http://127.0.0.1:1/mcp?…\n" }
+          excludes: { $.stdout_text: "secret-${run.id}", $.stderr_text: "secret-${run.id}" }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, down], env: { ZEST_HOME: "${state}/mcp38-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "\"http://127.0.0.1:1/mcp?…\"" }
+          excludes: { $.stdout_text: "secret-${run.id}", $.stderr_text: "secret-${run.id}" }
+      - id: malformed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp38-${run.id}-bad/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"https://127.0.0.1:1/%zz?token=secret-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: malformed-written
+        do: files.read
+        with: { root: state, path: "mcp38-${run.id}-bad/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp38-${run.id}-bad" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "mcp.servers.down.url isn't a URL Zest can read: invalid URL escape \"%zz\", got \"https://127.0.0.1:1/%zz?…\"\n" }
+          excludes: { $.stdout_text: "secret-${run.id}", $.stderr_text: "secret-${run.id}" }
+      - id: user
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp38-${run.id}-user/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"https://me:secret-${run.id}@127.0.0.1:1/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: user-written
+        do: files.read
+        with: { root: state, path: "mcp38-${run.id}-user/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: user-refused
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp38-${run.id}-user" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "mcp.servers.down.url must not hold a user name or password, got \"https://…@127.0.0.1:1/mcp\"\n" }
+          excludes: { $.stdout_text: "secret-${run.id}", $.stderr_text: "secret-${run.id}" }
+      - id: untouched
+        do: files.read
+        with: { root: state, path: "mcp38-${run.id}-user/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "secret-${run.id}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

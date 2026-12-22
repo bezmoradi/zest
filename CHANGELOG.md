@@ -284,6 +284,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - **Breaking:** a `config.toml` that is a link to a file that doesn't exist, or whose folder is one, stops Zest with exit 2, naming the link and what is missing; before, Zest took it for no config, so your deny and ask lists were gone without a word. Having no config file at all still means the defaults.
 - The repeated-call stop also ends a run whose model keeps starting the same background command, or keeps asking the same `explore` question and getting the same answer; before, each start answered with a new shell or helper ID, so the results never counted as the same.
 - An API error that repeats your API key, in the provider's own error format, in the middle of a stream or in a request ID, shows `[redacted]` in its place, in the terminal, JSON Lines, the session journal, the log and the trace; before, only an error in another format was cleaned.
+- A telemetry endpoint or MCP server address in an error shows `…` in place of its query string, user name and password, which can hold a token, and an address that can't be read says why, such as `invalid URL escape "%zz"`; before, the whole address was printed. When the proxy the environment names can't be reached, the error says so instead of blaming the API endpoint.
 
 ## 0.4.0 (2026-12-18)
 

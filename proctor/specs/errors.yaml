@@ -655,3 +655,36 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: err-10-proxy-down
+    name: "when the proxy the environment names doesn't answer, the error blames the proxy, not the API endpoint behind it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Go through the proxy for ${run.id}"], env: { ZEST_HOME: "${state}/err10-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: nothing accepted the connection at the proxy the environment names\n" }
+          excludes: { $.stderr_text: "connection at api.invalid" }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Go through the proxy for ${run.id}" }
+        expect: { equal: { $.count: 0 } }

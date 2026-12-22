@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -30,11 +31,39 @@ func ServerOf(u *url.URL) Server {
 
 var loopbackHosts = []string{"127.0.0.1", "::1", "localhost"}
 
+func ShownURL(raw string) string {
+	scheme, rest, whole := strings.Cut(raw, "://")
+	if !whole {
+		scheme, rest = "", raw
+	} else {
+		scheme += "://"
+	}
+	hidden := ""
+	if at := strings.LastIndex(rest, "@"); at >= 0 {
+		rest, hidden = rest[at:], "…"
+	}
+	if at := strings.IndexAny(rest, "?#"); at >= 0 {
+		rest = rest[:at+1] + "…"
+	}
+	return scheme + hidden + rest
+}
+
+func UnreadableURL(raw string) string {
+	_, err := url.Parse(raw)
+	if err == nil {
+		return ""
+	}
+	if parseErr, ok := errors.AsType[*url.Error](err); ok && strings.Contains(raw, "://") && !strings.Contains(raw, "@") {
+		return "isn't a URL Zest can read: " + parseErr.Err.Error()
+	}
+	return "isn't a URL Zest can read"
+}
+
 func Endpoint(base string) (*url.URL, error) {
 	u, err := url.Parse(base)
 	switch {
 	case err != nil:
-		return nil, errors.New("it is not a valid URL")
+		return nil, errors.New("it " + UnreadableURL(base))
 	case u.User != nil:
 		return nil, errors.New("it must not hold a user name or password")
 	case u.Host == "" || u.Opaque != "":
