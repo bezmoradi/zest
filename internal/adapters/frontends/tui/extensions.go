@@ -257,7 +257,7 @@ func (m *model) extensionsReport(list ExtensionList) report {
 
 func (m *model) extensionState(e ExtensionEntry) []span {
 	state := []span{{onOff(e.On), m.th.plain}}
-	if e.Down != "" {
+	if e.On && e.Down != "" {
 		state = append(state, span{", but " + extensionDown + ": it " + m.sanitize(e.Down), m.th.warning})
 	}
 	return state
@@ -279,7 +279,7 @@ func (m *model) showExtensions(entries []ExtensionEntry) {
 
 func (m *model) extensionRow(e ExtensionEntry) []string {
 	var about []string
-	if e.Down != "" {
+	if e.On && e.Down != "" {
 		about = append(about, extensionDown)
 	}
 	if e.Copy {
