@@ -487,3 +487,51 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: sgit-07-print-doesnt-look-for-the-largest
+    name: "in a project too big for undo, zest --print lists the project's files once, to measure them, and not a second time to find the largest, which only the terminal UI names"
+    steps:
+      - id: big
+        do: zest.run
+        with: { command: fixture, args: ["sparse", "project/sg07-${run.id}/big.bin", "230000000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg07-${run.id}-bin/git", "#!/bin/sh\ncase \" $* \" in *\" --others \"*) echo listed >> ../sg07-${run.id}-bin/log.txt;; esac\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sg07-${run.id}-bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 3s, anthropic: { text: "Quick sg07-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl-in, args: ["sg07-${run.id}", "sg07-${run.id}-bin", "Answer for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: listed-once
+        do: files.read
+        with: { root:  project, path: "sg07-${run.id}-bin/log.txt" }
+        expect: { equal: { $.type: file, $.text: "listed\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: big-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sg07-${run.id}/big.bin", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-gone
+        do: files.read
+        with: { root: project, path: "sg07-${run.id}/big.bin" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }

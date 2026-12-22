@@ -163,7 +163,9 @@ type Runner struct {
 	undone           bool
 	passedOver       map[string]bool
 	edited           []string
-	opened           <-chan string
+	opened           <-chan *session.TooBigError
+	warmCtx          context.Context
+	measuring        sync.Mutex
 	parent           *Runner
 	lent             *domain.Budget
 }
