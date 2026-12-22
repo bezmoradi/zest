@@ -758,6 +758,8 @@ func (m *model) applyModel(id string, save bool) error {
 	}
 	m.session.Info.Model = id
 	m.next = ""
+	m.releaseIfFits()
+	defer m.holdIfDue()
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil

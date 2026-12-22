@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 
 	tea "charm.land/bubbletea/v2"
@@ -18,7 +19,7 @@ func (m *model) listenWatch() tea.Cmd {
 		close(m.watchStop)
 		m.watchStop = nil
 	}
-	m.heldSaid = ""
+	m.releaseNews()
 	watch := m.session.Watch
 	if watch == nil {
 		return nil
@@ -47,10 +48,19 @@ func (m *model) onWatchReady(msg watchReadyMsg) tea.Cmd {
 }
 
 func (m *model) wakeIfDue() tea.Cmd {
-	if !m.wakeDue() || m.wakeRefused() {
+	if !m.wakeDue() {
+		return nil
+	}
+	if refusal := m.session.Runner.WakeRefusal(); refusal != "" {
+		m.holdNews(refusal)
 		return nil
 	}
 	return m.wake()
+}
+
+func (m *model) wakeDue() bool {
+	watch := m.session.Watch
+	return watch != nil && m.heldFor == "" && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
 }
 
 func (m *model) wake() tea.Cmd {
@@ -62,34 +72,30 @@ func (m *model) wake() tea.Cmd {
 
 func (m *model) goOn(finished, wake bool) tea.Cmd {
 	next := m.afterRun(finished)
-	switch {
-	case !m.wakeDue() || m.wakeRefused():
-		return next
-	case wake:
-		return tea.Batch(next, m.wake())
+	if wake {
+		return tea.Batch(next, m.wakeIfDue())
 	}
-	m.sayHeld(agentdomain.WakeAfterStop)
+	m.holdIfDue()
 	return next
 }
 
-func (m *model) wakeDue() bool {
-	watch := m.session.Watch
-	return watch != nil && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
+func (m *model) holdIfDue() {
+	if m.wakeDue() {
+		m.holdNews(cmp.Or(m.session.Runner.WakeRefusal(), agentdomain.WakeAfterStop))
+	}
 }
 
-func (m *model) wakeRefused() bool {
-	refusal := m.session.Runner.WakeRefusal()
-	if refusal == "" {
-		return false
-	}
-	m.sayHeld(refusal)
-	return true
-}
-
-func (m *model) sayHeld(why string) {
-	if m.heldSaid == why {
-		return
-	}
-	m.heldSaid = why
+func (m *model) holdNews(why string) {
+	m.heldFor = why
 	m.commitNotice(why)
+}
+
+func (m *model) releaseNews() {
+	m.heldFor = ""
+}
+
+func (m *model) releaseIfFits() {
+	if m.heldFor == agentdomain.WakeNoLongerFits && m.session.Runner.WakeRefusal() != agentdomain.WakeNoLongerFits {
+		m.releaseNews()
+	}
 }

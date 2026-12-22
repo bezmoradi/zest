@@ -2897,6 +2897,776 @@ scenarios:
             "$.entries[3].body.messages[-1].content[0].text": "has printed nothing for"
             "$.entries[4].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
 
+  - id: bg-55-held-news-and-undo
+    name: "in the terminal UI, once Ctrl+C holds the news of a watched command, /undo, /undo yes and a /resume of an unknown session start no turn for it, nor for news that arrives while /undo shows its plan: your next message brings all of it"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/bg55-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              max_turns = 0
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bg55-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg55-${run.id}/notes.txt", "bg55\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bg55-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "bg55\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }, { tool_use: { name: bash, input: {"command": "until [ -e b ]; do sleep 0.2; done", "background": true} } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }, { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } }] } }
+            - { anthropic: { text: "Waiting bg55 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo x > made.txt"} } } }
+            - { anthropic: { text: "Never kept bg55 for ${run.id}.", stream: { pause: 60s } } }
+            - { anthropic: { text: "Saw both bg55 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "bg55-${run.id}", "100", "60", "bg55-${run.id}", "bg55-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "Build it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting bg55 for ${run.id}.", "2 shells", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "Make it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: made
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+      - id: release-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg55-${run.id}/a", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-a-written
+        do: files.read
+        with: { root: project, path: "bg55-${run.id}/a" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: a-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["1 shell", "Ctrl+C to stop"] }
+          excludes: { $.stdout_text: ["2 shells"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: held
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: undo-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove", "made.txt", "/undo yes"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Saw both bg55"] }
+      - id: release-b
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg55-${run.id}/b", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-b-written
+        do: files.read
+        with: { root: project, path: "bg55-${run.id}/b" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: b-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove"] }
+          excludes: { $.stdout_text: ["1 shell", "Ctrl+C to stop"] }
+      - id: plan-sent-nothing
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+      - id: undo-yes-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-yes-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ undid the task \"Make it for ${run.id}\""] }
+          excludes: { $.stdout_text: ["a run is in progress", "Ctrl+C to stop"] }
+      - id: made-gone
+        do: files.read
+        with: { root: project, path: "bg55-${run.id}/made.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: resume-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "/resume nosuch-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["no such session nosuch-${run.id} · /sessions lists them"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Saw both bg55"] }
+      - id: still-nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+      - id: third-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg55-${run.id}", "Go on for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg55-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saw both bg55 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[5].body.messages[-1].content[0].text": ["Background shell bg1 that you watch ended: exit code 0.", "Background shell bg2 that you watch ended: exit code 0."]
+
+  - id: bg-56-news-while-undo-shows-its-plan
+    name: "in the terminal UI, news of a watched command that arrives while /undo shows its plan, with nothing held, starts its turn, and /undo yes after that turn still undoes the task the plan is about"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/bg56-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              max_turns = 0
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bg56-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg56-${run.id}/notes.txt", "bg56\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bg56-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "bg56\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }] } }
+            - { anthropic: { text: "Waiting bg56 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo x > made.txt"} } } }
+            - { anthropic: { text: "Made it bg56 for ${run.id}." } }
+            - { anthropic: { text: "Saw a bg56 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "bg56-${run.id}", "100", "60", "bg56-${run.id}", "bg56-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg56-${run.id}", "Build it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg56-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting bg56 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg56-${run.id}", "Make it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg56-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: made
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made it bg56 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: undo-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg56-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg56-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plan
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove", "made.txt", "/undo yes", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: release-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg56-${run.id}/a", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-a-written
+        do: files.read
+        with: { root: project, path: "bg56-${run.id}/a" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: woken
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saw a bg56 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "1 shell", "has news"] }
+      - id: undo-yes-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg56-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-yes-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg56-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ undid the task \"Make it for ${run.id}\"", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: made-gone
+        do: files.read
+        with: { root: project, path: "bg56-${run.id}/made.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[5].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+
+  - id: bg-57-held-news-and-other-commands
+    name: "in the terminal UI, once Ctrl+C holds the news of a watched command, a refused /review, a skill that fails to start and a finished /compact start no turn for it: your next message brings it"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/bg57-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              max_turns = 0
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bg57-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg57-${run.id}/notes.txt", "bg57\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bg57-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "bg57\n" } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg57-${run.id}/.agents/skills/bg57-look/SKILL.md", "---\nname: bg57-look\ndescription: Look for bg57.\n---\n\nLook closely bg57.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-written
+        do: files.read
+        with: { root: project, path: "bg57-${run.id}/.agents/skills/bg57-look/SKILL.md" }
+        expect: { equal: { $.text: "---\nname: bg57-look\ndescription: Look for bg57.\n---\n\nLook closely bg57.\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }] } }
+            - { anthropic: { text: "Waiting bg57 for ${run.id}." } }
+            - { anthropic: { text: "Never kept bg57 for ${run.id}.", stream: { pause: 60s } } }
+            - { anthropic: { stop_reason: compaction, content: [{ compaction: { content: "Summary bg57 for ${run.id}.", signature: "sig-bg57-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Saw a bg57 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "bg57-${run.id}", "100", "60", "bg57-${run.id}", "bg57-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "Build it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting bg57 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "Think for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: release-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg57-${run.id}/a", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-a-written
+        do: files.read
+        with: { root: project, path: "bg57-${run.id}/a" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: a-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop"] }
+          excludes: { $.stdout_text: ["1 shell"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: held
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: review-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/review needs a git repository, and this folder isn't in one"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Saw a bg57"] }
+      - id: skill-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/bg57-${run.id}/.agents/skills/bg57-look/SKILL.md", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-is-gone
+        do: files.read
+        with: { root: project, path: "bg57-${run.id}/.agents/skills/bg57-look/SKILL.md" }
+        expect: { equal: { $.exists: false } }
+      - id: skill-run-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "/bg57-look at ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-run-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["couldn't start the skill bg57-look: "] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: compact-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacted
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["conversation compacted"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "Saw a bg57"] }
+      - id: only-the-compaction
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+      - id: third-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg57-${run.id}", "Go on for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg57-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saw a bg57 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[5].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+
+  - id: bg-60-held-news-after-a-model-switch
+    name: "in the terminal UI, news that waits because the conversation no longer fits is said to wait for your next message once you switch the model, and that message brings it"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/bg60-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              max_turns = 0
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bg60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg60-${run.id}/notes.txt", "bg60\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bg60-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "bg60\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_watch, input: { id: bg1, watch: true } } }] } }
+            - { anthropic: { text: "Waiting bg60 for ${run.id}." } }
+            - { anthropic: { text: "Cut bg60.", stop_reason: model_context_window_exceeded } }
+            - { anthropic: { text: "Saw a bg60 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "bg60-${run.id}", "100", "60", "bg60-${run.id}", "bg60-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg60-${run.id}", "Build it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting bg60 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg60-${run.id}", "Go on for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: full
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["error (context_limit)", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "has news"] }
+      - id: release-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg60-${run.id}/a", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-a-written
+        do: files.read
+        with: { root: project, path: "bg60-${run.id}/a" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: no-room
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["no turn starts for it: the conversation no longer fits\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop", "1 shell"] }
+      - id: model-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg60-${run.id}", "/model claude-sonnet-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: scope
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Sonnet 5.5"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: model-default
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["from the next request", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n\n────────────────────", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: undo-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg60-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /undo\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: third-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg60-${run.id}", "Try again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "bg60-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg60-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saw a bg60 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[4].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+
   - id: bg-21-escaped-holds-output
     name: a background shell whose child escaped into a session of its own and keeps the output open still ends a moment after the shell exits, within the 5 seconds a shell_output call waits, with the output it printed, instead of waiting for that child, which holds the output for 20 seconds
     steps:

@@ -137,7 +137,7 @@ type model struct {
 	narrowWidth     int
 	stops           chan os.Signal
 	watchStop       chan struct{}
-	heldSaid        string
+	heldFor         string
 	releaseTerminal func() error
 	restoreTerminal func() error
 	haveSize        bool
@@ -460,6 +460,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onEffect(msg.effect)
 	case runDoneMsg:
 		cmd := m.onRunDone()
+		m.releaseNews()
 		m.retryHint(msg.end)
 		finished := msg.end.Reason == agentdomain.EndFinished
 		next := m.goOn(finished, finished)
@@ -639,7 +640,6 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.remember(prompt)
-	m.heldSaid = ""
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 
