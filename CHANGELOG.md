@@ -299,6 +299,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A message Zest gives back to your input, such as a queued one after a failed run, counts as fresh text when a prompt opens in the next 10 seconds, so Enter sends it instead of running the command.
 - Ctrl+Z within 400 ms after a letter at a prompt drops the letter, as any other key does, and the prompt takes an answer only 400 ms after `fg`; before, `y` then Ctrl+Z ran the command on `fg`.
 - `your text:` at a prompt shows the last line that isn't blank of a draft of several lines, after `…`; before, a draft that ended in a line break showed as empty.
+- `/permissions` during a run, or at a prompt, says to send it again once the run is over to change a rule; before, it named a panel that wasn't there.
 - JSON Lines leaves `action.helper` out for an `explore` question that never ran, instead of writing it empty ([jsonl.md](docs/reference/jsonl.md)).
 - A telemetry endpoint or MCP server address in an error shows `…` in place of its query string, user name and password, which can hold a token, also in the trace file and when the query itself holds an `@`, and an address that can't be read says why, such as `invalid URL escape "%zz"`; before, the whole address was printed. When the proxy the environment names can't be reached, the error says so instead of blaming the API endpoint.
 
