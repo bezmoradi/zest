@@ -7,6 +7,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` and `/fork <n> undo` keep every file they remove or replace: before one goes, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/`, and the result says how many and where. The copies are deleted with the session. A file that can't be kept is left alone, with the reason.
 - `/undo` leaves alone a file that is older than the task: one git ignored before the task changed `.gitignore`, or one the task moved in from an ignored folder or from outside the project, also when Zest was killed during the task. The plan lists it under Not covered; before, `/undo yes` deleted it.
 - A Zest killed during an `/undo` leaves no `.zest-undo-…` file in the project for good: the next start there clears them and finishes the file it was at, and the next `/undo` brings back the rest.
+- Unfinished copies of the config file, of the key file and of the MCP token file, and an interrupted `--isolate` probe's files, are deleted also when their folder's path holds a `[`.
 - Files in a folder that you made read-only since the task are under Leave alone in `/undo`'s plan; before, it offered them and then failed on them.
 - A file name or a path longer than a row in the terminal UI's result lines breaks where the row is full; before, it took one row for each character.
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.

@@ -234,6 +234,33 @@ scenarios:
         expect:
           equal: { $.count: 3, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock, "$.entries[2].path": notes.tmp-123456 }
 
+  - id: cs-58-leftover-copies-in-a-folder-with-brackets
+    name: zest config set removes the temporary copies of the config file that an interrupted write left beside it also when the config folder's path has brackets in it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/cfg/cs58[1]-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/.config.toml.tmp-123456", "half-written cs58-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [updates.check, "false"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set updates.check = false in ${home}/config.toml.\n" }
+      - id: after
+        do: files.tree
+        with: { root: state, path: "cfg/cs58[1]-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 2, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock }
+
   - id: cs-09-set-theme-loads-it-first
     name: zest config set ui.theme loads the theme as starting Zest does before it writes, so a name with no theme file in the config folder, or a theme file Zest can't use, is refused with exit 2 and the loader's message, leaving the file as it was and creating none; a built-in theme or a valid theme file is set, and the file then passes zest config check
     steps:

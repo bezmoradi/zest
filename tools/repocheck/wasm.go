@@ -46,7 +46,7 @@ type wasmFile struct {
 
 func checkWasm(dir string) ([]string, error) {
 	fset := token.NewFileSet()
-	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	paths, err := filesNamed(dir, "*.go")
 	if err != nil {
 		return nil, err
 	}

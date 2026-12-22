@@ -28,6 +28,7 @@ drivers:
               format) mk "$p"; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
+              old) touch -t 202001010000 "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
@@ -220,7 +221,7 @@ drivers:
             - >-
               set -eu;
               name=$1; mode=$2; prompt=$3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | *[!][A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD; f="$base/$name.isolate.toml";
               case $mode in
               plain) ;;

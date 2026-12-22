@@ -723,11 +723,12 @@ func probeSuffix(s string) bool {
 }
 
 func removeProbeLeftovers(root string) error {
-	names, err := filepath.Glob(filepath.Join(root, probeFilePrefix+"*"))
+	names, err := fs.Glob(os.DirFS(root), probeFilePrefix+"*")
 	if err != nil {
 		return fmt.Errorf("looking for files an interrupted probe left in %s: %w", root, err)
 	}
 	for _, name := range names {
+		name = filepath.Join(root, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
