@@ -38,7 +38,9 @@ What Zest reads, and which wins:
 | Batching | `OTEL_BSP_*`, `OTEL_METRIC_EXPORT_INTERVAL` | Spans go out in batches, every 5 seconds by default; metrics every 60 seconds; both once more when Zest exits. |
 | Off | `OTEL_SDK_DISABLED=true`, or `OTEL_TRACES_EXPORTER=none` / `OTEL_METRICS_EXPORTER=none` for one signal | `OTEL_SDK_DISABLED` wins over the config file too. |
 
-Zest stops at startup with a clear message for a setting it can't honor: `OTEL_EXPORTER_OTLP_PROTOCOL` (or a per-signal form) other than `http/protobuf`, an `OTEL_*_EXPORTER` other than `otlp` or `none`, and a `[telemetry]` value the [config rules](config.md) refuse, such as an endpoint with a user name or password: put credentials in `telemetry.headers`. The same goes for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holding anything but an `http` or `https` URL with a host, such as `ftp://…`, and holding a user name or password, even one Zest wouldn't use: every command Zest runs gets these variables, so put credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them. Each of these stops Zest with exit code 2, as a config error does.
+When an endpoint comes from the environment, the start says where telemetry goes and which variable named it, since the variable may be meant for your project's own app; `OTEL_SDK_DISABLED=true` turns telemetry off. With no endpoint set, telemetry is off and the variables below aren't checked.
+
+With an endpoint, Zest stops at startup with a clear message for a setting it can't honor: `OTEL_EXPORTER_OTLP_PROTOCOL` (or a per-signal form) other than `http/protobuf`, an `OTEL_*_EXPORTER` other than `otlp` or `none`, and a `[telemetry]` value the [config rules](config.md) refuse, such as an endpoint with a user name or password: put credentials in `telemetry.headers`. The same goes for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holding anything but an `http` or `https` URL with a host, such as `ftp://…`, and holding a user name or password, even one Zest wouldn't use: every command Zest runs gets these variables, so put credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them. Each of these stops Zest with exit code 2, as a config error does.
 
 ## What is sent
 
@@ -60,7 +62,7 @@ Metrics:
 | `gen_ai.client.token.usage` | histogram, `{token}` | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.token.type` (`input` or `output`), `gen_ai.request.model`, `gen_ai.response.model`, `server.address`, `server.port` |
 | `gen_ai.client.operation.duration` | histogram, `s` | as above without the token type, and `error.type` for a failed request |
 | `gen_ai.client.operation.time_to_first_chunk` | histogram, `s` | as `gen_ai.client.token.usage` without the token type; one value per answered request, as its `chat` span's `gen_ai.response.time_to_first_chunk` |
-| `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/cost` shows |
+| `zest.model.cost` | counter, `{USD}` | `gen_ai.provider.name`, `gen_ai.request.model`; by Zest's price list, as `/status` shows |
 | `zest.tool.calls` | counter, `{call}` | `gen_ai.tool.name`, `zest.approval.source`, `zest.tool.outcome` |
 
 Metric attributes hold no session, run or call ID. Each Zest process is its own metric source, though: its random `service.instance.id` starts a new set of series every time Zest starts, which a Prometheus-style backend turns into an `instance` label. Where active series cost money, have the collector drop or aggregate away `service.instance.id`.

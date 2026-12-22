@@ -127,7 +127,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw); terr != nil {
+		if terr := finishTrace(tw, stderr); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError

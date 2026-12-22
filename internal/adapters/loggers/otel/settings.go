@@ -69,6 +69,17 @@ func (p plan) destinations() string {
 	return p.metrics.shownURL
 }
 
+const wayOff = envSDKDisabled + "=true turns telemetry off"
+
+func (s Settings) EndpointVariable() string {
+	for _, name := range []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint} {
+		if strings.TrimSpace(s.Getenv(name)) != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 func planFor(s Settings) (plan, error) {
 	getenv := s.Getenv
 	for _, name := range []string{envEndpoint, envTracesEndpoint, envMetricsEndpoint} {
@@ -79,9 +90,12 @@ func planFor(s Settings) (plan, error) {
 	if strings.EqualFold(strings.TrimSpace(getenv(envSDKDisabled)), "true") {
 		return plan{}, nil
 	}
+	if s.Endpoint == "" && s.EndpointVariable() == "" {
+		return plan{}, nil
+	}
 	for _, name := range []string{envProtocol, envTracesProtocol, envMetricsProtocol} {
 		if v := strings.TrimSpace(getenv(name)); v != "" && v != protocolHTTP {
-			return plan{}, SettingError(fmt.Sprintf("%s is %q; Zest sends telemetry only as OTLP over HTTP with protobuf, %q", name, v, protocolHTTP))
+			return plan{}, SettingError(fmt.Sprintf("%s is %q; Zest sends telemetry only as OTLP over HTTP with protobuf, %q\n%s", name, v, protocolHTTP, wayOff))
 		}
 	}
 	traces, err := signalFor(s, getenv, envTracesExporter, envTracesEndpoint, tracesPath)
@@ -101,7 +115,7 @@ func signalFor(s Settings, getenv func(string) string, exporterVar, endpointVar,
 	case exporterNone:
 		return signal{}, nil
 	default:
-		return signal{}, SettingError(fmt.Sprintf("%s is %q; Zest exports only %q or %q", exporterVar, v, exporterOTLP, exporterNone))
+		return signal{}, SettingError(fmt.Sprintf("%s is %q; Zest exports only %q or %q\n%s", exporterVar, v, exporterOTLP, exporterNone, wayOff))
 	}
 	if s.Endpoint != "" {
 		url := JoinPath(s.Endpoint, path)
