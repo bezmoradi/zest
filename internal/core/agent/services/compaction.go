@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -308,11 +309,12 @@ func (rn *run) sendBlocksIfDue() error {
 	u := rn.dueUpdate()
 	blocks := u.text
 	if rn.resendBlocks {
-		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), u.text, session.RequestBlock(rn.asked))
+		u.date = rn.dueDate(time.Now())
+		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), domain.DateNote(u.date), u.text, session.RequestBlock(rn.asked))
 	}
 	if blocks != "" {
 		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
-		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, FromZest: true, Mode: u.mode, Web: u.web}); err != nil {
+		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, FromZest: true, Date: u.date, Mode: u.mode, Web: u.web}); err != nil {
 			return err
 		}
 		rn.appendSaved(u, blocks, nil)

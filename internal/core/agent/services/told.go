@@ -1,7 +1,9 @@
 package services
 
 import (
+	"cmp"
 	"errors"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -10,6 +12,7 @@ import (
 
 type update struct {
 	text string
+	date string
 	mode conversation.Mode
 	web  conversation.WebSwitch
 }
@@ -49,6 +52,18 @@ func (rn *run) dueUpdate() update {
 	return u
 }
 
+func (rn *run) dueDate(now time.Time) string {
+	if rn.cfg.StartedOn == "" {
+		return ""
+	}
+	today, told := now.Format(time.DateOnly), rn.told().Date
+	onlySummarized := rn.compacted && told != "" && !conversation.DateTold(rn.messages)
+	if today == cmp.Or(told, rn.cfg.StartedOn) && !onlySummarized {
+		return ""
+	}
+	return today
+}
+
 func (rn *run) modeDue(mode domain.ToolMode, told conversation.Told) bool {
 	onlySummarized := rn.compacted && !conversation.ModeTold(rn.messages)
 	if mode.ReadOnly {
@@ -83,7 +98,7 @@ func (rn *run) modeText(mode domain.ToolMode, told conversation.Told, web bool) 
 
 func (rn *run) appendSaved(u update, text string, images []conversation.Image) {
 	sent := conversation.UserMessage(text, images)
-	sent.Mode, sent.Web = u.mode, u.web
+	sent.Date, sent.Mode, sent.Web = u.date, u.mode, u.web
 	rn.messages = append(rn.messages, sent)
 }
 

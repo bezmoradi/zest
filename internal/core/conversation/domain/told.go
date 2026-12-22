@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 type Mode string
 
 const (
@@ -21,6 +23,7 @@ type Told struct {
 	ReadOnly bool
 	Builder  bool
 	Web      WebSwitch
+	Date     string
 }
 
 func (t Told) After(messages []Message) Told {
@@ -37,6 +40,9 @@ func (t Told) After(messages []Message) Told {
 		if m.Web != WebUnchanged {
 			t.Web = m.Web
 		}
+		if m.Date != "" {
+			t.Date = m.Date
+		}
 	}
 	return t
 }
@@ -49,10 +55,9 @@ func (t Told) WebOn(declared bool) bool {
 }
 
 func ModeTold(messages []Message) bool {
-	for _, m := range messages {
-		if m.Mode != ModeUnchanged {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(messages, func(m Message) bool { return m.Mode != ModeUnchanged })
+}
+
+func DateTold(messages []Message) bool {
+	return slices.ContainsFunc(messages, func(m Message) bool { return m.Date != "" })
 }

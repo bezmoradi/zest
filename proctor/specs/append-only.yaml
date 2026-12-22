@@ -3237,3 +3237,117 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo46-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-47-new-day-told-once
+    name: "in a session that goes on after midnight, the next prompt tells the model the new date, the one after it doesn't, and the first one after a compaction does again, while the screen shows only what was typed"
+    steps:
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo47-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "apo47-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo47-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"session_id\":\"20260102-100000-0000aa47\",\"created\":\"2026-01-02T10:00:00+00:00\",\"root\":\"${root}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_runner\":\"local\",\"system\":\"This session started on 2026-01-02.\",\"tools\":[{\"name\":\"read\",\"description\":\"Reads a file.\",\"input_schema\":\"{\\\"type\\\":\\\"object\\\"}\"}],\"web_access\":false}\n{\"seq\":1,\"id\":\"0000000000000001\",\"parent_id\":\"\",\"time\":\"2026-01-02T10:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Before midnight\"}\n{\"seq\":2,\"id\":\"0000000000000002\",\"parent_id\":\"0000000000000001\",\"time\":\"2026-01-02T10:00:02Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Answered.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"0000000000000003\",\"parent_id\":\"0000000000000002\",\"time\":\"2026-01-02T10:00:03Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: recent
+        do: zest.run
+        with: {"command": "fixture", "args": ["age", "zest-home/keys/apo47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "60"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo47-${run.id}/sessions/20260102-100000-0000aa47.jsonl"}
+        expect: {"contains": {"$.text": "2026-01-02T10:00:00+00:00"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-2-${run.id}"}}, {"text": "Answer two ${run.id}."}]}}, {"anthropic": {"model": "claude-opus-5-5", "usage": {"input_tokens": 0, "output_tokens": 0, "iterations": [{"type": "compaction", "input_tokens": 200, "output_tokens": 90}]}, "stop_reason": "compaction", "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-3-${run.id}"}}, {"text": "Answer three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo47-${run.id}", "160", "50", "apo47-${run.id}", "apo47-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "After midnight"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: typed-only
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› After midnight\n"]}, "excludes": {"$.stdout_text": ["today is"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "Later"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: three
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "Compacted"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: said
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[1].body.messages[4].content[0].text": "Later", "$.entries[1].body.system[0].text": "This session started on 2026-01-02."}, "matches": {"$.entries[0].body.messages[2].content[0].text": "^Zest note: today is 20[0-9]{2}-[0-9]{2}-[0-9]{2}\\.\\n\\nAfter midnight$", "$.entries[3].body.messages[1].content[0].text": "^Zest note: today is 20[0-9]{2}-[0-9]{2}-[0-9]{2}\\.\\n\\nCompacted$"}}

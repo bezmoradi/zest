@@ -364,7 +364,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text, w.Typed, w.Note, w.Mode = &text, e.Typed, e.Note, string(e.Mode)
+		w.Text, w.Typed, w.Note, w.Date, w.Mode = &text, e.Typed, e.Note, e.Date, string(e.Mode)
 		w.FromZest, w.WebAccess = e.FromZest, encodeWebAccess(e.Web)
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
@@ -878,7 +878,12 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if !mode.Valid() {
 			return domain.Entry{}, fmt.Errorf("a user_message record with an unknown mode %q", w.Mode)
 		}
-		e.Text, e.Typed, e.Note, e.Mode = *w.Text, w.Typed, w.Note, mode
+		if w.Date != "" {
+			if _, err := time.Parse(time.DateOnly, w.Date); err != nil {
+				return domain.Entry{}, fmt.Errorf("a user_message record with an invalid date %q", w.Date)
+			}
+		}
+		e.Text, e.Typed, e.Note, e.Date, e.Mode = *w.Text, w.Typed, w.Note, w.Date, mode
 		e.FromZest, e.Web = w.FromZest, decodeWebAccess(w.WebAccess)
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {

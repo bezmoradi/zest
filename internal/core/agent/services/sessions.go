@@ -74,6 +74,7 @@ type Session struct {
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
 	LeftBuilder   bool
+	StartedAt     time.Time
 	LastActivity  time.Time
 	Forked        bool
 	workspace     ports.Workspace
@@ -126,6 +127,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 	}
 	created := s.session(header, header.Model, ws, journal, session.Resumed{})
 	created.LeftReadOnly = settings.ReadOnly
+	created.StartedAt = started
 	return created, nil
 }
 
@@ -144,6 +146,7 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	resumed.StartedAt = opened.Loaded.StartedAt()
 	if len(report.Resumed.History) > 0 {
 		resumed.LastActivity, resumed.Forked = opened.Loaded.LastActivity(), opened.Loaded.JustForked()
 	}
@@ -245,6 +248,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		BuilderFresh:          sess.State.BuilderFresh,
 		BuilderUndo:           sess.State.BuilderUndo,
 		LastActivity:          sess.LastActivity,
+		StartedOn:             sess.StartedAt.Local().Format(time.DateOnly),
 		Forked:                sess.Forked,
 		LastPolicy:            sess.State.Policy,
 	})

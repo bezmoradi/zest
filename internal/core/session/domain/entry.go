@@ -87,6 +87,7 @@ type Entry struct {
 	Typed        string
 	Note         string
 	FromZest     bool
+	Date         string
 	Mode         conversation.Mode
 	Web          conversation.WebSwitch
 	Images       []conversation.Image

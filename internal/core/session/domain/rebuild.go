@@ -202,7 +202,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.PromptSeqs[len(r.History)] = e.Seq
 			sent := conversation.UserMessage(e.Text, e.Images)
-			sent.Mode, sent.Web = e.Mode, e.Web
+			sent.Date, sent.Mode, sent.Web = e.Date, e.Mode, e.Web
 			r.History = append(r.History, sent)
 			r.PendingReview = ""
 			r.PendingUndo = ""

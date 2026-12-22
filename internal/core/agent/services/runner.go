@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -99,6 +100,7 @@ type Config struct {
 	LastEnd               string
 	ContextUsed           int64
 	LastActivity          time.Time
+	StartedOn             string
 	Forked                bool
 	ContextFrom           int
 	ParentCallID          string
@@ -371,8 +373,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
 	update := rn.dueUpdate()
+	now := time.Now()
+	update.date = rn.dueDate(now)
+	dated := cmp.Or(rn.reopenedNote(now), domain.DateNote(update.date))
 	var notes []string
-	for _, note := range []string{rn.reopenedNote(), rn.undoNotice(), update.text, rn.reviewNote()} {
+	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -390,7 +395,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
 		typed = prompt.Text
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Mode: update.mode, Web: update.web}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web}); err != nil {
 		return journalEnd(err)
 	}
 	rn.appendSaved(update, sent, prompt.Images)
@@ -404,11 +409,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	return rn.turns()
 }
 
-func (rn *run) reopenedNote() string {
+func (rn *run) reopenedNote(now time.Time) string {
 	if rn.lastActivity.IsZero() {
 		return ""
 	}
-	return domain.ReopenedNote(rn.lastActivity, time.Now(), rn.cfg.Forked)
+	return domain.ReopenedNote(rn.lastActivity, now, rn.cfg.Forked)
 }
 
 func (rn *run) notesSaved() {

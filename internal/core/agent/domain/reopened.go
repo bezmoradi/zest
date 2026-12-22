@@ -4,6 +4,13 @@ import "time"
 
 const reopenedAfter = time.Hour
 
+func DateNote(date string) string {
+	if date == "" {
+		return ""
+	}
+	return "Zest note: today is " + date + "."
+}
+
 func ReopenedNote(last, now time.Time, forked bool) string {
 	if now.Sub(last) < reopenedAfter {
 		return ""

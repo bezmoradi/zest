@@ -83,6 +83,7 @@ type wireEntry struct {
 	Model       string         `json:"model,omitzero"`
 	ReadOnly    *bool          `json:"read_only,omitzero"`
 	Builder     *bool          `json:"builder,omitzero"`
+	Date        string         `json:"date,omitzero"`
 	Mode        string         `json:"mode,omitzero"`
 	WebAccess   *bool          `json:"web_access,omitzero"`
 	System      string         `json:"system,omitzero"`

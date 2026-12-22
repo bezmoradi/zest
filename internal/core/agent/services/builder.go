@@ -228,6 +228,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn,
 		Extensions:            rn.cfg.Extensions,
+		StartedOn:             rn.cfg.StartedOn,
 	}
 	if resumed != nil {
 		cfg.History = resumed.History
@@ -237,6 +238,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
 		cfg.DropThinking = resumed.DropThinking
+		cfg.ToldBefore = resumed.ToldBefore
 		cfg.System, cfg.Tools = resumed.System, resumed.Tools
 	} else if b.journal != nil {
 		b.journal.parent = callID
