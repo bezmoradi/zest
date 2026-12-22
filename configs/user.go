@@ -144,11 +144,14 @@ func LoadUser(path string) (User, error) {
 
 func loadUserFile(path string, required bool) (User, error) {
 	data, err := readUserFile(path)
-	if errors.Is(err, fs.ErrNotExist) && !required {
-		return User{}, nil
-	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return User{}, userError(path, "there is no such file (given with --config)")
+		if broken := brokenLink(path); broken != nil {
+			return User{}, userError(path, "%v", broken)
+		}
+		if required {
+			return User{}, userError(path, "there is no such file (given with --config)")
+		}
+		return User{}, nil
 	}
 	if err != nil {
 		return User{}, userError(path, "%v", err)
@@ -159,6 +162,35 @@ func loadUserFile(path string, required bool) (User, error) {
 	}
 	user.Found = true
 	return user, nil
+}
+
+func brokenLink(path string) error {
+	link := path
+	info, err := os.Lstat(link)
+	for errors.Is(err, fs.ErrNotExist) && link != filepath.Dir(link) {
+		link = filepath.Dir(link)
+		info, err = os.Lstat(link)
+	}
+	target := link
+	for err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		var next string
+		if next, err = os.Readlink(target); err != nil {
+			break
+		}
+		if !filepath.IsAbs(next) {
+			next = filepath.Join(filepath.Dir(target), next)
+		}
+		target = next
+		info, err = os.Lstat(target)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	subject := "it"
+	if link != path {
+		subject = "its folder " + link
+	}
+	return fmt.Errorf("%s is a link to %s, which doesn't exist; bring that back, or delete the link to use the defaults", subject, target)
 }
 
 func readUserFile(path string) (_ []byte, err error) {
