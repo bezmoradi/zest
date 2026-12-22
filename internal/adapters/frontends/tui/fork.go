@@ -184,5 +184,5 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	chips, others := m.labelledImages(f.point.Text, f.point.Images)
 	m.pastes = chips
-	m.setInput(m.withUnlabeled(f.point.Text, m.numberImages(others, m.nextImageNumber())))
+	m.setInput(m.withUnlabeled(f.point.Text, m.numberImages(others, m.nextImageNumber(f.point.Text))))
 }

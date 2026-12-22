@@ -15,7 +15,7 @@ import (
 const hintImageGone = " isn't attached: paste it, drop it or name the file with @ to send it again"
 
 var (
-	imageLabels       = regexp.MustCompile(`\[image \d+: .+?, [\d.]+ (?:B|KB|MB)\]`)
+	imageLabels       = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KB|MB)\]`)
 	imageLabelNumbers = regexp.MustCompile(`\[image (\d+): `)
 )
 
@@ -61,10 +61,10 @@ func (m *model) keepResumedImages(s Session) {
 			text = typedText(msg.Text())
 		}
 		chips, others := m.labelledImages(text, msg.Images())
+		m.lastImage = max(m.lastImage, highestNumber(chips), highestLabel(text))
 		if len(chips)+len(others) == 0 {
 			continue
 		}
-		m.lastImage = max(m.lastImage, highestNumber(chips))
 		unlabeled := m.numberImages(others, m.lastImage+1)
 		m.lastImage += len(unlabeled)
 		place := session.PromptPlace{Session: s.Info.ID, Seq: s.PromptSeqs[i]}

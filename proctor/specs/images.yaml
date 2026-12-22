@@ -2416,3 +2416,155 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 1 }
+
+  - id: img-055-chip-beside-a-dead-label
+    name: "a chip never takes the number of an image label already in the input, so deleting the chip leaves no picture behind"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: "img-fixture", args: ["twins", "project/img055-${run.id}", "${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)\n$' } }
+      - id: fixture-there
+        do: files.read
+        with: { root: "project", path: "img055-${run.id}/b/shot-${run.id}.png" }
+        expect:
+          equal: { $.exists: true, $.type: "file" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { text: "One img055 ${run.id}." } }, { anthropic: { text: "Two img055 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "img055-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: drop
+        do: zest.run
+        with: { command: "tmux", args: ["paste", "s-${run.id}", "${dir}/a/shot-${run.id}.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B]\n"] }
+      - id: look
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", " look"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send-one
+        do: zest.run
+        wait: 1s
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: one
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["One img055 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: new
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/new"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["new session ", "cursor-row=› Ask Zest to do something\n"] }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: dead
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look\n", "isn't attached"] }
+      - id: and
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", " and "] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: drop-two
+        do: zest.run
+        with: { command: "tmux", args: ["paste", "s-${run.id}", "${dir}/b/shot-${run.id}.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two-chips
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look and [image 2: shot-${run.id}.png, 82 B]\n"] }
+      - id: delete
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "BSpace"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-${run.id}.png, 82 B] look and"] }
+          excludes: { $.stdout_text: ["[image 2: shot-${run.id}.png, 82 B]", "look and [image"] }
+      - id: send-two
+        do: zest.run
+        wait: 1s
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Two img055 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[0].content[-1].type": "text" }
+          length: { "$.entries[1].body.messages[0].content": 1 }
+

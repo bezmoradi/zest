@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -78,7 +79,7 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.prunePastes()
 	labels := make([]string, 0, len(found))
 	for _, p := range found {
-		chip := m.imageChip(m.nextImageNumber(), p.Image)
+		chip := m.imageChip(m.nextImageNumber(m.input.Value()), p.Image)
 		m.pastes = append(m.pastes, chip)
 		labels = append(labels, chip.label)
 		if note, ok := m.scaledNote(p); ok {
@@ -88,8 +89,8 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.input.InsertString(strings.Join(labels, " "))
 }
 
-func (m *model) nextImageNumber() int {
-	last := max(m.lastImage, highestNumber(m.pastes), highestNumber(m.draft.chips))
+func (m *model) nextImageNumber(text string) int {
+	last := max(m.lastImage, highestNumber(m.pastes), highestNumber(m.draft.chips), highestLabel(text), highestLabel(m.draft.text))
 	for _, q := range m.queued {
 		last = max(last, q.att.last)
 	}
@@ -100,6 +101,16 @@ func highestNumber(chips []pastedText) int {
 	highest := 0
 	for _, c := range chips {
 		highest = max(highest, c.number)
+	}
+	return highest
+}
+
+func highestLabel(text string) int {
+	highest := 0
+	for _, label := range imageLabels.FindAllStringSubmatch(text, -1) {
+		if number, err := strconv.Atoi(label[1]); err == nil {
+			highest = max(highest, number)
+		}
 	}
 	return highest
 }
@@ -120,7 +131,7 @@ func (m *model) collect(text string) (attached, bool) {
 		}
 	}
 	slices.SortFunc(a.chips, func(x, y pastedText) int { return strings.Index(text, x.label) - strings.Index(text, y.label) })
-	next := m.nextImageNumber()
+	next := m.nextImageNumber(text)
 	for _, c := range a.chips {
 		a.images = append(a.images, *c.image)
 	}
@@ -138,7 +149,7 @@ func (m *model) collect(text string) (attached, bool) {
 			a.listed = append(a.listed, note)
 		}
 	}
-	a.last = highestNumber(a.chips)
+	a.last = max(highestNumber(a.chips), highestLabel(text))
 	if len(found) > 0 {
 		a.last = next + len(found) - 1
 	}

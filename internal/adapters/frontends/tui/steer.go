@@ -19,6 +19,7 @@ func (m *model) steer(text, full string, att attached) bool {
 		return false
 	}
 	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att, pastes: m.pastedInto(text)})
+	m.lastImage = max(m.lastImage, att.last)
 	m.emptyInput()
 	m.remember(full)
 	m.clearHint()
