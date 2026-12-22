@@ -24,6 +24,9 @@ const (
 	undoCommits   = "Commits and staged changes made since the task began stay as they are."
 	undoUnsure    = "Zest couldn't tell whether commits or staged changes were made since the task began; any stay as they are."
 	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
+	undoStays     = "What is listed under Not covered stays as it is. /undo yes undoes the rest."
+	undoPassOver  = "What is listed under Not covered stays as it is. /undo yes passes over this task, so the next /undo offers the task before it."
+	undoInRepo    = " (in a git repository now, where /undo writes nothing)"
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
@@ -127,6 +130,10 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	}
 	closing := undoAskClean
 	switch {
+	case plan.UndoPaths.Empty():
+		closing = undoPassOver
+	case len(plan.InRepository) > 0 && len(plan.Conflicts) == 0:
+		closing = undoStays
 	case len(plan.NotCovered) > 0 && len(plan.Conflicts) == 0:
 		closing = undoUncovered
 	case session.AnyFolder(plan.Conflicts...):
@@ -148,6 +155,9 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 
 func (m *model) besideRows(plan session.UndoPlan) []reportRow {
 	var rows []reportRow
+	if len(plan.InRepository) > 0 {
+		rows = append(rows, m.undoRow("Not covered", m.reveal(strings.Join(plan.InRepository, ", "))+undoInRepo, m.th.warning))
+	}
 	if len(plan.OtherSessions) > 0 {
 		rows = append(rows, m.undoRow("Other session", strings.Join(plan.OtherSessions, ", ")+" worked in this folder meanwhile; what it changed is listed and goes back too", m.th.warning))
 	}

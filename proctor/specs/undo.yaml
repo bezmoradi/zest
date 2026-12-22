@@ -4415,7 +4415,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*UTC\n\n    Bring back  +one\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*UTC\n\n    Bring back  +one\.txt\n    Not covered  +lib/a\.txt \(in a git repository now, where /undo writes nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\..*' }
       - id: type-overwrite
         do: zest.run
         with: { command: tmux, args: ["type", "un54-${run.id}", "/undo overwrite"] }
@@ -4430,7 +4430,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "back as before: one.txt\n" }
+          contains: { $.stdout_text: "back as before: one.txt\n  not covered, still changed: lib/a.txt\n" }
       - id: read-lib-a-txt
         do: files.read
         with: { root: project, path: "un54-${run.id}/lib/a.txt" }

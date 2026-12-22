@@ -27,6 +27,7 @@ const (
 type change struct {
 	oldMode string
 	newMode string
+	oldID   string
 }
 
 func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]change, error) {
@@ -42,7 +43,7 @@ func (r *Repo) diff(ctx context.Context, g *git, from, to *layout) (map[string]c
 		if len(meta) < 5 {
 			return nil, fmt.Errorf("git diff-tree printed a line Zest can't read: %q", fields[i])
 		}
-		name, c := string(fields[i+1]), change{oldMode: meta[0], newMode: meta[1]}
+		name, c := string(fields[i+1]), change{oldMode: meta[0], newMode: meta[1], oldID: meta[2]}
 		if c.oldMode == absent && from.modes.hid(name) {
 			appeared[name] = true
 			continue
@@ -83,6 +84,7 @@ type undoWork struct {
 	paths  map[string]domain.PathChange
 	since  map[string]bool
 	listed map[string]bool
+	edited map[string]bool
 	made   map[string]bool
 	before *layout
 	after  *layout
@@ -134,7 +136,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{git: g, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, made: map[string]bool{}}
+	w := &undoWork{git: g, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, edited: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -154,14 +156,22 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	nested := map[string]bool{}
+	for _, file := range target.Edited {
+		if name, inside := nameIn(r.root, file); inside {
+			w.edited[g.key(name)] = true
+		}
+	}
 	for name, c := range changed {
 		inside, err := w.inRepository(p, name)
 		if err != nil {
 			return nil, err
 		}
 		if inside {
-			nested[g.key(name)] = true
+			if changed, err := w.stillChanged(p, name, c); err != nil {
+				return nil, err
+			} else if changed {
+				w.plan.InRepository = append(w.plan.InRepository, name)
+			}
 			continue
 		}
 		w.paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
@@ -180,8 +190,10 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	for name := range w.paths {
 		since[name] = w.since[g.key(name)]
 	}
+	inRepository := slices.Sorted(slices.Values(w.plan.InRepository))
 	w.plan = domain.PlanUndo(target, w.paths, since)
-	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths, nested); err != nil {
+	w.plan.InRepository = inRepository
+	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
 	w.plan.RepositoryErr = repositoryErr
@@ -337,7 +349,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	rec := domain.UndoRecord{ID: shown.Target.ID, Left: s.left, NotCovered: w.plan.NotCovered}
+	rec := domain.UndoRecord{ID: shown.Target.ID, Left: s.left, NotCovered: slices.Sorted(slices.Values(slices.Concat(w.plan.NotCovered, w.plan.InRepository)))}
 	keeper := newFolderKeeper(p, w, s.folders)
 	openErr := keeper.openFor(s.restore, s.remove)
 	removed, removeErr := p.remove(s.remove, w.before)

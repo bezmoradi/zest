@@ -85,6 +85,7 @@ type UndoPlan struct {
 	Target          Undoable
 	Edited          map[string]bool
 	NotCovered      []string
+	InRepository    []string
 	RepositoryMoved bool
 	RepositoryErr   error
 	CommitsUnknown  bool
@@ -93,6 +94,10 @@ type UndoPlan struct {
 
 	Running       string
 	BesideRunning bool
+}
+
+func (p UndoPlan) Empty() bool {
+	return p.UndoPaths.Empty() && len(p.InRepository) == 0
 }
 
 func (p UndoPlan) ByEdits() UndoPaths {
@@ -128,7 +133,8 @@ func PlanUndo(target Undoable, changed map[string]PathChange, changedSince map[s
 
 func (p UndoPlan) Same(q UndoPlan) bool {
 	return slices.Equal(p.Restore, q.Restore) && slices.Equal(p.Remove, q.Remove) &&
-		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts)
+		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts) &&
+		slices.Equal(p.InRepository, q.InRepository)
 }
 
 func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore, remove, left []string) {
@@ -159,7 +165,7 @@ type UndoRecord struct {
 }
 
 func (r UndoRecord) NothingBack() bool {
-	return len(r.Left) > 0 && len(r.Changed())+len(r.Failed)+len(r.Unchecked) == 0
+	return len(r.Left)+len(r.NotCovered) > 0 && len(r.Changed())+len(r.Failed)+len(r.Unchecked) == 0
 }
 
 func (r UndoRecord) Finished() bool {

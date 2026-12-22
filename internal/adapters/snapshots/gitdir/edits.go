@@ -12,7 +12,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
-func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, changed map[string]domain.PathChange, nested map[string]bool) (map[string]bool, []string, error) {
+func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, changed map[string]domain.PathChange) (map[string]bool, []string, error) {
 	byKey := map[string][]string{}
 	for name := range changed {
 		byKey[g.key(name)] = append(byKey[g.key(name)], name)
@@ -49,7 +49,7 @@ func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, ch
 	}
 	var names []string
 	for name, file := range notCovered {
-		if covered[g.key(name)] && !nested[g.key(name)] {
+		if covered[g.key(name)] {
 			continue
 		}
 		if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
@@ -70,7 +70,7 @@ func (r *Repo) NotCovered(ctx context.Context, target domain.Undoable) ([]string
 	if err != nil {
 		return nil, err
 	}
-	_, names, err := r.sortEdits(ctx, g, target, nil, nil)
+	_, names, err := r.sortEdits(ctx, g, target, nil)
 	return names, err
 }
 

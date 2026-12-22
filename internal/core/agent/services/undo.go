@@ -192,7 +192,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
 		return rec, err
 	}
-	if rec.NothingBack() && !overwrite {
+	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {
 		return rec, session.ErrLeftAlone
 	}
 	notice := session.UndoNotice(plan.Target, rec)
@@ -231,7 +231,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 			return done, err
 		}
 		rec, err := r.Undo(ctx, plan, false)
-		if len(rec.Changed())+len(rec.Left)+len(rec.Failed)+len(rec.Unchecked) > 0 {
+		if len(rec.Changed())+len(rec.Left)+len(rec.Failed)+len(rec.Unchecked)+len(rec.NotCovered) > 0 {
 			done.Add(rec)
 		}
 		switch {

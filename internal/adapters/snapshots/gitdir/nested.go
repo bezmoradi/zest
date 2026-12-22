@@ -2,11 +2,18 @@ package gitdir
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 func (r *Repo) dropNested(ctx context.Context, g *git) error {
@@ -68,4 +75,60 @@ func quarantineHolders(entries []indexEntry, prefix string) []string {
 
 func insideAny(folders []string, name string) bool {
 	return slices.ContainsFunc(folders, func(folder string) bool { return strings.HasPrefix(name+"/", folder) })
+}
+
+func (w *undoWork) stillChanged(p *project, name string, c change) (bool, error) {
+	if domain.IsFolder(name) || c.oldMode == absent && !w.edited[w.git.key(name)] {
+		return false, nil
+	}
+	if above, err := p.replacedAbove(name); err != nil || above != "" {
+		return c.oldMode != absent, err
+	}
+	info, err := p.root.Lstat(localPath(name))
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+		return c.oldMode != absent, nil
+	case errors.Is(err, fs.ErrPermission):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("reading %s: %w", name, err)
+	case c.oldMode == absent:
+		return true, nil
+	case info.Mode().IsRegular() && info.Mode()&keptModeBits != w.before.modes.of(name):
+		return true, nil
+	case c.oldMode == modeChanged:
+		return false, nil
+	}
+	id, err := p.blobID(name, info)
+	if errors.Is(err, fs.ErrPermission) {
+		return true, nil
+	}
+	return id != c.oldID, err
+}
+
+func (p *project) blobID(name string, info fs.FileInfo) (id string, err error) {
+	var content io.Reader
+	size := info.Size()
+	switch {
+	case info.Mode()&fs.ModeSymlink != 0:
+		to, err := p.root.Readlink(localPath(name))
+		if err != nil {
+			return "", fmt.Errorf("reading the link %s: %w", name, err)
+		}
+		content, size = strings.NewReader(to), int64(len(to))
+	case info.Mode().IsRegular():
+		f, err := p.root.Open(localPath(name))
+		if err != nil {
+			return "", fmt.Errorf("reading %s: %w", name, err)
+		}
+		defer func() { err = errors.Join(err, f.Close()) }()
+		content = f
+	default:
+		return "", nil
+	}
+	h := sha1.New()
+	if _, err := io.Copy(h, io.MultiReader(strings.NewReader(fmt.Sprintf("blob %d\x00", size)), content)); err != nil {
+		return "", fmt.Errorf("reading %s: %w", name, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
