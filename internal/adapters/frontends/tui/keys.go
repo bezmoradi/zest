@@ -198,6 +198,7 @@ func (m *model) continueLine() bool {
 	if col < 1 || col != len(line) || line[col-1] != '\\' {
 		return false
 	}
+	m.input.ClearSelection()
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return true

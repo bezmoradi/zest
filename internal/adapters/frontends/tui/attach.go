@@ -66,6 +66,7 @@ func (m *model) dropImages(content string) bool {
 }
 
 func (m *model) insertImages(found []conversation.Prepared) {
+	m.input.DeleteSelection()
 	m.prunePastes()
 	labels := make([]string, 0, len(found))
 	for _, p := range found {

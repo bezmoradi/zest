@@ -281,6 +281,7 @@ func (m *model) paste(text string) bool {
 	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
+	m.input.DeleteSelection()
 	m.prunePastes()
 	count := plural(lines, "line", "lines")
 	label := chipLabelHead + ", " + count + "]"
@@ -338,6 +339,9 @@ func (m *model) expandPastes(text string) string {
 }
 
 func (m *model) deleteChip(backward bool) bool {
+	if m.input.HasSelection() {
+		return false
+	}
 	lines := strings.Split(m.input.Value(), "\n")
 	row := m.input.Line()
 	if row >= len(lines) {

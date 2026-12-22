@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Backspace, Delete and Ctrl+D with text selected remove the selection alone, and a long paste or an image takes its place; before, a chip or a joined emoji beside the selection went too, and the paste was added to the selected text.
 - A long approval always opens at its first line; before, a command, a batch or an MCP call that just fitted the window opened scrolled past its first lines, with `y` already working, and so could one read halfway before the window was made wider.
 - A draft or a queue taller than the window no longer leaves the cursor on the rule or the status line below the text you type, or copies of the screen in the scrollback: the input grows only as far as the window has room, and of the messages that wait above it at most five rows show, the last one counting the rest, such as `and 16 more waiting`.
 - `/fork`'s list gives each prompt one row again, with its first line cut to fit; before, one prompt of more than about 59 characters at 80 columns put every entry on three rows or more, and a long one pushed the title and the marked row off the screen.
