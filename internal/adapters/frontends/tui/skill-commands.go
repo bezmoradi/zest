@@ -66,7 +66,7 @@ func (m *model) onSkillFailed(msg skillFailedMsg) tea.Cmd {
 }
 
 func (m *model) commitSkillStarted(name string) {
-	m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {m.reveal(name), m.th.plain}})
+	m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {m.reveal(name), m.th.plain}, {m.session.Skills.Whose(name), m.th.muted}})
 }
 
 func (m *model) slashItems() []slashCommand {

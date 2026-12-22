@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,7 @@ var (
 	ErrOutsideSkill   = errors.New("it leads outside the skill's folder")
 	ErrOutsideProject = errors.New("it is a symbolic link that leads outside the project")
 	errNotText        = errors.New("it isn't UTF-8 text")
+	errNoPermission   = errors.New("you don't have permission to read it")
 	ErrDangling       = errors.New("it is a symbolic link to something that doesn't exist")
 	ErrProjectRoot    = errors.New("it is a symbolic link to the project root, which would make every file in the project part of the skill")
 	errAbsoluteFile   = errors.New("give a path relative to the skill's folder, such as references/guide.md")
@@ -52,6 +54,13 @@ func (s SkillScope) String() string {
 	return "unknown"
 }
 
+func PlainReadError(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return errNoPermission
+	}
+	return err
+}
+
 type Skill struct {
 	Name        string
 	Description string
@@ -59,6 +68,7 @@ type Skill struct {
 	Folder      string
 	Found       string
 	CommandOnly bool
+	Shadows     bool
 }
 
 func (s Skill) Typable() bool {

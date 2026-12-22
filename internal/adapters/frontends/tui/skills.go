@@ -17,7 +17,7 @@ func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead
 		name += " " + m.reveal(read.File)
 	}
 	if o.Status == agentdomain.StatusCompleted && !o.IsError {
-		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {name, m.th.plain}})
+		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {name, m.th.plain}, {m.session.Skills.Whose(read.Name), m.th.muted}})
 		return
 	}
 	reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
@@ -35,7 +35,7 @@ func (m *model) skillsCommand(args []string) {
 	}
 	skills := m.session.Skills
 	userFolder := shortPath(m.reveal(skills.UserFolder), m.home)
-	projectFolder := instructions.SkillsFolder("")
+	projectFolder := shortPath(m.reveal(skills.ProjectFolder), m.home)
 	if len(skills.Entries) == 0 {
 		var where []reportRow
 		if skills.UserFolder != "" {

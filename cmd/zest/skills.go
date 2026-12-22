@@ -48,6 +48,7 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 			Folder:      s.Found,
 			Description: s.Description,
 			CommandOnly: s.CommandOnly,
+			Shadows:     s.Shadows,
 			Command:     s.Typable() && !tui.BuiltIn(s.Name),
 		})
 	}

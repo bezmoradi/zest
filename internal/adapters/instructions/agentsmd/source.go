@@ -67,7 +67,7 @@ func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.
 		if link {
 			return domain.Content{}, errors.New("it is a symbolic link to a file that doesn't exist")
 		}
-		return domain.Content{}, err
+		return domain.Content{}, domain.PlainReadError(err)
 	}
 	defer closeChecked(f, loc.Rel, &err)
 	st, err := f.Stat()
