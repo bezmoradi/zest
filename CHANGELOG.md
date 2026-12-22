@@ -9,6 +9,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - After a `/fork`, Up gives a prompt with the same words as an earlier one its own image, or none when the fork doesn't hold it; before, it could get the earlier one's.
 - A queued prompt that comes back to the input keeps the image it named by a path whose file is gone, as a chip; before, the image was left out in silence.
 - What you were typing stays when you send or queue an older prompt instead, and comes back with the queued prompts when you stop a run while editing an older prompt; before, it was lost.
+- When `/undo` or `/fork <n> undo` fails on a file whose name holds an API key, the error hides the key, and so do the notes in the session file; the record's list of paths keeps the name, since undoing again needs it.
+- An `/undo` that put every file back but couldn't be saved no longer says that it didn't finish.
 - A reply that Zest discards, such as a refusal, is saved without the API key when the model repeated it; before, an OpenAI refusal kept the key in the session file. Zest never sends such a reply back.
 - In a session that goes on after midnight, your next prompt tells the model the new date; before, it went on with the day the session started, unless the session was opened again after an hour.
 - Switching web access in the middle of a conversation uses the beta header Anthropic recommends for the Claude API, `inline-tools-2026-09-15`.

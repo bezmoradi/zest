@@ -215,7 +215,7 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 		m.commitDone(lines...)
 		return
 	}
-	text := "the undo of the task " + m.reveal(target.Named()) + " didn't finish"
+	text := "the undo of the task " + m.reveal(target.Named()) + session.UndoState(err)
 	if err != nil {
 		text += ": " + m.sanitize(err.Error())
 	}

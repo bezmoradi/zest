@@ -1762,3 +1762,192 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[0].content[-1].text": "[Zest's API key, hidden].txt" }
           excludes: { "$.entries[2].body.messages[0]": proctor-dummy-key-not-a-secret }
+
+  - id: fork-22-key-in-a-failed-undo
+    name: "an undo that fails on a file whose name holds an API key hides it in the error of /undo yes and of /fork <n> undo, and in the notes the session and its fork keep"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork22-${run.id}/s/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > b.txt && echo made > s/$(printf %s proctor-dummy-key- not-a-secret).txt" } } } }, { anthropic: { text: "Made fork22 ${run.id}." } }, { anthropic: { text: "Again fork22 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "fork22-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: make
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make files fork22"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made fork22 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: lock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "500"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: locked
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: plan
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: plan-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: plan-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove", "This can't be undone.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: undo
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-failed
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["didn't finish: removing s/[Zest's API key, hidden].txt", "back as before: b.txt", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: fork
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-failed
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["nothing was forked", "didn't finish: removing s/[Zest's API key, hidden].txt", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: unlock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: still-there
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: fork-again
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: forked
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["forked session ", "cursor-row=› Make files fork22\n"] }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret" }
+        save: { fork: { from: $.stdout_text, capture: 'forked session ([^ ]+) from prompt' }, sid: { from: $.stdout_text, capture: 'from prompt 1 of ([^ \n]+)' } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again fork22 ${run.id}."] }
+      - id: journal
+        do: files.read
+        with: { root: "state", path: "sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["the undo didn't finish.", "s/[Zest's API key, hidden].txt."] }
+      - id: fork-journal
+        do: files.read
+        with: { root: "state", path: "sessions/${fork}.jsonl" }
+        expect:
+          contains: { $.text: ["this conversation was forked from another session", "s/[Zest's API key, hidden].txt"] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret.txt." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3 }
+          excludes: { "$.entries[2].body.messages[0]": "proctor-dummy-key-not-a-secret" }
+    cleanup:
+      - id: open-folder
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }

@@ -948,7 +948,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*files\s+went\s+back,\s+but\s+the\s+undo\s+wasn.t\s+saved,\s+so\s+the\s+model\s+won.t\s+know\s+of\s+it:\s.*\szest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s.*' }
+          matches: { $.stdout_text: '(?s).*the\s+undo\s+of\s+the\s+task\s+"Make\s+many\s+files\s+sh40\s+[^"]+":\s+files\s+went\s+back,\s+but\s+the\s+undo\s+wasn.t\s+saved,\s+so\s+the\s+model\s+won.t\s+know\s+of\s+it:\s.*\szest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s.*' }
       - id: back
         do: files.tree
         with: { root: "project", path: "sh40-${run.id}" }

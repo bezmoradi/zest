@@ -24,6 +24,22 @@ func HideKeysInProse(text string, keys []string) string {
 	return HideKeys(text, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes }))
 }
 
+type hiddenError struct {
+	text string
+	err  error
+}
+
+func (e hiddenError) Error() string { return e.text }
+
+func (e hiddenError) Unwrap() error { return e.err }
+
+func HideKeysInError(err error, keys []string) error {
+	if err == nil {
+		return nil
+	}
+	return hiddenError{text: HideKeysInProse(err.Error(), keys), err: err}
+}
+
 func HideKeysInMessage(m conversation.Message, keys []string) conversation.Message {
 	hide := func(data []byte) []byte {
 		if len(data) == 0 {

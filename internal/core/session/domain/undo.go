@@ -253,6 +253,15 @@ func firstLine(s string) string {
 	return line
 }
 
+var ErrUndoNotSaved = errors.New("files went back, but the undo wasn't saved, so the model won't know of it")
+
+func UndoState(err error) string {
+	if errors.Is(err, ErrUndoNotSaved) {
+		return ""
+	}
+	return " didn't finish"
+}
+
 var ErrLeftAlone = errors.New("nothing was undone: every file the task changed has changed again since; /undo overwrite puts them back all the same")
 
 type NothingToUndoError struct {

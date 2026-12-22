@@ -107,7 +107,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
-	return m.openFork(f, done.ForkNotice())
+	return m.openFork(f, m.cfg.HideKeys(done.ForkNotice()))
 }
 
 func (m *model) openFork(f *forkOpening, notice string) tea.Cmd {

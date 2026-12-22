@@ -54,11 +54,14 @@ func (r *Runner) stillRunning(taskID string) string {
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	plan, running, err := r.planOffered(ctx)
-	if err != nil || running == nil {
-		return plan, err
+	if err != nil {
+		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+	}
+	if running == nil {
+		return plan, nil
 	}
 	if err := r.besideRunning(ctx, plan, *running); err != nil {
-		return session.UndoPlan{}, err
+		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys)
 	}
 	plan.Running = running.Line()
 	plan.BesideRunning = true
@@ -123,7 +126,7 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	}
 	for _, name := range slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts) {
 		if slices.Contains(changed, name) {
-			return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + name + ", which the task before it changed too"}
+			return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys) + ", which the task before it changed too"}
 		}
 	}
 	return nil
@@ -185,15 +188,19 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	defer r.setActiveRun("")
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite)
+	err = domain.HideKeysInError(err, r.cfg.HiddenKeys)
 	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && !overwrite {
 		return rec, session.ErrLeftAlone
 	}
-	notice := session.UndoNotice(plan.Target, rec)
+	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
-		return rec, errors.Join(err, fmt.Errorf("files went back, but the undo wasn't saved, so the model won't know of it: %w", r.unsaved(jerr)))
+		if err == nil && rec.Finished() {
+			return rec, fmt.Errorf("%w: %w", session.ErrUndoNotSaved, r.unsaved(jerr))
+		}
+		return rec, errors.Join(err, fmt.Errorf("%s: %w", session.ErrUndoNotSaved.Error(), r.unsaved(jerr)))
 	}
 	r.mu.Lock()
 	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
@@ -234,7 +241,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 		case errors.Is(err, session.ErrLeftAlone):
 			r.passOver(plan.Target.ID)
 		case err != nil:
-			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
+			return done, fmt.Errorf("the undo of the task %s%s: %w", plan.Target.Named(), session.UndoState(err), err)
 		case !rec.Finished():
 			return done, fmt.Errorf("the undo of the task %s didn't finish", plan.Target.Named())
 		}
