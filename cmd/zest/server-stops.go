@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"cmp"
 	"io"
 	"slices"
 	"strings"
@@ -11,16 +11,17 @@ import (
 )
 
 type serverStop struct {
+	position int
 	name     string
 	kill     func() error
 	stopping bool
 }
 
-func (k *killSwitch) serverStarted(name string, kill func() error) mcp.Watch {
-	s := &serverStop{name: name, kill: kill}
+func (k *killSwitch) serverStarted(position int, name string, kill func() error) mcp.Watch {
+	s := &serverStop{position: position, name: name, kill: kill}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.exiting {
+	if k.endServers {
 		if err := kill(); err != nil {
 			k.failed = append(k.failed, err)
 		}
@@ -63,21 +64,60 @@ func (k *killSwitch) leave(stderr io.Writer) {
 
 func (k *killSwitch) offerForce() {
 	defer restoreTerminalOnPanic()
+	stderr, names := k.startOffer()
+	if len(names) == 0 {
+		return
+	}
+	err := printNotice(stderr, newSanitizer().Sanitize(stoppingServers(names)))
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.offered = err == nil
+	k.noticeErr = err
+}
+
+func (k *killSwitch) startOffer() (io.Writer, []string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.offering || k.endServers {
+		return nil, nil
+	}
+	stopping := slices.DeleteFunc(slices.Clone(k.servers), func(s *serverStop) bool { return !s.stopping })
+	slices.SortStableFunc(stopping, func(a, b *serverStop) int { return cmp.Compare(a.position, b.position) })
 	var names []string
-	for _, s := range k.servers {
-		if s.stopping && !slices.Contains(names, s.name) {
+	for _, s := range stopping {
+		if !slices.Contains(names, s.name) {
 			names = append(names, s.name)
 		}
 	}
-	if k.forceOffered || k.exiting || len(names) == 0 {
-		return
+	k.offering = len(names) > 0
+	return k.leaving, names
+}
+
+func (k *killSwitch) takeOffer() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.offered || k.endServers {
+		return false
 	}
-	k.forceOffered = true
-	if err := printNotice(k.leaving, newSanitizer().Sanitize(stoppingServers(names))); err != nil {
-		k.noticeErr = errors.Join(k.noticeErr, err)
+	k.endServers = true
+	k.tookOffer = true
+	return true
+}
+
+func (k *killSwitch) endedByOffer() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.tookOffer
+}
+
+func (k *killSwitch) fireServers() {
+	k.mu.Lock()
+	kills := make([]func() error, 0, len(k.servers))
+	for _, s := range k.servers {
+		kills = append(kills, s.kill)
 	}
+	k.mu.Unlock()
+	k.start(kills)
 }
 
 func stoppingServers(names []string) string {
@@ -88,8 +128,14 @@ func stoppingServers(names []string) string {
 	return "stopping the MCP servers " + strings.Join(names[:last], ", ") + " and " + names[last] + "; press Ctrl+C to end them at once"
 }
 
-func (k *killSwitch) offeredForce() bool {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.forceOffered
+type loggedNotices struct {
+	w      io.Writer
+	failed func(error)
+}
+
+func (l loggedNotices) Write(p []byte) (int, error) {
+	if _, err := l.w.Write(p); err != nil {
+		l.failed(err)
+	}
+	return len(p), nil
 }

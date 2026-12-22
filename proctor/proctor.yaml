@@ -1433,6 +1433,23 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
+        ui-unread:
+          program: /bin/sh
+          args: [-c, 'if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "stty cols 200 rows 50; exec zest-mcp-fake unread-stderr zest" /dev/null; fi; exec script -q /dev/null sh -c "stty cols 200 rows 50; exec zest-mcp-fake unread-stderr zest"', ui-unread]
+          kind: act
+          targets: [model]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         ui-home-truecolor:
           program: sh
           args:
@@ -2779,6 +2796,38 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-leave:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-unread:
+          program: zest-mcp-fake
+          args: [unread-stderr, zest, --print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-jsonl:
           program: zest-jsonl-check
           args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
@@ -3241,6 +3290,39 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-leave:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-ui:
+          program: /bin/sh
+          args: [-c, 'if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "stty cols 200 rows 50; exec zest" /dev/null; fi; exec script -q /dev/null sh -c "stty cols 200 rows 50; exec zest"', otel-ui]
+          kind: act
+          targets: [model]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
         otel-refused:
           program: /bin/sh
           args:

@@ -228,7 +228,11 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
 		RequestGrace: openingGrace,
-		Closing:      func() { kills.leave(stderr) },
+		Closing: func() {
+			kills.leave(loggedNotices{w: stderr, failed: func(err error) {
+				logger.Error(ctx, "saying which MCP servers are slow to stop failed", "error", err.Error())
+			}})
+		},
 
 		TerminalCommand: tui.BuiltIn,
 		ResumeCommand:   host.resumeCommand,

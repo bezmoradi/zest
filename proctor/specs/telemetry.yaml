@@ -1197,3 +1197,165 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
+  - id: otel-25-invited-signal-still-sends
+    name: "the one signal that ends a slow MCP server at once, once zest --print said so, still sends the last spans"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/otel25-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel25-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/fake.log", "--goes-on", "until-killed"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: otel-leave, args: ["Use the server for ${run.id}"], env: { ZEST_HOME: "${home}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: said
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stderr_text: "zest: stopping the MCP server stubborn; press Ctrl+C to end it at once" }
+      - id: signal
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: ended
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+      - id: session-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: zest session }
+        expect: { equal: { $.count: 1 } }
+        eventually: { within: 10s, every: 250ms }
+      - id: agent-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: invoke_agent zest }
+        expect: { equal: { $.count: 1 } }
+        eventually: { within: 10s, every: 250ms }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "otel25-${run.id}/fake.log" }
+        expect: { contains: { $.text: "still running" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "otel25-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }
+
+  - id: otel-26-invited-ctrl-c-in-the-ui-still-sends
+    name: "the one Ctrl+C that ends a slow MCP server at once after a quit of the terminal UI still sends the last spans"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/otel26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel26-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/fake.log", "--goes-on", "until-killed"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: otel-ui, env: { ZEST_HOME: "${home}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: connected
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "stubborn: connected" }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Hello ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "Answered ${run.id}." }
+      - id: arm
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: quit
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: said
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: "zest: stopping the MCP server stubborn; press Ctrl+C to end it at once" }
+      - id: ctrl-c
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\x03" }
+        expect: { equal: { $.closed: false } }
+      - id: ended
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+      - id: session-span
+        do: otel.spans
+        with: { service: "zest-${run.id}", name: zest session }
+        expect: { equal: { $.count: 1 } }
+        eventually: { within: 10s, every: 250ms }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "otel26-${run.id}/fake.log" }
+        expect: { contains: { $.text: "still running" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "otel26-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }

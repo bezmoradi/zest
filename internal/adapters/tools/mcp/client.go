@@ -68,7 +68,7 @@ type Config struct {
 	Secrets        []string
 	Version        string
 	Tracer         contracts.Tracer
-	Started        func(server string, kill func() error) Watch
+	Started        func(position int, server string, kill func() error) Watch
 }
 
 type Watch struct {
@@ -104,7 +104,7 @@ func Connect(ctx context.Context, cfg Config) *Client {
 	var stops []func() bool
 	for i, server := range cfg.Servers {
 		wg.Go(func() {
-			connected, state := c.connect(ctx, server)
+			connected, state := c.connect(ctx, i, server)
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.states[i] = state
@@ -207,7 +207,7 @@ func closeError(err error) error {
 	return err
 }
 
-func (c *Client) connect(ctx context.Context, server Server) (*conn, State) {
+func (c *Client) connect(ctx context.Context, position int, server Server) (*conn, State) {
 	state := State{Server: server}
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
@@ -222,7 +222,7 @@ func (c *Client) connect(ctx context.Context, server Server) (*conn, State) {
 	if server.Command != "" {
 		transport = &watchedTransport{inner: transport, stray: stray, started: func() {
 			started = &group{pgid: cmd.Process.Pid}
-			started.watch = c.cfg.Started(server.Name, started.kill)
+			started.watch = c.cfg.Started(position, server.Name, started.kill)
 			release = context.AfterFunc(start, func() {
 				started.watch.Stopping()
 				stray.leave(started.stopLeftovers())

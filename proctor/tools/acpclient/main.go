@@ -34,7 +34,9 @@ const (
 )
 
 type script struct {
-	Steps []step `json:"steps"`
+	Steps        []step `json:"steps"`
+	StderrUnread bool   `json:"stderr_unread,omitzero"`
+	StderrClosed bool   `json:"stderr_closed,omitzero"`
 }
 
 type step struct {
@@ -53,6 +55,7 @@ type step struct {
 	Stop     bool              `json:"stop_reading,omitzero"`
 	Exists   string            `json:"exists,omitzero"`
 	Holds    string            `json:"holds,omitzero"`
+	Said     string            `json:"stderr_holds,omitzero"`
 	Times    int               `json:"times,omitzero"`
 	Create   string            `json:"create,omitzero"`
 }
@@ -117,6 +120,15 @@ func (t *tail) String() string {
 	return string(t.buf)
 }
 
+func (t *tail) await(text string, within time.Duration) error {
+	for deadline := time.Now().Add(within); !strings.Contains(t.String(), text); time.Sleep(filePoll) {
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("zest's stderr didn't hold %q within %s", text, within)
+		}
+	}
+	return nil
+}
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -136,7 +148,7 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-acp-client: the script isn't valid: %v\n", err)
 		return exitUsage
 	}
-	c, err := start(args[1:])
+	c, err := start(args[1:], sc)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "zest-acp-client: starting zest: %v\n", err)
 		return 1
@@ -169,8 +181,11 @@ func run(args []string) int {
 	return 0
 }
 
-func start(args []string) (*client, error) {
+func start(args []string, sc script) (*client, error) {
 	cmd := exec.Command("zest", args...)
+	if sc.StderrUnread {
+		cmd = exec.Command("zest-mcp-fake", append([]string{"unread-stderr", "zest"}, args...)...)
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -182,8 +197,19 @@ func start(args []string) (*client, error) {
 	c := &client{cmd: cmd, stdin: stdin, stderr: &tail{}, answered: map[string]bool{}, marks: map[string]int{}}
 	c.changed = sync.NewCond(&c.mu)
 	cmd.Stderr = c.stderr
+	var unread *os.File
+	if sc.StderrClosed {
+		if unread, cmd.Stderr, err = os.Pipe(); err != nil {
+			return nil, err
+		}
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
+	}
+	if unread != nil {
+		if err := unread.Close(); err != nil {
+			return nil, err
+		}
 	}
 	go c.read(stdout)
 	return c, nil
@@ -291,6 +317,8 @@ func (c *client) play(s step, rep *report) error {
 		return nil
 	case s.Exists != "":
 		return awaitFile(s.Exists, s.Holds, max(s.Times, 1), s.within())
+	case s.Said != "":
+		return c.stderr.await(s.Said, s.within())
 	case s.Create != "":
 		if err := os.WriteFile(s.Create, nil, 0o600); err != nil {
 			return fmt.Errorf("create: %w", err)

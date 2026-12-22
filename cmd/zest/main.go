@@ -29,11 +29,14 @@ type killSwitch struct {
 	pending []chan struct{}
 	failed  []error
 
-	servers      []*serverStop
-	leaving      io.Writer
-	forceOffered bool
-	noticeErr    error
-	exiting      bool
+	servers    []*serverStop
+	leaving    io.Writer
+	offering   bool
+	offered    bool
+	tookOffer  bool
+	noticeErr  error
+	endServers bool
+	exiting    bool
 }
 
 func (k *killSwitch) onForce(force func(), forced <-chan struct{}) {
@@ -104,20 +107,19 @@ func (k *killSwitch) fire() {
 
 func (k *killSwitch) fireAll() {
 	k.fire()
-	k.mu.Lock()
-	kills := make([]func() error, 0, len(k.servers))
-	for _, s := range k.servers {
-		kills = append(kills, s.kill)
-	}
-	k.mu.Unlock()
-	k.start(kills)
+	k.fireServers()
 }
 
 func (k *killSwitch) exit() {
 	k.mu.Lock()
 	k.exiting = true
+	k.endServers = true
 	k.mu.Unlock()
 	k.fireAll()
+}
+
+func (k *killSwitch) allStopped(stderr io.Writer) bool {
+	return k.wait(stderr) == nil
 }
 
 func (k *killSwitch) awaitExit() {
@@ -201,21 +203,37 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	kills := &killSwitch{}
 	defer func() {
 		kills.awaitExit()
+		if kills.endedByOffer() {
+			code = agentdomain.ExitInterrupted
+		}
 		if err := kills.wait(stderr); err != nil && code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
 	}()
 	go func() {
 		defer restoreTerminalOnPanic()
+		hurried := &hurriedWriter{w: stderr}
+		interrupted := "interrupted"
 		received := 0
 		forced := false
 		for s := range signals {
 			if s == syscall.SIGQUIT {
+				signal.Reset(syscall.SIGQUIT)
+				cancel()
+				kills.exit()
 				kills.forceQuitAndWait(uiStopWait)
-				quitWithDump(stderr)
+				kills.allStopped(hurried)
+				quitWithDump(hurried)
 			}
 			received++
-			if received == 1 && !kills.offeredForce() {
+			if !forced && kills.takeOffer() {
+				cancel()
+				exitWith(agentdomain.ExitInterrupted, hurried, interrupted)
+				interrupted = ""
+				kills.fireServers()
+				continue
+			}
+			if received == 1 {
 				cancel()
 				continue
 			}
@@ -226,11 +244,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 					continue
 				}
 				kills.exit()
-				if err := kills.wait(stderr); err != nil {
-					exitRestored(stderr, agentdomain.ExitInterrupted, "")
+				if !kills.allStopped(hurried) {
+					interrupted = ""
 				}
 			}
-			exitRestored(stderr, agentdomain.ExitInterrupted, "interrupted")
+			exitRestored(hurried, agentdomain.ExitInterrupted, interrupted)
 		}
 	}()
 
@@ -264,7 +282,6 @@ func quitWithDump(stderr io.Writer) {
 	if err := restoreTerminal(); err != nil {
 		exitWith(agentdomain.ExitError, stderr, err.Error())
 	}
-	signal.Reset(syscall.SIGQUIT)
 	if err := syscall.Kill(os.Getpid(), syscall.SIGQUIT); err != nil {
 		os.Exit(exitWith(goroutineDumpExit, stderr, "SIGQUIT: "+err.Error()))
 	}
