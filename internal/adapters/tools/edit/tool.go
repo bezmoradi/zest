@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -100,6 +102,9 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	if !loc.Inside {
 		change.Location = permission.LocationOutside
 		change.Target = linkTarget(loc.Path)
+		if change.ReadOnly, err = readOnlyFile(loc.Path); err != nil {
+			return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check whether %s is read-only: %v", path, err))
+		}
 		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 		return call, nil
 	}
@@ -136,11 +141,26 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, t.refused(change, failure)
 	}
 	change.Create = plan.Expect.Kind == execution.FileMissing
-	change.ReadOnly = !change.Create && plan.Expect.Mode.Perm()&writeBits == 0
+	change.ReadOnly = !change.Create && readOnly(plan.Expect.Mode)
 	change.Diff = udiff.Unified(loc.Path, loc.Path, string(plan.Expect.Content), string(plan.Content))
 	call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 	call.Edit = plan
 	return call, nil
+}
+
+func readOnly(mode fs.FileMode) bool {
+	return mode.Perm()&writeBits == 0
+}
+
+func readOnlyFile(path string) (bool, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.Mode().IsRegular() && readOnly(info.Mode()), nil
 }
 
 func decode(raw []byte) (string, string, string, error) {

@@ -686,6 +686,8 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		return domain.AsksNotAllowlisted
 	case a.Kind == domain.ActionEdit:
 		switch {
+		case a.Edit.ReadOnly && a.Edit.Location == domain.LocationOutside:
+			return domain.AsksOutsideReadOnly
 		case a.Edit.ReadOnly:
 			return domain.AsksReadOnly
 		case a.Edit.Location == domain.LocationOutside:
