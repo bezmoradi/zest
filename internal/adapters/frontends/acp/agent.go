@@ -105,6 +105,7 @@ type Config struct {
 	Provider     string
 
 	TerminalCommand func(name string) bool
+	ResumeCommand   func(id string) string
 }
 
 type InvalidError struct {

@@ -361,7 +361,7 @@ func continueLine(out io.Writer, store *jsonl.Store, id, flag string) error {
 	if !saved {
 		return nil
 	}
-	if _, err := fmt.Fprintf(out, "Continue: zest %s--resume %s\n", flag, id); err != nil {
+	if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
 		return fmt.Errorf("printing how to continue the session: %w", err)
 	}
 	return nil

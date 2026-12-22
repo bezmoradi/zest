@@ -51,6 +51,10 @@ func (iso isolateOptions) resumeFlag(cfg configs.Config) string {
 	return "--isolate=false "
 }
 
+func resumeCommand(flag, id string) string {
+	return "zest " + flag + "--resume " + id
+}
+
 func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, tell func(string) error, logger contracts.Logger) (shell, error) {
 	if !iso.isolate {
 		return newShell(ctx, cfg, root, kills, logger)

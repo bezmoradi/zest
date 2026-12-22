@@ -35,7 +35,7 @@ var localCommands = []availableCommand{
 
 const (
 	waitsNotice    = "This message waits until the run that is active ends; if you cancel that run, send the message again."
-	terminalNotice = "/%s is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run zest --resume %s in a terminal."
+	terminalNotice = "/%s is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run %s in a terminal."
 )
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
@@ -213,7 +213,7 @@ func (s *sess) command(j *job) error {
 		if skill, arguments, found := s.host.Skills.Command(j.text); found {
 			j.skill, j.arguments = skill, arguments
 		} else if word := slashWord(j.text); s.a.cfg.TerminalCommand(word) {
-			s.notice("warning", fmt.Sprintf(terminalNotice, word, s.id))
+			s.notice("warning", fmt.Sprintf(terminalNotice, word, s.a.cfg.ResumeCommand(s.id)))
 		}
 		return nil
 	}

@@ -228,6 +228,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Provider:     providerLabel(cfg.Provider),
 
 		TerminalCommand: tui.BuiltIn,
+		ResumeCommand:   host.resumeCommand,
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
 	if err := agent.Serve(ctx); err != nil {
@@ -510,6 +511,10 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 	return resumed, nil
 }
 
+func (h *acpHost) resumeCommand(id string) string {
+	return resumeCommand(h.iso.resumeFlag(h.cfg), id)
+}
+
 func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup acp.Setup) (acp.Session, error) {
 	hdr := opened.Loaded.Header
 	id := h.sanitizer.Reveal(hdr.SessionID)
@@ -538,7 +543,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (%s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, h.resumeCommand(id))
 	}
 	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
