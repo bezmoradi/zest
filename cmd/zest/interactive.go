@@ -194,6 +194,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return isolateExit(err), err
 	}
+	sessions.root = root
 	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -397,6 +398,7 @@ type uiSessions struct {
 	mu               sync.Mutex
 	first            *sessionports.Opened
 	policy           *services.Policy
+	root             string
 	shells           map[string]shell
 	retired          []shell
 	savedOutput      savedOutputFolder
@@ -709,6 +711,10 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	s.mu.Lock()
 	s.policy = policy
+	if started.Header.Root != s.root {
+		s.root = started.Header.Root
+		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
+	}
 	s.mu.Unlock()
 	return tui.Session{
 		Info:          started.Info,

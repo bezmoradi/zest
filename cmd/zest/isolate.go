@@ -148,11 +148,15 @@ func (sh shell) isolateNotices(sanitizer contracts.Sanitizer) []string {
 	if sh.container == nil {
 		return nil
 	}
-	notices := []string{fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String(), sh.container.Image())}
-	if sh.outsideRepo != "" {
-		notices = append(notices, fmt.Sprintf(outsideRepoFormat, sanitizer.Reveal(sh.outsideRepo)))
+	notice := fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String(), sh.container.Image())
+	return append([]string{notice}, sh.outsideRepoNotices(sanitizer)...)
+}
+
+func (sh shell) outsideRepoNotices(sanitizer contracts.Sanitizer) []string {
+	if sh.outsideRepo == "" {
+		return nil
 	}
-	return notices
+	return []string{fmt.Sprintf(outsideRepoFormat, sanitizer.Reveal(sh.outsideRepo))}
 }
 
 func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
