@@ -895,6 +895,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "e16-${run.id}/.git", "permission denied"]
+    cleanup:
       - id: tidy
         do: zest.run
         with: { command: fixture, args: [remove, "project/e16-${run.id}", "-"] }
@@ -902,6 +903,7 @@ scenarios:
       - id: tidied
         do: files.read
         with: { root: project, path: "e16-${run.id}" }
+        eventually: { within: 5s, every: 100ms }
         expect: { equal: { $.exists: false } }
 
   - id: edt-17-empty-file
