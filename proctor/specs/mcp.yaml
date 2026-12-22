@@ -2031,6 +2031,62 @@ scenarios:
         with: { root: state, path: "mcp41-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
 
+  - id: mcp-45-page-for-a-call
+    name: "a call a remote server answers with a web page fails naming the content type, without saying the server stopped; the server stays on, since it answered, and the next call to it runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp45-${run.id}/fake.log", "--open", "--fail", "first-call-page"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp45-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "first mcp45-${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "second mcp45-${run.id}" } } } } }
+            - { anthropic: { text: "Two calls for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--autopilot", "Call twice for ${run.id}"], env: { ZEST_HOME: "${state}/mcp45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Two calls for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[-1].content[0].is_error": true
+            "$.entries[1].body.messages[-1].content[0].content": "the MCP server s failed the call to echo: it answered with \"text/html\", not as an MCP server does; check the server's url"
+            "$.entries[2].body.messages[-1].content[0].content": "echo: second mcp45-${run.id}"
+      - id: paged
+        do: files.read
+        with: { root: state, path: "mcp45-${run.id}/fake.log" }
+        expect: { contains: { $.text: "answered a call with a page\n" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

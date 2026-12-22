@@ -23,6 +23,9 @@ const (
 )
 
 func requestFailure(err error, address string) (*url.Error, bool) {
+	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
+		return nil, false
+	}
 	post, ok := errors.AsType[*url.Error](err)
 	if !ok || address == "" || post.URL != sentURL(address) {
 		return nil, false
