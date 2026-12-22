@@ -244,6 +244,7 @@ type run struct {
 	sentBack        int
 	continued       int
 	textErr         error
+	streamed        conversation.TextParts
 	asked           []string
 	notesWarning    string
 	usageMu         sync.Mutex
@@ -549,6 +550,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if kind == summaryRequest {
 			purpose = "summary"
 		}
+		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.compactAt = resp.CompactAt
@@ -654,11 +656,18 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
 		return
 	}
+	if d.Apart {
+		rn.streamed.Apart()
+		return
+	}
+	if d.Discard || d.Web.Kind != 0 {
+		rn.streamed = conversation.TextParts{}
+	}
 	if d.Web.Kind != 0 {
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
 		return
 	}
-	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
+	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
 }
 
 func cancelledEnd() domain.RunEnd {

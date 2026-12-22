@@ -2,6 +2,8 @@ package domain
 
 import "strings"
 
+const paragraphBreak = "\n\n"
+
 type Role int
 
 const (
@@ -71,26 +73,39 @@ func (m Message) ToolCalls() []ToolCall {
 
 func (m Message) Text() string {
 	var b strings.Builder
-	apart := false
+	var parts TextParts
 	for _, block := range m.Blocks {
 		if block.Kind != BlockText {
-			apart = true
+			parts.Apart()
 			continue
 		}
-		if block.Text == "" {
-			continue
-		}
-		if apart && b.Len() > 0 {
-			b.WriteString(paragraphBreak(b.String(), block.Text))
-		}
-		b.WriteString(block.Text)
-		apart = false
+		b.WriteString(parts.Next(block.Text))
 	}
 	return b.String()
 }
 
-func paragraphBreak(before, after string) string {
-	ends := len(before) - len(strings.TrimRight(before, "\n"))
-	starts := len(after) - len(strings.TrimLeft(after, "\n"))
-	return strings.Repeat("\n", max(len("\n\n")-ends-starts, 0))
+type TextParts struct {
+	started  bool
+	apart    bool
+	newlines int
+}
+
+func (p *TextParts) Apart() {
+	p.apart = true
+}
+
+func (p *TextParts) Next(text string) string {
+	if text == "" {
+		return ""
+	}
+	if p.apart && p.started {
+		starts := len(text) - len(strings.TrimLeft(text, "\n"))
+		text = strings.Repeat("\n", max(len(paragraphBreak)-p.newlines-starts, 0)) + text
+	}
+	ends := len(text) - len(strings.TrimRight(text, "\n"))
+	if ends == len(text) {
+		ends += p.newlines
+	}
+	p.started, p.apart, p.newlines = true, false, ends
+	return text
 }

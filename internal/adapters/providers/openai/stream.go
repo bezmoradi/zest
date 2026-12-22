@@ -29,6 +29,8 @@ const (
 	stringTooLong         = "string too long"
 	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
+	messageItem           = "message"
+	reasoningItem         = "reasoning"
 )
 
 type streamEvent struct {
@@ -235,6 +237,9 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 			onText(domain.TextDelta{Text: event.Delta})
 		}
 	case "response.output_item.done":
+		if event.Item.Type != messageItem && onText != nil {
+			onText(domain.TextDelta{Apart: true})
+		}
 		if event.Item.Type != webSearchItem {
 			break
 		}
@@ -296,14 +301,14 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 		}
 		provider := domain.ProviderData{Provider: Name, Raw: raw}
 		switch item.Type {
-		case "reasoning":
+		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
 		case webSearchItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
 			if call, ok := webCall(item); ok {
 				web = append(web, call)
 			}
-		case "message":
+		case messageItem:
 			var text strings.Builder
 			for _, part := range item.Content {
 				switch part.Type {

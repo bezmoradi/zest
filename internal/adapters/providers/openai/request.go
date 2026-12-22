@@ -220,7 +220,7 @@ func saysNothing(b domain.Block) bool {
 		return b.Kind == domain.BlockText && strings.TrimSpace(b.Text) == ""
 	}
 	var item outputItem
-	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == "reasoning" || item.Type == "message")
+	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == reasoningItem || item.Type == messageItem)
 }
 
 func appendAssistant(out []any, m domain.Message) []any {
