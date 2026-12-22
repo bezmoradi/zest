@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When an endpoint of your own refuses a conversation whose compaction recorded a switch of web access, the error names only `/new`; before, it also offered to turn web access back on, which changes nothing there.
 - An image never gets the number of a label that is already in the input, such as one an older prompt brought back without its image; before, both had the same label, and deleting the new chip still sent its picture.
 - Up brings back each of several images with the same file name once, also when only one of their files is gone; before, one could go out twice and another not at all.
 - After a `/fork`, Up gives a prompt with the same words as an earlier one its own image, or none when the fork doesn't hold it; before, it could get the earlier one's.

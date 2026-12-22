@@ -129,7 +129,13 @@ func webChange(on bool) (apiMessage, error) {
 	return msg, nil
 }
 
-func changesTools(req domain.Request) bool {
+func toolSwitchOf(req domain.Request) domain.ToolSwitch {
 	plan := planWeb(req)
-	return plan.recorded || len(plan.after) > 0
+	switch {
+	case plan.recorded:
+		return domain.ToolsSwitchCompacted
+	case len(plan.after) > 0:
+		return domain.ToolsSwitched
+	}
+	return domain.ToolsUnswitched
 }

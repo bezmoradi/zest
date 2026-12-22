@@ -85,8 +85,8 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	toolsChanged := changesTools(req)
-	if toolsChanged {
+	toolSwitch := toolSwitchOf(req)
+	if toolSwitch != domain.ToolsUnswitched {
 		betas += "," + betaToolChanges
 	}
 	key, err := a.keys.Load(ctx)
@@ -105,7 +105,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
 		}
-		r.err.ToolsChanged = toolsChanged
+		r.err.ToolSwitch = toolSwitch
 		r.err.Message, r.err.RequestID = a.hideKeys(ctx, r.err.Message), a.hideKeys(ctx, r.err.RequestID)
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false

@@ -60,6 +60,14 @@ func (k ErrorKind) String() string {
 	return fmt.Sprintf("error kind %d", int(k))
 }
 
+type ToolSwitch int
+
+const (
+	ToolsUnswitched ToolSwitch = iota
+	ToolsSwitched
+	ToolsSwitchCompacted
+)
+
 type ProviderError struct {
 	Kind           ErrorKind
 	Status         int
@@ -68,7 +76,7 @@ type ProviderError struct {
 	StreamStarted  bool
 	Usage          Usage
 	CustomEndpoint bool
-	ToolsChanged   bool
+	ToolSwitch     ToolSwitch
 }
 
 func (e *ProviderError) About(subject string, status int) bool {

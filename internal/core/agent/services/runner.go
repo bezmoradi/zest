@@ -29,8 +29,10 @@ const (
 	notFound       = 404
 
 	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; start a new session (/new)"
-	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"
-	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; start a new session (/new) without them, or turn web access back on with zest config set web.enabled true and open this session again"
+	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"
+	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; start a new session (/new)"
+	orWebBackOnIfOff    = ", or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"
+	orWebBackOn         = " without them, or turn web access back on with zest config set web.enabled true and open this session again"
 
 	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
@@ -665,7 +667,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
 	case maybeToolChange(perr):
-		msg += maybeToolChangeHint
+		msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
 	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
@@ -673,7 +675,14 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 }
 
 func maybeToolChange(perr *conversation.ProviderError) bool {
-	return perr.ToolsChanged && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
+	return perr.ToolSwitch != conversation.ToolsUnswitched && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
+}
+
+func toolSwitchHint(perr *conversation.ProviderError, hint, orWebOn string) string {
+	if perr.ToolSwitch == conversation.ToolsSwitchCompacted {
+		return hint
+	}
+	return hint + orWebOn
 }
 
 func refusalHint(perr *conversation.ProviderError) string {
@@ -681,7 +690,7 @@ func refusalHint(perr *conversation.ProviderError) string {
 	case conversation.ErrorThinkingRefused:
 		return thinkingRefusedHint
 	case conversation.ErrorToolChangeRefused:
-		return toolChangeHint
+		return toolSwitchHint(perr, toolChangeHint, orWebBackOn)
 	}
 	return ""
 }

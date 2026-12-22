@@ -233,7 +233,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
 			msg += refusalHint(perr)
 			if maybeToolChange(perr) {
-				msg += maybeToolChangeHint
+				msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
 			}
 		}
 		return domain.RunEnd{Reason: domain.EndError, Message: msg}

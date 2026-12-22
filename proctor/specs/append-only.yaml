@@ -3682,7 +3682,7 @@ scenarios:
         expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0]": {"type": "compaction", "content": "Summary 1 ${run.id}.", "encrypted_content": "enc-1-${run.id}", "signature": "sig-c1-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[0].body.messages[2]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "length": {"$.entries[0].body.messages": 3}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: apo-52-recorded-changes-refused
-    name: "an endpoint of the user's own that refuses a conversation whose compaction block recorded a switch of web access gives an error that names the switch and the ways on"
+    name: "an endpoint of the user's own that refuses a conversation whose compaction block recorded a switch of web access gives an error that names the switch and /new, and not turning web access back on, which changes nothing there, whether or not it names the beta header"
     steps:
       - id: state
         do: zest.run
@@ -3713,17 +3713,21 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.0.content.0.compaction.tool_changes: Extra inputs are not permitted"}}}]}
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "messages.0.content.0.compaction.tool_changes: Extra inputs are not permitted"}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: third
         do: zest.run
         with: {"command": "print-at-home", "args": ["apo52-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/keys/apo52-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Extra inputs are not permitted", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"]}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Extra inputs are not permitted", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo52-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/apo52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "this endpoint can't take the web tools away in the middle of a conversation; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: apo-53-recorded-changes-and-a-model-without-them
     name: "after a switch to Claude Opus 4.7, which takes no tool-change message, a block that recorded the web tools' removal goes out with the beta header and with the web tools it names still in the tool list, so the removal applies"

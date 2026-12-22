@@ -37,6 +37,12 @@ When the 400 comes after web access was switched in the middle of a conversation
   this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again
 ```
 
+After a compaction that recorded the switch, turning web access back on changes nothing, since every request sends that record again; the line then names only `/new`:
+
+```text
+  this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)
+```
+
 ## What you see
 
 Each search and page read is one line, with its query or URL and, for a search, its cost, or the provider's error code when it failed:
