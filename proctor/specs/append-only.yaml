@@ -1230,3 +1230,83 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "apo19-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-20-told-once-saved
+    name: "when the first prompt of a read-only session can't be saved, sending it again once the disk takes it still tells the model that the session is read-only"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Answer one ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: sessions
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home/keys/apo20-${run.id}/sessions", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo20-${run.id}/keep.txt", "kept\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-made
+        do: files.read
+        with: {"root": "project", "path": "apo20-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "kept\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo20-${run.id}", "160", "50", "apo20-${run.id}", "apo20-${run.id}", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: block
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/apo20-${run.id}/sessions", "500"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo20-${run.id}", "First try"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo20-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ error: ", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: unblock
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/apo20-${run.id}/sessions", "700"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo20-${run.id}", "Second try"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo20-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[0].body.messages[0].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "Second try"]}, "length": {"$.entries[0].body.messages": 1}, "equal": {"$.count": 1, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo20-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

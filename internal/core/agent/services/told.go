@@ -28,12 +28,12 @@ func modeNamed(name string) domain.ToolMode {
 	return domain.ToolMode{ReadOnly: name == session.ModeReadOnly, Builder: name == session.ModeBuilder}
 }
 
-func (rn *run) takeUpdate() update {
+func (rn *run) dueUpdate() update {
 	var u update
 	var texts []string
 	if mode := rn.mode().InForce(); mode != rn.told {
 		texts = append(texts, rn.modeText(mode))
-		u.mode, rn.told = modeName(mode), mode
+		u.mode = modeName(mode)
 	}
 	web := rn.cfg.Web
 	if web != conversation.WebNow(rn.messages, rn.cfg.WebDeclared) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, web) {
@@ -70,10 +70,13 @@ func (rn *run) modeText(mode domain.ToolMode) string {
 	return domain.Blocks(left, entered)
 }
 
-func (u update) message(text string, images []conversation.Image) conversation.Message {
+func (rn *run) appendSaved(u update, text string, images []conversation.Image) {
 	sent := conversation.UserMessage(text, images)
 	sent.Web = u.web
-	return sent
+	rn.messages = append(rn.messages, sent)
+	if u.mode != "" {
+		rn.told = modeNamed(u.mode)
+	}
 }
 
 func (rn *run) dropRefusedThinking(err error) (bool, error) {

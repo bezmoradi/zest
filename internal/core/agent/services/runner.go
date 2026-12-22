@@ -365,7 +365,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
-	update := rn.takeUpdate()
+	update := rn.dueUpdate()
 	var notes []string
 	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), update.text, rn.takeReview()} {
 		if note != "" {
@@ -385,11 +385,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Mode: update.mode, Web: update.web}); err != nil {
 		return journalEnd(err)
 	}
+	rn.appendSaved(update, sent, prompt.Images)
+	rn.resendBlocks, rn.resendNotes = false, false
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, update.message(sent, prompt.Images))
-	rn.resendBlocks, rn.resendNotes = false, false
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()

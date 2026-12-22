@@ -307,7 +307,7 @@ func (rn *run) sendBlocksIfDue() error {
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	u := rn.takeUpdate()
+	u := rn.dueUpdate()
 	blocks := u.text
 	if rn.resendBlocks {
 		blocks = domain.Blocks(u.text, rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), session.RequestBlock(rn.asked))
@@ -317,7 +317,7 @@ func (rn *run) sendBlocksIfDue() error {
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, Mode: u.mode, Web: u.web}); err != nil {
 			return err
 		}
-		rn.messages = append(rn.messages, u.message(blocks, nil))
+		rn.appendSaved(u, blocks, nil)
 	}
 	rn.resendBlocks = false
 	return nil
