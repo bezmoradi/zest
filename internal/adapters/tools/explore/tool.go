@@ -124,16 +124,24 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("explore tool: call %s has no helper to run", call.CallID)
 	}
 	result := hooks.Explore(ctx, call.CallID, call.Action)
+	out := t.outcome(call, hooks, result)
+	if result.Helper != "" {
+		out.WithoutID = strings.ReplaceAll(out.Content, result.Helper, "the helper")
+	}
+	return out, nil
+}
+
+func (t *Tool) outcome(call domain.PreparedCall, hooks domain.ExecHooks, result domain.ExploreResult) domain.Outcome {
 	if result.Refused != "" {
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(result.Refused), IsError: true, Summary: t.sanitizer.Sanitize(result.Refused)}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(result.Refused), IsError: true, Summary: t.sanitizer.Sanitize(result.Refused)}
 	}
 	summary := t.sanitizer.Sanitize(result.Summary())
 	if result.Op == permission.HelperClose {
-		return domain.Outcome{Status: domain.StatusCompleted, Content: "closed " + result.Helper, Summary: summary}, nil
+		return domain.Outcome{Status: domain.StatusCompleted, Content: "closed " + result.Helper, Summary: summary}
 	}
 	switch result.End.Reason {
 	case domain.EndCancelled:
-		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while " + result.Helper + " worked", IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while " + result.Helper + " worked", IsError: true}
 	case domain.EndFinished, domain.EndLimit:
 		answer := strings.TrimSpace(result.Answer)
 		shown := answer
@@ -154,11 +162,11 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 				Explore:        &domain.RawExplore{Helper: result.Helper, Question: call.Action.Question, Answer: domain.WholeStream(answer)},
 			}
 		}
-		return out, nil
+		return out
 	}
 	text := "explore failed: " + result.Helper + "'s run ended with " + result.End.Reason.String()
 	if result.End.Message != "" {
 		text += ": " + result.End.Message
 	}
-	return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(text), IsError: true, Summary: summary}, nil
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(text), IsError: true, Summary: summary}
 }

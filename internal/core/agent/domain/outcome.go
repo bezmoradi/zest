@@ -37,6 +37,7 @@ type Outcome struct {
 	Signal       string
 	Truncated    bool
 	Content      string
+	WithoutID    string
 	IsError      bool
 	Images       []conversation.Image
 	Summary      string

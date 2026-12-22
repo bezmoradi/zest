@@ -282,6 +282,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Under autopilot, the prompt for an edit of a read-only file that asks for another reason too, such as a secret-looking name, names both reasons, as with autopilot off; before, it named only the first.
 - Under autopilot, `source` and `.` given a script Zest can't read, such as `source <(curl …)`, and `python`, `node`, `perl`, `ruby`, `php`, `deno`, `bun` and `osascript` reading their program from a pipe, a here-document, `<(…)` or a `$(…)` that downloads ask; before, they ran. `python3 script.py` and `curl … | python3 -c '…'` still run.
 - **Breaking:** a `config.toml` that is a link to a file that doesn't exist, or whose folder is one, stops Zest with exit 2, naming the link and what is missing; before, Zest took it for no config, so your deny and ask lists were gone without a word. Having no config file at all still means the defaults.
+- The repeated-call stop also ends a run whose model keeps starting the same background command, or keeps asking the same `explore` question and getting the same answer; before, each start answered with a new shell or helper ID, so the results never counted as the same.
 
 ## 0.4.0 (2026-12-18)
 
