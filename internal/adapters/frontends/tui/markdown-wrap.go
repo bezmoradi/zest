@@ -138,7 +138,7 @@ func (w *runWrapper) place(p piece) {
 			w.used += cellWidth(cutter.text)
 			return
 		}
-		if cut := separatorCut(head); cut != "" || w.used > w.kept {
+		if cut := separatorCut(head, w.width-w.used); cut != "" || w.used > w.kept {
 			head = cut
 		}
 		if head == "" {
@@ -179,9 +179,11 @@ func (w *runWrapper) wordHasSeparator() bool {
 	return false
 }
 
-func separatorCut(head string) string {
-	if at := strings.LastIndexByte(head, filepath.Separator); at >= 0 {
-		return head[:at+1]
+func separatorCut(head string, width int) string {
+	for at := strings.LastIndexByte(head, filepath.Separator); at >= 0; at = strings.LastIndexByte(head[:at], filepath.Separator) {
+		if cellWidth(head[:at+1]) <= width {
+			return head[:at+1]
+		}
 	}
 	return ""
 }

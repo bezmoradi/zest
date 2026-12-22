@@ -105,6 +105,9 @@ func wordRows(line string, width int) []string {
 		rows = append(rows, pieces[:len(pieces)-1]...)
 		row = pieces[len(pieces)-1]
 	}
+	if len(rows) == 0 && strings.Trim(row, " ") == "" {
+		row = row[:width]
+	}
 	return append(rows, row)
 }
 
@@ -140,40 +143,45 @@ func exactRows(text string, first, rest int) []string {
 }
 
 type rowCutter struct {
-	text      string
-	whole     bool
-	lastEmoji int
+	text    string
+	escapes bool
 }
 
 func newRowCutter(text string) *rowCutter {
-	return &rowCutter{
-		text:      text,
-		whole:     strings.ContainsAny(text, "\x1b\x7f") || !utf8.ValidString(text),
-		lastEmoji: strings.LastIndex(text, emojiPresentation),
-	}
+	return &rowCutter{text: strings.ToValidUTF8(text, "\uFFFD"), escapes: strings.ContainsAny(text, "\x1b\x7f")}
 }
 
 func (c *rowCutter) skip(n int) {
 	c.text = c.text[n:]
-	c.lastEmoji -= n
 }
 
 func (c *rowCutter) next(width int) (string, bool) {
-	if c.whole {
-		return c.nextOfWhole(width)
+	if c.escapes {
+		return c.nextWithEscapes(width)
 	}
-	method := cellMethod
-	if c.lastEmoji >= 0 {
-		method = ansi.GraphemeWidth
-	}
-	used := 0
+	fits, cells, graphemeCells, emoji := 0, 0, 0, false
 	for i := 0; i < len(c.text); {
-		size, cells := nextCells(c.text[i:], method)
-		if used+cells > width {
-			return c.text[:i], true
+		size, own := nextCells(c.text[i:], cellMethod)
+		grapheme := own
+		if cellMethod != ansi.GraphemeWidth && size > 1 {
+			_, grapheme = nextCells(c.text[i:], ansi.GraphemeWidth)
 		}
-		used += cells
+		emoji = emoji || strings.Contains(c.text[i:i+size], emojiPresentation)
+		cells += own
+		graphemeCells += grapheme
 		i += size
+		used := cells
+		if emoji {
+			used = graphemeCells
+		}
+		if used <= width {
+			fits = i
+		} else if emoji || graphemeCells > width {
+			return c.text[:fits], true
+		}
+	}
+	if fits < len(c.text) {
+		return c.text[:fits], true
 	}
 	return "", false
 }
@@ -189,7 +197,7 @@ func nextCells(text string, method ansi.Method) (size, cells int) {
 	return len(cluster), width
 }
 
-func (c *rowCutter) nextOfWhole(width int) (string, bool) {
+func (c *rowCutter) nextWithEscapes(width int) (string, bool) {
 	if cellWidth(c.text) <= width {
 		return "", false
 	}
