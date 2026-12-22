@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An API key in the name of a file is hidden where `/undo` and `/fork <n> undo` list files.
 - With `--print`, a run stopped with Ctrl+C whose records can't be saved ends with `zest: run ended: cancelled:` and the reason; before, it said `cancelled: cancelled`.
 - An error that names a session ID, an MCP name or an extension name with a hidden character shows the character's escape once, such as `\u202e`; before, it was escaped twice.
 - An `/undo` that puts files back but can't be saved says that the model won't know of it.

@@ -111,7 +111,7 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
 	files := m.undoRows(byEdits)
 	if len(plan.NotCovered) > 0 {
-		files = append(files, m.undoRow("Not covered", m.reveal(strings.Join(plan.NotCovered, ", ")), m.th.warning))
+		files = append(files, m.undoRow("Not covered", m.fileNames(plan.NotCovered), m.th.warning))
 	}
 	apart, last := m.undoRows(whileItRan), undoFinal
 	title := undoApart + ":"
@@ -143,7 +143,7 @@ func (m *model) undoRows(paths session.UndoPaths) []reportRow {
 	var rows []reportRow
 	add := func(label string, names []string, style lipgloss.Style) {
 		if len(names) > 0 {
-			rows = append(rows, m.undoRow(label, m.reveal(strings.Join(names, ", ")), style))
+			rows = append(rows, m.undoRow(label, m.fileNames(names), style))
 		}
 	}
 	add("Restore", paths.Restore, m.th.plain)
@@ -151,6 +151,10 @@ func (m *model) undoRows(paths session.UndoPaths) []reportRow {
 	add("Bring back", paths.BringBack, m.th.plain)
 	add("Leave alone", paths.Conflicts, m.th.warning)
 	return rows
+}
+
+func (m *model) fileNames(names []string) string {
+	return m.reveal(m.cfg.HideKeys(strings.Join(names, ", ")))
 }
 
 func (m *model) undoRow(label, value string, style lipgloss.Style) reportRow {
@@ -189,19 +193,19 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	}
 	var details []span
 	if paths := rec.Changed(); len(paths) > 0 {
-		details = append(details, span{"back as before: " + m.reveal(strings.Join(paths, ", ")), m.th.muted})
+		details = append(details, span{"back as before: " + m.fileNames(paths), m.th.muted})
 	}
 	if len(rec.Failed) > 0 {
-		details = append(details, span{"still not as before: " + m.reveal(strings.Join(rec.Failed, ", ")), m.th.warning})
+		details = append(details, span{"still not as before: " + m.fileNames(rec.Failed), m.th.warning})
 	}
 	if len(rec.Unchecked) > 0 {
-		details = append(details, span{"couldn't check: " + m.reveal(strings.Join(rec.Unchecked, ", ")), m.th.warning})
+		details = append(details, span{"couldn't check: " + m.fileNames(rec.Unchecked), m.th.warning})
 	}
 	if len(rec.Left) > 0 {
-		details = append(details, span{"left alone: " + m.reveal(strings.Join(rec.Left, ", ")), m.th.warning})
+		details = append(details, span{"left alone: " + m.fileNames(rec.Left), m.th.warning})
 	}
 	if len(rec.NotCovered) > 0 {
-		details = append(details, span{"not covered, still changed: " + m.reveal(strings.Join(rec.NotCovered, ", ")), m.th.warning})
+		details = append(details, span{"not covered, still changed: " + m.fileNames(rec.NotCovered), m.th.warning})
 	}
 	if err == nil && rec.Finished() {
 		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}

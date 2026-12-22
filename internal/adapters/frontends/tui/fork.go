@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"strconv"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -133,19 +132,19 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(err.Error()), m.th.danger)
 	if len(done.Changed) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "undid the file changes after it: "+m.reveal(strings.Join(done.Changed, ", ")), m.th.muted)
+		m.commitWrapped(span{"  ", m.th.plain}, "undid the file changes after it: "+m.fileNames(done.Changed), m.th.muted)
 	}
 	if len(done.Failed) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.reveal(strings.Join(done.Failed, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.fileNames(done.Failed), m.th.warning)
 	}
 	if len(done.Unchecked) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "couldn't check: "+m.reveal(strings.Join(done.Unchecked, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "couldn't check: "+m.fileNames(done.Unchecked), m.th.warning)
 	}
 	if len(done.Left) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.reveal(strings.Join(done.Left, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.fileNames(done.Left), m.th.warning)
 	}
 	if len(done.NotCovered) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "not covered, still changed: "+m.reveal(strings.Join(done.NotCovered, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "not covered, still changed: "+m.fileNames(done.NotCovered), m.th.warning)
 	}
 	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
@@ -168,13 +167,13 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	m.commitDone([]span{{"forked session ", m.th.muted}, {m.reveal(s.Info.ID), m.th.accent}, {" from prompt " + strconv.Itoa(f.point.N) + " of ", m.th.muted}, {m.reveal(f.from), m.th.plain}})
 	if len(f.undone) > 0 {
-		m.commitInfo([]span{{"undid the file changes after it: " + m.reveal(strings.Join(f.undone, ", ")), m.th.muted}})
+		m.commitInfo([]span{{"undid the file changes after it: " + m.fileNames(f.undone), m.th.muted}})
 	}
 	if len(f.left) > 0 {
-		m.commitInfo([]span{{"left alone, changed since: " + m.reveal(strings.Join(f.left, ", ")), m.th.warning}})
+		m.commitInfo([]span{{"left alone, changed since: " + m.fileNames(f.left), m.th.warning}})
 	}
 	if len(f.uncovered) > 0 {
-		m.commitInfo([]span{{"not covered, still changed: " + m.reveal(strings.Join(f.uncovered, ", ")), m.th.warning}})
+		m.commitInfo([]span{{"not covered, still changed: " + m.fileNames(f.uncovered), m.th.warning}})
 	}
 	if f.cant != "" {
 		m.commitWrapped(span{"  ", m.th.plain}, "can't be undone: "+f.cant, m.th.warning)
