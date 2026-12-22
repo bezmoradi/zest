@@ -235,3 +235,5 @@ specifications:
     path: specs/narrow-screen.yaml
   - id: undo-safety
     path: specs/undo-safety.yaml
+  - id: undo-keeps
+    path: specs/undo-keeps.yaml

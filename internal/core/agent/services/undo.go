@@ -98,10 +98,14 @@ func repositoryUnread(took time.Duration, err error) []any {
 func (r *Runner) markUnchanged(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i := range r.undoable {
-		if r.undoable[i].ID == id {
-			r.undoable[i].After = r.undoable[i].Before
-		}
+	i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == id })
+	switch {
+	case i < 0:
+	case r.undoable[i].Tried:
+		r.undoable = slices.Delete(r.undoable, i, i+1)
+		r.undone = true
+	default:
+		r.undoable[i].After = r.undoable[i].Before
 	}
 }
 
@@ -150,7 +154,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	}
 	i, running := r.undoOffered()
 	if i < 0 && running < 0 {
-		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, Ran: len(r.undoable) > 0}
+		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0}
 	}
 	if i < 0 {
 		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}
@@ -182,26 +186,31 @@ func (r *Runner) undoOffered() (int, int) {
 	return -1, last
 }
 
-func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool) (session.UndoRecord, error) {
+func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool, tell session.UndoProgress) (session.UndoRecord, error) {
 	if err := r.claimUndo(plan.Target.ID); err != nil {
 		return session.UndoRecord{}, err
 	}
 	defer r.setActiveRun("")
-	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite)
+	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
 	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {
-		return rec, session.ErrLeftAlone
+		return rec, &session.LeftAloneError{Uncovered: len(rec.NotCovered) > 0}
 	}
 	notice := session.UndoNotice(plan.Target, rec)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
 		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
 	}
 	r.mu.Lock()
-	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
+	i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID })
+	if i >= 0 {
+		r.undoable[i].Tried = true
+	}
+	if rec.Finished() && i >= 0 {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
-		r.undone = true
+		r.undone = r.undone || !rec.NothingBack()
+		r.passed = r.passed || rec.NothingBack()
 	}
 	r.pendingUndo = session.JoinNotices(r.pendingUndo, notice)
 	if r.builder != nil || r.builderResume != nil || r.builderFresh {
@@ -229,12 +238,12 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 			done.AddNotCovered(names)
 			return done, err
 		}
-		rec, err := r.Undo(ctx, plan, false)
+		rec, err := r.Undo(ctx, plan, false, nil)
 		if len(rec.Changed())+len(rec.Left)+len(rec.Failed)+len(rec.Unchecked)+len(rec.NotCovered) > 0 {
 			done.Add(rec)
 		}
 		switch {
-		case errors.Is(err, session.ErrLeftAlone):
+		case leftAlone(err):
 			r.passOver(plan.Target.ID)
 		case err != nil:
 			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
@@ -242,6 +251,11 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 			return done, fmt.Errorf("the undo of the task %s didn't finish", plan.Target.Named())
 		}
 	}
+}
+
+func leftAlone(err error) bool {
+	_, ok := errors.AsType[*session.LeftAloneError](err)
+	return ok
 }
 
 func (r *Runner) passOver(id string) {
@@ -509,7 +523,7 @@ func (rn *run) recordTaskBefore(ran bool) error {
 	if t.recorded {
 		return nil
 	}
-	t.recorded = true
+	t.recorded, t.at = true, time.Now()
 	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository})
 }
 

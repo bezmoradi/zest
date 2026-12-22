@@ -26,6 +26,7 @@ type spelling struct {
 	names   map[string]bool
 	byFold  map[string]string
 	byFile  map[fileID][]string
+	several []string
 }
 
 var errSeveralNames = errors.New("several names of the folder are this file")
@@ -91,8 +92,22 @@ func (s *spelling) of(base string, lstat func(base string) (fs.FileInfo, error))
 	case 1:
 		return same[0], nil
 	default:
+		s.several = same
 		return "", errSeveralNames
 	}
+}
+
+func (s *spelling) onlyOne(is func(name string) bool) (string, error) {
+	var found []string
+	for _, name := range s.several {
+		if is(name) {
+			found = append(found, name)
+		}
+	}
+	if len(found) != 1 {
+		return "", errSeveralNames
+	}
+	return found[0], nil
 }
 
 func folded(name string) string {

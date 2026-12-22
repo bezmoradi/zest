@@ -588,7 +588,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/a\.txt\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +shut/\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/a\.txt\n    Not covered  +shut/b\.txt\s+\(couldn.t\s+be\s+read\s+when\s+the\s+task\s+ended,\s+so\s+Zest\s+can.t\s+tell\s+what\s+changed\)\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +shut/\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f04b-${run.id}", "/undo yes"] }
@@ -603,7 +603,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf04 ${run.id}\"\n  back as before: shut/, shut/a.txt\n" }
+          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf04 ${run.id}\"\n  back as before: shut/, shut/a.txt\n  not covered, left as it is: shut/b.txt\n" }
       - id: shut-back
         do: files.read
         with: { root: project, path: "uf04-${run.id}/shut" }
@@ -1030,7 +1030,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  nothing is left to undo: every task in this session that changed files is undone, or /undo passed" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1603,7 +1603,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf12 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +d/\n    Remove  +z\.txt\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf12 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +d/\n    Remove  +z\.txt\n    Not covered  +d/f\.txt\s+\(couldn.t\s+be\s+read\s+when\s+the\s+task\s+ended,\s+so\s+Zest\s+can.t\s+tell\s+what\s+changed\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f12-${run.id}", "/undo yes"] }
@@ -1618,7 +1618,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf12 ${run.id}\"\n  back as before: d/, z.txt\n" }
+          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf12 ${run.id}\"\n  back as before: d/, z.txt\n  not covered, left as it is: d/f.txt\n" }
       - id: d-back
         do: files.read
         with: { root: project, path: "uf12-${run.id}/d" }
@@ -1869,7 +1869,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  nothing is left to undo: every task in this session that changed files is undone, or /undo passed" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

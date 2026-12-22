@@ -803,7 +803,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ undid the task "Edit for ${run.id}"\n  back as before: app\.js\n  not covered, still changed: local\.js\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ undid the task "Edit for ${run.id}"\n  back as before: app\.js\n  not covered, left as it is: local\.js\n.*' }
       - id: app-back
         do: files.read
         with: { root: project, path: "up07-${run.id}/app.js" }

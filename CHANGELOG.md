@@ -4,6 +4,14 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/undo` never deletes or replaces a file that is older than the task and of which it has no copy: one git ignored before the task changed `.gitignore`, or one the task moved in from an ignored folder, from outside the project or over a file of the project. The plan lists it under Not covered; before, `/undo yes` deleted it.
+- `/undo` leaves alone a file you edited and then closed, such as with `chmod 000`, takes back one the task changed and closed, and never gives a file you closed before the task an older content; before, it could overwrite your edit or leave the task's change without a word.
+- `/undo` brings back very large deletions, such as 30,000 files, shows how many files are done, and stops on Ctrl+C; the next `/undo` takes back the rest. Before, it stopped after 20 seconds.
+- After an undo that couldn't put back everything, the next `/undo` offers only what is left; before, it listed Zest's own work as changed since the task.
+- `/undo`'s plan and result agree: files in a folder the task closed are named under Not covered, a folder of yours that stands in the way and files in a folder you closed are under Leave alone from the start, and long lists name folders with their counts.
+- `/undo` takes back a file that a task replaced by a named pipe, and keeps working beside unreadable files with a line break or a control character in their names.
+- A lock that a killed Zest left among a session's undo snapshots no longer turns `/undo` off in that session.
+- After `/undo yes` passed over the session's only task, the next `/undo` no longer says that every task is undone.
 - A project's git configuration can no longer start a program before you approve anything: when Zest reads the repository's `HEAD` and index beside a snapshot, git fetches nothing, so a missing object and a remote with its own `core.sshCommand` start nothing, and a snapshot no longer runs `git status` inside a repository nested in the project, whose clean filter then ran. A repository in which git doesn't answer delays a task by 5 seconds once, instead of holding it for good.
 - On a disk that takes `readme.md` and `Readme.md` for one name, as macOS does, `/undo yes` and `/fork <n> undo` leave a file alone that you edited after the task renamed it, or its folder, only in letter case, or that you made again in another letter case after the task deleted it; before, they overwrote it with the old content though the plan listed it under Leave alone. `/undo` beside a running background command compares names the same way.
 - `/undo` of a rename that changes only letter case no longer deletes the file when no name in the project's top folder has a letter with a case, such as `2024/` or a Japanese name.

@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -19,9 +21,6 @@ const (
 	notAddedSuffix = "' to index"
 	fatalPrefix    = "fatal: "
 	addFailed      = fatalPrefix + "adding files failed"
-	statPrefix     = fatalPrefix + "unable to stat '"
-	folderPrefix   = "warning: could not open directory '"
-	openPrefix     = "error: open(\""
 	deniedSuffix   = ": Permission denied"
 	takeTimeout    = 5 * time.Second
 	waitDelay      = time.Second
@@ -97,7 +96,7 @@ func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, er
 	return out, err
 }
 
-func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
+func (g *git) command(ctx context.Context, args ...string) *exec.Cmd {
 	full := make([]string, 0, 2*len(fixedSettings)+len(g.caseSetting)+len(args))
 	for _, s := range fixedSettings {
 		full = append(full, "-c", s)
@@ -108,6 +107,19 @@ func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []b
 	cmd.Dir = g.root
 	cmd.Env = g.environ
 	cmd.WaitDelay = waitDelay
+	return cmd
+}
+
+func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
+	cmd := g.command(ctx, args...)
+	if g.gitDir != "" {
+		held, err := holdFolder(g.gitDir, syscall.LOCK_SH)
+		if err != nil {
+			return nil, "", err
+		}
+		defer func() { err = errors.Join(err, held.Close()) }()
+		cmd.ExtraFiles = []*os.File{held}
+	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -183,28 +195,6 @@ func (e *gitError) refusedPaths() []string {
 		}
 		if line != addFailed && !unreadableLine(line) {
 			return nil
-		}
-	}
-	return found
-}
-
-func (e *gitError) closedFolder() (string, bool) {
-	for line := range strings.SplitSeq(e.stderr, "\n") {
-		if rel, ok := between(line, statPrefix, "'"+deniedSuffix); ok {
-			slash := strings.LastIndexByte(rel, '/')
-			return rel[:slash+1], slash > 0
-		}
-	}
-	return "", false
-}
-
-func unreadPaths(messages string) []string {
-	var found []string
-	for line := range strings.SplitSeq(messages, "\n") {
-		if folder, ok := between(line, folderPrefix, "'"+deniedSuffix); ok {
-			found = append(found, strings.TrimSuffix(folder, "/")+"/")
-		} else if file, ok := between(line, openPrefix, "\")"+deniedSuffix); ok {
-			found = append(found, file)
 		}
 	}
 	return found

@@ -220,6 +220,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
+		PassedOver:            sess.State.PassedOver,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 		Extensions:            sess.workspace.Extensions,

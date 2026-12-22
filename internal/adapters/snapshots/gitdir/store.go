@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
@@ -91,7 +92,7 @@ type Repo struct {
 	stored    map[string]bool
 	modes     map[string]pathModes
 	seen      []indexEntry
-	seenModes []seenMode
+	seenFiles []seenFile
 	seenAt    uint32
 	lastModes pathModes
 	refused   []string
@@ -100,6 +101,10 @@ type Repo struct {
 	leftOut   []string
 	indexRead bool
 	caseRule  caseRule
+	ignored   map[string]int64
+	special   map[string]bool
+	takenAt   time.Time
+	written   int
 
 	asking     sync.Mutex
 	unanswered error
@@ -119,6 +124,9 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	}
 	gitDir := filepath.Join(r.store, r.id)
 	g := newGit(path, gitDir, r.root, r.env)
+	if err := clearStaleLocks(gitDir); err != nil {
+		return nil, err
+	}
 	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
@@ -140,7 +148,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 }
 
 func (r *Repo) forgetIndex() {
-	r.stored, r.seen, r.seenModes, r.lastModes, r.indexRead = nil, nil, nil, nil, false
+	r.stored, r.seen, r.seenFiles, r.lastModes, r.indexRead = nil, nil, nil, nil, false
 }
 
 func (r *Repo) writeExclude(gitDir string, closed []string) error {
@@ -215,7 +223,7 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
-	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	limited, cancel := context.WithTimeout(ctx, takeTimeout+timeFor(r.written))
 	defer cancel()
 	snap, err := r.take(limited, g)
 	if err != nil {
@@ -314,9 +322,8 @@ func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, siz
 }
 
 type taken struct {
-	id     string
-	index  snapshotIndex
-	hidden map[string]bool
+	id    string
+	index snapshotIndex
 }
 
 func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
@@ -333,8 +340,19 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 		return taken{}, err
 	}
 	r.indexRead = false
+	if r.seen == nil {
+		if err := r.recallLastTake(index); err != nil {
+			return taken{}, err
+		}
+	}
+	started := time.Now()
+	var ignored map[string]int64
+	var ignoredErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { ignored, ignoredErr = r.listIgnored(ctx, g, started) })
 	unseen, err := r.addAll(ctx, g)
-	if err != nil {
+	wg.Wait()
+	if err := errors.Join(err, ignoredErr); err != nil {
 		return taken{}, err
 	}
 	idx, err := r.withoutNested(index)
@@ -365,7 +383,8 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if blob != "" {
 		id += modesSeparator + blob
 	}
-	return taken{id: id, index: idx, hidden: reading.hidden}, nil
+	r.ignored, r.takenAt, r.written = ignored, time.Now(), 0
+	return taken{id: id, index: idx}, nil
 }
 
 func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
@@ -381,34 +400,49 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 	return blob, nil
 }
 
-func (r *Repo) addAll(ctx context.Context, g *git) (unseen []string, err error) {
+func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var closed []string
 	for {
 		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
-			return nil, err
+			return unreadable{}, err
+		}
+		var unseen unreadable
+		if messages != "" || len(closed) > 0 {
+			var findErr error
+			if unseen, findErr = r.findUnreadable(ctx, g); findErr != nil {
+				return unreadable{}, findErr
+			}
+		}
+		if failed {
+			ge.stderr = unseen.oneLineEach(ge.stderr)
 		}
 		if !failed || ge.onlyUnreadable() {
-			return append(unreadPaths(messages), closed...), nil
+			special, err := r.stillSpecial()
+			unseen.files = append(unseen.files, special...)
+			unseen.folders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(unseen.folders, closed))))
+			return unseen, err
 		}
-		fresh := false
+		fresh := len(unseen.special) > 0
 		for _, rel := range ge.refusedPaths() {
 			if !slices.Contains(r.refused, rel) {
 				r.refused = append(r.refused, rel)
 				fresh = true
 			}
 		}
-		if folder, ok := ge.closedFolder(); ok && !slices.Contains(closed, folder) {
-			closed = append(closed, folder)
-			fresh = true
+		for _, folder := range unseen.folders {
+			if folder != rootFolder && !slices.Contains(closed, folder) {
+				closed = append(closed, folder)
+				fresh = true
+			}
 		}
 		if !fresh {
-			return nil, err
+			return unreadable{}, err
 		}
 		r.indexRead = false
-		if err := errors.Join(r.writeExclude(g.gitDir, closed), r.dropNested(ctx, g)); err != nil {
-			return nil, err
+		if err := errors.Join(r.writeExclude(g.gitDir, closed), r.dropSpecial(ctx, g, unseen.special), r.dropNested(ctx, g)); err != nil {
+			return unreadable{}, err
 		}
 	}
 }

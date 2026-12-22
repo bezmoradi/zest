@@ -49,7 +49,7 @@ func (s snapshotsOff) Plan(context.Context, domain.Undoable) (domain.UndoPlan, e
 	return domain.UndoPlan{}, s.reason
 }
 
-func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool) (domain.UndoRecord, error) {
+func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool, domain.UndoProgress) (domain.UndoRecord, error) {
 	return domain.UndoRecord{}, s.reason
 }
 

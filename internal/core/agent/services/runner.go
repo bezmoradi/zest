@@ -94,6 +94,7 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	PassedOver            bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
 	Builder               bool
@@ -162,6 +163,7 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passed           bool
 	passedOver       map[string]bool
 	edited           []string
 	opened           <-chan *session.TooBigError
@@ -218,6 +220,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
+		passed:           cfg.PassedOver,
 		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,

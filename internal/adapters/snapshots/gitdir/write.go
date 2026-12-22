@@ -1,0 +1,313 @@
+package gitdir
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
+)
+
+const (
+	partPrefix    = ".zest-undo-"
+	partNameChars = 8
+	batchFiles    = 256
+	batchBytes    = 16 << 20
+	timePerFile   = 20 * time.Millisecond
+)
+
+func timeFor(files int) time.Duration {
+	return time.Duration(files) * timePerFile
+}
+
+type blobReader struct {
+	cmd    *exec.Cmd
+	in     io.WriteCloser
+	out    *bufio.Reader
+	stderr bytes.Buffer
+	asked  chan error
+}
+
+func (g *git) readBlobs(ctx context.Context) (*blobReader, error) {
+	b := &blobReader{asked: make(chan error, 1), cmd: g.command(ctx, "cat-file", "--batch")}
+	in, err := b.cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("opening git cat-file: %w", err)
+	}
+	out, err := b.cmd.StdoutPipe()
+	if err != nil {
+		return nil, fmt.Errorf("opening git cat-file: %w", err)
+	}
+	b.in, b.out, b.cmd.Stderr = in, bufio.NewReader(out), &b.stderr
+	if err := b.cmd.Start(); err != nil {
+		return nil, fmt.Errorf("starting git cat-file: %w", err)
+	}
+	return b, nil
+}
+
+func (b *blobReader) ask(files []storedFile) {
+	for _, f := range files {
+		if _, err := io.WriteString(b.in, f.id+"\n"); err != nil {
+			b.asked <- fmt.Errorf("asking git for a stored file: %w", err)
+			return
+		}
+	}
+	b.asked <- nil
+}
+
+func (b *blobReader) next() (content []byte, missing, err error) {
+	header, err := b.out.ReadString('\n')
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading a stored file from git: %w", err)
+	}
+	fields := strings.Fields(header)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return nil, fmt.Errorf("the snapshot doesn't hold it any more (git says %q)", strings.TrimSpace(header)), nil
+	}
+	size, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the size of a stored file: %w", err)
+	}
+	content = make([]byte, size+1)
+	if _, err := io.ReadFull(b.out, content); err != nil {
+		return nil, nil, fmt.Errorf("reading a stored file from git: %w", err)
+	}
+	return content[:size], nil, nil
+}
+
+func (b *blobReader) stop() {
+	if err := b.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		b.stderr.WriteString(err.Error())
+	}
+}
+
+func (b *blobReader) close() error {
+	if err := errors.Join(<-b.asked, b.in.Close(), b.cmd.Wait()); err != nil {
+		return fmt.Errorf("git cat-file: %w: %s", err, firstLine(b.stderr.String()))
+	}
+	return nil
+}
+
+type undoProgress struct {
+	total int
+	done  int
+	tell  domain.UndoProgress
+}
+
+func (u *undoProgress) add(files int) {
+	u.done += files
+	if u.tell != nil {
+		u.tell(u.done, u.total)
+	}
+}
+
+type putBack struct {
+	name     string
+	mode     fs.FileMode
+	stored   storedFile
+	content  []byte
+	asBefore bool
+	err      error
+}
+
+func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []string, progress *undoProgress) (written map[string]bool, err error) {
+	written = map[string]bool{}
+	if len(names) == 0 {
+		return written, nil
+	}
+	k.forget()
+	errs := []error{k.respell(names), k.makeMissing(names)}
+	k.forget()
+	files := make([]putBack, 0, len(names))
+	for _, name := range slices.Sorted(slices.Values(names)) {
+		f := putBack{name: name, mode: k.work.before.modes.of(name), stored: k.work.before.files[name]}
+		if above, err := k.replacedAbove(name); err != nil || above != "" {
+			f.err = errors.Join(err, fmt.Errorf("%s isn't a folder now", above))
+		}
+		files = append(files, f)
+	}
+	unreadBefore := k.work.before.modes.unread
+	if err := inParallel(ctx, len(files), func(i int) error {
+		f := &files[i]
+		if f.err == nil && (f.stored.id == "" || unreadBefore(f.name)) {
+			f.asBefore, f.err = true, k.setFileMode(f.name, f.mode)
+		} else if f.err == nil {
+			f.asBefore, f.err = k.holdsStored(*f)
+		}
+		return nil
+	}); err != nil && ctx.Err() == nil {
+		return written, err
+	}
+	var missing []*putBack
+	for i := range files {
+		switch f := &files[i]; {
+		case f.err != nil:
+			errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, f.err))
+		case f.asBefore:
+			written[f.name] = true
+		default:
+			missing = append(missing, f)
+			continue
+		}
+		progress.add(1)
+	}
+	if len(missing) > 0 && ctx.Err() == nil {
+		errs = append(errs, r.writeMissing(ctx, g, k.project, missing, written, progress))
+	}
+	if ctx.Err() != nil {
+		return written, nil
+	}
+	return written, errors.Join(errs...)
+}
+
+func (r *Repo) writeMissing(ctx context.Context, g *git, p *project, missing []*putBack, written map[string]bool, progress *undoProgress) error {
+	blobs, err := g.readBlobs(ctx)
+	if err != nil {
+		return err
+	}
+	wanted := make([]storedFile, 0, len(missing))
+	for _, f := range missing {
+		wanted = append(wanted, f.stored)
+	}
+	go blobs.ask(wanted)
+	var errs []error
+	for next := 0; next < len(missing) && ctx.Err() == nil; {
+		first, size := next, 0
+		for ; next < len(missing) && next-first < batchFiles && size < batchBytes; next++ {
+			var gitErr error
+			f := missing[next]
+			if f.content, f.err, gitErr = blobs.next(); gitErr != nil {
+				blobs.stop()
+				return errors.Join(append(errs, gitErr, blobs.close())...)
+			}
+			size += len(f.content)
+		}
+		batch := missing[first:next]
+		if err := inParallel(ctx, len(batch), func(i int) error {
+			if f := batch[i]; f.err == nil {
+				f.err = p.replace(*f)
+				f.asBefore = f.err == nil
+			}
+			return nil
+		}); err != nil && ctx.Err() == nil {
+			errs = append(errs, err)
+		}
+		for _, f := range batch {
+			f.content = nil
+			if f.err != nil {
+				errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, f.err))
+			} else if f.asBefore {
+				written[f.name] = true
+			}
+		}
+		r.written += len(batch)
+		progress.add(len(batch))
+	}
+	return errors.Join(append(errs, blobs.close())...)
+}
+
+func (p *project) holdsStored(f putBack) (bool, error) {
+	info, err := p.root.Lstat(localPath(f.name))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if (info.Mode()&fs.ModeSymlink != 0) != (f.stored.mode == linkEntry) {
+		return false, nil
+	}
+	id, err := p.blobID(f.name, info)
+	if errors.Is(err, fs.ErrPermission) {
+		return false, nil
+	}
+	if err != nil || id != f.stored.id {
+		return false, err
+	}
+	if f.stored.mode == linkEntry {
+		return true, nil
+	}
+	return true, p.setFileMode(f.name, f.mode)
+}
+
+func (p *project) setFileMode(name string, mode fs.FileMode) error {
+	info, err := p.root.Lstat(localPath(name))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&keptModeBits == mode {
+		return nil
+	}
+	return p.root.Chmod(localPath(name), mode)
+}
+
+func (p *project) replace(f putBack) (err error) {
+	part := localPath(path.Join(path.Dir(f.name), partPrefix+rand.Text()[:partNameChars]))
+	defer func() {
+		if err == nil {
+			return
+		}
+		if rmErr := p.root.Remove(part); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			err = errors.Join(err, rmErr)
+		}
+	}()
+	if f.stored.mode == linkEntry {
+		err = p.root.Symlink(string(f.content), part)
+	} else {
+		err = p.writePart(part, f.mode, f.content)
+	}
+	if err != nil {
+		return err
+	}
+	if err := p.removeEmptyFolder(f.name); err != nil {
+		return err
+	}
+	return p.root.Rename(part, localPath(f.name))
+}
+
+func (p *project) writePart(part string, mode fs.FileMode, content []byte) error {
+	f, err := p.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, looseFileMode|ownerWrite)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(content); err != nil {
+		return errors.Join(err, f.Close())
+	}
+	if err := f.Chmod(mode); err != nil {
+		return errors.Join(err, f.Close())
+	}
+	return f.Close()
+}
+
+func (p *project) removeEmptyFolder(name string) error {
+	info, err := p.root.Lstat(localPath(name))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	inside, err := p.entries(name)
+	if err != nil {
+		return err
+	}
+	for _, e := range inside {
+		if err := p.removeEmptyFolder(name + "/" + e.Name()); err != nil {
+			return err
+		}
+	}
+	return p.root.Remove(localPath(name))
+}

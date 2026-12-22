@@ -22,6 +22,7 @@ type Undoable struct {
 	Failure    string
 	Edited     []string
 	Repository string
+	Tried      bool
 }
 
 func (u Undoable) Missing() string {
@@ -79,13 +80,28 @@ func (p UndoPaths) where(keep func(name string) bool) UndoPaths {
 	return UndoPaths{Restore: only(p.Restore), Remove: only(p.Remove), BringBack: only(p.BringBack), Conflicts: only(p.Conflicts)}
 }
 
+type UncoveredReason int
+
+const (
+	InRepository UncoveredReason = iota + 1
+	OlderThanTask
+	ClosedByTask
+	ClosedBefore
+	SameFile
+)
+
+type Uncovered struct {
+	Path   string
+	Reason UncoveredReason
+}
+
 type UndoPlan struct {
 	UndoPaths
 
 	Target          Undoable
 	Edited          map[string]bool
 	NotCovered      []string
-	InRepository    []string
+	Uncovered       []Uncovered
 	RepositoryMoved bool
 	RepositoryErr   error
 	RepositoryTook  time.Duration
@@ -99,7 +115,25 @@ type UndoPlan struct {
 }
 
 func (p UndoPlan) Empty() bool {
-	return p.UndoPaths.Empty() && len(p.InRepository) == 0
+	return p.UndoPaths.Empty() && len(p.Uncovered) == 0
+}
+
+func (p UndoPlan) UncoveredPaths() []string {
+	names := make([]string, 0, len(p.Uncovered))
+	for _, u := range p.Uncovered {
+		names = append(names, u.Path)
+	}
+	return names
+}
+
+func (p UndoPlan) UncoveredFor(reason UncoveredReason) []string {
+	var names []string
+	for _, u := range p.Uncovered {
+		if u.Reason == reason {
+			names = append(names, u.Path)
+		}
+	}
+	return names
 }
 
 func (p UndoPlan) ByEdits() UndoPaths {
@@ -136,7 +170,7 @@ func PlanUndo(target Undoable, changed map[string]PathChange, changedSince map[s
 func (p UndoPlan) Same(q UndoPlan) bool {
 	return slices.Equal(p.Restore, q.Restore) && slices.Equal(p.Remove, q.Remove) &&
 		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts) &&
-		slices.Equal(p.InRepository, q.InRepository)
+		slices.Equal(p.Uncovered, q.Uncovered)
 }
 
 func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore, remove, left []string) {
@@ -154,6 +188,8 @@ func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore,
 	}
 	return restore, remove, nil
 }
+
+type UndoProgress func(done, total int)
 
 type UndoRecord struct {
 	ID          string
@@ -221,18 +257,64 @@ func (u UndoneSince) ForkNotice() string {
 	return b.String()
 }
 
+const mostNamed = 200
+
+func listed(names []string) string {
+	return strings.Join(Shorten(names), ", ")
+}
+
+func Shorten(names []string) []string {
+	if len(names) <= mostNamed {
+		return names
+	}
+	depth := 0
+	for _, name := range names {
+		depth = max(depth, strings.Count(name, folderEnd))
+	}
+	for ; ; depth-- {
+		counts := map[string]int{}
+		var order []string
+		for _, name := range names {
+			folder := folderAt(name, depth)
+			if counts[folder]++; counts[folder] == 1 {
+				order = append(order, folder)
+			}
+		}
+		if len(order) > mostNamed && depth > 0 {
+			continue
+		}
+		short := make([]string, 0, len(order))
+		for _, folder := range order {
+			short = append(short, fmt.Sprintf("%s* (%d paths)", folder, counts[folder]))
+		}
+		return short
+	}
+}
+
+func folderAt(name string, depth int) string {
+	end := 0
+	for range depth {
+		next := strings.Index(name[end:], folderEnd)
+		if next < 0 {
+			break
+		}
+		end += next + 1
+	}
+	return name[:end]
+}
+
 func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []string, before string) {
 	if len(changed) > 0 {
-		fmt.Fprintf(b, " These files went back to how they were%s: %s.", before, strings.Join(changed, ", "))
+		fmt.Fprintf(b, " These files went back to how they were%s: %s.", before, listed(changed))
 	}
 	if len(failed) > 0 {
-		fmt.Fprintf(b, " These files are still not as they were%s: %s.", before, strings.Join(failed, ", "))
+		fmt.Fprintf(b, " These files are still not as they were%s: %s.", before, listed(failed))
 	}
 	if len(unchecked) > 0 {
-		fmt.Fprintf(b, " Zest couldn't check whether these files went back: %s.", strings.Join(unchecked, ", "))
+		fmt.Fprintf(b, " Zest couldn't check whether these files went back: %s.", listed(unchecked))
 	}
 	if len(left) > 0 {
-		fmt.Fprintf(b, " These files had changed since and were left as they are: %s.", strings.Join(left, ", "))
+		fmt.Fprintf(b, " These files had changed since and were left as they are: %s.", listed(left))
 	}
 	if AnyFolder(slices.Concat(changed, failed, unchecked, left)...) {
 		b.WriteString(" A path that ends in / is a folder, and only its permissions are meant.")
@@ -241,7 +323,7 @@ func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []stri
 
 func writeNotCovered(b *strings.Builder, names []string, edits string) {
 	if len(names) > 0 {
-		fmt.Fprintf(b, " Undo doesn't cover these files, so what %s changed in them is still there: %s.", edits, strings.Join(names, ", "))
+		fmt.Fprintf(b, " Undo doesn't cover these files, so what %s changed in them is still there: %s.", edits, listed(names))
 	}
 }
 
@@ -269,16 +351,30 @@ func firstLine(s string) string {
 	return line
 }
 
-var ErrLeftAlone = errors.New("nothing was undone: every file the task changed has changed again since; /undo overwrite puts them back all the same")
+type LeftAloneError struct {
+	Uncovered bool
+}
+
+func (e *LeftAloneError) Error() string {
+	if e.Uncovered {
+		return "nothing was undone: every file under Leave alone has changed again since the task; /undo overwrite puts those back all the same, and what is under Not covered stays as it is"
+	}
+	return "nothing was undone: every file the task changed has changed again since; /undo overwrite puts them back all the same"
+}
+
+var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
 
 type NothingToUndoError struct {
 	Undone     bool
+	PassedOver bool
 	Ran        bool
 	NotCovered []string
 }
 
 func (e *NothingToUndoError) Error() string {
 	switch {
+	case !e.Ran && e.PassedOver:
+		return "nothing is left to undo: every task in this session that changed files is undone, or /undo passed over it since none of its changes could go back"
 	case !e.Ran && e.Undone:
 		return "every task in this session that changed files is undone, so there is nothing left to undo"
 	case !e.Ran:

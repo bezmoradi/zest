@@ -1,7 +1,6 @@
 package gitdir
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -20,9 +19,11 @@ import (
 
 const (
 	rootFolder                = "./"
-	treeLine                  = "040000 "
+	treeEntry                 = "040000"
+	linkEntry                 = "120000"
 	gitFolder                 = ".git"
 	ownerSearch   fs.FileMode = 0o100
+	ownerWrite    fs.FileMode = 0o200
 	ownerAll      fs.FileMode = 0o700
 	privateFolder fs.FileMode = 0o700
 )
@@ -64,6 +65,12 @@ type layout struct {
 	tree    string
 	modes   pathModes
 	folders map[string]bool
+	files   map[string]storedFile
+}
+
+type storedFile struct {
+	mode string
+	id   string
 }
 
 func (l *layout) has(folder string) bool {
@@ -83,21 +90,31 @@ func (r *Repo) layoutOf(ctx context.Context, g *git, id string) (*layout, error)
 	return &layout{id: id, tree: tree, modes: modes}, nil
 }
 
-func (l *layout) listFolders(ctx context.Context, g *git) error {
-	if l.folders != nil {
+func (l *layout) list(ctx context.Context, g *git) error {
+	if l.files != nil {
 		return nil
 	}
-	out, err := g.run(ctx, nil, "ls-tree", "-r", "-d", "-z", l.tree)
+	out, err := g.run(ctx, nil, "ls-tree", "-r", "-t", "-z", l.tree)
 	if err != nil {
 		return err
 	}
-	folders := map[string]bool{rootFolder: true}
-	for line := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
-		if _, name, found := strings.Cut(string(line), "\t"); found && bytes.HasPrefix(line, []byte(treeLine)) {
+	folders, files := map[string]bool{rootFolder: true}, map[string]storedFile{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if line == "" {
+			continue
+		}
+		meta, name, found := strings.Cut(line, "\t")
+		fields := strings.Fields(meta)
+		if !found || len(fields) != 3 {
+			return fmt.Errorf("git ls-tree printed a line Zest can't read: %q", line)
+		}
+		if fields[0] == treeEntry {
 			folders[name+"/"] = true
+		} else {
+			files[name] = storedFile{mode: fields[0], id: fields[2]}
 		}
 	}
-	l.folders = folders
+	l.folders, l.files = folders, files
 	return nil
 }
 
@@ -200,7 +217,7 @@ func (p *project) entries(folder string) ([]fs.DirEntry, error) {
 	return listed, nil
 }
 
-func (p *project) spelled(name string) (string, error) {
+func (p *project) spelled(name string, made func(name string) bool) (string, error) {
 	if info, err := p.lstat(name); err != nil || info == nil {
 		return name, err
 	}
@@ -218,6 +235,9 @@ func (p *project) spelled(name string) (string, error) {
 			p.listed[parent] = names
 		}
 		base, err := names.of(part, func(base string) (fs.FileInfo, error) { return p.lstat(actual + base) })
+		if errors.Is(err, errSeveralNames) {
+			base, err = names.onlyOne(func(base string) bool { return made(actual + base) })
+		}
 		if errors.Is(err, errSeveralNames) {
 			return name, nil
 		}
@@ -261,32 +281,6 @@ func (p *project) setMode(name string, mode fs.FileMode) error {
 		return fmt.Errorf("setting the mode of the folder %s to %04o: the system left it at %04o", name, unixMode(mode), unixMode(state.mode))
 	}
 	return nil
-}
-
-func (p *project) putFileModesBack(names []string, want pathModes) error {
-	var errs []error
-	for _, name := range names {
-		if replaced, err := p.replacedAbove(name); err != nil || replaced != "" {
-			errs = append(errs, err)
-			continue
-		}
-		info, err := p.root.Lstat(localPath(name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("reading the mode of %s: %w", name, err))
-			continue
-		}
-		mode := want.of(name)
-		if !info.Mode().IsRegular() || info.Mode()&keptModeBits == mode {
-			continue
-		}
-		if err := p.root.Chmod(localPath(name), mode); err != nil {
-			errs = append(errs, fmt.Errorf("putting back the mode of %s: %w", name, err))
-		}
-	}
-	return errors.Join(errs...)
 }
 
 type folderKeeper struct {
@@ -393,7 +387,7 @@ func (k *folderKeeper) respellFolder(parent, folder string) error {
 	if err != nil || state.kind != folderReal {
 		return err
 	}
-	spelled, err := k.spelled(folder)
+	spelled, err := k.spelled(folder, func(string) bool { return false })
 	if err != nil || spelled == folder {
 		return err
 	}

@@ -12,6 +12,8 @@ const (
 	indexHeader     = 12
 	oidSize         = 20
 	entryFixed      = 62
+	deviceOffset    = 16
+	inodeOffset     = 20
 	modeOffset      = 24
 	sizeOffset      = 36
 	oidOffset       = 40
