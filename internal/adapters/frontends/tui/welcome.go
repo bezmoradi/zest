@@ -85,6 +85,7 @@ type keyCheckedMsg struct {
 }
 
 type welcome struct {
+	narrowWidth   int
 	unicode       unicodeMode
 	cfg           WelcomeConfig
 	checks        context.Context
@@ -214,8 +215,12 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		w.unicode.note(msg)
 		measureLikeTerminal(msg)
 	case tea.WindowSizeMsg:
-		width := max(msg.Width, minWidth)
-		resized := w.haveSize && width != w.width
+		width, wasNarrow := max(msg.Width, minWidth), w.narrowWidth > 0
+		w.narrowWidth = 0
+		if msg.Width < minWidth {
+			w.narrowWidth = max(msg.Width, 1)
+		}
+		resized := w.haveSize && (width != w.width || wasNarrow != (w.narrowWidth > 0))
 		w.width, w.height = width, msg.Height
 		w.haveSize = true
 		if resized {
@@ -437,8 +442,8 @@ func (w *welcome) View() tea.View {
 	if w.stopped {
 		return v
 	}
-	if w.width < minWidth {
-		v.SetContent(fit(tooNarrow, w.width))
+	if w.narrowWidth > 0 {
+		v.SetContent(fit(tooNarrow, w.narrowWidth))
 		return v
 	}
 	lines := w.lines()

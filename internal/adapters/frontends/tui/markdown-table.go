@@ -19,6 +19,7 @@ const (
 const (
 	tableGap         = " │ "
 	tableCross       = "─┼─"
+	minTableColumn   = 4
 	tableUnwrapWidth = 1 << 20
 )
 
@@ -37,7 +38,7 @@ func (b *tableBlock) render(th theme, width int) []string {
 	widths := naturalWidths(header, rows, th)
 	room := width - cellWidth(tableGap)*(len(widths)-1)
 	floors := wordWidths(header, rows, th)
-	if sum(floors) > room {
+	if sum(floors) > room || room < minTableColumn*len(widths) {
 		return stackedTable(header, rows, th, width)
 	}
 	shrinkColumns(widths, floors, room)

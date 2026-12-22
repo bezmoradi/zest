@@ -165,8 +165,9 @@ func (m *model) reviewLines(frame string) []string {
 		parts, keys = short, reviewStopAll
 	}
 	rows := keyRows(append(parts, span{separator, th.rule}, span{keys, th.muted}), th.rule, m.width-lead)
-	header := barred("  ", rows)
-	header[0] = th.accent.Render(frame+" ") + strings.TrimPrefix(header[0], "  ")
+	indent := strings.Repeat(" ", lead)
+	header := barred(indent, rows)
+	header[0] = th.accent.Render(frame+" ") + strings.TrimPrefix(header[0], indent)
 	if p == nil {
 		return header
 	}
