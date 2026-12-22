@@ -129,7 +129,7 @@ func (f *TokenFile) Renew(ctx context.Context, server, address string, renew fun
 			return false
 		}
 		tok = renew(creds)
-		if tok == nil || tok.AccessToken == creds.Token.AccessToken {
+		if tok == nil || tok == creds.Token {
 			return false
 		}
 		creds.Token = tok

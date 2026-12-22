@@ -100,7 +100,7 @@ type newSignIn struct {
 	ctx     context.Context
 	tokens  *TokenFile
 	current Credentials
-	saved   string
+	saved   *oauth2.Token
 	private *private
 }
 
@@ -116,11 +116,11 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 	}
 	tok := s.current.Token
 	s.private.addToken(tok)
-	if tok.AccessToken != s.saved {
+	if tok != s.saved {
 		if err := s.tokens.Save(s.ctx, s.server, s.current); err != nil {
 			return nil, fmt.Errorf("saving the sign-in of server %s: %w", s.server, err)
 		}
-		s.saved = tok.AccessToken
+		s.saved = tok
 	}
 	return tok, nil
 }

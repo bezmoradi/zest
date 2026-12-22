@@ -3777,6 +3777,66 @@ scenarios:
           contains: { $.text: ["call slow", "renewal waits"] }
           excludes: { $.text: ["call echo"] }
 
+  - id: mcp-78-renewal-keeps-the-access-token
+    name: "a renewal that gives a new refresh token with the same access token is saved, so the next renewal doesn't send the used refresh token"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp78-${run.id}/fake.log", "--fail", "kept-access"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp78-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp78-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: expire
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp78-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
+      - id: first-list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp78-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "mcp78-${run.id}/mcp-tokens.json", format: json }
+        expect: { equal: { $.json.servers.s.access_token: access-1, $.json.servers.s.refresh_token: refresh-2 } }
+      - id: expire-again
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp78-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
+      - id: second-list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp78-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp78-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["token access-1 by refresh_token"] }
+
   - id: mcp-85-ctrl-c-during-a-renewal-for-a-call
     name: "Ctrl+C while a call waits for the renewal of a sign-in that ran out during the session, whose address never answers, ends the call at once, and the model is told that it never reached the server"
     steps:
