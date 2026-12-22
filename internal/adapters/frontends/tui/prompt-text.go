@@ -95,6 +95,8 @@ func (a *pendingApproval) answerKeys() string {
 		return "yn"
 	case a.always != nil:
 		return "ynp"
+	case a.session:
+		return "n"
 	case a.batch:
 		return "yno"
 	case a.isEdit():
@@ -178,7 +180,7 @@ func (m *model) letterDoes(k tea.KeyPressMsg) string {
 	case letter == "a" && m.offersAlways():
 		return "shows what to always allow"
 	case letter == "s" && m.offersSession():
-		return "allows it this session"
+		return "says what it allows"
 	}
 	return m.heldElsewhere(letter)
 }
@@ -205,7 +207,7 @@ func (m *model) heldNo() string {
 		return "leaves them running"
 	case a.kind == promptLeave:
 		return "stays in read-only mode"
-	case a.always != nil:
+	case a.always != nil, a.session:
 		return "goes back"
 	case a.batch:
 		return "denies all of them"

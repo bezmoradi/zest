@@ -2752,7 +2752,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
           matches: { $.stdout_text: '(?s).*\n› • adversarial +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking.*\n  • security +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
           excludes: { $.stdout_text: ["autopilot off"] }
       - id: down
@@ -2770,7 +2770,7 @@ scenarios:
       - id: stop
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stopped
         do: zest.run
@@ -2786,7 +2786,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Saved to ", "✓ review finished: 2 reviewers, no findings", "security: stopped by you", "adversarial: no findings", "cursor-row=› Ask Zest to do something\n", "autopilot off"] }
-          excludes: { $.stdout_text: ["Lost rv14", "Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          excludes: { $.stdout_text: ["Lost rv14", "Up/Down to pick · x to stop · Tab or Esc to go back"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
         do: anthropic.received
@@ -2898,13 +2898,13 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
           matches: { $.stdout_text: '(?s).*\n› • adversarial +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking.*\n  • security +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
           excludes: { $.stdout_text: ["autopilot off"] }
       - id: stop-first
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-stopped
         do: zest.run
@@ -2928,7 +2928,7 @@ scenarios:
       - id: stop-second
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ended
         do: zest.run
@@ -3049,7 +3049,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
           matches: { $.stdout_text: '(?s).*\n  ✓ adversarial +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  1 finding.*\n› • security +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
       - id: up
         do: zest.run
@@ -3066,7 +3066,7 @@ scenarios:
       - id: stop-finished
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: nothing-stopped
         do: zest.run
@@ -3074,7 +3074,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
           matches: { $.stdout_text: '(?s).*\n› ✓ adversarial +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  1 finding.*\n  • security +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
           excludes: { $.stdout_text: ["stopped by you", "can't be stopped"] }
       - id: merging
@@ -3104,7 +3104,7 @@ scenarios:
       - id: stop-merge
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: hint
         do: zest.run
@@ -3128,7 +3128,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["/review of ", "autopilot off"] }
           matches: { $.stdout_text: '(?s).*\n  • merge +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  merging the findings\n.*' }
-          excludes: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back", "› • merge"] }
+          excludes: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back", "› • merge"] }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -3247,12 +3247,12 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Up/Down to pick · s to stop · Tab or Esc to go back"] }
+          contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
           matches: { $.stdout_text: '(?s).*\n› • adjudicator: Notes leak rv16 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
       - id: stop
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", s] }
+        with: { command: tmux, args: [keys, "s-${run.id}", x] }
         expect: { equal: { $.exit_code: 0 } }
       - id: finished
         do: zest.run
@@ -6318,7 +6318,7 @@ scenarios:
         eventually: { within: 3s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n Up/Down to pick · s to stop · Tab or Esc to go back" }
+          contains: { $.stdout_text: "\n Up/Down to pick · x to stop · Tab or Esc to go back" }
       - id: asked
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -6338,7 +6338,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n Up/Down to pick · s to stop · Tab or Esc to go back" }
+          contains: { $.stdout_text: "\n Up/Down to pick · x to stop · Tab or Esc to go back" }
           excludes: { $.stdout_text: "Run this command?" }
       - id: finished
         do: zest.run

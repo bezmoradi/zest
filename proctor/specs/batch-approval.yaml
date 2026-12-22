@@ -512,7 +512,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba05-${run.id}-one", "answer b to see all 3 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -611,7 +611,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba06-${run.id}-one", "answer b to see all 2 and allow or deny them together", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -698,7 +698,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch ba07-${run.id}-one", "answer b to see all 2", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: batch-key
         do: zest.stdin
         on: tty

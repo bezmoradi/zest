@@ -477,6 +477,10 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.always != nil {
 		return m.alwaysKey(stroke)
 	}
+	if m.approval.session {
+		m.sessionKey(stroke)
+		return nil
+	}
 	if m.approval.batch {
 		return m.batchKey(stroke)
 	}
@@ -499,7 +503,8 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 		}
 	case "s", "shift+s":
 		if m.mayApprove() && m.offersSession() {
-			m.answer(permission.ChoiceAllowSession)
+			m.approval.session = true
+			m.approval.viewed = time.Now()
 		}
 	case "b", "shift+b":
 		return m.openBatch()
@@ -562,6 +567,17 @@ func (m *model) alwaysKey(stroke string) tea.Cmd {
 		return m.resetApprovalView()
 	}
 	return nil
+}
+
+func (m *model) sessionKey(stroke string) {
+	switch stroke {
+	case "enter":
+		if m.mayApprove() {
+			m.answer(permission.ChoiceAllowSession)
+		}
+	case "n", "shift+n", "esc":
+		m.approval.session = false
+	}
 }
 
 var recoveryKeys = map[string]session.RecoveryChoice{

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `s` at an approval first says in full what it does, *Run this command now, and don't ask again for this exact command in this session?*, and counts only after Enter; Esc goes back. The `--print` prompt says the same in its choices, and in the `/review` panel `x` stops a reviewer instead of `s` ([commands.md](docs/reference/commands.md#allowing-a-command-for-this-session)).
 - A long one-line command reaches its approval in about a second; before, one of 200,000 characters took over a minute. For such a command `p` starts with a prefix of its first 64 words.
 - In an approval every tab of a command, or of an MCP or extension call's arguments, shows as `→`, so `printf 'a<tab>b'` no longer looks like spaces. Without color, a `·` or `→` that the text itself holds shows as `\u00b7` or `\u2192` ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - When `1 more approval waiting` appears and hides the last line of a command that had just fit, the prompt asks you to scroll before `y` works; before, `y` still ran it ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).

@@ -186,7 +186,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           contains: { $.stdout_text: ["sudo touch aa03-${run.id}-marker", "  why:     asks: sudo always asks\r\n", "Allow? [y]es once / [n]o or Enter:"] }
-          excludes: { $.stdout_text: "[s]ession" }
+          excludes: { $.stdout_text: "[s]" }
       - id: session
         do: zest.stdin
         on: tty
@@ -437,7 +437,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["git log -n 1 aa07-${run.id}", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["git log -n 1 aa07-${run.id}", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -640,7 +640,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch aa08-${run.id}-other", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch aa08-${run.id}-other", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -749,7 +749,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["env FOO=1 ls -la aa09-${run.id}", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["env FOO=1 ls -la aa09-${run.id}", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -916,7 +916,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["bash -c pwd", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["bash -c pwd", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty

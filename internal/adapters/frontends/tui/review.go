@@ -26,8 +26,8 @@ const (
 )
 
 var reviewPickKeys = []string{
-	"Up/Down to pick" + separator + "s to stop" + separator + "Tab or Esc to go back",
-	"s to stop" + separator + "Esc to go back",
+	"Up/Down to pick" + separator + "x to stop" + separator + "Tab or Esc to go back",
+	"x to stop" + separator + "Esc to go back",
 	"Esc to go back",
 }
 
@@ -274,7 +274,7 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 		if len(rows) > 0 {
 			m.picked = rows[min(at+1, len(rows)-1)].ID
 		}
-	case "s", "S":
+	case "x", "X":
 		if at < 0 {
 			return nil
 		}

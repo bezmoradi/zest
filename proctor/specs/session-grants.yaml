@@ -66,6 +66,18 @@ scenarios:
         wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: session-meant
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this", "Enter run it · n or Esc back · Ctrl+C stop"] }
+      - id: session-confirmed
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }
@@ -315,6 +327,18 @@ scenarios:
         wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: session-meant
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this", "Enter run it · n or Esc back · Ctrl+C stop"] }
+      - id: session-confirmed
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -552,7 +576,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch sg04-${run.id}-marker", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: session
         do: zest.stdin
         on: tty
@@ -718,6 +742,18 @@ scenarios:
         do: zest.run
         wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "s"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: session-meant
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ Run this command now, and don't ask again for this exact command in this", "Enter run it · n or Esc back · Ctrl+C stop"] }
+      - id: session-confirmed
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: granted-shown
         do: zest.run

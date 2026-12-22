@@ -19,6 +19,7 @@ const (
 	scrollNoteRows = 1
 
 	glyphEdit  = "✎"
+	sessionAsk = "Run this command now, and don't ask again for this exact command in this session?"
 	repeatNote = "it repeats %s whose outcome is unknown, so it asks even under autopilot; check its effects first"
 )
 
@@ -37,17 +38,17 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
 }
 
 func (m *model) offersSession() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
 }
 
 func (m *model) offersBatch() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && a.always == nil && len(a.req.Batch) > 0
+	return a.kind == promptApproval && !a.batch && !a.session && a.always == nil && len(a.req.Batch) > 0
 }
 
 func (m *model) batchPathsKnown() bool {
@@ -95,6 +96,8 @@ func (m *model) actionTitle() string {
 		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
 		return "Always allow this command?"
+	case a.session:
+		return sessionAsk
 	case a.isEdit() && a.req.Action.Edit.Change != "":
 		return "Change this file?"
 	case a.isEdit():
@@ -556,6 +559,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 		switch {
 		case a.kind == promptRecovery:
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
+		case a.session:
+			return join(key("↓", what), no("back"), stop)
 		case a.batch:
 			return join(key("↓", fmt.Sprintf("read all %d first", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 		case a.isEdit():
@@ -592,6 +597,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 		return join(key("y", "leave"), no("stay"))
 	case a.always != nil:
 		return join(yes("add it and run"), key("p", "prefix entry"), no("back"), stop)
+	case a.session:
+		return join(key("Enter", "run it"), no("back"), stop)
 	case a.batch:
 		return join(yes(fmt.Sprintf("allow these %d", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():

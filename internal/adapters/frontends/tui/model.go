@@ -97,6 +97,7 @@ type pendingApproval struct {
 	scroll       int
 	scrolled     bool
 	always       *alwaysChoice
+	session      bool
 	batch        bool
 	repaint      bool
 	leftovers    []session.Leftover
