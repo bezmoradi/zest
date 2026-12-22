@@ -85,6 +85,8 @@ type UndoPlan struct {
 	Edited          map[string]bool
 	NotCovered      []string
 	RepositoryMoved bool
+	RepositoryErr   error
+	CommitsUnknown  bool
 
 	Running       string
 	BesideRunning bool
