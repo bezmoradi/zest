@@ -252,6 +252,12 @@ func commandLine(line string) bool {
 	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
 }
 
+func (m *model) noteHiddenKey(typed, sent string) {
+	if typed != sent {
+		m.commitNotice(agentdomain.KeyInPromptNotice)
+	}
+}
+
 func (m *model) submit(queue bool) tea.Cmd {
 	text := m.input.Value()
 	if message, ok := queueMessage(text); ok {
@@ -260,6 +266,8 @@ func (m *model) submit(queue bool) tea.Cmd {
 		}
 		text, queue = message, true
 	}
+	typed := m.expandPastes(text)
+	text, full := m.cfg.HideKeys(text), m.cfg.HideKeys(typed)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
@@ -274,8 +282,11 @@ func (m *model) submit(queue bool) tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(text); ok && (queue || commandLine(trimmed) || !m.steer(text, m.expandPastes(text), att)) {
-			m.queuePrompt(text, m.expandPastes(text), att)
+		if att, ok := m.collect(text); ok {
+			m.noteHiddenKey(typed, full)
+			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
+				m.queuePrompt(text, full, att)
+			}
 		}
 		return nil
 	}
@@ -302,7 +313,6 @@ func (m *model) submit(queue bool) tea.Cmd {
 			return nil
 		}
 	}
-	full := m.expandPastes(text)
 	if !slash && m.session.Runner != nil {
 		if err := m.session.Runner.CanSend(agentdomain.Prompt{Text: full, Images: att.images}); err != nil {
 			m.commitError(m.sanitize(err.Error()))
@@ -313,6 +323,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	m.pastes = nil
 	m.menuClosed = ""
 	m.clearHint()
+	m.noteHiddenKey(typed, full)
 	if slash {
 		m.remember(trimmed)
 		return m.slash(trimmed, full)

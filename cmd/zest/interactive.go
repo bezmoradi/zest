@@ -243,7 +243,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	allowlist := newUserConfig(cfg)
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
+	secrets := hiddenKeys(ctx, cfg)
 	ui := tui.New(tui.Config{
+		HideKeys:      func(text string) string { return agentdomain.HideKeys(text, secrets) },
 		In:            in,
 		Out:           out,
 		Sanitizer:     sanitizer,
@@ -316,7 +318,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}, agentservices.SessionConfig{
 		ZestVersion: zestVersion,
 		Autopilot:   opts.auto,
-		HiddenKeys:  hiddenKeys(ctx, cfg),
+		HiddenKeys:  secrets,
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()

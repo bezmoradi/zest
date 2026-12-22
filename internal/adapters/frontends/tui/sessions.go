@@ -168,7 +168,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 			m.setInput(m.cfg.Prompt)
 			return listen
 		}
-		listen = tea.Batch(listen, m.startRun(m.cfg.Prompt, m.cfg.Prompt, att))
+		prompt := m.cfg.HideKeys(m.cfg.Prompt)
+		m.noteHiddenKey(m.cfg.Prompt, prompt)
+		listen = tea.Batch(listen, m.startRun(prompt, prompt, att))
 	}
 	return tea.Batch(listen, m.keyAfterOpen(o.then))
 }

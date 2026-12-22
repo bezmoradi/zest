@@ -333,6 +333,13 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 }
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
+	prompt, hidden := prompt.WithoutKeys(rn.cfg.HiddenKeys)
+	if hidden && rn.cfg.ParentCallID == "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.KeyInPromptNotice}); err != nil {
+			return outputError(err)
+		}
+	}
+	rn.prompt = prompt.Shown()
 	if err := rn.warnOverhead(); err != nil {
 		return outputError(err)
 	}
@@ -356,6 +363,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
+	sent = domain.HideKeys(sent, rn.cfg.HiddenKeys)
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}

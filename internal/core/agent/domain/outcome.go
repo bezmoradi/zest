@@ -62,6 +62,7 @@ func (o Outcome) WithoutKeys(keys []string) Outcome {
 		}
 		o.Content = strings.ReplaceAll(o.Content, key, HiddenKey)
 		o.Summary = strings.ReplaceAll(o.Summary, key, HiddenKey)
+		o.Instructions.Block = strings.ReplaceAll(o.Instructions.Block, key, HiddenKey)
 	}
 	return o
 }

@@ -750,3 +750,258 @@ scenarios:
         with: { root: state, path: "keys/k26-${run.id}/api-key" }
         expect:
           equal: { $.exists: true, $.type: file, $.mode: "0600", $.text: "proctor-typed-key-not-a-secret\n" }
+
+  - id: k30-key-hidden-from-prompts
+    name: "a prompt that holds the key in use and the other provider's key from its key file reaches the model and the journal with both replaced by a placeholder, stderr says so once, and the output, the session list and the log never show either"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: other-key
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/k30-${run.id}/openai-api-key", "sk-dummy-other-k30-${run.id}\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: other-key-private
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/k30-${run.id}/openai-api-key", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read your message k30 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--","mine proctor-dummy-key-not-a-secret other sk-dummy-other-k30-${run.id} k30 ${run.id}"], env: { ZEST_HOME: "${state}/k30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          matches: { $.stderr_text: '(?s)(.*\n)?zest: hid the API key in your message: neither the model nor the session gets it\n.*' }
+          excludes:
+            $.stdout_text: [proctor-dummy-key-not-a-secret, "sk-dummy-other-k30-${run.id}"]
+            $.stderr_text: [proctor-dummy-key-not-a-secret, "sk-dummy-other-k30-${run.id}"]
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["mine [Zest's API key, hidden] other [Zest's API key, hidden] k30 ${run.id}"] }
+          excludes: { "$.entries[0].body": [proctor-dummy-key-not-a-secret, "sk-dummy-other-k30-${run.id}"] }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "k30-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: "mine [Zest's API key, hidden] other [Zest's API key, hidden] k30 ${run.id}" }
+          excludes: { $.text: [proctor-dummy-key-not-a-secret, "sk-dummy-other-k30-${run.id}"] }
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/k30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "${sid}" }
+          excludes: { $.stdout_text: [proctor-dummy-key-not-a-secret, "sk-dummy-other-k30-${run.id}"] }
+
+  - id: k31-key-hidden-in-the-terminal
+    name: "in the terminal UI, a message that holds the key in use shows with the key replaced by a placeholder and one notice, a message steered into the run and one pasted as a block too, Up brings back the hidden form, and the journal, the export and the requests never hold the key"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 5s, anthropic: { text: "First answer k31 ${run.id}." } }
+            - { anthropic: { text: "Second answer k31 ${run.id}." } }
+            - { anthropic: { text: "Third answer k31 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "50"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "One proctor-dummy-key-not-a-secret k31 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› One [Zest's API key, hidden] k31 ${run.id}"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+          matches: { $.stdout_text: '(?s).*\n! hid the API key in your message: neither the model nor the session gets it\n.*' }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Two proctor-dummy-key-not-a-secret k31 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steer-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steer-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Two [Zest's API key, hidden] k31 ${run.id}", "Second answer k31 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: recalled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Two [Zest's API key, hidden] k31 ${run.id}"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "line one\nline two\nline three\nline four\nline five\nline six\nline seven proctor-dummy-key-not-a-secret\nline eight\nline nine\nline ten\nline eleven k31 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: paste-enter
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paste-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Third answer k31 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exported the conversation to"] }
+        save: { id: { from: $.stdout_text, capture: '(?s)exports/\s*zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: history
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› One [Zest's API key, hidden]"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: export-file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          contains: { $.text: ["One [Zest's API key, hidden] k31", "Two [Zest's API key, hidden] k31", "line seven [Zest's API key, hidden]"] }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${id}.jsonl" }
+        expect:
+          contains: { $.text: "line seven [Zest's API key, hidden]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          excludes: { "$.entries[2].body": proctor-dummy-key-not-a-secret }
+          contains: { "$.entries[2].body.messages[4].content[0].text": "line seven [Zest's API key, hidden]" }
+
+  - id: k32-key-hidden-from-instruction-files
+    name: "a project's AGENTS.md that holds the key in use reaches the model and the journal with the key replaced by a placeholder"
+    steps:
+      - id: git
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/k32-${run.id}/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: instructions
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/k32-${run.id}/AGENTS.md", "Project note k32: the key is proctor-dummy-key-not-a-secret.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the note k32 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: agentsmd-jsonl, args: ["k32-${run.id}", "Read the note k32 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Project note k32: the key is [Zest's API key, hidden]." }
+          excludes: { "$.entries[0].body": proctor-dummy-key-not-a-secret }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: "Project note k32: the key is [Zest's API key, hidden]." }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }

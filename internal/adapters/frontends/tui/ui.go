@@ -88,6 +88,7 @@ type Config struct {
 	Welcomed      *Welcomed
 	Notices       []string
 	Prompt        string
+	HideKeys      func(text string) string
 	Kill          func()
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
