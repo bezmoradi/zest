@@ -82,7 +82,7 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 			r.deps.Tracer.Trace("snapshot", repositoryUnread(started, plan.RepositoryErr)...)
 		}
 		if err != nil {
-			return plan, running, err
+			return plan, running, fmt.Errorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run /undo again; the tasks before it can't be undone until then", target.Named(), err)
 		}
 		if !plan.Empty() {
 			plan.OtherSessions, err = r.deps.OtherSessions(target.At, target.Ended)
