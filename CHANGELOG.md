@@ -9,6 +9,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A Zest killed during an `/undo` leaves no `.zest-undo-…` file in the project for good: the next start there clears them and finishes the file it was at, and the next `/undo` brings back the rest.
 - Files in a folder that you made read-only since the task are under Leave alone in `/undo`'s plan; before, it offered them and then failed on them.
 - A file name or a path longer than a row in the terminal UI's result lines breaks where the row is full; before, it took one row for each character.
+- On a narrow screen, the count of files under a large `/undo` keeps to one row.
 - A session's stale snapshot locks are cleared also when the path of Zest's own folder holds a `[`.
 - After an undo, the note to the model says that files undo doesn't cover were left as they are, instead of that the model's edits are still in them.
 - A long list in `/undo` names a file that is alone in its folder instead of counting it as `* (1 paths)`.

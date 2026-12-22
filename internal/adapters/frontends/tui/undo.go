@@ -57,8 +57,12 @@ type undoProgressMsg struct {
 	next  <-chan undoProgressMsg
 }
 
-func (p undoProgressMsg) hint() string {
-	return fmt.Sprintf("/undo is working: %d of %d files; Ctrl+C stops it", p.done, p.total)
+func (p undoProgressMsg) hint(width int) string {
+	const long, short = "/undo is working: %d of %d files; Ctrl+C stops it", "/undo: %d of %d; Ctrl+C stops it"
+	if cellWidth(fmt.Sprintf(long, p.total, p.total)) > width {
+		return fmt.Sprintf(short, p.done, p.total)
+	}
+	return fmt.Sprintf(long, p.done, p.total)
 }
 
 func waitUndoProgress(next <-chan undoProgressMsg) tea.Cmd {
@@ -75,7 +79,7 @@ func waitUndoProgress(next <-chan undoProgressMsg) tea.Cmd {
 func (m *model) onUndoProgress(p undoProgressMsg) tea.Cmd {
 	if m.undoing != "" && m.stopUndo != nil {
 		shown := m.hint == m.undoing
-		m.undoing = p.hint()
+		m.undoing = p.hint(m.width - 2)
 		if shown {
 			m.hint, m.hintWarn = m.undoing, false
 		}
