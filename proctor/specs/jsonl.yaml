@@ -170,3 +170,205 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two prompts for ${run.id}" } }
         expect: { equal: { $.count: 1 } }
+
+  - id: jsl-02-every-reply-counted
+    name: in a run where the main model searches the web, asks an explore helper, hands work to the builder, the builder calls an extension that asks the model, and the conversation is compacted, the usage records of all eight replies add up to run_cost_usd, and the last assistant_text is the main model's answer, not the builder's
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                usage: { input_tokens: 1001, output_tokens: 11 }
+                content:
+                  - block: { type: server_tool_use, id: "srvtoolu_jsl02_${run.id}", name: web_search, input: { query: "jsl02 ${run.id}" } }
+                  - block: { type: web_search_tool_result, tool_use_id: "srvtoolu_jsl02_${run.id}", content: [{ type: web_search_result, url: "https://example.com/jsl02", title: "Page", page_age: null, encrypted_content: "enc-jsl02" }] }
+                  - { tool_use: { name: explore, input: { question: "Where is it for ${run.id}?" } } }
+            - { anthropic: { text: "It is nowhere.", usage: { input_tokens: 2003, output_tokens: 23 } } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Classify for jsl02", tasks: [{ id: "1", task: "One", done_when: "one" }] } }, usage: { input_tokens: 3001, output_tokens: 31 } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "model {\"messages\":[{\"role\":\"user\",\"text\":\"why jsl02\"}],\"max_tokens\":64}\n" } }, usage: { input_tokens: 4003, output_tokens: 41 } } }
+            - { anthropic: { text: "Because.", usage: { input_tokens: 5003, output_tokens: 53 } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: ok }], decisions: [], found: [], outside_changes: [] } }, usage: { input_tokens: 6007, output_tokens: 61 } } }
+            - { anthropic: { text: "Builder done for ${run.id}.", usage: { input_tokens: 7001, output_tokens: 71 } } }
+            - anthropic:
+                usage: { input_tokens: 50, output_tokens: 7, iterations: [{ type: compaction, input_tokens: 160000, output_tokens: 900 }, { type: message, input_tokens: 50, output_tokens: 7 }] }
+                content:
+                  - { compaction: { content: "Summary jsl02.", encrypted_content: enc-jsl02, signature: sig-jsl02 } }
+                  - { text: "Main answer for ${run.id}." }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["jsl02-${run.id}", x, "wasm:door-tool-model", pin, "grants = [\"model\"]\ntool = {}\n\n[agent]\nbuilder = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["jsl02-${run.id}", project, "Do everything for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          count:
+            $.stdout_json.records: { where: { type: usage }, is: 8 }
+          any:
+            $.stdout_json.records:
+              - { type: usage, input_tokens: 1001 }
+              - { type: usage, input_tokens: 2003 }
+              - { type: usage, input_tokens: 3001 }
+              - { type: usage, input_tokens: 4003 }
+              - { type: usage, input_tokens: 5003, purpose: extension }
+              - { type: usage, input_tokens: 6007 }
+              - { type: usage, input_tokens: 7001 }
+              - { type: usage, compactions: 1 }
+              - { type: web, kind: search, cost_usd: 0.01 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 8, $.unmatched: 0 }
+
+  - id: jsl-03-command-shown-with-escapes
+    name: action.command keeps the tab, the emoji and the Persian text of a command as they are and shows its no-break space as a visible escape, while the command that ran had the space itself
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf '%s' 'a\tb 🙂 سلام c\u00a0d' > jsl03-${run.id}" } } } }
+            - { anthropic: { text: "Printed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Print odd characters for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": "printf '%s' 'a\tb 🙂 سلام c\\u00a0d' > jsl03-${run.id}"
+      - id: ran
+        do: files.read
+        with: { root: project, path: "jsl03-${run.id}" }
+        expect: { equal: { $.text: "a\tb 🙂 سلام c\u00a0d" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: jsl-04-output-needs-print
+    name: --output without --print, a misspelled flag and a format --output doesn't have are refused with exit code 2 and one line on stderr, with nothing on stdout, so a script that reads the stream sees that no run took place
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { after: 0 }
+        expect: { equal: { $.unmatched: 0 } }
+        save: { mark: $.last_seq }
+      - id: no-print
+        do: zest.run
+        with: { command: interactive, args: ["--output", "jsonl", "Never sent"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: --output works only with --print\n" }
+      - id: misspelled
+        do: zest.run
+        with: { command: interactive, args: ["--print", "--outptu=jsonl", "Never sent"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: unknown flag: --outptu" }
+      - id: format
+        do: zest.run
+        with: { command: interactive, args: ["--print", "--output=json", "Never sent"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: --output must be text or jsonl, got \"json\"\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: jsl-05-failed-command-is-completed
+    name: a command that exits nonzero is a completed action_result with its exit_code, the run still finishes with 0, and the last assistant_text is the answer, so a script that asks whether the work succeeded reads exit_code, not status
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo lint-${run.id}; exit 7" } } } }
+            - { anthropic: { text: "Lint fails for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Lint for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].exit_code": 7
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Lint fails for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+tables:
+  - id: jsl-01-exit-codes
+    name: "a script can take the outcome from the last record alone: every run that starts ends with exactly one run_end whose exit_code is Zest's own, 0 also when a command failed, and SIGINT, SIGTERM and SIGHUP give cancelled and 130"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/jsl01-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = ${row.turns}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "jsl01-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { text: "First words." }
+                  - { tool_use: { name: bash, input: { command: "${row.command}" } } }
+                stop_reason: "${row.stop}"
+            - { anthropic: { text: "Last words for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--autopilot", "End as ${row.key} for ${run.id}"], env: { ZEST_HOME: "${instance.dir}/run/zest-home/jsl01-${row.key}-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: "${row.code}"
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": "${row.reason}"
+            "$.stdout_json.records[-1].exit_code": "${row.code}"
+          count:
+            $.stdout_json.records: { where: { type: run_end }, is: 1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: "${row.sent}", $.unmatched: 0 }
+    columns: [case, key, command, turns, stop, code, reason, sent]
+    rows:
+      - [jsl-01-failed-command, failed-command, "echo lint; exit 7", 50, tool_use, 0, finished, 2]
+      - [jsl-01-unfinished-context, unfinished-context, "echo never", 50, model_context_window_exceeded, 5, context_limit, 1]
+      - [jsl-01-not-approved, not-approved, "sudo -n true", 50, tool_use, 3, finished, 2]
+      - [jsl-01-limit, limit, "echo one", 1, tool_use, 4, limit, 2]
+      - [jsl-01-refused, refused, "echo never", 50, refusal, 5, refused, 1]
+      - [jsl-01-ctrl-c, ctrl-c, "kill -INT $PPID; sleep 20", 50, tool_use, 130, cancelled, 1]
+      - [jsl-01-sigterm, sigterm, "kill -TERM $PPID; sleep 20", 50, tool_use, 130, cancelled, 1]
+      - [jsl-01-sighup, sighup, "kill -HUP $PPID; sleep 20", 50, tool_use, 130, cancelled, 1]
