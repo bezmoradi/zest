@@ -19,9 +19,8 @@ func (m *model) steer(text, full string, att attached) bool {
 		return false
 	}
 	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att, pastes: m.pastedInto(text)})
+	m.emptyInput()
 	m.remember(full)
-	m.input.Reset()
-	m.pastes = nil
 	m.clearHint()
 	return true
 }

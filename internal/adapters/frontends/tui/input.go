@@ -163,9 +163,14 @@ func (m *model) onHistory(msg historyMsg) {
 	}
 	m.giveImages(past)
 	m.history = append(past, m.history...)
+	m.trimHistory()
+}
+
+func (m *model) trimHistory() {
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
+	m.histPos = min(m.histPos, len(m.history))
 }
 
 func (m *model) remember(text string) {
@@ -173,8 +178,6 @@ func (m *model) remember(text string) {
 }
 
 func (m *model) rememberPrompt(prompt pastPrompt) {
-	m.histPos = 0
-	m.draft = pastPrompt{}
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
@@ -183,9 +186,28 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 		return
 	}
 	m.history = append(m.history, prompt)
-	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
-		m.history = slices.Delete(m.history, 0, extra)
+	if m.histPos > 0 {
+		m.histPos++
 	}
+	m.trimHistory()
+}
+
+func (m *model) emptyInput() {
+	m.input.Reset()
+	m.pastes = nil
+	m.histPos = 0
+	m.draft = pastPrompt{}
+}
+
+func (m *model) backToDraft() {
+	m.histPos = 0
+	m.setInput(m.draft.text)
+	m.pastes = m.draft.chips
+	m.draft = pastPrompt{}
+}
+
+func (m *model) showsPastPrompt() bool {
+	return m.histPos > 0 && m.input.Value() == inputForm.Replace(m.history[len(m.history)-m.histPos].text)
 }
 
 func (m *model) recall(older bool) (tea.Cmd, bool) {
@@ -193,19 +215,21 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 	if older {
 		pos = m.histPos + 1
 	}
+	empty := m.input.Value() == ""
+	if !older && m.histPos == 0 && empty && m.draft.text != "" {
+		pos = 0
+	}
 	if pos < 0 || pos > len(m.history) {
 		return nil, false
 	}
-	if m.histPos == 0 {
+	if m.histPos == 0 && (!empty || m.draft.text == "") {
 		m.draft = pastPrompt{text: m.typedText(), chips: m.pastes}
 	}
-	m.histPos = pos
 	if pos == 0 {
-		m.setInput(m.draft.text)
-		m.pastes = m.draft.chips
-		m.draft = pastPrompt{}
+		m.backToDraft()
 		return nil, true
 	}
+	m.histPos = pos
 	prompt := m.history[len(m.history)-pos]
 	m.input.SetValue(inputForm.Replace(prompt.text))
 	m.menuClosed = m.input.Value()
@@ -226,8 +250,7 @@ func (m *model) onLastRow() bool {
 
 func (m *model) queuePrompt(shown, text string, att attached) {
 	m.queued = append(m.queued, queuedPrompt{shown: shown, text: text, att: att, pastes: m.pastedInto(shown)})
-	m.input.Reset()
-	m.pastes = nil
+	m.emptyInput()
 	m.clearHint()
 }
 
@@ -275,6 +298,10 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		}
 		return cmd
 	}
+	if m.showsPastPrompt() {
+		m.backToDraft()
+	}
+	m.histPos = 0
 	texts := make([]string, 0, len(m.queued)+1)
 	for _, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))

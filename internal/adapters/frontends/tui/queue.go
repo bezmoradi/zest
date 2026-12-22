@@ -21,7 +21,7 @@ func queueMessage(text string) (string, bool) {
 }
 
 func (m *model) showQueueUsage() tea.Cmd {
-	m.input.Reset()
+	m.emptyInput()
 	m.remember(queueCommandName)
 	return m.slash(queueCommandName, queueCommandName)
 }

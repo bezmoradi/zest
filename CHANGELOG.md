@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- What you were typing stays while you look at an older prompt: Down still brings it back after a queued prompt started by itself or Ctrl+C emptied the input, and when a stopped run gives queued prompts back, it comes with them. Up after Ctrl+C starts at the newest prompt again. Before, the draft was lost.
 - After a pasted text steered a run, Up brings the text back; before, it brought only the label `[pasted text, 12 lines]`, which was then sent as it stood. A steer the run ended before it could send comes back to the input with its text too.
 - An API key repeated in the text of a refusal or in a stop reason shows as `[redacted]` in the error, JSON Lines and the session file.
 - When the first prompt of a fork, or of a session opened again, can't be saved, sending it again still tells the model what it has to know, such as the files `/fork <n> undo` took back, a mode switched since or a finished `/review`; before, the failed prompt used those notes up.
