@@ -6,84 +6,117 @@ import (
 	"strings"
 )
 
-func inPlace(name string, args []string) bool {
-	return slices.ContainsFunc(args, func(a string) bool {
-		return shortFlag(a, 'i') || name == "sed" && (a == "--in-place" || strings.HasPrefix(a, "--in-place="))
-	})
+var (
+	copyLong = map[option][]string{
+		optFlag: {
+			"archive", "attributes-only", "backup", "context", "copy-contents", "debug", "dereference", "directory", "exchange", "force", "interactive", "keep-directory-symlink", "link", "logical",
+			"no-clobber", "no-copy", "no-dereference", "no-target-directory", "one-file-system", "parents", "physical", "preserve", "recursive", "reflink", "relative", "remove-destination",
+			"strip-trailing-slashes", "symbolic", "symbolic-link", "update", "verbose",
+		},
+		optValue:  {"no-preserve", "sparse", "suffix"},
+		optTarget: {"target-directory"},
+	}
+	moveOptions = options{
+		short: table(map[option][]byte{optValue: []byte("S"), optTarget: []byte("t")}),
+		long:  table(copyLong),
+	}
+	copyOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("t")}),
+		long:  table(copyLong),
+	}
+	installLong = map[option][]string{
+		optFlag:   {"backup", "compare", "context", "debug", "no-target-directory", "preserve-context", "preserve-timestamps", "strip", "verbose"},
+		optValue:  {"group", "mode", "owner", "strip-program", "suffix"},
+		optTarget: {"target-directory"},
+		optMakes:  {"directory"},
+	}
+	installOptions = options{
+		short: table(map[option][]byte{optValue: []byte("gmo"), optTarget: []byte("t"), optMakes: []byte("d")}),
+		long:  table(installLong),
+	}
+	installSuffixOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Sgmo"), optTarget: []byte("t"), optMakes: []byte("d")}),
+		long:  table(installLong),
+	}
+	truncateOptions = options{
+		short: table(map[option][]byte{optValue: []byte("rs")}),
+		long:  table(map[option][]string{optFlag: {"io-blocks", "no-create"}, optValue: {"reference", "size"}}),
+	}
+	rsyncOptions = options{
+		exact: true,
+		short: table(map[option][]byte{optValue: []byte("BMTef@")}),
+		long: table(map[option][]string{
+			optValue: {
+				"address", "backup-dir", "block-size", "bwlimit", "checksum-choice", "checksum-seed", "chmod", "chown", "compare-dest", "compress-choice", "compress-level", "contimeout", "copy-as",
+				"copy-dest", "debug", "early-input", "exclude", "exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file",
+				"log-file-format", "max-alloc", "max-delete", "max-size", "min-size", "modify-window", "only-write-batch", "out-format", "outbuf", "partial-dir", "password-file", "port",
+				"protocol", "read-batch", "remote-option", "rsh", "rsync-path", "skip-compress", "sockopts", "stop-after", "stop-at", "suffix", "temp-dir", "timeout", "usermap", "write-batch",
+			},
+			optSources: {"remove-sent-files", "remove-source-files"},
+			optExtras:  {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
+		}),
+	}
+	writerReadings = map[string][]options{
+		"cp":       {copyOptions, moveOptions},
+		"install":  {installOptions, installSuffixOptions},
+		"ln":       {moveOptions},
+		"mv":       {moveOptions},
+		"rsync":    {rsyncOptions},
+		"tee":      {{}},
+		"truncate": {truncateOptions},
+	}
+)
+
+func (a arguments) destination() (string, []string) {
+	if a.has(optTarget) {
+		return a.last(optTarget), a.operands
+	}
+	if len(a.operands) < 2 {
+		return "", nil
+	}
+	last := len(a.operands) - 1
+	return a.operands[last], a.operands[:last]
 }
 
 func deletedBy(name string, args []string) ([]string, bool) {
-	switch name {
-	case "mv":
-		return moveSources(args), true
-	case "rsync":
-		ops := operands(args)
-		sources := slices.Contains(args, "--remove-source-files")
-		extras := slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "--delete") })
-		if len(ops) < 2 {
-			return nil, sources || extras
-		}
-		var out []string
-		if sources {
-			out = append(out, ops[:len(ops)-1]...)
-		}
-		if extras {
-			out = append(out, ops[len(ops)-1])
-		}
-		return out, sources || extras
+	if name != "mv" && name != "rsync" {
+		return nil, false
 	}
-	return nil, false
-}
-
-func moveSources(args []string) []string {
-	ops := operands(args)
-	if slices.ContainsFunc(args, func(a string) bool { return a == "-t" || strings.HasPrefix(a, "--target-directory=") }) {
-		_, sources := targetFolder(args, ops)
-		return sources
+	given := writerReadings[name][0].arguments(args)
+	folder, sources := given.destination()
+	if name == "mv" {
+		return sources, true
 	}
-	if len(ops) < 2 {
-		return nil
+	takes, extras := given.has(optSources), given.has(optExtras)
+	var out []string
+	if takes {
+		out = append(out, sources...)
 	}
-	return ops[:len(ops)-1]
-}
-
-func targetFolder(args, ops []string) (string, []string) {
-	folder := ""
-	for i, a := range args {
-		switch {
-		case a == "-t" && i+1 < len(args):
-			folder = args[i+1]
-		case strings.HasPrefix(a, "--target-directory="):
-			folder = strings.TrimPrefix(a, "--target-directory=")
-		}
+	if extras && folder != "" {
+		out = append(out, folder)
 	}
-	if folder == "" {
-		if len(ops) < 2 {
-			return "", nil
-		}
-		return ops[len(ops)-1], ops[:len(ops)-1]
-	}
-	return folder, slices.DeleteFunc(slices.Clone(ops), func(a string) bool { return a == folder })
+	return out, takes || extras
 }
 
 func writeTargets(name string, args []string) []string {
-	ops := operands(args)
-	switch name {
-	case "tee":
-		return ops
-	case "truncate":
-		return valueOperands(args, "-s", "-r")
-	case "sed", "perl":
+	if name == "sed" || name == "perl" {
 		if inPlace(name, args) {
-			return ops
+			return operands(args)
 		}
 		return nil
-	case "install":
-		if slices.ContainsFunc(args, func(a string) bool { return a == "--directory" || shortFlag(a, 'd') }) {
-			return ops
-		}
 	}
-	folder, sources := targetFolder(args, ops)
+	var targets []string
+	for _, reading := range writerReadings[name] {
+		targets = append(targets, writtenBy(name, reading.arguments(args))...)
+	}
+	return targets
+}
+
+func writtenBy(name string, given arguments) []string {
+	if name == "tee" || name == "truncate" || given.has(optMakes) {
+		return given.operands
+	}
+	folder, sources := given.destination()
 	if folder == "" {
 		return nil
 	}
@@ -91,27 +124,16 @@ func writeTargets(name string, args []string) []string {
 	if Unread(folder) {
 		return targets
 	}
-	for _, src := range sources {
-		if !Unread(src) {
-			targets = append(targets, filepath.Join(folder, filepath.Base(src)))
+	for _, source := range sources {
+		if !Unread(source) {
+			targets = append(targets, filepath.Join(folder, filepath.Base(source)))
 		}
 	}
 	return targets
 }
 
-func valueOperands(args []string, valueFlags ...string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--":
-			return append(out, args[i+1:]...)
-		case slices.Contains(valueFlags, a):
-			i++
-		case len(a) > 1 && a[0] == '-':
-		default:
-			out = append(out, a)
-		}
-	}
-	return out
+func inPlace(name string, args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return shortFlag(a, 'i') || name == "sed" && (a == "--in-place" || strings.HasPrefix(a, "--in-place="))
+	})
 }

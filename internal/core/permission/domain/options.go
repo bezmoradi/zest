@@ -20,10 +20,14 @@ const (
 	optFolder
 	optReplace
 	optScript
+	optTarget
+	optMakes
+	optSources
+	optExtras
 	optCode
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optCode}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode}
 
 type options struct {
 	short map[byte]option
