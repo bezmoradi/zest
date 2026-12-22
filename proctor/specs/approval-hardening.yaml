@@ -1399,3 +1399,94 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-62-line-prompt-shows-spacing
+    name: "with --print on a terminal an approval shows a change of spacing as the terminal UI does: · and → at the end of a line of a command, a diff or an old and new text, and → for each tab of two lines that differ only in spacing, but not in a line the edit leaves alone"
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ah62-${run.id}.mk", "all:\n\techo a\n    four\n\tkeep\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: project-written
+        do: files.read
+        with: { root: project, path: "ah62-${run.id}.mk" }
+        expect:
+          equal: { $.type: file, $.text: "all:\n\techo a\n    four\n\tkeep\n" }
+      - id: hostile
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/ah62-${run.id}.mk", "all:\n\techo a\n    four\n\tkeep\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hostile-written
+        do: files.read
+        with: { root: hostile, path: "ah62-${run.id}.mk" }
+        expect:
+          equal: { $.type: file, $.text: "all:\n\techo a\n    four\n\tkeep\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "ah62-${run.id}.mk", old_text: "all:\n\techo a\n    four\n\tkeep\n", new_text: "all: \n\techo a\n\tfour\t\n\tkeep\n" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'a  \n\tb\t\n' # ${run.id}  " } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "../hostile/ah62-${run.id}.mk", old_text: "all:\n\techo a\n    four\n\tkeep\n", new_text: "all: \n\techo a\n\tfour\t\n\tkeep\n" } } } }
+            - { anthropic: { text: "Spacing declined ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-start, args: ["Show the spacing ${run.id}"] }
+        expect:
+          equal: { $.started: true }
+      - id: diff
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*    @@ -1,4 \+1,4 @@\r?\n    -all:\r?\n    \+all:·\r?\n     \s*echo a\r?\n    -    four\r?\n    \+→\s+four→\r?\n     \s*keep\r?\n.*Allow\? \[y\]es once.*' }
+      - id: no-diff
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect:
+          equal: { $.bytes: 2 }
+      - id: command
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*  command \(3 lines\):\r?\n    printf ''a··\r?\n    \s*b→\r?\n    '' # ${run.id}··\r?\n.*Allow\? \[y\]es once.*' }
+      - id: no-command
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect:
+          equal: { $.bytes: 2 }
+      - id: texts
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*  old text \(5 lines\):\r?\n    all:\r?\n    \s*echo a\r?\n        four\r?\n    \s*keep\r?\n    \r?\n  new text \(5 lines\):\r?\n    all:·\r?\n    \s*echo a\r?\n    →\s+four→\r?\n    \s*keep\r?\n.*Allow\? \[y\]es once.*' }
+      - id: no-texts
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect:
+          equal: { $.bytes: 2 }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Spacing declined ${run.id}.", "zest-exit=0"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }

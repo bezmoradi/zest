@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	tabWidth   = 4
-	glyphWrap  = "↪"
-	glyphSpace = "·"
+	tabWidth  = 4
+	glyphWrap = "↪"
 )
 
 func elapsedSince(start time.Time) string {

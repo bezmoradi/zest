@@ -277,13 +277,9 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		return
 	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
-		removed, added := strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n")
-		marked := onlySpacingDiffers(removed, added)
+		removed, added := permission.MarkSpacingChanges(strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n"))
 		addText := func(lines []string, style lipgloss.Style) {
 			for _, line := range lines {
-				if marked[line] {
-					line = showTabs(line)
-				}
 				add(span{"  ", th.plain}, line, style)
 			}
 		}
@@ -293,7 +289,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		addText(added, th.success)
 		return
 	}
-	for _, line := range showDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
+	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
