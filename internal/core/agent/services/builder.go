@@ -57,12 +57,8 @@ func (r *Runner) recordPendingBuilder() error {
 	return nil
 }
 
-func (rn *run) takeBuilderNotice() string {
-	if rn.builderSaid {
-		return ""
-	}
-	rn.builderSaid = true
-	if len(rn.messages) == 0 && !rn.builderRun {
+func (rn *run) builderNotice() string {
+	if rn.builderSaid || (len(rn.messages) == 0 && !rn.builderRun) {
 		return ""
 	}
 	return domain.BuilderSwitched(rn.builderRun, rn.offered)

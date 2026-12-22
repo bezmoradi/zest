@@ -73,12 +73,10 @@ func (r *Runner) setReview(rv *reviewRun) {
 	r.review = rv
 }
 
-func (r *Runner) takeReview() string {
+func (r *Runner) reviewNote() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingReview
-	r.pendingReview = ""
-	return text
+	return r.pendingReview
 }
 
 func (r *Runner) addTyped(text string) {

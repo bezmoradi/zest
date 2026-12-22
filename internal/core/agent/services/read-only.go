@@ -53,11 +53,10 @@ func (r *Runner) recordReadOnly(on bool) error {
 	return nil
 }
 
-func (rn *run) takeReadOnlyNotice() string {
+func (rn *run) readOnlyNotice() string {
 	if rn.readOnlySaid {
 		return ""
 	}
-	rn.readOnlySaid = true
 	return domain.ReadOnlySwitched(rn.readOnlyRun, rn.offered)
 }
 

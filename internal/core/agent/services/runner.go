@@ -364,7 +364,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
 	var notes []string
-	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+	for _, note := range []string{rn.reopenedNote(), rn.undoNotice(), rn.builderNotice(), rn.readOnlyNotice(), rn.reviewNote()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -382,6 +382,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
+	rn.notesSaved()
 	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
 		return outputError(err)
 	}
@@ -392,13 +393,21 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	return rn.turns()
 }
 
-func (rn *run) takeReopenedNote() string {
-	last := rn.lastActivity
-	rn.lastActivity = time.Time{}
-	if last.IsZero() {
+func (rn *run) reopenedNote() string {
+	if rn.lastActivity.IsZero() {
 		return ""
 	}
-	return domain.ReopenedNote(last, time.Now(), rn.cfg.Forked)
+	return domain.ReopenedNote(rn.lastActivity, time.Now(), rn.cfg.Forked)
+}
+
+func (rn *run) notesSaved() {
+	rn.lastActivity = time.Time{}
+	rn.builderSaid = true
+	rn.readOnlySaid = true
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.pendingUndo = ""
+	rn.pendingReview = ""
 }
 
 func (rn *run) turns() domain.RunEnd {

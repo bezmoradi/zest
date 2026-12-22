@@ -290,12 +290,10 @@ func (r *Runner) noteSnapshotFailure(err error) bool {
 	return true
 }
 
-func (r *Runner) takeUndoNotice() string {
+func (r *Runner) undoNotice() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingUndo
-	r.pendingUndo = ""
-	return text
+	return r.pendingUndo
 }
 
 func (r *Runner) Since(t time.Time) []session.Undoable {

@@ -1508,3 +1508,130 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["lorem", "subtract", "Fork from a prompt"] }
+
+  - id: fork-20-first-save-fails
+    name: "when the first prompt of a fork can't be saved, sending it again once the disk takes it still tells the model which files /fork undid"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork20-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "fork20-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > made.txt" } } } }, { anthropic: { text: "Made fork20 ${run.id}." } }, { anthropic: { text: "Again fork20 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in-home", "s-${run.id}", "120", "50", "fork20-${run.id}", "fork20-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: make
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make a file fork20 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made fork20 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: fork
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the file changes after it: made.txt", "cursor-row=› Make a file fork20 ${run.id}\n"] }
+      - id: block
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork20-${run.id}/sessions", "500"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: refused
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ error: recording the session journal:", "cursor-row=› Ask Zest to do something\n"] }
+      - id: unblock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork20-${run.id}/sessions", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make it again fork20 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again fork20 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[0].content[-1].text": ["made.txt", "Make it again fork20 ${run.id}"] }
+      - id: undone
+        do: files.read
+        with: { root: "project", path: "fork20-${run.id}/made.txt" }
+        expect:
+          equal: { $.exists: false }
