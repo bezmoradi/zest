@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Each explore helper's line shows that helper's own time and cost; before, helpers that ran together each showed the time and cost of all of them, and one that failed at once read like the slowest ([explore.md](docs/reference/explore.md)).
 - When `/review` refuses a repository with a git filter, it no longer says to remove the filter, which for git-crypt would store the protected files as plain text.
 - When a `/review` reviewer fails, the last line names it and has no check mark, such as `! review finished: 5 of 6 reviewers, security failed, no findings in 40s, $0.52`; before, it read `✓ review finished: 6 reviewers, no findings`. A report with no findings no longer tells you to ask for fixes by number, and after a failed merge the findings of all reviewers have one run of numbers ([review.md](docs/reference/review.md)).
 - `/review` says at its start how many reviewers run and which, that their commands still ask when autopilot is on, and, when what you typed after it is only a number, a link or a commit range, that it opens none of those and what it reviews instead. The report names an unfinished merge and marks a finding whose file or line doesn't exist.

@@ -20,7 +20,7 @@ type exploreStart struct {
 }
 
 func (m *model) commitExploreCall(callID string, a permission.Action) {
-	m.explores[callID] = exploreStart{at: time.Now(), cost: m.usage.CostMicroUSD, close: a.HelperOp == permission.HelperClose}
+	m.explores[callID] = exploreStart{close: a.HelperOp == permission.HelperClose}
 	m.commit(func() string {
 		var lines []string
 		add := func(lead span, text string, style lipgloss.Style) {
@@ -47,7 +47,10 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 	if start.build {
 		lead = span{glyphBuild + " ", m.th.command}
 	}
-	took := separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
+	took := separator + agentdomain.FormatElapsed(o.Took) + separator + agentdomain.FormatMicroUSD(o.CostMicroUSD)
+	if start.build {
+		took = separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
+	}
 	if start.close {
 		took = ""
 	}
