@@ -38,6 +38,7 @@ type pastedText struct {
 type draft struct {
 	text  string
 	chips []pastedText
+	paths []string
 	run   int
 }
 
@@ -204,30 +205,45 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 func (m *model) emptyInput() {
 	m.input.Reset()
 	m.pastes = nil
-	m.histPos = 0
+	m.forgetRecalled()
 }
 
-func (m *model) putDraftAway() {
+func (m *model) forgetRecalled() {
+	m.histPos = 0
+	m.recalled, m.recalledPaths = "", nil
+}
+
+func (m *model) setRecalled(text string, paths []string) {
+	m.setInput(text)
+	m.recalled, m.recalledPaths = m.input.Value(), paths
+}
+
+func (m *model) inputDrafts() []draft {
 	text := m.typedText()
-	if text == "" {
-		return
+	if text == "" || m.showsPastPrompt() {
+		return nil
 	}
-	d := draft{text: text, chips: m.pastes}
+	d := draft{text: text, chips: m.pastes, paths: m.promptPaths(text)}
 	if m.run != nil {
 		d.run = m.runs
 	}
-	m.drafts = append(m.drafts, d)
+	return []draft{d}
+}
+
+func (m *model) putDraftAway() {
+	m.drafts = append(m.drafts, m.inputDrafts()...)
 }
 
 func (m *model) backToDraft() {
+	edited := m.inputDrafts()
 	m.emptyInput()
-	last := len(m.drafts) - 1
-	if last < 0 {
-		return
+	if last := len(m.drafts) - 1; last >= 0 {
+		d := m.drafts[last]
+		m.drafts = slices.Delete(m.drafts, last, last+1)
+		m.setRecalled(d.text, d.paths)
+		m.pastes = d.chips
 	}
-	m.setInput(m.drafts[last].text)
-	m.pastes = m.drafts[last].chips
-	m.drafts = slices.Delete(m.drafts, last, last+1)
+	m.drafts = append(m.drafts, edited...)
 }
 
 func (m *model) draftsOfRun() []draft {
@@ -269,14 +285,14 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 }
 
 func (m *model) showPastPrompt(prompt pastPrompt, pos int, older bool, found stillNamed) tea.Cmd {
-	if m.histPos == 0 {
-		m.putDraftAway()
-	}
+	m.putDraftAway()
 	m.histPos = pos
 	m.pastes = slices.Clone(prompt.chips)
-	m.setInput(m.withGone(prompt.text, prompt.unlabeled, found.gone))
-	m.recalled = m.input.Value()
-	m.recalledPaths = slices.Concat(prompt.paths, found.paths)
+	paths := found.paths
+	if len(prompt.unlabeled) == 0 {
+		paths = prompt.paths
+	}
+	m.setRecalled(m.withGone(prompt.text, prompt.unlabeled, found.gone), paths)
 	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -314,7 +330,7 @@ func (m *model) takeBack() tea.Cmd {
 	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
 		m.queued = m.queued[:len(m.queued)-1]
 		m.pastes = nil
-		m.setInput(m.restoreQueued(last, "", found[0]))
+		m.setRecalled(m.restoreQueued(last, "", found[0]), found[0].paths)
 		return nil
 	})
 }
@@ -360,31 +376,35 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 }
 
 func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
-	if m.showsPastPrompt() {
-		m.emptyInput()
-	}
-	m.histPos = 0
+	m.leavePastPrompt()
 	drafts := m.draftsOfRun()
 	for _, d := range drafts {
 		m.attachChips(d.chips)
 	}
 	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
+	var paths []string
 	for i, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n"), found[i]))
+		paths = append(paths, found[i].paths...)
 	}
-	for _, d := range drafts {
+	for _, d := range append(drafts, m.inputDrafts()...) {
 		texts = append(texts, d.text)
-	}
-	if typed := m.typedText(); typed != "" {
-		texts = append(texts, typed)
+		paths = append(paths, d.paths...)
 	}
 	back := "prompt is"
 	if len(m.queued) > 1 {
 		back = "prompts are"
 	}
 	m.queued = nil
-	m.setInput(strings.Join(texts, "\n"))
+	m.setRecalled(strings.Join(texts, "\n"), paths)
 	return m.setHint(fmt.Sprintf(hintReturned, back), true)
+}
+
+func (m *model) leavePastPrompt() {
+	if m.showsPastPrompt() {
+		m.emptyInput()
+	}
+	m.histPos = 0
 }
 
 func unixLineEndings(text string) string {

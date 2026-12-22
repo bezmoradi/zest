@@ -64,10 +64,11 @@ func (m *model) onClipboard(msg clipboardMsg) {
 func (m *model) dropOrPaste(content string) tea.Cmd {
 	_, one := agentdomain.DroppedPath(content)
 	if _, several := agentdomain.DroppedPaths(content); !one && !several {
-		return m.pasteText(content)
+		m.pasteText(content)
+		return nil
 	}
 	attach := m.cfg.Attach
-	return m.offLoop(func() {}, func() func() tea.Cmd {
+	return m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
 		found, err := attach.Dropped(content)
 		return func() tea.Cmd {
 			switch {
@@ -77,18 +78,21 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 				m.insertImages(found)
 				return nil
 			}
-			return m.pasteText(content)
+			m.pasteText(content)
+			return nil
 		}
 	})
 }
 
-func (m *model) pasteText(content string) tea.Cmd {
-	if m.paste(content) {
-		return nil
+func (m *model) pasteText(content string) {
+	if !m.paste(content) {
+		m.insertTyped(content)
 	}
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(tea.PasteMsg{Content: inputForm.Replace(content)})
-	return cmd
+}
+
+func (m *model) insertTyped(text string) {
+	m.input.DeleteSelection()
+	m.input.InsertString(inputForm.Replace(text))
 }
 
 func (m *model) insertImages(found []conversation.Prepared) {

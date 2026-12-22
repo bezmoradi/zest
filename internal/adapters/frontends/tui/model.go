@@ -230,7 +230,8 @@ type model struct {
 	recalledPaths []string
 	pictures      int
 	pictureJobs   int
-	stopPictures  func()
+	stopPictures  func() tea.Cmd
+	slowPictures  bool
 	held          []heldMsg
 	arrived       time.Time
 	lastImage     int
@@ -360,8 +361,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
-	if m.hold(msg) {
-		return nil
+	if cmd, held := m.hold(msg); held {
+		return cmd
 	}
 	switch msg := msg.(type) {
 	case tea.CursorPositionMsg:
@@ -453,7 +454,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case afterOpenMsg:
 		return m.keyAfterOpen(string(msg))
 	case slowPicturesMsg:
-		return m.onSlowPictures(msg)
+		m.onSlowPictures(msg)
+		return nil
 	case clipboardMsg:
 		m.onClipboard(msg)
 		return nil
@@ -566,7 +568,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.flushTyped()
 	case hintMsg:
 		if msg.gen == m.hintGen {
-			m.hint, m.hintWarn = m.undoing, false
+			m.hint, m.hintWarn = m.standingHint(), false
 		}
 		return nil
 	case suspendMsg:

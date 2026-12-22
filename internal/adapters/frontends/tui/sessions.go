@@ -171,7 +171,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
-		listen = tea.Batch(listen, m.readPictures(agentdomain.PromptImagePaths(m.cfg.Prompt), func() { m.setInput(m.cfg.Prompt) }, m.startFirst))
+		listen = tea.Batch(listen, m.readPictures(agentdomain.PromptImagePaths(m.cfg.Prompt), m.giveFirstBack, m.startFirst))
 	}
 	if m.pictures != 0 {
 		m.held = append(m.held, heldMsg{msg: afterOpenMsg(o.then), at: m.arrived})
@@ -183,12 +183,21 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 func (m *model) startFirst(named pictures) tea.Cmd {
 	att, ok := m.collect(m.cfg.Prompt, named)
 	if !ok {
-		m.setInput(m.cfg.Prompt)
-		return nil
+		return m.giveFirstBack()
 	}
 	prompt := m.cfg.HideKeys(m.cfg.Prompt)
 	m.noteHiddenKey(m.cfg.Prompt, prompt)
 	return m.startRun(prompt, prompt, att)
+}
+
+func (m *model) giveFirstBack() tea.Cmd {
+	m.leavePastPrompt()
+	text := m.cfg.Prompt
+	if typed := m.typedText(); typed != "" {
+		text += "\n" + typed
+	}
+	m.setInput(text)
+	return nil
 }
 
 func (m *model) keyAfterOpen(stroke string) tea.Cmd {

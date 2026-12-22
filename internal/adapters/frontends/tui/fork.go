@@ -182,11 +182,14 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
+	flushed := m.flushTyped()
+	m.putDraftAway()
+	m.emptyInput()
 	chips, others := m.labelledImages(f.point.Text, f.point.Images)
 	m.pastes = chips
 	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
-	return m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
-		m.setInput(m.withGone(f.point.Text, unlabeled, found[0].gone))
+	return tea.Batch(flushed, m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
+		m.setRecalled(m.withGone(f.point.Text, unlabeled, found[0].gone), found[0].paths)
 		return nil
-	})
+	}))
 }

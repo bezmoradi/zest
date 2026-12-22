@@ -32,8 +32,8 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	flushed := m.flushTyped()
 	cmd := m.handleKey(k)
-	if m.histPos > 0 && m.input.Value() == "" {
-		m.histPos = 0
+	if m.input.Value() == "" {
+		m.forgetRecalled()
 	}
 	return tea.Batch(flushed, cmd)
 }
@@ -61,15 +61,14 @@ func (m *model) flushTyped() tea.Cmd {
 	}
 	text := string(m.typed)
 	m.typed = m.typed[:0]
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(tea.PasteMsg{Content: inputForm.Replace(text)})
+	m.insertTyped(text)
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
 	if m.input.Value() != m.at.closed {
 		m.at.closed = ""
 	}
-	return tea.Batch(cmd, m.listFiles())
+	return m.listFiles()
 }
 
 func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
@@ -280,7 +279,7 @@ func (m *model) noteHiddenKey(typed, sent string) {
 }
 
 func (m *model) submit(queue bool) tea.Cmd {
-	return m.readPictures(m.pathsToSend(), func() {}, func(named pictures) tea.Cmd { return m.send(queue, named) })
+	return m.readPictures(m.pathsToSend(), func() tea.Cmd { return nil }, func(named pictures) tea.Cmd { return m.send(queue, named) })
 }
 
 func (m *model) pathsToSend() []string {
