@@ -134,7 +134,7 @@ Zest reads the API key from the provider's own key file in the config folder, `a
 |---|---|
 | `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal. |
 | `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
-| `zest key rm` | Delete the current provider's key file. Exits 0 whether or not there was one. |
+| `zest key rm` | Delete the current provider's stored key: its key file, or its keychain entry with `key_source = "keychain"`. Exits 0 whether or not there was one. |
 
 `zest key` alone prints its help.
 
