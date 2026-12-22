@@ -1819,6 +1819,166 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
 
+  - id: err-60-data-retention-in-plain-words
+    name: "the 400 for a model that needs 30-day data retention says so in plain words, with what an admin can turn on and the model that works without it, and is not sent again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - status: 400
+              headers: { request-id: "req-err60-${run.id}" }
+              json: { type: error, error: { type: invalid_request_error, message: "In order to access this model, your organization or workspace must have data retention enabled." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Meet the retention rule for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "model not available (HTTP 400): Anthropic keeps what is sent to claude-opus-5-6 for 30 days, and your organization or workspace doesn't allow that; an admin can enable 30-day retention for a workspace, or use claude-opus-5-5, which works without it [request-id req-err60-${run.id}]; --model picks another\n" }
+          excludes: { $.stderr_text: "In order to access this model" }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].status": 400, "$.entries[0].body.model": claude-opus-5-6 }
+
+  - id: err-61-model-without-adaptive-thinking
+    name: "a model that has no adaptive thinking is named before anything is sent, by its short ID and by a dated one, a model that has it is sent, and the API's own refusal of a model Zest doesn't know reads the same"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Opus 4.6 answered ${run.id}." } }
+            - status: 400
+              headers: { request-id: "req-err61-${run.id}" }
+              json: { type: error, error: { type: invalid_request_error, message: "adaptive thinking is not supported on this model" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: haiku
+        do: zest.run
+        with: { command: print, args: [--model=claude-haiku-4-5, "Never sent to Haiku 4.5 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "model not available: claude-haiku-4-5 has no adaptive thinking, which Zest always asks for, so nothing was sent; --model picks another\n" }
+      - id: opus-dated
+        do: zest.run
+        with: { command: print, args: [--model=claude-opus-4-5-20251101, "Never sent to Opus 4.5 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "model not available: claude-opus-4-5-20251101 has no adaptive thinking, which Zest always asks for, so nothing was sent; --model picks another\n" }
+      - id: opus-46
+        do: zest.run
+        with: { command: print, args: [--model=claude-opus-4-6, "Sent to Opus 4.6 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Opus 4.6 answered ${run.id}.\n" } }
+      - id: unknown
+        do: zest.run
+        with: { command: print, args: [--model=claude-gateway-old, "Refused by the API ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "model not available (HTTP 400): claude-gateway-old has no adaptive thinking, which Zest always asks for [request-id req-err61-${run.id}]; --model picks another\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.model": claude-opus-4-6, "$.entries[1].body.model": claude-gateway-old }
+
+  - id: err-62-waiting-out-a-rate-limit
+    name: "while Zest waits out a rate limit, --print and JSON Lines say on stderr how long, and the working line counts it down at 80 and 40 columns, until Ctrl+C stops the wait and nothing is sent again; a wait under 2 seconds isn't announced"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 429, headers: { retry-after: "3" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { status: 529, headers: { retry-after: "1" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Printed after the wait ${run.id}." } }
+            - { status: 529, headers: { retry-after: "2" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Recorded after the wait ${run.id}." } }
+            - { status: 429, headers: { retry-after: "50" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Print through a rate limit ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed after the wait ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: rate limited, trying again in 3s\n" }
+          excludes: { $.stderr_text: overloaded }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl, args: ["Record through an overload ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "zest: the API is overloaded, trying again in 2s\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "err62-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["err62-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "err62-${run.id}", "Wait in the session ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "err62-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counting
+        do: zest.run
+        with: { command: tmux-screen, args: ["err62-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in 4[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "err62-${run.id}", "40", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counting-narrow
+        do: zest.run
+        with: { command: tmux-screen, args: ["err62-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in [1-4][0-9]s ·\n    [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "err62-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["err62-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "stopped" }
+          excludes: { $.stdout_text: "trying again in" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0, "$.entries[5].status": 429 }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

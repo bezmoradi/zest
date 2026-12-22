@@ -623,6 +623,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Web:             rn.cfg.WebDeclared,
 			DropThinking:    rn.dropThinking,
 			Trace:           rn.scope(),
+			OnWait:          rn.emitWait,
 		}
 		purpose := "turn"
 		if kind == summaryRequest {
@@ -785,6 +786,12 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
+}
+
+func (rn *run) emitWait(w conversation.Wait) {
+	if rn.textErr == nil && domain.ShowsWait(w) {
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWaiting, Wait: w})
+	}
 }
 
 func outputError(err error) domain.RunEnd {

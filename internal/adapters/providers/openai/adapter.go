@@ -149,7 +149,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, onText)
+	r, err := a.send(ctx, req, body, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
@@ -169,7 +169,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, nil)
+	r, err := a.send(ctx, req, body, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
@@ -195,7 +195,8 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model string, body []byte, onText domain.OnText) (attemptResult, error) {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) (attemptResult, error) {
+	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -208,7 +209,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, model, body, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
 		r.resp.RequestID = key.Redact(r.resp.RequestID)
 		if r.err != nil {
 			r.err.Message, r.err.RequestID = key.Redact(r.err.Message), key.Redact(r.err.RequestID)
@@ -232,6 +233,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		wait := backoff(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "error", pe.Message, "wait", wait.String())
+		req.Waits(pe.Kind, wait)
 		timer := time.NewTimer(wait)
 		select {
 		case <-reqCtx.Done():

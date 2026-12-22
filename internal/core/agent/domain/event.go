@@ -30,6 +30,7 @@ const (
 	EventDoorLine
 	EventExtensionIO
 	EventActionRefused
+	EventWaiting
 )
 
 type RecoveryStatus int
@@ -99,4 +100,5 @@ type Event struct {
 	Extension       ExtensionRun
 	Door            DoorLine
 	DoorUse         DoorUse
+	Wait            conversation.Wait
 }

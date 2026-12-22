@@ -167,6 +167,7 @@ func (rn *run) compactionRequest() conversation.Request {
 		MaxOutputTokens: rn.maxOutputTokens,
 		Web:             rn.cfg.WebDeclared,
 		Trace:           rn.scope(),
+		OnWait:          rn.emitWait,
 	}
 }
 

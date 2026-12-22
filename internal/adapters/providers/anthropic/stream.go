@@ -121,6 +121,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		wait := backoff(attempt, r.wait)
 		a.trace(req.Trace, "retry", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "wait_ms", wait.Milliseconds(), "error", r.err.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", req.Trace.SessionID, "kind", r.err.Kind.String(), "status", r.err.Status, "request_id", r.err.RequestID, "error", r.err.Message, "wait", wait.String())
+		req.Waits(r.err.Kind, wait)
 		if err := sleep(reqCtx, wait); err != nil {
 			return domain.Response{}, "", waitError(ctx)
 		}

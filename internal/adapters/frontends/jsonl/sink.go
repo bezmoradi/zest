@@ -54,7 +54,7 @@ func New(cfg Config) *Sink {
 func (s *Sink) Emit(ev domain.Event) error {
 	if ev.ParentCallID != "" {
 		switch ev.Kind {
-		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventExtensionIO, domain.EventNotice:
+		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventExtensionIO, domain.EventNotice, domain.EventWaiting:
 		default:
 			return nil
 		}
@@ -96,9 +96,16 @@ func (s *Sink) Emit(ev domain.Event) error {
 	case domain.EventWeb:
 		return s.web(ev)
 	case domain.EventNotice:
-		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
-			return fmt.Errorf("writing a notice to stderr: %w", err)
-		}
+		return s.notice(s.clean(ev.Text))
+	case domain.EventWaiting:
+		return s.notice(domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
+	}
+	return nil
+}
+
+func (s *Sink) notice(text string) error {
+	if _, err := io.WriteString(s.cfg.Stderr, "zest: "+text+"\n"); err != nil {
+		return fmt.Errorf("writing a notice to stderr: %w", err)
 	}
 	return nil
 }
