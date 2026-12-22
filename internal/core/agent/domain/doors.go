@@ -396,6 +396,12 @@ func StateSize(n int64) string {
 	if n >= StateCapBytes {
 		return fmt.Sprintf("%d MiB (full)", StateCapBytes/stateSizeUnit)
 	}
+	if n == 0 {
+		return "empty"
+	}
+	if kib := fmt.Sprintf("%.1f KiB", float64(n)/(1<<10)); n < stateSizeUnit && kib != "1024.0 KiB" {
+		return kib
+	}
 	return fmt.Sprintf("%.1f MiB", float64(n)/stateSizeUnit)
 }
 

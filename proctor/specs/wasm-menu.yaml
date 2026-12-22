@@ -57,7 +57,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  x                   off   file changed since pinned · data 0.0 MiB\n"] }
+          contains: { $.stdout_text: ["\n  x                   off   file changed since pinned · data 4.0 KiB\n"] }
       - id: history-11
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }
@@ -198,11 +198,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Cleared x: 0.0 MiB deleted.\n"] }
+          contains: { $.stdout_text: ["✓ Cleared x: 4.0 KiB deleted.\n"] }
       - id: wx-35
         do: zest.run
         with: { command: wx, args: ["ext-77c-${run.id}", "clear", "x"] }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleared x: 0.0 MiB deleted.\n" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleared x: 4.0 KiB deleted.\n" } }
       - id: read-36
         do: files.read
         with: { root: state, path: "wx/ext-77m-${run.id}/extensions/x/kept.txt" }

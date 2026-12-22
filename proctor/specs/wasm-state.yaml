@@ -182,7 +182,7 @@ scenarios:
         with: { command: wx, args: ["ext-116-${run.id}", list] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  data    0.0 MiB\n"] }
+          contains: { $.stdout_text: ["\n  data    empty\n"] }
       - id: listed
         do: zest.run
         with: { command: wx-print, args: ["ext-116-${run.id}", project, "List for ${run.id}"] }
@@ -213,7 +213,7 @@ scenarios:
         with: { command: wx, args: ["ext-116-${run.id}", remove, x] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^Removed extension x from /[^\n]*/config\.toml\.\nDeleted its state folder /[^\n]*/extensions/x \(0\.0 MiB\)\.\nKept your module /[^\n]*/door-tool-state\.wasm\.\n$' }
+          matches: { $.stdout_text: '^Removed extension x from /[^\n]*/config\.toml\.\nDeleted its state folder /[^\n]*/extensions/x \(empty\)\.\nKept your module /[^\n]*/door-tool-state\.wasm\.\n$' }
       - id: gone
         do: files.tree
         with: { root: state, path: "wx/ext-116-${run.id}/extensions" }
