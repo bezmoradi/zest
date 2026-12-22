@@ -80,7 +80,7 @@ const (
 	settingSession
 	settingFork
 	settingBuilder
-	settingAll
+	settingAdvanced
 	settingKey
 	settingRules
 	settingRuleText
@@ -109,7 +109,7 @@ var settingLabels = map[settingKind]string{
 	settingProvider:  "Provider",
 	settingBuilder:   "Builder",
 	settingWeb:       "Web search",
-	settingAll:       allSettingsLabel,
+	settingAdvanced:  advancedTitle,
 }
 
 type settingRow struct {
@@ -232,7 +232,7 @@ func (m *model) settingRows() []settingRow {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
 	slices.SortStableFunc(rows, func(a, b settingRow) int { return byName(settingLabels[a.kind], settingLabels[b.kind]) })
-	return append(rows, settingRow{kind: settingAll, value: allSettingsRow})
+	return append(rows, settingRow{kind: settingAdvanced, value: advancedRow})
 }
 
 func byName(a, b string) int {
@@ -395,8 +395,8 @@ func (m *model) openSetting(kind settingKind) {
 		p.pick = max(pickOf(p.choices, m.session.Info.ID), 0)
 		p.title = "Sessions"
 		p.note = "sessions started in " + shown
-	case settingAll:
-		m.openAllSettings(p.key)
+	case settingAdvanced:
+		m.openAdvanced(p.key)
 		return
 	case settingLimit:
 		saved, err := m.cfg.Settings.Limit()
@@ -466,7 +466,7 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		cmd := m.extensionsKey(k)
 		return tea.Batch(cmd, m.countExtensionData())
 	}
-	if m.allSettingsKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
+	if m.advancedKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
 		return nil
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
@@ -514,7 +514,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		return nil
 	}
 	switch kind {
-	case settingAll:
+	case settingAdvanced:
 		m.openKey(value)
 		return nil
 	case settingKey:

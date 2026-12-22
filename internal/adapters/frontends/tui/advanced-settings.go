@@ -6,14 +6,13 @@ import (
 )
 
 const (
-	allSettingsLabel = "All settings…"
-	allSettingsTitle = "All settings"
-	allSettingsRow   = "every key zest config set takes"
-	keyDefault       = "\x00default"
-	keyFieldMax      = 2048
-	panelKeyText     = "Enter to save, an empty value removes the key so its default applies · Esc to go back"
-	keyDefaultLabel  = "default"
-	keyDefaultAbout  = "remove the key from the file, so its default applies"
+	advancedTitle   = "Advanced"
+	advancedRow     = "timeouts, limits and other less common settings"
+	keyDefault      = "\x00default"
+	keyFieldMax     = 2048
+	panelKeyText    = "Enter to save, an empty value removes the key so its default applies · Esc to go back"
+	keyDefaultLabel = "default"
+	keyDefaultAbout = "remove the key from the file, so its default applies"
 )
 
 type ConfigKey struct {
@@ -34,7 +33,7 @@ func (m *model) keyShown(k ConfigKey) string {
 	return m.reveal(k.Value) + " (" + m.sanitize(k.Note) + ")"
 }
 
-func (m *model) openAllSettings(key string) {
+func (m *model) openAdvanced(key string) {
 	p := m.panel
 	keys, err := m.cfg.Settings.ConfigKeys()
 	if err != nil {
@@ -43,7 +42,7 @@ func (m *model) openAllSettings(key string) {
 		return
 	}
 	p.keys = keys
-	p.kind, p.title, p.text = settingAll, allSettingsTitle, false
+	p.kind, p.title, p.text = settingAdvanced, advancedTitle, false
 	p.choices = make([]settingChoice, 0, len(keys))
 	for _, k := range keys {
 		p.choices = append(p.choices, settingChoice{value: k.Key, cols: []string{k.Key, m.keyShown(k)}})
@@ -110,7 +109,7 @@ func (m *model) saveKey(value string) {
 	}
 }
 
-func (m *model) allSettingsKey(stroke string) bool {
+func (m *model) advancedKey(stroke string) bool {
 	p := m.panel
 	if p.kind != settingKey {
 		return false
@@ -118,11 +117,11 @@ func (m *model) allSettingsKey(stroke string) bool {
 	switch stroke {
 	case "esc", "ctrl+c":
 		p.problem = ""
-		m.openAllSettings(p.key)
+		m.openAdvanced(p.key)
 		return true
 	case "left":
 		if !p.text {
-			m.openAllSettings(p.key)
+			m.openAdvanced(p.key)
 			return true
 		}
 	case "enter":

@@ -232,7 +232,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nSettings · saved in ", "› All settings…    every key zest config set takes\n", "\n↑↓ to move · Enter to change · Esc to close\n"] }
+          contains: { $.stdout_text: ["\nSettings · saved in ", "› Advanced         timeouts, limits and other less common settings\n", "\n↑↓ to move · Enter to change · Esc to close\n"] }
           excludes: { $.stdout_text: ["› Autopilot "] }
       - id: close
         do: zest.run

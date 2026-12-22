@@ -2116,7 +2116,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Theme            default\n  Verbosity        minimal\n› Web search       on\n  All settings…    every key zest config set takes\n" }
+          contains: { $.stdout_text: "  Theme            default\n  Verbosity        minimal\n› Web search       on\n  Advanced         timeouts, limits and other less common settings\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Enter] }
@@ -2230,7 +2230,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Spending limit   no limit\n  Theme            default\n› Verbosity        minimal\n  Web search       on\n  All settings…    every key zest config set takes\n" }
+          contains: { $.stdout_text: "  Spending limit   no limit\n  Theme            default\n› Verbosity        minimal\n  Web search       on\n  Advanced         timeouts, limits and other less common settings\n" }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st15-${run.id}", Enter] }
@@ -2465,7 +2465,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: st-16-settings-all-keys
-    name: the last row of /settings, All settings…, lists every key zest config set takes with its value; Enter on a number opens a field, a bad value shows the error zest config set prints and writes nothing, a good one is saved to config.toml and reloaded as /reload does, an empty field removes the key so its default applies, and a true or false key offers true, false and default
+    name: the last row of /settings, Advanced, lists every key zest config set takes with its value; Enter on a number opens a field, a bad value shows the error zest config set prints and writes nothing, a good one is saved to config.toml and reloaded as /reload does, an empty field removes the key so its default applies, and a true or false key offers true, false and default
     steps:
       - id: server
         do: zest.start
@@ -2497,7 +2497,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  All settings…    every key zest config set takes\n", "↑↓ to move · Enter to change · Esc to close"] }
+          contains: { $.stdout_text: "↑↓ to move · Enter to change · Esc to close" }
+          matches: { $.stdout_text: '(?s).*\n  Advanced         timeouts, limits and other less common settings\n.*' }
       - id: all-open
         do: zest.run
         with: { command: tmux, args: [keys, "st16-${run.id}", Up, Enter] }
@@ -2508,7 +2509,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["All settings · ↑↓ to move · Enter to choose · Esc to go back", "› model.id   ", "\"claude-opus-5-5\"", "then reloaded as /reload does"] }
+          contains: { $.stdout_text: ["Advanced · ↑↓ to move · Enter to choose · Esc to go back", "› model.id   ", "\"claude-opus-5-5\"", "then reloaded as /reload does"] }
       - id: to-timeout
         do: zest.run
         with: { command: tmux, args: [repeat, "st16-${run.id}", "22", Down] }
@@ -2561,7 +2562,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.timeout_seconds = 45, saved in the config file", "waits for /new: shell.timeout_seconds", "› All settings…    every key zest config set takes"] }
+          contains: { $.stdout_text: ["shell.timeout_seconds = 45, saved in the config file", "waits for /new: shell.timeout_seconds", "› Advanced         timeouts, limits and other less common settings"] }
       - id: timeout-written
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
@@ -2597,7 +2598,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "› All settings…    every key zest config set takes"] }
+          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "› Advanced         timeouts, limits and other less common settings"] }
       - id: timeout-removed
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
@@ -2641,7 +2642,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["updates.check = false, saved in the config file", "waits for a restart of Zest: updates.check", "› All settings…    every key zest config set takes"] }
+          contains: { $.stdout_text: ["updates.check = false, saved in the config file", "waits for a restart of Zest: updates.check", "› Advanced         timeouts, limits and other less common settings"] }
       - id: updates-written
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
