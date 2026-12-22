@@ -51,16 +51,16 @@ func readToolChanges(v jsontext.Value) []toolChange {
 	return changes
 }
 
-func recordedChanges(messages []domain.Message) []toolChange {
+func recordedChanges(messages []domain.Message) ([]toolChange, bool) {
 	if len(messages) == 0 {
-		return nil
+		return nil, false
 	}
 	for _, b := range slices.Backward(messages[0].Blocks) {
 		if c, ok := readCompaction(b); ok && c.summary {
-			return c.changes
+			return c.changes, c.recorded
 		}
 	}
-	return nil
+	return nil, false
 }
 
 func webAfter(changes []toolChange) bool {
@@ -75,13 +75,9 @@ func webAfter(changes []toolChange) bool {
 
 func planWeb(req domain.Request) webPlan {
 	messages := view(req.Messages)
-	changes := recordedChanges(messages)
-	recorded := len(changes) > 0
+	changes, recorded := recordedChanges(messages)
 	if slices.Contains(fixedToolModels, req.Model) {
-		if recorded {
-			return webPlan{declared: req.WebAtStart(), recorded: true}
-		}
-		return webPlan{declared: req.WebNow()}
+		return webPlan{declared: req.WebNow(), recorded: recorded}
 	}
 	plan := webPlan{declared: req.WebAtStart(), recorded: recorded, after: map[int]bool{}}
 	if !plan.declared {

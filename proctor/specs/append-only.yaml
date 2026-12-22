@@ -3730,7 +3730,7 @@ scenarios:
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: apo-53-recorded-changes-and-a-model-without-them
-    name: "after a switch to Claude Opus 4.7, which takes no tool-change message, a block that recorded the web tools' removal goes out with the beta header and with the web tools it names still in the tool list, so the removal applies"
+    name: "after a switch to Claude Opus 4.7, which takes no tool-change message, a block that recorded the web tools' removal goes out with the beta header it needs, and the tool list holds no web tool while web access is off"
     steps:
       - id: state
         do: zest.run
@@ -3771,7 +3771,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-4-7"}, "length": {"$.entries[0].body.messages": 2}, "any": {"$.entries[0].body.tools": {"name": "web_search"}}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-4-7"}, "length": {"$.entries[0].body.messages": 2}, "excludes": {"$.entries[0].body.tools": ["web_search", "web_fetch"]}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: apo-54-refused-header-keeps-compaction-on
     name: "when an endpoint refuses the beta headers after web access was switched off, and also without the one for compaction, automatic compaction stays on for the next request"
@@ -4028,3 +4028,356 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0].text": "Before midnight", "$.entries[0].body.messages[1].content[0].text": "Zest note: the user opened this session again on ${today}. Files may have changed since your last turn, so read a file again before you rely on its content.", "$.entries[1].body.messages[3].content[0].text": "Next"}, "length": {"$.entries[0].body.messages": 2, "$.entries[1].body.messages": 4}}
+
+  - id: apo-57-web-as-set-now-on-a-fixed-model
+    name: "on Claude Sonnet 5, which takes no tool-change message, the web tools go out only when web access is on now, whether the compaction block recorded it off or on, and the block goes back as it came with the beta header"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo57-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Case 0 ${run.id}."}}, {"anthropic": {"text": "Case 1 ${run.id}."}}, {"anthropic": {"text": "Case 2 ${run.id}."}}, {"anthropic": {"text": "Case 3 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo57a-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root0": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57a-${run.id}/sessions/20260102-100000-000057a0.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000057a0\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root0}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-0-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57a-${run.id}/sessions/20260102-100000-000057a0.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57a-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-0-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57a-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-0
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo57a-${run.id}", "--continue", "--model=claude-sonnet-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo57a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 0 ${run.id}.\n"}}
+      - id: folder-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo57b-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root1": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57b-${run.id}/sessions/20260102-100000-000057a1.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000057a1\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root1}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-1-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57b-${run.id}/sessions/20260102-100000-000057a1.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57b-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57b-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-1
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo57b-${run.id}", "--continue", "--model=claude-sonnet-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo57b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 1 ${run.id}.\n"}}
+      - id: folder-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo57c-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root2": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57c-${run.id}/sessions/20260102-100000-000057a2.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000057a2\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root2}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"user_message\", \"run_id\": \"r3\", \"text\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\\n\\nThird\", \"note\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\", \"typed\": \"Third\", \"web_access\": true}\n{\"seq\": 8, \"id\": \"0000000000000008\", \"parent_id\": \"0000000000000007\", \"time\": \"2026-01-02T10:00:08Z\", \"type\": \"assistant_message\", \"run_id\": \"r3\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Three.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 9, \"id\": \"0000000000000009\", \"parent_id\": \"0000000000000008\", \"time\": \"2026-01-02T10:00:09Z\", \"type\": \"run_completed\", \"run_id\": \"r3\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 10, \"id\": \"0000000000000010\", \"parent_id\": \"0000000000000009\", \"time\": \"2026-01-02T10:00:10Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-2-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57c-${run.id}/sessions/20260102-100000-000057a2.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57c-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57c-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-2
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo57c-${run.id}", "--continue", "--model=claude-sonnet-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo57c-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 2 ${run.id}.\n"}}
+      - id: folder-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo57d-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root3": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57d-${run.id}/sessions/20260102-100000-000057a3.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000057a3\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root3}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"user_message\", \"run_id\": \"r3\", \"text\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\\n\\nThird\", \"note\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\", \"typed\": \"Third\", \"web_access\": true}\n{\"seq\": 8, \"id\": \"0000000000000008\", \"parent_id\": \"0000000000000007\", \"time\": \"2026-01-02T10:00:08Z\", \"type\": \"assistant_message\", \"run_id\": \"r3\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Three.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 9, \"id\": \"0000000000000009\", \"parent_id\": \"0000000000000008\", \"time\": \"2026-01-02T10:00:09Z\", \"type\": \"run_completed\", \"run_id\": \"r3\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 10, \"id\": \"0000000000000010\", \"parent_id\": \"0000000000000009\", \"time\": \"2026-01-02T10:00:10Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-3-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57d-${run.id}/sessions/20260102-100000-000057a3.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo57d-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-3-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo57d-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-3
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo57d-${run.id}", "--continue", "--model=claude-sonnet-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo57d-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 3 ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[0].body.model": "claude-sonnet-5", "$.entries[0].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.model": "claude-sonnet-5", "$.entries[1].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[2].body.model": "claude-sonnet-5", "$.entries[2].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.model": "claude-sonnet-5", "$.entries[3].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[0].body.messages[1].content[0].text": "The user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[1].body.messages[1].content[0].text": "The user turned web access on", "$.entries[2].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].body.messages[1].content[0].text": "The user turned web access off", "$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "any": {"$.entries[1].body.tools": {"name": "web_search"}, "$.entries[3].body.tools": {"name": "web_search"}}, "length": {"$.entries[0].body.messages": 2, "$.entries[1].body.messages": 2, "$.entries[2].body.messages": 2, "$.entries[3].body.messages": 2}, "excludes": {"$.entries[0].body.tools": ["web_search", "web_fetch"], "$.entries[2].body.tools": ["web_search", "web_fetch"], "$.entries[3].body.messages[1].content[0].text": "turned web access"}}
+
+  - id: apo-58-web-as-recorded-or-changed
+    name: "on Claude Opus 5.5 the web tools stay in the tool list whatever the compaction block recorded, and a tool-change message goes out only when web access is set otherwise now than it recorded"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo58-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Case 0 ${run.id}."}}, {"anthropic": {"text": "Case 1 ${run.id}."}}, {"anthropic": {"text": "Case 2 ${run.id}."}}, {"anthropic": {"text": "Case 3 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo58a-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root0": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58a-${run.id}/sessions/20260102-100000-000058a0.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000058a0\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root0}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-0-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58a-${run.id}/sessions/20260102-100000-000058a0.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58a-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-0-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58a-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-0
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo58a-${run.id}", "--continue", "--model=claude-opus-5-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo58a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 0 ${run.id}.\n"}}
+      - id: folder-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo58b-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root1": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58b-${run.id}/sessions/20260102-100000-000058a1.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000058a1\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root1}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-1-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58b-${run.id}/sessions/20260102-100000-000058a1.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58b-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-1-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58b-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-1
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo58b-${run.id}", "--continue", "--model=claude-opus-5-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo58b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 1 ${run.id}.\n"}}
+      - id: folder-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo58c-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root2": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58c-${run.id}/sessions/20260102-100000-000058a2.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000058a2\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root2}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"user_message\", \"run_id\": \"r3\", \"text\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\\n\\nThird\", \"note\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\", \"typed\": \"Third\", \"web_access\": true}\n{\"seq\": 8, \"id\": \"0000000000000008\", \"parent_id\": \"0000000000000007\", \"time\": \"2026-01-02T10:00:08Z\", \"type\": \"assistant_message\", \"run_id\": \"r3\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Three.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 9, \"id\": \"0000000000000009\", \"parent_id\": \"0000000000000008\", \"time\": \"2026-01-02T10:00:09Z\", \"type\": \"run_completed\", \"run_id\": \"r3\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 10, \"id\": \"0000000000000010\", \"parent_id\": \"0000000000000009\", \"time\": \"2026-01-02T10:00:10Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-2-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58c-${run.id}/sessions/20260102-100000-000058a2.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58c-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-2-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58c-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-2
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo58c-${run.id}", "--continue", "--model=claude-opus-5-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo58c-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 2 ${run.id}.\n"}}
+      - id: folder-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo58d-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root3": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58d-${run.id}/sessions/20260102-100000-000058a3.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-000058a3\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root3}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"user_message\", \"run_id\": \"r3\", \"text\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\\n\\nThird\", \"note\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\", \"typed\": \"Third\", \"web_access\": true}\n{\"seq\": 8, \"id\": \"0000000000000008\", \"parent_id\": \"0000000000000007\", \"time\": \"2026-01-02T10:00:08Z\", \"type\": \"assistant_message\", \"run_id\": \"r3\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Three.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 9, \"id\": \"0000000000000009\", \"parent_id\": \"0000000000000008\", \"time\": \"2026-01-02T10:00:09Z\", \"type\": \"run_completed\", \"run_id\": \"r3\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 10, \"id\": \"0000000000000010\", \"parent_id\": \"0000000000000009\", \"time\": \"2026-01-02T10:00:10Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-3-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58d-${run.id}/sessions/20260102-100000-000058a3.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config-3
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo58d-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-3-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo58d-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-3
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo58d-${run.id}", "--continue", "--model=claude-opus-5-5", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo58d-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 3 ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-5-5", "$.entries[0].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.model": "claude-opus-5-5", "$.entries[1].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[2]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[2].body.model": "claude-opus-5-5", "$.entries[2].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[2].body.messages[2]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.model": "claude-opus-5-5", "$.entries[3].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[0].body.messages[1].content[0].text": "The user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[1].body.messages[1].content[0].text": "The user turned web access on", "$.entries[2].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].body.messages[1].content[0].text": "The user turned web access off", "$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "any": {"$.entries[0].body.tools": {"name": "web_search"}, "$.entries[1].body.tools": {"name": "web_search"}, "$.entries[2].body.tools": {"name": "web_search"}, "$.entries[3].body.tools": {"name": "web_search"}}, "length": {"$.entries[0].body.messages": 2, "$.entries[1].body.messages": 3, "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 2}, "excludes": {"$.entries[3].body.messages[1].content[0].text": "turned web access"}}
+
+  - id: apo-59-web-off-through-model-switches
+    name: "web access turned off stays off when the session goes on with Claude Sonnet 5 and then with the first model again, though the compaction block recorded it on: the first model gets a tool_removal, Claude Sonnet 5 no web tools, and the first one again the same tools and removal"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo59-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo59-${run.id}/sessions/20260102-100000-0000aa59.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa59\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"user_message\", \"run_id\": \"r2\", \"text\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\\n\\nSecond\", \"note\": \"<web-access>\\nThe user turned web access off.\\n</web-access>\", \"typed\": \"Second\", \"web_access\": false}\n{\"seq\": 5, \"id\": \"0000000000000005\", \"parent_id\": \"0000000000000004\", \"time\": \"2026-01-02T10:00:05Z\", \"type\": \"assistant_message\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Two.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 6, \"id\": \"0000000000000006\", \"parent_id\": \"0000000000000005\", \"time\": \"2026-01-02T10:00:06Z\", \"type\": \"run_completed\", \"run_id\": \"r2\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 7, \"id\": \"0000000000000007\", \"parent_id\": \"0000000000000006\", \"time\": \"2026-01-02T10:00:07Z\", \"type\": \"user_message\", \"run_id\": \"r3\", \"text\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\\n\\nThird\", \"note\": \"<web-access>\\nThe user turned web access on.\\n</web-access>\", \"typed\": \"Third\", \"web_access\": true}\n{\"seq\": 8, \"id\": \"0000000000000008\", \"parent_id\": \"0000000000000007\", \"time\": \"2026-01-02T10:00:08Z\", \"type\": \"assistant_message\", \"run_id\": \"r3\", \"blocks\": [{\"kind\": \"text\", \"text\": \"Three.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 9, \"id\": \"0000000000000009\", \"parent_id\": \"0000000000000008\", \"time\": \"2026-01-02T10:00:09Z\", \"type\": \"run_completed\", \"run_id\": \"r3\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 10, \"id\": \"0000000000000010\", \"parent_id\": \"0000000000000009\", \"time\": \"2026-01-02T10:00:10Z\", \"type\": \"compaction\", \"run_id\": \"r4\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": [{\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_removal\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_search\\\"}}, {\\\"type\\\": \\\"tool_addition\\\", \\\"tool\\\": {\\\"type\\\": \\\"tool_reference\\\", \\\"name\\\": \\\"web_fetch\\\"}}]}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo59-${run.id}/sessions/20260102-100000-0000aa59.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo59-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo59-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Reply one ${run.id}."}}, {"anthropic": {"text": "Reply two ${run.id}."}}, {"anthropic": {"text": "Reply three ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: one
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo59-${run.id}", "--continue", "--model=claude-opus-5-5", "Prompt one"], "env": {"ZEST_HOME": "${state}/keys/apo59-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Reply one ${run.id}.\n"}}
+      - id: two
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo59-${run.id}", "--continue", "--model=claude-sonnet-5", "Prompt two"], "env": {"ZEST_HOME": "${state}/keys/apo59-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Reply two ${run.id}.\n"}}
+      - id: three
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo59-${run.id}", "--continue", "--model=claude-opus-5-5", "Prompt three"], "env": {"ZEST_HOME": "${state}/keys/apo59-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Reply three ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-5-5", "$.entries[1].body.model": "claude-sonnet-5", "$.entries[2].body.model": "claude-opus-5-5", "$.entries[0].body.messages[2]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[2].body.messages[2]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "any": {"$.entries[0].body.tools": {"name": "web_search"}, "$.entries[2].body.tools": {"name": "web_search"}}, "excludes": {"$.entries[1].body.tools": ["web_search", "web_fetch"]}, "length": {"$.entries[0].body.messages": 3, "$.entries[1].body.messages": 4, "$.entries[2].body.messages": 7}}
+
+  - id: apo-60-empty-recorded-changes-keep-the-header
+    name: "a compaction block whose tool_changes is empty, or not a list, goes back as it came and with the beta header its field needs"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Case 0 ${run.id}."}}, {"anthropic": {"text": "Case 1 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: folder-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo60a-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root0": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-0
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo60a-${run.id}/sessions/20260102-100000-0000aa60.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa60\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root0}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"compaction\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": []}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-0-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo60a-${run.id}/sessions/20260102-100000-0000aa60.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-0
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo60a-${run.id}", "--continue", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo60a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 0 ${run.id}.\n"}}
+      - id: folder-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo60b-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root1": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo60b-${run.id}/sessions/20260102-100000-0000aa61.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa61\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root1}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n{\"seq\": 4, \"id\": \"0000000000000004\", \"parent_id\": \"0000000000000003\", \"time\": \"2026-01-02T10:00:04Z\", \"type\": \"compaction\", \"run_id\": \"r2\", \"blocks\": [{\"kind\": \"opaque\", \"provider\": \"anthropic\", \"raw\": \"{\\\"type\\\": \\\"compaction\\\", \\\"content\\\": \\\"Summary ${run.id}.\\\", \\\"signature\\\": \\\"sig-${run.id}\\\", \\\"tool_changes\\\": {\\\"later\\\": true}}\"}], \"stop\": {\"kind\": \"compacted\", \"raw\": \"compaction\"}, \"usage\": {\"input_tokens\": 0, \"output_tokens\": 0, \"compactions\": 1, \"compaction_input_tokens\": 200, \"compaction_output_tokens\": 90}, \"disposition\": \"kept\"}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-1-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo60b-${run.id}/sessions/20260102-100000-0000aa61.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: run-1
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo60b-${run.id}", "--continue", "Next"], "env": {"ZEST_HOME": "${state}/keys/apo60b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Case 1 ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": []}, "$.entries[1].body.messages[0].content[0]": {"type": "compaction", "content": "Summary ${run.id}.", "signature": "sig-${run.id}", "tool_changes": {"later": true}}}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}

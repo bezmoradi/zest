@@ -23,9 +23,10 @@ const (
 )
 
 type compactionBlock struct {
-	signed  bool
-	summary bool
-	changes []toolChange
+	signed   bool
+	summary  bool
+	recorded bool
+	changes  []toolChange
 }
 
 func readCompaction(b domain.Block) (compactionBlock, bool) {
@@ -42,8 +43,8 @@ func readCompaction(b domain.Block) (compactionBlock, bool) {
 	}
 	_, signed := obj.get("signature")
 	content, ok := obj.get("content")
-	recorded, _ := obj.get("tool_changes")
-	return compactionBlock{signed: signed, summary: ok && content.Kind() == '"', changes: readToolChanges(recorded)}, true
+	changes, recorded := obj.get("tool_changes")
+	return compactionBlock{signed: signed, summary: ok && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
 }
 
 func onDemandBlock(m domain.Message) bool {
