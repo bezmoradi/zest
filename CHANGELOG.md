@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With Anthropic, an answer goes back exactly as it came, blank text between its blocks included; before, that text was left out, which could make the API refuse the thinking after it.
 - With OpenAI, an answer that ends with reasoning after a web search and has no text goes back without that reasoning; before, the next request held reasoning with no item after it, which the API refuses.
 - Backspace, Delete and Ctrl+D with text selected remove the selection alone, and a long paste or an image takes its place; before, a chip or a joined emoji beside the selection went too, and the paste was added to the selected text.
 - A long approval always opens at its first line; before, a command, a batch or an MCP call that just fitted the window opened scrolled past its first lines, with `y` already working, and so could one read halfway before the window was made wider.

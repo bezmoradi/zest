@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -214,18 +215,22 @@ func sendable(m domain.Message) domain.Message {
 		return m
 	}
 	kept := domain.Message{Role: m.Role}
-	onlyThinking := true
-	for _, b := range m.Blocks {
-		if b.Kind == domain.BlockText && strings.TrimSpace(b.Text) == "" {
-			continue
-		}
-		kept.Blocks = append(kept.Blocks, b)
-		onlyThinking = onlyThinking && isThinking(b)
+	if !slices.ContainsFunc(m.Blocks, saysSomething) {
+		return kept
 	}
-	if onlyThinking {
-		kept.Blocks = nil
+	for _, b := range m.Blocks {
+		if b.Kind != domain.BlockText || b.Text != "" {
+			kept.Blocks = append(kept.Blocks, b)
+		}
 	}
 	return kept
+}
+
+func saysSomething(b domain.Block) bool {
+	if b.Kind == domain.BlockText {
+		return strings.TrimSpace(b.Text) != ""
+	}
+	return !isThinking(b)
 }
 
 func isThinking(b domain.Block) bool {

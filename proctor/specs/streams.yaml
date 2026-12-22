@@ -419,3 +419,75 @@ scenarios:
           equal:
             $.count: 1
             $.unmatched: 0
+
+  - id: str-30-blank-text-goes-back
+    name: "an answer goes back exactly as it came, with the thinking and the blank text between its blocks, since a change before a thinking block makes the API refuse it; only a text block with nothing in it, which the API doesn't take, is left out"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ thinking: { text: "Before ${run.id}.", signature: "sig-one-${run.id}" } }, { text: " \n\n" }, { thinking: { text: "After ${run.id}.", signature: "sig-two-${run.id}" } }, { text: "" }, { text: "First answer ${run.id}." }] } }
+            - { anthropic: { text: "Second answer ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "30"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ First answer"] }
+      - id: prompt-two
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Second answer"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[1].content": [{ type: thinking, thinking: "Before ${run.id}.", signature: "sig-one-${run.id}" }, { type: text, text: " \n\n" }, { type: thinking, thinking: "After ${run.id}.", signature: "sig-two-${run.id}" }, { type: text, text: "First answer ${run.id}." }] }
