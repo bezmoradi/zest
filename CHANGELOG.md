@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The `read` tool cuts a line that is still over 64 KiB after `read.max_line_chars` so it fits one call, and says so; before, with a limit above 16,000 or so, it said the file had ended, also at the offset it had just named. Its notes say `1 line` and `1 character` in the singular.
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.
 - After a first run's welcome screen, resizing the window keeps what the welcome screen settled, such as a key Zest couldn't check or that no spending limit is set; before, the resize printed only the session again and dropped it.
 - `Add an extension` in `/extensions` checks `command_check`'s tool names when you enter them and keeps what you typed, and its hint names only tools `command_check` can have; before, it suggested `bash,read`, refused `read` only after you had accepted the doors, and started over. `zest extension add` also refuses such a name before it asks about the doors.
