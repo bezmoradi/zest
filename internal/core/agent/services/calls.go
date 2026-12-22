@@ -469,6 +469,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 			return out, haltFor(err)
 		}
 	}
+	if _, ok := errors.AsType[*unsavedError](err); ok {
+		return out, &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+	}
 	if err != nil {
 		return out, &halt{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("running call %s: %v", a.id, err)}, rest: domain.NotRunInterrupted}
 	}

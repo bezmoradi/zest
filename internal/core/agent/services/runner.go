@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -122,6 +123,7 @@ type Runner struct {
 	sentFolders      []domain.InstructionsSent
 	instructionBytes int
 
+	journalStopped   atomic.Bool
 	mu               sync.Mutex
 	autopilot        bool
 	readOnly         bool
@@ -310,7 +312,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil {
 		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
-			end.Message += "; " + err.Error()
+			end = alsoUnsaved(end, err)
 		} else {
 			end = journalEnd(err)
 			end.NoChannelDenials = rn.noChannel

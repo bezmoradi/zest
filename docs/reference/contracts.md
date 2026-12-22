@@ -99,7 +99,7 @@ A failed journal write ends the run with `EndError`, and its message says the jo
 - before `Execute` (`tool_requested`, `approval_resolved`, `tool_started`): the call gets *not run (interrupted)* and nothing runs;
 - inside the `Launched` hook: the gate exits 125, the command never runs, and the call gets *not run (interrupted)*;
 - after `Execute`: the command has run, so its result still goes to the model in memory, and the run ends;
-- once a write fails, the journal takes no more records, so a half-written line can never sit in the middle of the file. A failure at the end record turns any end but `EndCancelled` into `EndError`.
+- once a write fails, the journal takes no more records, so a half-written line can never sit in the middle of the file. The error says so and names `zest --resume <id>`, which opens the session again from its last whole record, and `/undo` refuses until then, since the last task's records may be missing. A failure at the end record turns any end but `EndCancelled` into `EndError`.
 
 `Deps.Journal` may be nil, for a front end that keeps its conversation in memory only; nothing is recorded and nothing can be recovered then. `zest --print` and the terminal UI always give one; the UI's journal for a new session creates its file on the first record.
 

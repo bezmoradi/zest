@@ -3,6 +3,7 @@ package services
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -28,13 +29,27 @@ func newRunID() string {
 	return hex.EncodeToString(b[:])
 }
 
+func (r *Runner) unsaved(err error) error {
+	if errors.Is(err, session.ErrJournalStopped) {
+		r.journalStopped.Store(true)
+		err = fmt.Errorf("%w; quit and run zest --resume %s to go on", err, r.cfg.SessionID)
+	}
+	return &unsavedError{err: err}
+}
+
+type unsavedError struct{ err error }
+
+func (e *unsavedError) Error() string { return "recording the session journal: " + e.err.Error() }
+
+func (e *unsavedError) Unwrap() error { return e.err }
+
 func (rn *run) record(e session.Entry) error {
 	if rn.deps.Journal == nil {
 		return nil
 	}
 	e.RunID = rn.id
 	if err := rn.deps.Journal.Append(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return rn.unsaved(err)
 	}
 	return nil
 }
@@ -45,7 +60,7 @@ func (rn *run) recordSync(e session.Entry) error {
 	}
 	e.RunID = rn.id
 	if err := rn.deps.Journal.AppendSync(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return rn.unsaved(err)
 	}
 	return nil
 }
@@ -76,7 +91,15 @@ func (*toolJournal) Close() error {
 }
 
 func journalEnd(err error) domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error()}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: true}
+}
+
+func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
+	if _, ok := errors.AsType[*unsavedError](err); ok && end.Unsaved {
+		return end
+	}
+	end.Message += "; " + err.Error()
+	return end
 }
 
 func (rn *run) recordResult(callID string, out domain.Outcome) error {

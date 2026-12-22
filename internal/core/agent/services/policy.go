@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -32,7 +31,7 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		return nil
 	}
 	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return r.unsaved(err)
 	}
 	r.lastPolicy = &policy
 	return nil

@@ -110,6 +110,9 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	case r.deps.Snapshots == nil:
 		return session.Undoable{}, nil, ErrUndoOff
 	}
+	if r.journalStopped.Load() {
+		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run zest --resume %s, then /undo", r.cfg.SessionID)
+	}
 	if err := r.backgroundErr; err != nil {
 		r.backgroundErr = nil
 		return session.Undoable{}, nil, err
@@ -409,8 +412,7 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 	}
 	failed := func(err error) domain.RunEnd {
 		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
-			end.Message += "; " + err.Error()
-			return end
+			return alsoUnsaved(end, err)
 		}
 		return journalEnd(err)
 	}

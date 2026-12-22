@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When a session's file can't be written, as on a full disk, the error gives its reason once and the command that opens the session again, `zest --resume <id>`, and `/undo` says that the last task may have changed files; before, the reason came two or three times with no way on, and `/undo` said that no task had changed files. When the file is deleted while the session is open, one warning says that the session can't be opened again.
 - An API key Zest knows is hidden in what you send too, such as a message you paste it into, an instruction file, or the change `/review` reads: the screen, the prompt history, the session, its export and the model get `[Zest's API key, hidden]`, and Zest says it hid it ([keys.md](docs/reference/keys.md)); before, only tool results were checked.
 - A session opens again after an [explore](docs/reference/explore.md) helper or a `/review` reviewer made a call that Zest rejected or never ran, such as a read of a missing file, or used a call ID twice; before, `--continue`, `--resume` and `/resume` refused it as damaged. Sessions already saved this way open too.
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.

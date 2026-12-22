@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -39,7 +38,7 @@ func (r *Runner) recordPendingModel(runID string) error {
 func (r *Runner) recordModel(model, runID string) error {
 	if r.deps.Journal != nil {
 		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordModelChanged, RunID: runID, Model: model}); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
+			return r.unsaved(err)
 		}
 	}
 	r.recordedModel = model

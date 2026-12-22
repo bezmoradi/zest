@@ -50,7 +50,7 @@ func (r *Runner) recordPendingBuilder() error {
 	}
 	if r.deps.Journal != nil {
 		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
+			return r.unsaved(err)
 		}
 	}
 	r.recordedBuilder = r.builderOn
