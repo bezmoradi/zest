@@ -372,8 +372,6 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			return m.keepStrayKey(k)
 		case printable(k):
 			return m.takeText(k.Text)
-		case stroke == "enter" && m.input.Value() != "" && time.Since(m.lastTyped) < keyGuard:
-			return m.sendText(false)
 		}
 		return nil
 	}
@@ -594,6 +592,7 @@ func (m *model) closeApproval() {
 		return
 	}
 	held := m.approval.held
+	m.leftTyping = m.approval.texting
 	m.approval = nil
 	if m.quitting {
 		return

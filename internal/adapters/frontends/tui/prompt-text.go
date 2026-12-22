@@ -8,17 +8,33 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const letterPause = 250 * time.Millisecond
+const (
+	letterPause = 250 * time.Millisecond
+	freshDraft  = 10 * time.Second
+)
 
 type letterMsg struct{ gen int }
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	flushed := m.flushTyped()
 	p.quiet = time.Now()
+	p.draft = strings.TrimSpace(m.input.Value()) != ""
+	p.texting = p.draft && (m.leftTyping || time.Since(m.lastTyped) < freshDraft)
+	m.leftTyping = false
 	m.approval = p
 	m.markApprovalSeen()
-	m.input.Blur()
+	if p.texting {
+		m.input.Focus()
+	} else {
+		m.input.Blur()
+	}
 	return flushed
+}
+
+func (m *model) noteEdit(before string) {
+	if m.input.Value() != before {
+		m.lastTyped = time.Now()
+	}
 }
 
 func printable(k tea.KeyPressMsg) bool {
@@ -113,6 +129,7 @@ func (m *model) keepStrayKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) backToAnswers() {
 	m.approval.texting = false
+	m.approval.draft = false
 	m.approval.quiet = time.Now()
 	m.input.Blur()
 	m.markApprovalSeen()
@@ -167,7 +184,7 @@ func (m *model) textRows(inner int) []string {
 	a := m.approval
 	th := m.th
 	var rows []string
-	if a.texting {
+	if a.texting || a.draft {
 		value := m.input.Value()
 		last := m.prose(value[strings.LastIndex(value, "\n")+1:])
 		const lead = "your text: "

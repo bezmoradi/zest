@@ -628,7 +628,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: uis-06-crash-carry-on-autopilot
-    name: keys typed before the recovery prompt can't answer it; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
+    name: a key typed before the recovery prompt can't answer it and stands there as a draft, which Esc puts away; carrying on leaves the command to finish once with outcome unknown, and repeating it asks even under --autopilot, so it never runs twice
     steps:
       - id: answer
         do: anthropic.respond
@@ -664,6 +664,12 @@ scenarios:
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: [may still be running, process group, "m15cc-${run.id}"] }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: carry-on
         do: zest.stdin
         on: zest

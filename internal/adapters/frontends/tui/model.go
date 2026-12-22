@@ -90,6 +90,7 @@ type pendingApproval struct {
 	pasteTail bool
 	held      *tea.KeyPressMsg
 	texting   bool
+	draft     bool
 	sent      bool
 	scroll    int
 	seenAll   bool
@@ -128,6 +129,7 @@ type model struct {
 	cfg           Config
 	pasted        time.Time
 	lastTyped     time.Time
+	leftTyping    bool
 	letterGen     int
 	typed         []byte
 	shownView     *tea.View
@@ -401,11 +403,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case tea.KeyPressMsg:
+		defer m.noteEdit(m.input.Value())
 		return m.onKey(msg)
 	case tea.PasteMsg:
 		if m.quitting {
 			return nil
 		}
+		defer m.noteEdit(m.input.Value())
 		if a := m.approval; a != nil && !a.texting {
 			a.quiet = time.Now()
 			a.pasteTail = a.held == nil
@@ -426,6 +430,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return m.takePaste(msg)
 	case clipboardMsg:
+		defer m.noteEdit(m.input.Value())
 		m.onClipboard(msg)
 		return nil
 	case eventMsg:
@@ -696,6 +701,7 @@ func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
 	m.closeApproval()
+	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {
 		m.lastStarted = m.run.started
