@@ -17,6 +17,7 @@ import (
 
 const (
 	mayRead  uint32 = 4
+	mayWrite uint32 = 2
 	mayEnter uint32 = 1
 )
 

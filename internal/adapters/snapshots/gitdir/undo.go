@@ -422,9 +422,13 @@ func (w *undoWork) compareFolders(p *project) error {
 			}
 			continue
 		}
+		shut, err := w.closedForWriting(p, name)
+		if err != nil {
+			return err
+		}
 		if back, err := w.reappeared(p, name); err != nil {
 			return err
-		} else if back {
+		} else if back || shut {
 			w.since[w.key(name)] = true
 		}
 	}
@@ -447,6 +451,24 @@ func (w *undoWork) compareFolders(p *project) error {
 		}
 	}
 	return nil
+}
+
+func (w *undoWork) closedForWriting(p *project, name string) (bool, error) {
+	holder, mode := "", fs.FileMode(0)
+	for folder := range foldersAbove(name) {
+		state, err := p.look(folder)
+		if err != nil {
+			return false, err
+		}
+		if state.kind != folderReal {
+			break
+		}
+		holder, mode = folder, state.mode
+	}
+	if _, listed := w.paths[holder]; listed || holder == "" || w.asTheTaskLeftIt(holder, mode) {
+		return false, nil
+	}
+	return !allows(p.dir, holder, mayWrite|mayEnter), nil
 }
 
 func (w *undoWork) reappeared(p *project, name string) (bool, error) {

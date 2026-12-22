@@ -1065,6 +1065,117 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: kp-10-folder-you-made-read-only
+    name: "files in a folder you made read-only since the task are under Leave alone in the plan and in the result, and the folder stays read-only"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/kp10-${run.id}/d/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/kp10-${run.id}/d/b", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/kp10-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > d/a; rm d/b; echo n > d/n; echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for kp10-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "kp10-${run.id}", "100", "60", "kp10-${run.id}", "kp10-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: before
+        do: zest.run
+        with: { command: tree-text, args: ["kp10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d/a = a \n./d/b = b \n./k = k \nlisted\n" } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp10-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for kp10-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: after
+        do: zest.run
+        with: { command: tree-text, args: ["kp10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d/a = z \n./d/n = n \n./k = z \nlisted\n" } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/kp10-${run.id}/d", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp10-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Leave alone  +d/a, d/b, d/n\n.*' } }
+      - id: type-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp10-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k\n", "left alone: d/a, d/b, d/n\n"] } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-text, args: ["kp10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d/a = z \n./d/n = n \n./k = k \nlisted\n" } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/kp10-${run.id}/d", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/kp10-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: kept
+        do: zest.run
+        with: { command: tree-text, args: ["../zest-home/keys/kp10-${run.id}/snapshots/${sid}/kept"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./1/k = z \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
   - id: kp-11-links-and-pipes
     name: "/undo keeps a link as a link and never what it leads to, keeps no pipe, and gives the task's files back"
     steps:
