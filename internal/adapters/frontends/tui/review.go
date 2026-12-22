@@ -18,7 +18,6 @@ const (
 	noReviewHere   = "/review isn't available here"
 	reviewKeys     = "Tab to stop one" + separator + "Ctrl+C to stop all"
 	reviewTitle    = "/review of "
-	reviewNoBase   = "no base"
 	reviewDoneFmt  = "✓ %d done"
 	reviewPickKeys = "Up/Down to pick" + separator + "s to stop" + separator + "Tab or Esc to go back"
 	hintMergeStop  = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
@@ -59,7 +58,11 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
 		return tea.Batch(cmd, m.afterRun(false))
 	case p != nil && p.Outcome == agentdomain.ReviewFinished:
-		m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+		if p.Partial {
+			m.commitNotice(m.sanitize(p.Summary))
+		} else {
+			m.commitDone([]span{{m.sanitize(p.Summary), m.th.plain}})
+		}
 		m.commitAssistant(m.prose(p.Report), "", 0)
 	case p != nil && (p.Outcome == agentdomain.ReviewStopped || p.Outcome == agentdomain.ReviewAtLimit):
 		m.commitNotice(m.sanitize(p.Summary))
@@ -133,10 +136,13 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 func (m *model) reviewLines(frame string) []string {
 	th := m.th
 	p := m.review
-	what, base := "the change", reviewNoBase
+	what, base := "the change", ""
 	started := m.run.started
 	if p != nil {
-		what, base = m.sanitize(p.What), m.sanitize(p.Base)
+		what = m.sanitize(p.What)
+		if p.Base != "" {
+			base = "(base " + m.sanitize(p.Base) + ") "
+		}
 		if !p.Started.IsZero() {
 			started = p.Started
 		}
@@ -147,7 +153,7 @@ func (m *model) reviewLines(frame string) []string {
 	header := fit(spans(
 		span{frame + " ", th.accent},
 		span{reviewTitle + what + " ", th.plain},
-		span{"(base " + base + ") ", th.muted},
+		span{base, th.muted},
 		span{elapsedSince(started), th.muted},
 		span{separator, th.rule},
 		span{reviewKeys, th.muted},

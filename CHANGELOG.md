@@ -4,6 +4,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When `/review` refuses a repository with a git filter, it no longer says to remove the filter, which for git-crypt would store the protected files as plain text.
+- When a `/review` reviewer fails, the last line names it and has no check mark, such as `! review finished: 5 of 6 reviewers, security failed, no findings in 40s, $0.52`; before, it read `✓ review finished: 6 reviewers, no findings`. A report with no findings no longer tells you to ask for fixes by number, and after a failed merge the findings of all reviewers have one run of numbers ([review.md](docs/reference/review.md)).
+- `/review` says at its start how many reviewers run and which, that their commands still ask when autopilot is on, and, when what you typed after it is only a number, a link or a commit range, that it opens none of those and what it reviews instead. The report names an unfinished merge and marks a finding whose file or line doesn't exist.
+- In a narrow window an approval's question wraps onto more rows instead of being cut, so `The adversarial reviewer asks: Run this command?` can be read at 40 columns.
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.
 - After a first run's welcome screen, resizing the window keeps what the welcome screen settled, such as a key Zest couldn't check or that no spending limit is set; before, the resize printed only the session again and dropped it.
 - `Add an extension` in `/extensions` checks `command_check`'s tool names when you enter them and keeps what you typed, and its hint names only tools `command_check` can have; before, it suggested `bash,read`, refused `read` only after you had accepted the doors, and started over. `zest extension add` also refuses such a name before it asks about the doors.

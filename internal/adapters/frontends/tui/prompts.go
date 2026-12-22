@@ -63,6 +63,10 @@ func (m *model) promptTitle() string {
 	return title
 }
 
+func (m *model) titleRows() []string {
+	return wrapLines(m.promptTitle(), m.width-2)
+}
+
 func (m *model) actionTitle() string {
 	a := m.approval
 	switch {
@@ -374,7 +378,7 @@ func barred(bar string, rows []string) []string {
 func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
 	total = len(m.approvalBody())
 	room := m.approvalRoom()
-	visible = room - 1 - len(keyRows(m.promptKeys(), m.th.rule, m.width-2)) - len(m.promptExtras("", m.width-2))
+	visible = room - len(m.titleRows()) - len(keyRows(m.promptKeys(), m.th.rule, m.width-2)) - len(m.promptExtras("", m.width-2))
 	if visible < total {
 		visible--
 	}
@@ -429,7 +433,6 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
-	title := bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
@@ -444,12 +447,15 @@ func (m *model) approvalLines(room int) []string {
 			rows = append(rows, bar+th.warning.Render(row))
 		}
 		if room > len(rows) {
-			return append([]string{title}, rows...)
+			return append([]string{bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))}, rows...)
 		}
 		return rows[:max(room, 1)]
 	}
 	body := m.approvalBody()
-	lines := []string{title}
+	var lines []string
+	for _, row := range m.titleRows() {
+		lines = append(lines, bar+th.warning.Bold(true).Render(row))
+	}
 	for _, l := range body[a.scroll : a.scroll+visible] {
 		if a.repaint {
 			lines = append(lines, bar)
