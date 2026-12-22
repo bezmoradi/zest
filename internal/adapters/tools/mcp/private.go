@@ -150,7 +150,17 @@ func (p *private) add(kind valueKind, texts ...string) {
 }
 
 func (p *private) credentials() []sentValue {
-	return slices.DeleteFunc(p.all(), func(v sentValue) bool { return v.kind != credential })
+	return credentialsIn(p.all())
+}
+
+func credentialsIn(values []sentValue) []sentValue {
+	var found []sentValue
+	for _, v := range values {
+		if v.kind == credential {
+			found = append(found, v)
+		}
+	}
+	return found
 }
 
 func (p *private) all() []sentValue {

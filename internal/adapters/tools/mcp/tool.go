@@ -111,7 +111,8 @@ func toolSchema(schema any, private *private) (jsontext.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	return reword(data, func(_ int, text string) string { return private.hideCredentials(text) })
+	values := private.credentials()
+	return reword(data, func(_ int, text string) string { return private.hide(text, values) })
 }
 
 func identify(t *sdk.Tool) (string, error) {

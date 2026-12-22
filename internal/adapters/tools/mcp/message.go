@@ -52,10 +52,12 @@ func reword(data []byte, by func(depth int, text string) string) (jsontext.Value
 const envelopeDepth = 1
 
 func (p *private) hideInMessage(data []byte) (jsontext.Value, error) {
+	all := p.all()
+	credentials := credentialsIn(all)
 	return reword(data, func(depth int, text string) string {
 		if depth <= envelopeDepth {
-			return p.hideCredentials(text)
+			return p.hide(text, credentials)
 		}
-		return p.hideAll(text)
+		return p.hide(text, all)
 	})
 }
