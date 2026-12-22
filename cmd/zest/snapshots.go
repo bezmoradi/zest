@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,13 +11,22 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
 )
 
-func newSnapshots(cfg configs.Config) sessionports.SnapshotStore {
+func logLeftFiles(ctx context.Context, logger contracts.Logger) func(string, error) {
+	return func(sessionID string, err error) {
+		logger.Warn(context.WithoutCancel(ctx), "a stopped snapshot left files behind", "session", sessionID, "error", err.Error())
+	}
+}
+
+func takesNone(string, error) {}
+
+func newSnapshots(cfg configs.Config, left func(sessionID string, err error)) sessionports.SnapshotStore {
 	own := zestFolders(cfg.Paths)
-	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), own, snapshotGit), sessionservices.RootGuards{
+	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), own, snapshotGit, left), sessionservices.RootGuards{
 		HoldsHome: rootHoldsHome,
 		InsideOwn: func(root string) bool { return rootInsideAny(root, own) },
 	})

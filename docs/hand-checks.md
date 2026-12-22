@@ -898,13 +898,6 @@ Proctor's `--print` runs have no terminal, so they reach only "nobody can answer
 - Steps: install `door-tool-files` (a tool holding `files.write:{project}`) and a filter on `bash` holding `files.write:{project}`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, autopilot off, have the filter write `.github/workflows/ci.yml` and the tool read the project's `.env`, answering `n`, then `y`.
 - Expected: the write shows *Change this file?* with the path, its location and `change: write` (or `create`), the line `asked by the extension <name> (a filter on bash)` and `asks: a protected path`; the open shows *Read this file?* naming the extension and `.env`; both offer only `y` and `n`; `n` fails the operation with "permission denied" and a refused record, `y` lets it through; the waiting time isn't counted against the extension's `timeout_seconds`.
 
-### HC-287: A stopped first snapshot leaves no half-made folder
-
-Whether a `--print` run ends before the session's first snapshot finishes depends on the machine's speed, so no spec can pin it.
-
-- Steps: in a fresh `ZEST_HOME`, in a project of about 250,000 small files, run `zest -p "Say hi"` against the simulator or a model that answers at once, then list `snapshots/` in the state folder.
-- Expected: the session either has no snapshot folder or one with an `index`; there is never a folder without an `index`, and no `objects/pack/tmp_*` file.
-
 ### HC-288: A search stopped by Ctrl+C says cancelled once
 
 A search that runs long enough to stop needs a project of hundreds of thousands of files, too costly to build in every Proctor run.

@@ -47,3 +47,107 @@ scenarios:
           equal: { $.type: file }
           contains: { $.text: "GIT_DIR=" }
           excludes: { $.text: ["ANTHROPIC_API_KEY", "proctor-dummy-key-not-a-secret"] }
+
+  - id: sgit-02-stopped-first-snapshot-gone
+    name: "a run that ends while git is still taking the session's first snapshot leaves no snapshot folder and logs no failure"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/sg02-${run.id}/git", "#!/bin/sh\ncase \" $* \" in *\" ls-files \"*) echo reached >> sg02-${run.id}-git.txt; exec sleep 30;; esac\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/sg02-${run.id}/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 3s, anthropic: { text: "Quick sg02." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [home-first, "sg02-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: git-was-running
+        do: files.read
+        with: { root: project, path: "sg02-${run.id}-git.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "reached" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: no-folder
+        do: files.read
+        with: { root: state, path: "sg02-${run.id}/snapshots/${sid}" }
+        expect: { equal: { $.exists: false } }
+      - id: log
+        do: files.read
+        with: { root: state, path: "sg02-${run.id}/logs/zest.log" }
+        expect: { contains: { $.text: "session=${sid}" }, excludes: { $.text: "left files behind" } }
+
+
+  - id: sgit-03-failed-cleanup-is-logged
+    name: "when the files of a stopped first snapshot can't be deleted, zest.log says so with the session and the reason, since the run it belongs to has already ended"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: wrapper
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/sg03-${run.id}/git", "#!/bin/sh\ncase \" $* \" in *\" ls-files \"*) mkdir \"$GIT_DIR/stuck\"; : > \"$GIT_DIR/stuck/f\"; chmod 500 \"$GIT_DIR/stuck\"; echo reached >> sg03-${run.id}-git.txt; exec sleep 30;; esac\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: executable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/sg03-${run.id}/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 3s, anthropic: { text: "Quick sg03." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: path-jsonl, args: [home-first, "sg03-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: git-was-running
+        do: files.read
+        with: { root: project, path: "sg03-${run.id}-git.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "reached" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: unstick
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/sg03-${run.id}/snapshots/${sid}/stuck", "700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unstuck
+        do: files.read
+        with: { root: state, path: "sg03-${run.id}/snapshots/${sid}/stuck" }
+        expect: { equal: { $.exists: true, $.mode: "0700" } }
+      - id: log
+        do: files.read
+        with: { root: state, path: "sg03-${run.id}/logs/zest.log" }
+        expect:
+          matches: { $.text: '(?s).* level=WARN msg="a stopped snapshot left files behind" session=${sid} error="[^\n]*deleting what it had copied failed: [^\n]*/snapshots/${sid}/stuck[^\n]*permission denied"\n.*' }

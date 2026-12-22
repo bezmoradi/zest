@@ -418,7 +418,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Changes:            newReviewChanges(cfg),
 		Reviews:            h.store,
 		Notes:              h.store,
-		Snapshots:          newSnapshots(cfg),
+		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, h.logger)),
 		ReviewPrompts:      prompts,
 		MergeTool:          mergedfindings.Tool{},
 		TypedText:          typedText,

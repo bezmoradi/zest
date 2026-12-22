@@ -31,14 +31,15 @@ type Store struct {
 	env     []string
 	own     []string
 	findGit func(root string) (string, error)
+	left    func(sessionID string, err error)
 }
 
-func NewStore(dir string, env, own []string, findGit func(root string) (string, error)) *Store {
-	return &Store{dir: dir, env: env, own: own, findGit: findGit}
+func NewStore(dir string, env, own []string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
+	return &Store{dir: dir, env: env, own: own, findGit: findGit, left: left}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{store: s.dir, env: s.env, own: s.own, id: sessionID, root: root, findGit: s.findGit}
+	return &Repo{store: s.dir, env: s.env, own: s.own, id: sessionID, root: root, findGit: s.findGit, left: s.left}
 }
 
 func (s *Store) Remove(sessionID string) error {
@@ -82,6 +83,7 @@ type Repo struct {
 	id      string
 	root    string
 	findGit func(root string) (string, error)
+	left    func(sessionID string, err error)
 
 	mu        sync.Mutex
 	off       error
@@ -200,6 +202,9 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	defer cancel()
 	id, idx, err := r.take(limited, g)
 	if err != nil {
+		if left, ok := errors.AsType[*leftError](err); ok {
+			r.left(r.id, left)
+		}
 		return "", r.stopOnTimeout(ctx, limited, g, err)
 	}
 	if err := r.checkIndexed(idx); err != nil {
@@ -228,7 +233,9 @@ func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
 	}
 	r.stored, r.seen, r.seenModes = nil, nil, nil
 	if rmErr := os.RemoveAll(g.gitDir); rmErr != nil {
-		return fmt.Errorf("the session's first snapshot was stopped before it finished, and deleting what it had copied failed: %w", rmErr)
+		rmErr = fmt.Errorf("the session's first snapshot was stopped before it finished, and deleting what it had copied failed: %w", rmErr)
+		r.left(r.id, rmErr)
+		return rmErr
 	}
 	return err
 }
@@ -295,11 +302,8 @@ func (r *Repo) take(ctx context.Context, g *git) (id string, idx snapshotIndex, 
 		if err == nil || ctx.Err() == nil {
 			return
 		}
-		if rmErr := os.Remove(filepath.Join(g.gitDir, "index.lock")); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			err = errors.Join(err, fmt.Errorf("removing the lock git left when it was stopped: %w", rmErr))
-		}
-		if rmErr := removePartialPacks(g.gitDir); rmErr != nil {
-			err = errors.Join(err, rmErr)
+		if leftErr := errors.Join(removeLock(g.gitDir), removePartialPacks(g.gitDir)); leftErr != nil {
+			err = errors.Join(err, &leftError{leftErr})
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
@@ -668,6 +672,19 @@ func folders(ctx context.Context, g *git, tree string) (map[string]bool, error) 
 		}
 	}
 	return names, nil
+}
+
+type leftError struct{ err error }
+
+func (e *leftError) Error() string { return e.err.Error() }
+
+func (e *leftError) Unwrap() error { return e.err }
+
+func removeLock(gitDir string) error {
+	if err := os.Remove(filepath.Join(gitDir, "index.lock")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing the lock git left when it was stopped: %w", err)
+	}
+	return nil
 }
 
 func removePartialPacks(gitDir string) error {

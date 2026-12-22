@@ -307,7 +307,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ReviewPrompts:      prompts,
 		MergeTool:          mergedfindings.Tool{},
 		Notes:              store,
-		Snapshots:          newSnapshots(cfg),
+		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		TypedText:          typedText,
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),

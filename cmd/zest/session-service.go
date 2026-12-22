@@ -25,7 +25,7 @@ func newSessionLifecycle(ctx context.Context, store sessionports.JournalStore, i
 			return isolateInspector(iso, cfg, root, local.NewInspector())
 		},
 		Files:         newFileEditor(),
-		Snapshots:     newSnapshots(cfg),
+		Snapshots:     newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		RetentionDays: cfg.RetentionDays,
 		Dropped: func(id string) {
 			logger.Info(ctx, "session dropped, since it got no prompt or review", "session", id)
