@@ -119,13 +119,11 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	if len(files) == 0 {
 		title, last = "", undoApart+". "+undoFinal
 	}
-	if plan.BesideRunning {
-		running := m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning)
-		if title == "" {
-			apart = append(apart, running)
-		} else {
-			files = append(files, running)
-		}
+	beside := m.besideRows(plan)
+	if title == "" {
+		apart = append(apart, beside...)
+	} else {
+		files = append(files, beside...)
 	}
 	closing := undoAskClean
 	switch {
@@ -146,6 +144,17 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		closing += " " + undoCommits
 	}
 	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing + " " + undoCovers, last: last})
+}
+
+func (m *model) besideRows(plan session.UndoPlan) []reportRow {
+	var rows []reportRow
+	if len(plan.OtherSessions) > 0 {
+		rows = append(rows, m.undoRow("Other session", strings.Join(plan.OtherSessions, ", ")+" worked in this folder meanwhile; what it changed is listed and goes back too", m.th.warning))
+	}
+	if plan.BesideRunning {
+		rows = append(rows, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
+	}
+	return rows
 }
 
 func (m *model) undoRows(paths session.UndoPaths) []reportRow {

@@ -154,7 +154,16 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
+	nested := map[string]bool{}
 	for name, c := range changed {
+		inside, err := w.inRepository(p, name)
+		if err != nil {
+			return nil, err
+		}
+		if inside {
+			nested[g.key(name)] = true
+			continue
+		}
 		w.paths[name] = domain.PathChange{WasAbsent: c.oldMode == absent, NowAbsent: c.newMode == absent}
 		w.listed[g.key(name)] = true
 		w.made[g.key(name)] = w.made[g.key(name)] || c.oldMode == absent
@@ -172,13 +181,37 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 		since[name] = w.since[g.key(name)]
 	}
 	w.plan = domain.PlanUndo(target, w.paths, since)
-	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
+	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths, nested); err != nil {
 		return nil, err
 	}
 	w.plan.RepositoryErr = repositoryErr
 	w.plan.CommitsUnknown = repositoryErr != nil || target.Repository == domain.RepositoryUnknown
 	w.plan.RepositoryMoved = !w.plan.CommitsUnknown && repository != target.Repository
 	return w, nil
+}
+
+func (w *undoWork) inRepository(p *project, name string) (bool, error) {
+	if w.after.modes.inNested(name) || w.now.modes.inNested(name) {
+		return true, nil
+	}
+	for folder := range foldersAbove(name) {
+		if folder == rootFolder {
+			continue
+		}
+		if state, err := p.look(folder); err != nil {
+			return false, err
+		} else if state.kind != folderReal {
+			return false, nil
+		}
+		state, err := p.look(folder + gitFolder)
+		if err != nil {
+			return false, err
+		}
+		if state.kind == folderReal || state.kind == folderReplaced {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (w *undoWork) compareFolders(p *project) error {
@@ -209,6 +242,11 @@ func (w *undoWork) compareFolders(p *project) error {
 	}
 	for name := range w.before.folders {
 		if w.after.has(name) {
+			continue
+		}
+		if inside, err := w.inRepository(p, name); err != nil {
+			return err
+		} else if inside {
 			continue
 		}
 		state, err := p.folder(name)

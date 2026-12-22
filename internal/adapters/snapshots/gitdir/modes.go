@@ -28,6 +28,7 @@ const (
 	keptModeBits                = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
 	modesSeparator              = "+"
 	unseenMark                  = '!'
+	nestedMark                  = '@'
 	unixSetuid                  = 0o4000
 	unixSetgid                  = 0o2000
 	unixSticky                  = 0o1000
@@ -39,6 +40,7 @@ var errModesFormat = errors.New("a snapshot's list of modes has a format Zest ca
 type pathMode struct {
 	mode   fs.FileMode
 	unseen bool
+	nested bool
 }
 
 type pathModes map[string]pathMode
@@ -56,6 +58,15 @@ func (m pathModes) hid(name string) bool {
 	}
 	for folder := range foldersAbove(name) {
 		if m[folder].unseen {
+			return true
+		}
+	}
+	return false
+}
+
+func (m pathModes) inNested(name string) bool {
+	for folder := range foldersAbove(name) {
+		if m[folder].nested {
 			return true
 		}
 	}
@@ -177,6 +188,9 @@ func (r *Repo) readModes(ctx context.Context, indexPath string, entries []indexE
 	if err := r.readUnseenModes(reading, unseen); err != nil {
 		return modeReading{}, err
 	}
+	if err := r.readNestedModes(reading); err != nil {
+		return modeReading{}, err
+	}
 	r.seen, r.seenModes, r.seenAt, r.lastModes = reading.entries, found, written, reading.modes
 	return reading, nil
 }
@@ -221,6 +235,20 @@ func (r *Repo) readUnseenModes(reading modeReading, unseen []string) error {
 			return err
 		}
 		reading.modes[name] = pathMode{mode: info.Mode() & keptModeBits, unseen: true}
+	}
+	return nil
+}
+
+func (r *Repo) readNestedModes(reading modeReading) error {
+	for _, name := range r.leftOut {
+		info, err := lstatIn(r.root, name)
+		if errors.Is(err, fs.ErrPermission) || err == nil && info == nil {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		reading.modes[name] = pathMode{mode: info.Mode() & keptModeBits, unseen: true, nested: true}
 	}
 	return nil
 }
@@ -277,7 +305,10 @@ func inParallel(ctx context.Context, count int, work func(k int) error) error {
 func encodeModes(modes pathModes) []byte {
 	var body []byte
 	for _, name := range slices.Sorted(maps.Keys(modes)) {
-		if modes[name].unseen {
+		switch {
+		case modes[name].nested:
+			body = append(body, nestedMark)
+		case modes[name].unseen:
 			body = append(body, unseenMark)
 		}
 		body = strconv.AppendUint(body, uint64(unixMode(modes[name].mode)), 8)
@@ -298,12 +329,13 @@ func decodeModes(body []byte) (pathModes, error) {
 		if !found || len(name) == 0 {
 			return nil, errModesFormat
 		}
+		octal, nested := bytes.CutPrefix(octal, []byte{nestedMark})
 		octal, unseen := bytes.CutPrefix(octal, []byte{unseenMark})
 		bits, err := strconv.ParseUint(string(octal), 8, 32)
 		if err != nil || bits&^0o7777 != 0 {
 			return nil, errModesFormat
 		}
-		modes[string(name)] = pathMode{mode: goMode(uint32(bits)), unseen: unseen}
+		modes[string(name)] = pathMode{mode: goMode(uint32(bits)), unseen: unseen || nested, nested: nested}
 	}
 	return modes, nil
 }

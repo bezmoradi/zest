@@ -181,6 +181,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Notes:              s.deps.Notes,
 		Watch:              sess.workspace.Watch,
 		Snapshots:          s.snapshots(sess.Header),
+		OtherSessions:      func(from, to time.Time) ([]string, error) { return s.deps.Sessions.RanDuring(sess.Header, from, to) },
 		BuilderTools:       sess.workspace.BuilderTools,
 		BuilderNotes:       sess.workspace.BuilderNotes,
 		Filters:            s.deps.Filters,

@@ -81,7 +81,11 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 		if plan.RepositoryErr != nil && r.deps.Tracer != nil {
 			r.deps.Tracer.Trace("snapshot", repositoryUnread(started, plan.RepositoryErr)...)
 		}
-		if err != nil || !plan.Empty() {
+		if err != nil {
+			return plan, running, err
+		}
+		if !plan.Empty() {
+			plan.OtherSessions, err = r.deps.OtherSessions(target.At, target.Ended)
 			return plan, running, err
 		}
 		r.markUnchanged(target.ID)
@@ -553,7 +557,7 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 	if t.before != "" || t.ran {
 		edited := rn.takeEdited()
 		rn.mu.Lock()
-		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure, Edited: edited, Repository: t.repository})
+		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Ended: time.Now(), Before: t.before, After: after, Failure: failure, Edited: edited, Repository: t.repository})
 		rn.mu.Unlock()
 	}
 	for _, notice := range []string{notice, rn.refusedNotice(), rn.noteCheckFiles()} {
@@ -640,7 +644,7 @@ func (rn *run) backgroundEnded(callID string) func() {
 		r.forgetBackground(taskID, callID)
 		for i := range r.undoable {
 			if r.undoable[i].ID == taskID {
-				r.undoable[i].After = after
+				r.undoable[i].After, r.undoable[i].Ended = after, time.Now()
 			}
 		}
 		switch {

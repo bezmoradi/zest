@@ -15,6 +15,7 @@ type Undoable struct {
 	ID         string
 	Prompt     string
 	At         time.Time
+	Ended      time.Time
 	Before     string
 	After      string
 	Waiting    int
@@ -87,6 +88,8 @@ type UndoPlan struct {
 	RepositoryMoved bool
 	RepositoryErr   error
 	CommitsUnknown  bool
+
+	OtherSessions []string
 
 	Running       string
 	BesideRunning bool
@@ -304,6 +307,24 @@ type CantUndoError struct {
 
 func (e *CantUndoError) Error() string {
 	return fmt.Sprintf("the last task that changed files, %s, can't be undone: %s", e.Target.Named(), e.Reason)
+}
+
+func RanTaskDuring(entries []Entry, from, to time.Time) bool {
+	open := map[string]bool{}
+	for _, e := range entries {
+		switch e.Type {
+		case RecordSnapshotBefore:
+			if !e.Time.After(to) {
+				open[e.RunID] = true
+			}
+		case RecordSnapshotAfter:
+			if open[e.RunID] && !e.Time.Before(from) {
+				return true
+			}
+			delete(open, e.RunID)
+		}
+	}
+	return len(open) > 0
 }
 
 type CallTask struct {

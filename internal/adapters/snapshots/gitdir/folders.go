@@ -20,6 +20,7 @@ import (
 const (
 	rootFolder                = "./"
 	treeLine                  = "040000 "
+	gitFolder                 = ".git"
 	ownerSearch   fs.FileMode = 0o100
 	ownerAll      fs.FileMode = 0o700
 	privateFolder fs.FileMode = 0o700

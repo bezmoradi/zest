@@ -49,6 +49,7 @@ type Deps struct {
 	Notes              ports.SessionNotes
 	Watch              ports.ShellWatch
 	Snapshots          sessionports.Snapshots
+	OtherSessions      func(from, to time.Time) ([]string, error)
 	Instructions       ports.ProjectInstructions
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes

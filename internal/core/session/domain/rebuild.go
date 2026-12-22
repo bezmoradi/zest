@@ -472,7 +472,7 @@ func (u *taskLog) apply(e Entry) {
 		u.open[e.RunID] = true
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
-			t.After, t.Failure = e.Snapshot, e.Text
+			t.After, t.Failure, t.Ended = e.Snapshot, e.Text, e.Time
 			delete(u.open, e.RunID)
 		}
 	case RecordHookStarted:
@@ -486,7 +486,7 @@ func (u *taskLog) apply(e Entry) {
 		delete(u.background, e.CallID)
 		t.Waiting--
 		if !u.open[runID] {
-			t.After = e.Snapshot
+			t.After, t.Ended = e.Snapshot, e.Time
 		}
 	case RecordUndo:
 		if e.Undo.Finished() {

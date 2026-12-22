@@ -29,14 +29,16 @@ type Store struct {
 	own     []string
 	findGit func(root string) (string, error)
 	left    func(sessionID string, err error)
+
+	movedGit string
 }
 
-func NewStore(dir string, env, own []string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
-	return &Store{dir: dir, env: env, own: own, findGit: findGit, left: left}
+func NewStore(dir string, env, own []string, movedGit string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
+	return &Store{dir: dir, env: env, own: own, movedGit: movedGit, findGit: findGit, left: left}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{store: s.dir, env: s.env, own: s.own, id: sessionID, root: root, findGit: s.findGit, left: s.left}
+	return &Repo{store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, left: s.left}
 }
 
 func (s *Store) Remove(sessionID string) error {
@@ -82,6 +84,8 @@ type Repo struct {
 	findGit func(root string) (string, error)
 	left    func(sessionID string, err error)
 
+	movedGit string
+
 	mu        sync.Mutex
 	off       error
 	stored    map[string]bool
@@ -93,6 +97,7 @@ type Repo struct {
 	refused   []string
 	spelled   map[string]spelling
 	nested    []string
+	leftOut   []string
 	indexRead bool
 	caseRule  caseRule
 

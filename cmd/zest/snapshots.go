@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/snapshots/gitdir"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -26,7 +27,7 @@ func takesNone(string, error) {}
 
 func newSnapshots(cfg configs.Config, left func(sessionID string, err error)) sessionports.SnapshotStore {
 	own := zestFolders(cfg.Paths)
-	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), own, snapshotGit, left), sessionservices.RootGuards{
+	return sessionservices.GuardRoot(gitdir.NewStore(cfg.Paths.Snapshots(), commandEnv(cfg), own, container.QuarantinePrefix, snapshotGit, left), sessionservices.RootGuards{
 		HoldsHome: rootHoldsHome,
 		InsideOwn: func(root string) bool { return rootInsideAny(root, own) },
 	})

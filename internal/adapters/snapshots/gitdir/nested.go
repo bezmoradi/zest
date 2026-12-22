@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"slices"
+	"strings"
 )
 
 func (r *Repo) dropNested(ctx context.Context, g *git, index string) error {
@@ -28,15 +30,41 @@ func (r *Repo) withoutNested(index string) (snapshotIndex, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return snapshotIndex{}, err
 	}
+	holders := quarantineHolders(idx.entries, r.movedGit)
 	files := make([]indexEntry, 0, len(idx.entries))
-	r.nested = nil
+	r.nested, r.leftOut = nil, holders
 	for _, e := range idx.entries {
-		if e.mode == modeGitlink {
+		switch {
+		case e.mode == modeGitlink:
 			r.nested = append(r.nested, e.name)
-			continue
+			r.leftOut = append(r.leftOut, e.name+"/")
+		case !insideAny(holders, e.name):
+			files = append(files, e)
 		}
-		files = append(files, e)
 	}
 	idx.entries, r.indexRead = files, true
 	return idx, nil
+}
+
+func quarantineHolders(entries []indexEntry, prefix string) []string {
+	var holders []string
+	for _, e := range entries {
+		at := strings.Index("/"+e.name, "/"+prefix)
+		if at < 0 {
+			continue
+		}
+		holder := e.name[:at]
+		if holder == "" {
+			first, _, _ := strings.Cut(e.name, "/")
+			holder = first + "/"
+		}
+		if !slices.Contains(holders, holder) {
+			holders = append(holders, holder)
+		}
+	}
+	return holders
+}
+
+func insideAny(folders []string, name string) bool {
+	return slices.ContainsFunc(folders, func(folder string) bool { return strings.HasPrefix(name+"/", folder) })
 }

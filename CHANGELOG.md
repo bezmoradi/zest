@@ -14,6 +14,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo overwrite` that can put nothing back, such as after a link replaced the task's folder, says so, and so does the note to the model; before, both said the task was undone.
 - Undo snapshots stay fast in a folder with thousands of names stored in decomposed form, as some tools on macOS write `é`: with 6,000 of them, a snapshot takes about 0.1 seconds instead of over 5, which turned `/undo` off for the session.
 - In a project too big for `/undo`, `zest --print` and editors over ACP no longer list the project's files a second time to find the largest, which only the terminal UI names.
+- `/undo` never deletes a git repository inside the project: one a task cloned or made, one you cloned while it ran, and a clone whose `.git` `--isolate` moved aside are in no plan. Before, `/undo yes` deleted such a moved clone with its history, and one `git clone` in the project blocked `/undo` for every task before it.
+- `/undo`'s plan names another Zest session that ran a task in the same folder meanwhile, since what it changed is listed and goes back too.
 
 ## Unreleased
 
