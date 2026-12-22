@@ -272,6 +272,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 		text, queue = message, true
 	}
 	typed := m.expandPastes(text)
+	raw := text
 	text, full := m.cfg.HideKeys(text), m.cfg.HideKeys(typed)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
@@ -287,7 +288,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(text); ok {
+		if att, ok := m.collect(raw); ok {
 			m.noteHiddenKey(typed, full)
 			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
 				m.queuePrompt(text, full, att)
@@ -314,7 +315,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	var att attached
 	if !slash {
 		var ok bool
-		if att, ok = m.collect(text); !ok {
+		if att, ok = m.collect(raw); !ok {
 			return nil
 		}
 	}

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -57,13 +58,12 @@ func (o Outcome) Reason() string {
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {
-	for _, key := range keys {
-		if key == "" {
-			continue
-		}
-		o.Content = strings.ReplaceAll(o.Content, key, HiddenKey)
-		o.Summary = strings.ReplaceAll(o.Summary, key, HiddenKey)
-		o.Instructions.Block = strings.ReplaceAll(o.Instructions.Block, key, HiddenKey)
+	o.Content = HideKeys(o.Content, keys)
+	o.Summary = HideKeys(o.Summary, keys)
+	o.Instructions.Block = HideKeysInProse(o.Instructions.Block, keys)
+	o.Images = slices.Clone(o.Images)
+	for i := range o.Images {
+		o.Images[i].Name = HideKeysInProse(o.Images[i].Name, keys)
 	}
 	return o
 }

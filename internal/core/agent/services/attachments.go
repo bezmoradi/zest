@@ -21,6 +21,7 @@ type Attachments struct {
 	clipboard ports.Clipboard
 	limits    conversation.ImageLimits
 	tempDir   string
+	keys      []string
 }
 
 type noFile struct{ path string }
@@ -29,8 +30,8 @@ func (e noFile) Error() string { return e.path + ": no such file" }
 
 func (e noFile) Unwrap() error { return fs.ErrNotExist }
 
-func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits, tempDir string) *Attachments {
-	return &Attachments{files: files, clipboard: clipboard, limits: limits, tempDir: tempDir}
+func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits, tempDir string, hiddenKeys []string) *Attachments {
+	return &Attachments{files: files, clipboard: clipboard, limits: limits, tempDir: tempDir, keys: hiddenKeys}
 }
 
 func (a *Attachments) File(path string) (conversation.Prepared, error) {
@@ -43,7 +44,7 @@ func (a *Attachments) File(path string) (conversation.Prepared, error) {
 	case err != nil:
 		return conversation.Prepared{}, fmt.Errorf("reading %s: %w", path, err)
 	}
-	p, err := conversation.PrepareImage(filepath.Base(path), data, a.limits)
+	p, err := conversation.PrepareImage(domain.HideKeysInProse(filepath.Base(path), a.keys), data, a.limits)
 	if err != nil {
 		return conversation.Prepared{}, fmt.Errorf("%s %w", path, err)
 	}

@@ -239,7 +239,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if ok {
 		notices = append(notices, offer)
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -248,7 +248,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 
 	secrets := hiddenKeys(ctx, cfg)
 	ui := tui.New(tui.Config{
-		HideKeys:      func(text string) string { return agentdomain.HideKeys(text, secrets) },
+		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
 		In:            in,
 		Out:           out,
 		Sanitizer:     sanitizer,

@@ -58,7 +58,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	if err != nil {
 		return nil, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

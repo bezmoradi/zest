@@ -52,7 +52,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	opts.isolateOptions = opts.settle(cfg)
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

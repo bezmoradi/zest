@@ -1,8 +1,17 @@
 package domain
 
-import conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+import (
+	"slices"
 
-const KeyInPromptNotice = "hid the API key in your message: neither the model nor the session gets it"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	KeyInPromptNotice = "hid the API key in your message: neither the model nor the session gets it"
+	keyInSkillNotice  = "hid the API key in the skill's text: neither the model nor the session gets it"
+
+	proseKeyMinBytes = 16
+)
 
 type Prompt struct {
 	Text   string
@@ -11,11 +20,26 @@ type Prompt struct {
 	Images []conversation.Image
 }
 
-func (p Prompt) WithoutKeys(keys []string) (Prompt, bool) {
-	text, typed := HideKeys(p.Text, keys), HideKeys(p.Typed, keys)
-	hidden := text != p.Text || typed != p.Typed
+func HideKeysInProse(text string, keys []string) string {
+	return HideKeys(text, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes }))
+}
+
+func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
+	text, typed := HideKeysInProse(p.Text, keys), HideKeysInProse(p.Typed, keys)
+	notice := ""
+	switch {
+	case text == p.Text && typed == p.Typed:
+	case p.Skill != "" && typed == p.Typed:
+		notice = keyInSkillNotice
+	default:
+		notice = KeyInPromptNotice
+	}
 	p.Text, p.Typed = text, typed
-	return p, hidden
+	p.Images = slices.Clone(p.Images)
+	for i := range p.Images {
+		p.Images[i].Name = HideKeysInProse(p.Images[i].Name, keys)
+	}
+	return p, notice
 }
 
 func (p Prompt) Shown() string {

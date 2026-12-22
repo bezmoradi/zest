@@ -341,8 +341,8 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	prompt, hidden := prompt.WithoutKeys(rn.cfg.HiddenKeys)
-	if hidden && rn.cfg.ParentCallID == "" {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: domain.KeyInPromptNotice}); err != nil {
+	if hidden != "" && rn.cfg.ParentCallID == "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: hidden}); err != nil {
 			return outputError(err)
 		}
 	}
@@ -361,7 +361,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 			notes = append(notes, note)
 		}
 	}
-	note := strings.Join(notes, "\n\n")
+	note := domain.HideKeysInProse(strings.Join(notes, "\n\n"), rn.cfg.HiddenKeys)
 	if note != "" {
 		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
@@ -370,7 +370,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
-	sent = domain.HideKeys(sent, rn.cfg.HiddenKeys)
+	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
