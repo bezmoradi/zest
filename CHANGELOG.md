@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A `/compact` or automatic compaction works when the API refuses the conversation's earlier thinking and the conversation is also too long to summarize whole; before, the shortened try sent that thinking again, failed, and the error said to start a new session.
 - When `/compact` or an automatic compaction leaves out the newest messages because they don't fit, and one of them said that read-only mode, builder mode or web access was switched, the next message says it again, also after the session is opened again; before, the model went on by the summary, such as refusing to change files after read-only mode was turned off.
 - Switching read-only mode, builder mode or web access in the middle of a conversation, or opening a session again with another of them, no longer changes the system prompt and tool list already sent, which current Claude models can refuse on every later request, and the prompt cache holds. The model is told in the next message, and Zest refuses the calls the mode doesn't allow, naming the mode. A resumed builder keeps its own system prompt and tools too.
 - When the API refuses a conversation because something before its earlier thinking changed, Zest says so and sends it once more without that thinking, and the session goes on; when the API refuses that too, the error says to start a new session with `/new`.

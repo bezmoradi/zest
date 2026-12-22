@@ -156,7 +156,6 @@ func (rn *run) compactionRequest() conversation.Request {
 		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,
 		Web:             rn.cfg.WebDeclared,
-		DropThinking:    rn.dropThinking,
 		Trace:           rn.scope(),
 	}
 }
@@ -182,6 +181,7 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 
 func (rn *run) compactCall(req conversation.Request, focus string) (conversation.Response, error) {
 	send := func() (conversation.Response, error) {
+		req.DropThinking = rn.dropThinking
 		return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
 	}
 	resp, err := send()
@@ -192,7 +192,6 @@ func (rn *run) compactCall(req conversation.Request, focus string) (conversation
 	if !dropped {
 		return resp, err
 	}
-	req.DropThinking = true
 	return send()
 }
 
