@@ -1,17 +1,20 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"syscall"
 	"time"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 )
 
 const (
@@ -28,18 +31,28 @@ type Credentials struct {
 	ClientID     string
 	ClientSecret string
 	TokenURL     string
+	Resource     string
 	AuthStyle    oauth2.AuthStyle
 	Scopes       []string
 	Token        *oauth2.Token
 }
 
-func (c Credentials) config() *oauth2.Config {
-	return &oauth2.Config{
+func (c Credentials) renewed(ctx context.Context) (*oauth2.Token, error) {
+	if c.Token.RefreshToken == "" {
+		return nil, errors.New("the server gave no refresh token")
+	}
+	renewal := clientcredentials.Config{
 		ClientID:     c.ClientID,
 		ClientSecret: c.ClientSecret,
-		Endpoint:     oauth2.Endpoint{TokenURL: c.TokenURL, AuthStyle: c.AuthStyle},
-		Scopes:       c.Scopes,
+		TokenURL:     c.TokenURL,
+		AuthStyle:    c.AuthStyle,
+		EndpointParams: url.Values{
+			"grant_type":    {"refresh_token"},
+			"refresh_token": {c.Token.RefreshToken},
+			"resource":      {c.Resource},
+		},
 	}
+	return renewal.Token(ctx)
 }
 
 type wireTokenFile struct {
@@ -52,6 +65,7 @@ type wireSignIn struct {
 	ClientID     string   `json:"client_id"`
 	ClientSecret string   `json:"client_secret,omitzero"`
 	TokenURL     string   `json:"token_url"`
+	Resource     string   `json:"resource"`
 	AuthStyle    int      `json:"auth_style,omitzero"`
 	Scopes       []string `json:"scopes,omitzero"`
 	AccessToken  string   `json:"access_token"`
@@ -72,20 +86,24 @@ func (f *TokenFile) Path() string {
 	return f.path
 }
 
-func (f *TokenFile) Load(server, url string) (Credentials, bool, error) {
+func (f *TokenFile) Load(server, address string) (Credentials, bool, error) {
 	file, err := f.read()
 	if err != nil {
 		return Credentials{}, false, err
 	}
 	w, ok := file.Servers[server]
-	if !ok || w.URL != url {
+	if !ok || w.URL != address {
 		return Credentials{}, false, nil
 	}
 	creds, err := w.credentials()
 	if err != nil {
-		return Credentials{}, false, fmt.Errorf("the MCP token file %s: server %s: %w", f.path, server, err)
+		return Credentials{}, false, f.unusable(server, err)
 	}
 	return creds, true, nil
+}
+
+func (f *TokenFile) unusable(server string, err error) error {
+	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.path, server, err, server)
 }
 
 func (f *TokenFile) Save(server string, creds Credentials) error {
@@ -96,18 +114,18 @@ func (f *TokenFile) Save(server string, creds Credentials) error {
 	return err
 }
 
-func (f *TokenFile) Renew(server, url string, renew func(Credentials) *oauth2.Token) (*oauth2.Token, error) {
+func (f *TokenFile) Renew(server, address string, renew func(Credentials) *oauth2.Token) (*oauth2.Token, error) {
 	var tok *oauth2.Token
 	var readErr error
 	_, err := f.update(func(file *wireTokenFile) bool {
 		w, ok := file.Servers[server]
-		if !ok || w.URL != url {
+		if !ok || w.URL != address {
 			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.path, server)
 			return false
 		}
 		creds, err := w.credentials()
 		if err != nil {
-			readErr = fmt.Errorf("the MCP token file %s: server %s: %w", f.path, server, err)
+			readErr = f.unusable(server, err)
 			return false
 		}
 		tok = renew(creds)
@@ -332,6 +350,7 @@ func wireFrom(c Credentials) wireSignIn {
 		ClientID:     c.ClientID,
 		ClientSecret: c.ClientSecret,
 		TokenURL:     c.TokenURL,
+		Resource:     c.Resource,
 		AuthStyle:    int(c.AuthStyle),
 		Scopes:       c.Scopes,
 		AccessToken:  c.Token.AccessToken,
@@ -345,8 +364,8 @@ func wireFrom(c Credentials) wireSignIn {
 }
 
 func (w wireSignIn) credentials() (Credentials, error) {
-	if w.URL == "" || w.ClientID == "" || w.TokenURL == "" || w.AccessToken == "" {
-		return Credentials{}, errors.New("an entry without its url, client_id, token_url or access_token")
+	if w.URL == "" || w.ClientID == "" || w.TokenURL == "" || w.Resource == "" || w.AccessToken == "" {
+		return Credentials{}, errors.New("an entry without its url, client_id, token_url, resource or access_token")
 	}
 	tok := &oauth2.Token{AccessToken: w.AccessToken, TokenType: w.TokenType, RefreshToken: w.RefreshToken}
 	if w.Expiry != "" {
@@ -361,6 +380,7 @@ func (w wireSignIn) credentials() (Credentials, error) {
 		ClientID:     w.ClientID,
 		ClientSecret: w.ClientSecret,
 		TokenURL:     w.TokenURL,
+		Resource:     w.Resource,
 		AuthStyle:    oauth2.AuthStyle(w.AuthStyle),
 		Scopes:       w.Scopes,
 		Token:        tok,

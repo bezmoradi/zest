@@ -118,12 +118,12 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 		if stored.Token.Valid() {
 			return stored.Token
 		}
-		fresh, err := stored.config().TokenSource(s.ctx, stored.Token).Token()
+		fresh, err := stored.renewed(s.ctx)
 		renewErr = err
 		return fresh
 	})
 	if renewErr != nil {
-		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: renewErr, private: s.private})}
+		return nil, renewalError(s.server, renewErr, s.private)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("renewing the sign-in of server %s: %w", s.server, err)
@@ -136,27 +136,36 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 type newSignIn struct {
 	mu      sync.Mutex
 	server  string
+	ctx     context.Context
+	tokens  *TokenFile
+	current Credentials
+	saved   string
 	private *private
-	base    oauth2.TokenSource
-	last    string
-	save    func(*oauth2.Token) error
 }
 
 func (s *newSignIn) Token() (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tok, err := s.base.Token()
-	if err != nil {
-		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: s.private})}
+	if !s.current.Token.Valid() {
+		fresh, err := s.current.renewed(s.ctx)
+		if err != nil {
+			return nil, renewalError(s.server, err, s.private)
+		}
+		s.current.Token = fresh
 	}
+	tok := s.current.Token
 	s.private.addToken(tok)
-	if tok.AccessToken != s.last {
-		if err := s.save(tok); err != nil {
+	if tok.AccessToken != s.saved {
+		if err := s.tokens.Save(s.server, s.current); err != nil {
 			return nil, fmt.Errorf("saving the sign-in of server %s: %w", s.server, err)
 		}
-		s.last = tok.AccessToken
+		s.saved = tok.AccessToken
 	}
 	return tok, nil
+}
+
+func renewalError(server string, err error, private *private) error {
+	return &SignInError{Server: server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: private})}
 }
 
 func (c *Client) signIn(server Server, private *private) (auth.OAuthHandler, error) {

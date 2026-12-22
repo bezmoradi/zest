@@ -804,6 +804,10 @@ func (s *server) resourceQuery() string {
 	return "?" + s.query
 }
 
+func (s *server) resourceName() string {
+	return s.base + mcpPath + s.resourceQuery()
+}
+
 func (s *server) tokenAddress() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -814,7 +818,7 @@ func (s *server) tokenAddress() string {
 }
 
 func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
-	s.json(w, http.StatusOK, map[string]any{"resource": s.base + mcpPath + s.resourceQuery(), "authorization_servers": []string{s.base}})
+	s.json(w, http.StatusOK, map[string]any{"resource": s.resourceName(), "authorization_servers": []string{s.base}})
 }
 
 func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
@@ -878,8 +882,8 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	case q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "":
 		http.Error(w, "PKCE with S256 and a state are required", http.StatusBadRequest)
 		return
-	case q.Get("resource") != s.base+mcpPath+s.resourceQuery():
-		http.Error(w, "the resource must be "+s.base+mcpPath+s.resourceQuery(), http.StatusBadRequest)
+	case q.Get("resource") != s.resourceName():
+		http.Error(w, "the resource must be "+s.resourceName(), http.StatusBadRequest)
 		return
 	}
 	code := rand.Text()
@@ -901,6 +905,11 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.failure == failTokenEcho || s.failure == failTokenRefused {
 		s.failToken(w, r)
+		return
+	}
+	if resource := r.PostForm.Get("resource"); resource != s.resourceName() {
+		s.note("refused a token by %s for the resource %q", r.PostForm.Get("grant_type"), strings.TrimPrefix(resource, s.base))
+		s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_target", "error_description": "the resource must be the server's"})
 		return
 	}
 	s.mu.Lock()
@@ -944,7 +953,7 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	access, refresh := "access-"+strconv.Itoa(s.tokens), "refresh-"+strconv.Itoa(s.tokens)
 	s.access[access] = time.Now().Add(s.life)
 	s.refresh[refresh] = true
-	s.note("token %s by %s", access, r.PostForm.Get("grant_type"))
+	s.note("token %s by %s for %s", access, r.PostForm.Get("grant_type"), strings.TrimPrefix(r.PostForm.Get("resource"), s.base))
 	s.json(w, http.StatusOK, map[string]any{
 		"access_token":  access,
 		"token_type":    "Bearer",

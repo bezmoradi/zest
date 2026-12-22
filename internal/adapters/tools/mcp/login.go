@@ -89,6 +89,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	private.add(credential, cfg.ClientSecret)
 	client := &http.Client{Transport: notingTransport{base: newHTTPClient().Transport, private: private}}
 	var saved *newSignIn
+	var resource string
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
 		Client:              client,
@@ -97,6 +98,13 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			if problem := addressProblem(args.URL); problem != "" {
 				return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 			}
+			asked, err := url.Parse(args.URL)
+			if err != nil {
+				return nil, fmt.Errorf("reading the server's sign-in address: %w", err)
+			}
+			mu.Lock()
+			resource = asked.Query().Get("resource")
+			mu.Unlock()
 			if err := cfg.Show(args.URL); err != nil {
 				return nil, err
 			}
@@ -116,28 +124,25 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			}
 		},
 		NewTokenSource: func(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
-			creds := Credentials{
-				URL:          cfg.Server.URL,
-				ClientID:     oc.ClientID,
-				ClientSecret: oc.ClientSecret,
-				TokenURL:     oc.Endpoint.TokenURL,
-				AuthStyle:    oc.Endpoint.AuthStyle,
-				Scopes:       oc.Scopes,
-				Token:        tok,
-			}
-			source := &newSignIn{
-				server:  cfg.Server.Name,
-				private: private,
-				base:    oc.TokenSource(ctx, tok),
-				save: func(tok *oauth2.Token) error {
-					creds.Token = tok
-					return cfg.Tokens.Save(cfg.Server.Name, creds)
-				},
-			}
 			mu.Lock()
-			saved = source
-			mu.Unlock()
-			return source, nil
+			defer mu.Unlock()
+			saved = &newSignIn{
+				server: cfg.Server.Name,
+				ctx:    ctx,
+				tokens: cfg.Tokens,
+				current: Credentials{
+					URL:          cfg.Server.URL,
+					ClientID:     oc.ClientID,
+					ClientSecret: oc.ClientSecret,
+					TokenURL:     oc.Endpoint.TokenURL,
+					Resource:     resource,
+					AuthStyle:    oc.Endpoint.AuthStyle,
+					Scopes:       oc.Scopes,
+					Token:        tok,
+				},
+				private: private,
+			}
+			return saved, nil
 		},
 	}
 	if cfg.Server.ClientID != "" {
