@@ -82,7 +82,7 @@ func resultStatus(r session.Result) string {
 }
 
 func userPrompt(e session.Entry) bool {
-	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(session.StripContextBlocks(instructions.StripBlocks(e.Prompt()))) != "")
+	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(e.Prompt(instructions.StripBlocks)) != "")
 }
 
 func (s *sess) replay(entries []session.Entry) {
@@ -104,7 +104,7 @@ func (s *sess) replay(entries []session.Entry) {
 			for _, img := range e.Images {
 				content = append(content, imageBlock{Type: "image", MimeType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)})
 			}
-			content = append(content, textBlock{Type: "text", Text: sanitize(session.StripContextBlocks(instructions.StripBlocks(e.Prompt())))})
+			content = append(content, textBlock{Type: "text", Text: sanitize(e.Prompt(instructions.StripBlocks))})
 			s.sendNow(messageUpdate{SessionUpdate: "user_message", MessageID: "user-" + strconv.Itoa(users), Content: content})
 		case session.RecordAssistantMessage:
 			responses++

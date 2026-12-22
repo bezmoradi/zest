@@ -199,6 +199,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Checks:             s.deps.Checks,
 		DoorCommands:       sess.workspace.DoorCommands,
 		Sanitizer:          s.deps.Sanitizer,
+		TypedText:          s.deps.TypedText,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
@@ -279,10 +280,7 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 		}
 		text, ok := state.Typed[i]
 		if !ok {
-			text = msg.Text()
-			if typedText != nil {
-				text = typedText(text)
-			}
+			text = typedText(msg.Text())
 		}
 		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)

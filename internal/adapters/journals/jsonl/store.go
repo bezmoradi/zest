@@ -600,7 +600,7 @@ const reviewCommand = "/review"
 func firstAction(e domain.Entry) string {
 	switch {
 	case e.Type == domain.RecordUserMessage:
-		return domain.FirstLine(shownPrompt(e), firstPromptRune)
+		return domain.FirstLine(e.Prompt(instructionsdomain.StripBlocks), firstPromptRune)
 	case e.Type == domain.RecordReview && e.Review.Focus != "":
 		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, firstPromptRune)
 	case e.Type == domain.RecordReview:
@@ -761,7 +761,7 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
 	}
-	loaded, err := s.readStripped(filepath.Join(s.dir, id+journalSuffix))
+	loaded, err := readJournal(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
 		return domain.Loaded{}, fmt.Errorf("reading session %s: %w", id, err)
 	}
@@ -887,23 +887,10 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if e.ParentCallID != "" {
 			continue
 		}
-		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
+		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {
 			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
 		}
 	}
-}
-
-func (s *Store) readStripped(path string) (domain.Loaded, error) {
-	loaded, err := readJournal(path)
-	if err != nil {
-		return domain.Loaded{}, err
-	}
-	for i, e := range loaded.Entries {
-		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-		}
-	}
-	return loaded, nil
 }
 
 func (s *Store) Read(id string) (domain.Loaded, error) {
@@ -925,11 +912,6 @@ func readJournal(path string) (_ domain.Loaded, err error) {
 	}()
 	loaded, _, err := parse(f)
 	return loaded, err
-}
-
-func shownPrompt(e domain.Entry) string {
-	e.Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-	return e.Prompt()
 }
 
 const parallelReads = 8

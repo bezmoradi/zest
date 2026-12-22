@@ -13,6 +13,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -195,7 +196,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			if e.Note != "" {
 				section(&b, "## Zest", s.Sanitize(e.Note))
 			}
-			section(&b, "## You", s.Sanitize(e.Prompt()))
+			section(&b, "## You", s.Sanitize(e.Prompt(instructions.StripBlocks)))
 			for _, img := range e.Images {
 				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.Sanitize(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
 			}

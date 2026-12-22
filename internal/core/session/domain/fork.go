@@ -29,10 +29,7 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 		if e.Type != RecordUserMessage || e.ParentCallID != "" {
 			continue
 		}
-		text := e.Typed
-		if text == "" {
-			text = StripContextBlocks(typedText(e.Text))
-		}
+		text := e.Prompt(typedText)
 		if strings.TrimSpace(text) == "" {
 			continue
 		}

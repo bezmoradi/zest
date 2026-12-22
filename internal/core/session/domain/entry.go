@@ -482,9 +482,9 @@ func (r Result) ToolResult(callID string) conversation.ToolResult {
 	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
 }
 
-func (e Entry) Prompt() string {
+func (e Entry) Prompt(stripInstructions func(message string) string) string {
 	if e.Typed != "" {
 		return e.Typed
 	}
-	return e.Text
+	return StripContextBlocks(stripInstructions(e.Text))
 }

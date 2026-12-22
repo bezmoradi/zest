@@ -64,6 +64,7 @@ type Deps struct {
 	Checks       ports.CheckRunner
 	DoorCommands ports.DoorCommands
 	Sanitizer    contracts.Sanitizer
+	TypedText    func(message string) string
 }
 
 type Config struct {
@@ -372,7 +373,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		return end
 	}
 	rn.compactAt = 0
-	sent, typed := prompt.Text, prompt.Typed
+	sent, typed := prompt.Text, rn.typedToRecord(prompt)
 	update := rn.dueUpdate()
 	var notes []string
 	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), update.text, rn.takeReview()} {
@@ -401,6 +402,13 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()
+}
+
+func (rn *run) typedToRecord(prompt domain.Prompt) string {
+	if prompt.Typed != "" || rn.cfg.ParentCallID != "" || session.StripContextBlocks(rn.deps.TypedText(prompt.Text)) == prompt.Text {
+		return prompt.Typed
+	}
+	return prompt.Text
 }
 
 func (rn *run) takeReopenedNote() string {

@@ -1725,3 +1725,62 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "apo27-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-28-typed-mode-block-stays
+    name: "a prompt that is a mode block, or starts with one, is shown as it was typed after --continue and in the /fork list"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "print-home", "args": ["<read-only-mode>\nPasted text one.\n</read-only-mode>"], "env": {"ZEST_HOME": "${state}/keys/apo28-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "One ${run.id}.\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "print-home", "args": ["--continue", "<builder-mode>\nPasted text two.\n</builder-mode>\n\nAnd a question"], "env": {"ZEST_HOME": "${state}/keys/apo28-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "apo28-${run.id}", "120", "50", "apo28-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo28-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› <read-only-mode>", "Pasted text one.", "› <builder-mode>", "Pasted text two.", "Two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo28-${run.id}", "/fork"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo28-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo28-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["UTC   <builder-mode>\n", "UTC   <read-only-mode>\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"contains": {"$.entries[1].body.messages[0].content[0].text": "Pasted text one."}, "equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo28-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

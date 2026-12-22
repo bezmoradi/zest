@@ -254,6 +254,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Filters:      processExtensions(),
 		Checks:       processExtensions(),
 		Sanitizer:    sanitizer,
+		TypedText:    typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,

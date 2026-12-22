@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -40,7 +41,7 @@ func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 		m.commitError("couldn't read this session's prompts: " + m.sanitize(err.Error()))
 		return nil, false
 	}
-	points := session.ForkPoints(loaded.Entries, func(s string) string { return s })
+	points := session.ForkPoints(loaded.Entries, instructions.StripBlocks)
 	if len(points) == 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
 		return nil, false
