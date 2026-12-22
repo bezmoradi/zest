@@ -36,7 +36,7 @@ type outcome struct {
 type job struct {
 	kind      int
 	text      string
-	firstText bool
+	line      string
 	plain     bool
 	focus     string
 	skill     string
