@@ -658,7 +658,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
 
   - id: err-42-key-in-an-openai-refusal
-    name: "with OpenAI, a refusal whose text repeats the API key shows [redacted] in the key's place, in JSON Lines and in the reason the journal keeps"
+    name: "with OpenAI, a refusal whose text repeats the API key shows [redacted] in the key's place, in JSON Lines and in the reason the journal keeps, and the refusal saved with it holds no key either"
     steps:
       - id: state
         do: zest.run
@@ -708,6 +708,7 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["\"detail\":\"declined ${run.id} with [redacted]\"", "no tool ran: declined ${run.id} with [redacted]"] }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }

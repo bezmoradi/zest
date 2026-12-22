@@ -24,6 +24,23 @@ func HideKeysInProse(text string, keys []string) string {
 	return HideKeys(text, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes }))
 }
 
+func HideKeysInMessage(m conversation.Message, keys []string) conversation.Message {
+	hide := func(data []byte) []byte {
+		if len(data) == 0 {
+			return data
+		}
+		return []byte(HideKeysInProse(string(data), keys))
+	}
+	m.Blocks = slices.Clone(m.Blocks)
+	for i := range m.Blocks {
+		b := &m.Blocks[i]
+		b.Text = HideKeysInProse(b.Text, keys)
+		b.ToolCall.Input = hide(b.ToolCall.Input)
+		b.Provider.Raw = hide(b.Provider.Raw)
+	}
+	return m
+}
+
 func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
 	text, typed := HideKeysInProse(p.Text, keys), HideKeysInProse(p.Typed, keys)
 	notice := ""

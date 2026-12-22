@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A reply that Zest discards, such as a refusal, is saved without the API key when the model repeated it; before, an OpenAI refusal kept the key in the session file. Zest never sends such a reply back.
 - In a session that goes on after midnight, your next prompt tells the model the new date; before, it went on with the day the session started, unless the session was opened again after an hour.
 - Switching web access in the middle of a conversation uses the beta header Anthropic recommends for the Claude API, `inline-tools-2026-09-15`.
 - When an endpoint of your own refuses a request after web access was switched in the middle of a conversation, without saying why, the error says that this may be the reason and how to go on: `/new`, or web access back on.
