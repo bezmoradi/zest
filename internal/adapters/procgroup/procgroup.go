@@ -3,6 +3,7 @@ package procgroup
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -12,7 +13,12 @@ const (
 	pollInterval = 20 * time.Millisecond
 )
 
+var errStillThere = errors.New("a process is still there after SIGKILL")
+
 func Alive(pgid int) (bool, error) {
+	if err := collectAdopted(pgid); err != nil {
+		return false, err
+	}
 	err := syscall.Kill(-pgid, 0)
 	switch {
 	case err == nil, endingOrForbidden(err):
@@ -32,16 +38,43 @@ func Terminate(pgid int) error {
 }
 
 func Kill(pgid int) error {
-	deadline := time.Now().Add(killWait)
-	err := syscall.Kill(-pgid, syscall.SIGKILL)
-	for endingOrForbidden(err) && time.Now().Before(deadline) {
-		time.Sleep(pollInterval)
-		err = syscall.Kill(-pgid, syscall.SIGKILL)
+	for deadline := time.Now().Add(killWait); ; time.Sleep(pollInterval) {
+		sent := syscall.Kill(-pgid, syscall.SIGKILL)
+		if sent != nil && !errors.Is(sent, syscall.ESRCH) && !endingOrForbidden(sent) {
+			return sent
+		}
+		alive, err := Alive(pgid)
+		if err != nil || !alive {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return stillThere(sent)
+		}
 	}
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
+}
+
+func KillEach(names map[int]string) error {
+	errs := make([]error, 0, len(names))
+	var mu sync.Mutex
+	var running sync.WaitGroup
+	for pgid, name := range names {
+		running.Go(func() {
+			if err := Kill(pgid); err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				errs = append(errs, fmt.Errorf("stopping %s: %w", name, err))
+			}
+		})
 	}
-	return err
+	running.Wait()
+	return errors.Join(errs...)
+}
+
+func stillThere(sent error) error {
+	if endingOrForbidden(sent) {
+		return fmt.Errorf("%w: %w", errStillThere, sent)
+	}
+	return errStillThere
 }
 
 func endingOrForbidden(err error) bool {

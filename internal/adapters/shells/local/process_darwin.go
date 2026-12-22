@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 )
 
 const startTimeExact = true
@@ -26,10 +24,6 @@ func processStartTime(pid int) (time.Time, error) {
 	}
 	start := info.Proc.P_starttime
 	return time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)), nil
-}
-
-func groupAlive(pgid int) (bool, error) {
-	return procgroup.Alive(pgid)
 }
 
 func killAdopted(bool, bool) error {

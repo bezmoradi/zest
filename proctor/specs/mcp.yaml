@@ -3049,6 +3049,47 @@ scenarios:
         with: { root: state, path: "mcp89-${run.id}/fake.log" }
         expect: { equal: { $.text: "${server_log}" } }
 
+  - id: mcp-94-kill-that-ends-only-some-is-reported
+    name: "a process of an MCP server's group that is still there after a forced exit killed the group is reported also when the same SIGKILL ended another one"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp94-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp94-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.dying]\ncommand = "/bin/sh"\nargs = ["${home}/server.sh"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp94-${run.id}/server.sh", "(trap '' TERM; exec sleep 30) </dev/null >/dev/null 2>&1 &\nexec zest-mcp-fake stdio --log ${home}/fake.log --leaves-dying 6000 --signal-parent TERM:100,INT:100\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: couldn't stop everything: stopping what the server left running in process group [0-9]+: a process is still there after SIGKILL.*" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp94-${run.id}/fake.log" }
+        eventually: { within: 5s, every: 100ms }
+        expect: { contains: { $.text: ["sent the parent terminated", "sent the parent interrupt"] } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

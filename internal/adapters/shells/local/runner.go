@@ -30,7 +30,6 @@ const (
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
 	defaultGrace   = 2 * time.Second
-	killWait       = 500 * time.Millisecond
 	pollInterval   = 20 * time.Millisecond
 )
 
@@ -70,13 +69,11 @@ func New(cfg Config) *Runner {
 func (r *Runner) KillActive() error {
 	procMu.Lock()
 	defer procMu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for pgid := range r.live {
-		if err := procgroup.Kill(pgid); err != nil {
-			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
-		}
+		names[pgid] = fmt.Sprintf("process group %d", pgid)
 	}
-	return errors.Join(append(errs, killAdopted(false, true))...)
+	return errors.Join(procgroup.KillEach(names), killAdopted(false, true))
 }
 
 func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
@@ -379,7 +376,7 @@ func checkDir(dir string) error {
 }
 
 func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
-	alive, err := groupAlive(pgid)
+	alive, err := procgroup.Alive(pgid)
 	if err != nil || !alive {
 		return err
 	}
@@ -391,19 +388,12 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
 	deadline := time.Unix(0, termAt.Load()).Add(defaultGrace)
 	for time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
-		if alive, err := groupAlive(pgid); err != nil || !alive {
+		if alive, err := procgroup.Alive(pgid); err != nil || !alive {
 			return err
 		}
 	}
 	if err := procgroup.Kill(pgid); err != nil {
 		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
-	}
-	deadline = time.Now().Add(killWait)
-	for time.Now().Before(deadline) {
-		if alive, err := groupAlive(pgid); err != nil || !alive {
-			return err
-		}
-		time.Sleep(pollInterval)
 	}
 	return nil
 }

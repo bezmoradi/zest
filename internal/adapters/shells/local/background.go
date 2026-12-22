@@ -352,7 +352,7 @@ func (b *Background) StopAll() error {
 func (b *Background) KillAll() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for _, s := range b.shells {
 		s.mu.Lock()
 		ended := s.end != ""
@@ -360,9 +360,7 @@ func (b *Background) KillAll() error {
 		if ended {
 			continue
 		}
-		if err := procgroup.Kill(s.pgid); err != nil {
-			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
-		}
+		names[s.pgid] = fmt.Sprintf("background shell %s (process group %d)", s.id, s.pgid)
 	}
-	return errors.Join(errs...)
+	return procgroup.KillEach(names)
 }

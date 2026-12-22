@@ -139,14 +139,31 @@ func (k *killSwitch) start(kills []func() error) {
 	go func() {
 		defer restoreTerminalOnPanic()
 		defer close(done)
-		for _, kill := range kills {
-			if err := kill(); err != nil {
-				k.mu.Lock()
-				k.failed = append(k.failed, err)
-				k.mu.Unlock()
-			}
+		errs := make([]error, len(kills))
+		var running sync.WaitGroup
+		for i, kill := range kills {
+			running.Go(func() {
+				defer restoreTerminalOnPanic()
+				errs[i] = kill()
+			})
+		}
+		running.Wait()
+		for _, err := range errs {
+			k.noteFailure(err)
 		}
 	}()
+}
+
+func (k *killSwitch) noteFailure(err error) {
+	if err == nil {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	known := func(other error) bool { return other.Error() == err.Error() }
+	if !slices.ContainsFunc(k.failed, known) {
+		k.failed = append(k.failed, err)
+	}
 }
 
 func (k *killSwitch) wait(w io.Writer) error {
