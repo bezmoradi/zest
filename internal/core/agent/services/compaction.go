@@ -325,7 +325,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 				return end, false
 			}
 		}
-		return cancelledEnd(), false
+		return domain.CancelledEnd(), false
 	}
 	resp := conversation.Response{Stop: conversation.StopReason{Kind: conversation.StopCompactionFailed, Detail: err.Error()}}
 	if isProvider {

@@ -112,7 +112,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Refused: refusal.Text}
 		}
 		if rn.ctx.Err() != nil {
-			return domain.ReviewEnd{RunEnd: cancelledEnd()}
+			return domain.ReviewEnd{RunEnd: domain.CancelledEnd()}
 		}
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
@@ -170,7 +170,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		return rv.failed(ids)
 	}
 	if rv.noneFinished(ids) {
-		return rv.halt(domain.ReviewStopped, cancelledEnd())
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd())
 	}
 	report := domain.ReviewReport{Change: change, Focus: req.Focus, Skipped: skipped, Judged: map[int]domain.Adjudication{}}
 	if len(reports) > 0 {
@@ -457,7 +457,7 @@ func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
 	case limit != domain.LimitNone:
 		return rv.halt(domain.ReviewAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
 	case rv.rn.ctx.Err() != nil:
-		return rv.halt(domain.ReviewStopped, cancelledEnd()), true
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd()), true
 	}
 	return domain.ReviewEnd{}, false
 }

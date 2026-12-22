@@ -62,7 +62,7 @@ type hookResult struct {
 
 func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
 	if rn.ctx.Err() != nil {
-		return nil, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if rn.deps.Hooks == nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", group[0])}
@@ -157,7 +157,7 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		}
 	}
 	if cancelled {
-		return nil, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if text != "" {
 		rn.messages = append(rn.messages, conversation.UserMessage(text, nil))

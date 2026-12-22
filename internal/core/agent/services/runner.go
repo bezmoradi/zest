@@ -543,7 +543,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
@@ -576,7 +576,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
@@ -585,7 +585,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 				return conversation.Response{}, outputError(err), false
 			}
 			if !rn.wait(resendBackoff) {
-				return conversation.Response{}, cancelledEnd(), false
+				return conversation.Response{}, domain.CancelledEnd(), false
 			}
 			continue
 		}
@@ -670,10 +670,6 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
-}
-
-func cancelledEnd() domain.RunEnd {
-	return domain.CancelledEnd()
 }
 
 func outputError(err error) domain.RunEnd {

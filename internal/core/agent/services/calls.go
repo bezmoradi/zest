@@ -61,7 +61,7 @@ func refusedByDecision(d permission.Decision) bool {
 }
 
 func cancelledCall() (domain.Outcome, *halt) {
-	return notRun(domain.NotRunCancelled), &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+	return notRun(domain.NotRunCancelled), &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 }
 
 func unnamedAction(call conversation.ToolCall) permission.Action {
@@ -485,7 +485,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		out.Instructions = sent
 	}
 	if rn.ctx.Err() != nil {
-		return out, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return out, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	h := rn.afterTool(a.call, a.prepared, &out)
 	out.SinceEdit = nil
