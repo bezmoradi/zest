@@ -2,6 +2,7 @@ package otel
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -46,6 +47,7 @@ type Settings struct {
 	ServiceVersion string
 	Getenv         func(string) string
 	OnFailure      func(err error, first bool)
+	Proxy          func(*http.Request) (*url.URL, error)
 }
 
 type signal struct {

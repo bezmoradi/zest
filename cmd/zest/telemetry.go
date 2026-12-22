@@ -36,6 +36,7 @@ func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, s
 		ServiceVersion: zestVersion,
 		Getenv:         os.Getenv,
 		OnFailure:      notices.failed,
+		Proxy:          configs.Proxy,
 	})
 	if err != nil || exporter == nil {
 		return nil, err

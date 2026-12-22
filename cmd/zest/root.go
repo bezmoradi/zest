@@ -52,13 +52,7 @@ func exactArgs(n int, msg string) cobra.PositionalArgs {
 }
 
 func sendsRequests(cmd *cobra.Command) bool {
-	if !cmd.HasParent() {
-		return true
-	}
-	for cmd.Parent().HasParent() {
-		cmd = cmd.Parent()
-	}
-	return slices.Contains([]string{"acp", "mcp", "update"}, cmd.Name())
+	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
 }
 
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {

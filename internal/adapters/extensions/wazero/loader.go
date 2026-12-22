@@ -32,12 +32,13 @@ type Loader struct {
 	lateMu   sync.Mutex
 	late     error
 	slots    chan struct{}
+	proxy    ProxyFunc
 }
 
 var _ ports.ExtensionLoader = (*Loader)(nil)
 
-func New() *Loader {
-	return &Loader{compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
+func New(proxy ProxyFunc) *Loader {
+	return &Loader{proxy: proxy, compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
 }
 
 func runtimeConfig() wazero.RuntimeConfig {
