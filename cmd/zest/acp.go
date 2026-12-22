@@ -176,7 +176,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -428,7 +428,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		if client, err = startServers(ctx, cfg, servers, h.sanitizer, nil, h.kills); err != nil {
+		config := mcpConfig(ctx, cfg, servers, h.sanitizer, nil, h.kills)
+		config.PerSession = true
+		if client, err = startServers(ctx, config); err != nil {
 			return acpWorkspace{}, err
 		}
 		notices = append(notices, mcpNotices(client)...)
@@ -476,7 +478,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 
@@ -564,7 +566,7 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	if hdr.Root != setup.Root {
 		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
 	}
-	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
+	if err := errors.Join(rootGone(hdr, h.sanitizer), providerRefused(hdr, h.cfg.Provider, h.sanitizer)); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
 	cfg := h.cfg
@@ -586,9 +588,9 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (%s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, h.resumeCommand(id))
+		return acp.Session{}, fmt.Errorf("recovering session %s: %sthe command \"%s\" may still be running in process group %d; resume it in the terminal (%s) to wait for it, stop it or carry on", id, whose(b.ParentCallID, b.Agent), h.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID, h.resumeCommand(id))
 	}
-	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
+	w.notices = append(w.notices, recoveredNotes(opened, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
 	settings := sessionSettings(cfg, w.provider, w.auto, h.readOnly, h.iso)
 	w.Session = started
@@ -658,12 +660,13 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
+	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
-		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,

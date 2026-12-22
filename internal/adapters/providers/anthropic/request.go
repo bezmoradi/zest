@@ -5,6 +5,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -191,6 +193,10 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	messages := view(req.Messages)
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
+		m = sendable(m)
+		if len(m.Blocks) == 0 {
+			continue
+		}
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)
@@ -202,6 +208,39 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		return nil, fmt.Errorf("encoding the request: %w", err)
 	}
 	return out, nil
+}
+
+func sendable(m domain.Message) domain.Message {
+	if m.Role != domain.RoleAssistant {
+		return m
+	}
+	kept := domain.Message{Role: m.Role}
+	if !slices.ContainsFunc(m.Blocks, saysSomething) {
+		return kept
+	}
+	for _, b := range m.Blocks {
+		if b.Kind != domain.BlockText || b.Text != "" {
+			kept.Blocks = append(kept.Blocks, b)
+		}
+	}
+	return kept
+}
+
+func saysSomething(b domain.Block) bool {
+	if b.Kind == domain.BlockText {
+		return strings.TrimSpace(b.Text) != ""
+	}
+	return !isThinking(b)
+}
+
+func isThinking(b domain.Block) bool {
+	if b.Kind != domain.BlockOpaque {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(b.Provider.Raw, &head) == nil && (head.Type == "thinking" || head.Type == "redacted_thinking")
 }
 
 func wireMessage(m domain.Message) (apiMessage, error) {

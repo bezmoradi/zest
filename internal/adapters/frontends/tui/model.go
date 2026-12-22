@@ -85,7 +85,14 @@ type pendingApproval struct {
 	reply     chan<- permission.Answer
 	call      session.RunningCall
 	choose    chan<- session.RecoveryChoice
-	shown     time.Time
+	quiet     time.Time
+	viewed    time.Time
+	held      *tea.KeyPressMsg
+	heldDoes  string
+	stray     string
+	texting   bool
+	draft     bool
+	sent      bool
 	scroll    int
 	seenAll   bool
 	always    *alwaysChoice
@@ -120,23 +127,28 @@ type liveRender struct {
 }
 
 type model struct {
-	cfg           Config
-	pasted        time.Time
-	typed         []byte
-	shownView     *tea.View
-	sessions      Sessions
-	parent        context.Context
-	session       Session
-	next          string
-	sessionOnly   map[settingKind]string
-	limitOverride string
-	providerNext  string
-	home          string
+	cfg          Config
+	pasted       time.Time
+	lastTyped    time.Time
+	leftTyping   bool
+	letterGen    int
+	typed        []byte
+	shownView    *tea.View
+	sessions     Sessions
+	parent       context.Context
+	session      Session
+	next         string
+	sessionOnly  map[settingKind]string
+	providerNext string
+	home         string
 
 	width, height   int
 	narrowWidth     int
 	stops           chan os.Signal
 	watchStop       chan struct{}
+	heldFor         string
+	unicode         unicodeMode
+	away            bool
 	releaseTerminal func() error
 	restoreTerminal func() error
 	haveSize        bool
@@ -156,17 +168,18 @@ type model struct {
 	pendingAlerts string
 	poll          *shellPoll
 
-	usage    conversation.Usage
-	run      *activeRun
-	review   *agentdomain.ReviewProgress
-	undoPlan *session.UndoPlan
-	undoing  string
-	picking  bool
-	picked   int
-	live     *liveText
-	approval *pendingApproval
-	panel    *settingsPanel
-	opening  *openingSession
+	usage     conversation.Usage
+	run       *activeRun
+	review    *agentdomain.ReviewProgress
+	undoPlan  *session.UndoPlan
+	undoing   string
+	picking   bool
+	picked    int
+	live      *liveText
+	liveSplit bool
+	approval  *pendingApproval
+	panel     *settingsPanel
+	opening   *openingSession
 
 	hint     string
 	hintWarn bool
@@ -220,11 +233,13 @@ type model struct {
 	detail       *detailView
 	callCommands map[string]string
 	wideSymbols  bool
-	updating     bool
+	updating     *runningUpdate
+	installed    string
 
-	history []string
-	histPos int
-	draft   string
+	history       []pastPrompt
+	resumedImages []pastPrompt
+	histPos       int
+	draft         pastPrompt
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -337,9 +352,12 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.input.Value()
 	cmd := m.update(msg)
+	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
+	m.fitInput()
 	return m, tea.Batch(cmd, m.flush())
 }
 
@@ -357,13 +375,16 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.narrowWidth = max(msg.Width, 1)
 		}
 		var redraw tea.Cmd
-		if m.haveSize && (width != m.width || wasNarrow && m.narrowWidth == 0) {
+		if m.haveSize && (width != m.width || wasNarrow && m.narrowWidth == 0 || m.shownRows() > msg.Height) {
 			m.resizeGen++
 			gen := m.resizeGen
 			redraw = tea.Tick(resizeSettle, func(time.Time) tea.Msg { return resizedMsg{gen: gen} })
 		}
 		if m.haveSize && !wasNarrow && m.narrowWidth > 0 {
 			redraw = tea.Sequence(tea.Raw(eraseScreen), tea.ClearScreen)
+		}
+		if a := m.approval; a != nil && !a.seenAll && width != m.width {
+			a.scroll = 0
 		}
 		m.width, m.height = width, max(msg.Height, 1)
 		m.markApprovalSeen()
@@ -387,20 +408,30 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case backgroundTimeout:
 		m.haveColors = true
 		return m.checkReady()
+	case awayMsg:
+		m.away = true
+		return nil
+	case handledMsg:
+		close(msg.handled)
+		return nil
 	case tea.ModeReportMsg:
+		m.unicode.note(msg)
 		measureLikeTerminal(msg)
 		if m.live != nil {
 			m.live.shown = liveRender{}
 		}
 		return nil
 	case tea.KeyPressMsg:
+		if m.stopsUpdate(msg) {
+			return nil
+		}
 		return m.onKey(msg)
 	case tea.PasteMsg:
-		if m.approval != nil {
-			m.approval.shown = time.Now()
-		}
-		if m.approval != nil || m.quitting {
+		if m.quitting {
 			return nil
+		}
+		if m.approval != nil {
+			return m.pasteAtPrompt(msg)
 		}
 		if m.panel != nil {
 			if m.panel.editing && m.panel.text {
@@ -409,21 +440,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
-		flushed := m.flushTyped()
-		m.pasted = time.Now()
-		msg.Content = unixLineEndings(msg.Content)
-		if len(msg.Content) >= largePasteBytes {
-			flushed = tea.Batch(flushed, releaseMemory)
-		}
-		if m.dropImages(msg.Content) || m.paste(msg.Content) {
-			return flushed
-		}
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return tea.Batch(flushed, cmd)
+		return m.takePaste(msg)
 	case clipboardMsg:
-		m.onClipboard(msg)
-		return nil
+		return m.onClipboard(msg)
 	case eventMsg:
 		if m.quitting {
 			return nil
@@ -433,7 +452,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onApproval(msg)
 	case approvalGoneMsg:
 		if m.approval != nil && m.approval.kind == promptApproval && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case choiceMsg:
@@ -442,12 +461,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onQuestion(msg)
 	case questionGoneMsg:
 		if m.approval != nil && m.approval.kind == promptQuestion && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case choiceGoneMsg:
 		if m.approval != nil && m.approval.kind == promptRecovery && m.approval.id == msg.id {
-			m.closeApproval()
+			m.withdrawPrompt()
 		}
 		return nil
 	case repaintMsg:
@@ -459,11 +478,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onEffect(msg.effect)
 	case runDoneMsg:
 		cmd := m.onRunDone()
+		m.releaseNews()
 		m.retryHint(msg.end)
-		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
-		if next == nil && msg.end.Reason == agentdomain.EndFinished {
-			next = m.wakeIfDue()
-		}
+		finished := msg.end.Reason == agentdomain.EndFinished
+		next := m.goOn(finished, finished)
 		m.notifyRunEnd(msg.end)
 		return tea.Batch(cmd, next)
 	case watchReadyMsg:
@@ -491,9 +509,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.extensionDataCounted(msg)
 		return nil
 	case compactDoneMsg:
-		return tea.Batch(m.onCompactDone(msg.end), m.afterRun(msg.end.Reason == agentdomain.EndFinished))
+		return tea.Batch(m.onCompactDone(msg.end), m.goOn(msg.end.Reason == agentdomain.EndFinished, msg.end.Reason != agentdomain.EndCancelled))
 	case reviewDoneMsg:
 		return m.onReviewDone(msg.end)
+	case updateProgressMsg:
+		return m.onUpdateProgress(msg)
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil
@@ -505,6 +525,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case sessionMsg:
 		return m.onSession(msg)
+	case openedMsg:
+		if msg.notice != "" && msg.undoer == m.session.Undoer {
+			m.commitWarning(m.sanitize(msg.notice))
+		}
+		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
 	case undoneMsg:
@@ -524,6 +549,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.nextFrame()
 	case typedMsg:
 		return m.flushTyped()
+	case letterMsg:
+		return m.onLetter(msg.gen)
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint, m.hintWarn = m.undoing, false
@@ -532,6 +559,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case suspendMsg:
 		return m.suspend()
 	case resumedMsg:
+		if m.approval != nil {
+			m.approval.quiet = time.Now()
+		}
+		m.backFromAway()
 		if msg.err != nil {
 			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
 		}
@@ -551,6 +582,22 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
+	flushed := m.flushTyped()
+	m.pasted = time.Now()
+	msg.Content = unixLineEndings(msg.Content)
+	if len(msg.Content) >= largePasteBytes {
+		flushed = tea.Batch(flushed, releaseMemory)
+	}
+	if m.dropImages(msg.Content) || m.paste(msg.Content) {
+		return flushed
+	}
+	var cmd tea.Cmd
+	msg.Content = inputForm.Replace(msg.Content)
+	m.input, cmd = m.input.Update(msg)
+	return tea.Batch(flushed, cmd)
 }
 
 func (m *model) restyle() {
@@ -639,7 +686,7 @@ func (m *model) quit(code int) tea.Cmd {
 func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
-	m.remember(prompt)
+	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips})
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 
@@ -674,7 +721,9 @@ func (m *model) stopRun() {
 func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
+	m.liveSplit = false
 	m.closeApproval()
+	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {
 		m.lastStarted = m.run.started

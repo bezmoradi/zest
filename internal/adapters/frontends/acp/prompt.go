@@ -35,8 +35,39 @@ var localCommands = []availableCommand{
 
 const (
 	waitsNotice    = "This message waits until the run that is active ends; if you cancel that run, send the message again."
-	terminalNotice = "/%s is a command of Zest's terminal session, so here it goes to the model as a message. To use it, close this session in the editor and run %s in a terminal."
+	terminalNotice = "/%s is a command of Zest's terminal session, so nothing was sent to the model. %s"
+	resumeAdvice   = "To use it, close this session in the editor and run %s in a terminal."
+	startAdvice    = "To use it, run zest in this folder in a terminal; this session has no message yet, so there is nothing to resume."
+	anyAdvice      = "To use it, run zest in this folder in a terminal; this session can stay open."
+	configAdvice   = anyAdvice + " A change applies here once the editor starts zest acp again."
+	optionAdvice   = "Here it is one of the session's options in the editor."
+	listAdvice     = "Here the saved sessions are in the editor's session list, if it has one."
+	screenAdvice   = "It changes only the terminal's screen, so it has nothing to do here."
 )
+
+var commandAdvice = map[string]string{
+	"allowlist-defaults": configAdvice,
+	"autopilot":          optionAdvice,
+	"clear":              screenAdvice,
+	"effort":             optionAdvice,
+	"exit":               "To end this session, close it in the editor.",
+	"extensions":         configAdvice,
+	"help":               "The commands that work here are /compact, /retry, /review and the skills that start with a slash.",
+	"hooks":              anyAdvice,
+	"model":              optionAdvice,
+	"new":                "To start a new session, start one in the editor.",
+	"permissions":        configAdvice,
+	"queue":              "Here a message sent during a run waits until the run ends, so send it without /queue.",
+	"read-only":          "Here it is set when the editor starts zest acp, with --read-only.",
+	"reload":             "Here Zest reads config.toml when the editor starts zest acp, so start it again after a change.",
+	"resume":             listAdvice,
+	"sessions":           listAdvice,
+	"settings":           configAdvice,
+	"shells":             "The background shells of this session end with it, so ask the model about them.",
+	"theme":              screenAdvice,
+	"update":             "To use it, run zest update in a terminal.",
+	"verbosity":          screenAdvice,
+}
 
 func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 	ctx, cancel := context.WithCancel(a.ctx)
@@ -119,8 +150,12 @@ func (a *Agent) contentJob(blocks []jsontext.Value) (*job, error) {
 	j := &job{kind: jobPrompt}
 	var parts []string
 	var text strings.Builder
+	lead := -1
 	flush := func() {
 		if text.Len() > 0 {
+			if lead < 0 && strings.TrimSpace(text.String()) != "" {
+				lead = len(parts)
+			}
 			parts = append(parts, text.String())
 			text.Reset()
 		}
@@ -178,8 +213,10 @@ func (a *Agent) contentJob(blocks []jsontext.Value) (*job, error) {
 	if err := a.cfg.Images.Check(j.images); err != nil {
 		return nil, invalidParams("Invalid params: %v", err)
 	}
-	j.firstText = firstIsText(blocks)
-	j.plain = j.firstText && len(j.images) == 0 && len(parts) == 1
+	if lead >= 0 {
+		j.line = strings.TrimLeftFunc(strings.Join(slices.Concat(parts[lead:], parts[:lead]), "\n\n"), unicode.IsSpace)
+	}
+	j.plain = len(j.images) == 0 && len(parts) == 1
 	return j, nil
 }
 
@@ -199,21 +236,13 @@ func (s *sess) available() []availableCommand {
 	return out
 }
 
-func firstIsText(blocks []jsontext.Value) bool {
-	var first contentBlock
-	return json.Unmarshal(blocks[0], &first) == nil && first.Type == "text"
-}
-
 func (s *sess) command(j *job) error {
-	if !j.firstText {
-		return nil
-	}
-	name, input, ok := local(j.text)
+	name, input, ok := local(j.line)
 	if !ok {
-		if skill, arguments, found := s.host.Skills.Command(j.text); found {
+		if skill, arguments, found := s.host.Skills.Command(j.line); found {
 			j.skill, j.arguments = skill, arguments
-		} else if word := slashWord(j.text); s.a.cfg.TerminalCommand(word) {
-			s.notice("warning", fmt.Sprintf(terminalNotice, word, s.a.cfg.ResumeCommand(s.id)))
+		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) {
+			j.kind, j.command = jobTerminal, word
 		}
 		return nil
 	}
@@ -239,6 +268,20 @@ func (s *sess) command(j *job) error {
 	}
 	j.kind, j.focus = jobCompact, focus
 	return nil
+}
+
+func (s *sess) terminalNotice(command string) string {
+	if advice, ok := commandAdvice[command]; ok {
+		return fmt.Sprintf(terminalNotice, command, advice)
+	}
+	s.mu.Lock()
+	sent := s.users > 0
+	s.mu.Unlock()
+	advice := startAdvice
+	if sent {
+		advice = fmt.Sprintf(resumeAdvice, s.a.cfg.ResumeCommand(s.id))
+	}
+	return fmt.Sprintf(terminalNotice, command, advice)
 }
 
 func slashWord(text string) string {

@@ -381,7 +381,7 @@ func (r ReviewReport) nothingFound() string {
 
 func (r ReviewReport) nowhere(i int) string {
 	if why := r.Nowhere[i]; why != "" {
-		return ", which doesn't exist: " + why
+		return ", " + why
 	}
 	return ""
 }
@@ -428,8 +428,10 @@ func (f MergedFinding) PathAndLine() (path string, line int, ok bool) {
 	return m[1], line, err == nil
 }
 
+const NoSuchFile = "which doesn't exist: no such file"
+
 func PastTheEnd(lines int) string {
-	return "the file has " + countOf(lines, "line", "lines")
+	return "which is past the file's current end: the file has " + countOf(lines, "line", "lines")
 }
 
 func renumbered(section string, last int) (string, int) {

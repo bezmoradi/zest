@@ -9,12 +9,12 @@ The model can also open an image file itself with the [`read` tool](read.md): th
 | Where | How |
 |---|---|
 | Session | **Ctrl+V** reads an image from the system clipboard (below). |
-| Session | **Drag an image file into the terminal**, or paste its path. When a paste is nothing but one or more paths to image files (absolute, `~/…` or `file://…`, quoted or with `\`-escaped spaces, as terminals write a dropped file), each becomes a chip. |
+| Session | **Drag an image file into the terminal**, or paste its path. When a paste is nothing but one or more paths to image files (absolute, `~/…` or `file://…`, quoted or with `\`-escaped spaces, as terminals write a dropped file; one path alone may also have plain spaces, and a no-break space, as macOS puts before `PM` in a screenshot's name, never ends a path), each becomes a chip. |
 | Session and `--print` | **`@path`**: an `@` before a path, such as `@screenshot.png` or `@docs/flow.gif`, attaches that file. |
 | Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
 | `--print` | **`--image <file>`**, repeatable. It works only with `--print`. |
 
-An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KB]`, which Backspace or Delete removes whole wherever in it the cursor stands; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
 
 Images go to the model in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
 
@@ -40,7 +40,7 @@ Zest keeps every image inside what the Anthropic Messages API takes, whatever el
 
 A PNG, JPEG or GIF image above the pixel or byte limit is scaled down, keeping its shape, until it fits: a JPEG stays a JPEG (quality 85, with its EXIF orientation applied first, so a phone photo isn't turned on its side), and a PNG or GIF becomes a PNG (a GIF's first frame). The chip and the `--print` notice give the size sent and say what was scaled. Zest can't scale a WebP image down, so a WebP image above a limit is refused with the reason: convert it to PNG or JPEG first. An image of more than 50 megapixels is refused rather than decoded. More than 20 images, or more than 15 MiB of them, in one prompt is refused: the session shows the error and keeps your input, and `--print` exits with code 2.
 
-The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`.
+The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`. An image the API refuses stays in the conversation too, and goes out with every later prompt: the error names `/fork`, which goes back to before it, and `/new`; under `--print` and in an editor, which have neither, it says to open the session in a terminal or to start over. The same holds for an image the model opened with `read`.
 
 Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB.
 

@@ -20,35 +20,57 @@ import (
 
 func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
 	ws.DoorCommands = bash.NewDoorCommands(bashConfig(cfg, root, sh, sanitizer))
-	if len(cfg.User.Hooks) == 0 || insideHook() {
-		return ws
-	}
+	off := hooksOff()
 	for _, h := range cfg.User.Hooks {
+		if slices.Contains(off, h.Event) {
+			continue
+		}
 		ws.Hooks = append(ws.Hooks, agentdomain.Hook{Event: agentdomain.HookEvent(h.Event), Command: h.Command, Timeout: h.Timeout, Tools: h.Tools, Parallel: h.Parallel})
+	}
+	if len(ws.Hooks) == 0 {
+		return ws
 	}
 	ws.HookRunner = bash.NewHooks(bashConfig(cfg, root, sh, sanitizer))
 	ws.RootSpellings = rootSpellings(root, ws.Hooks)
 	return ws
 }
 
-func insideHook() bool {
-	return os.Getenv(execution.InsideHook) == "1"
+func hooksOff() []string {
+	switch os.Getenv(execution.StartedByHook) {
+	case "":
+		return nil
+	case configs.HookBeforeTool:
+		return []string{configs.HookBeforeTool, configs.HookAfterTool, configs.HookTurnEnd}
+	}
+	return []string{configs.HookAfterTool, configs.HookTurnEnd}
 }
 
 func hookNotices(cfg configs.Config, root string, inContainer bool) []string {
-	if len(cfg.User.Hooks) > 0 && insideHook() {
-		return []string{"a hook started this Zest, so none of your own hooks run in it"}
+	off := hooksOff()
+	var silenced []string
+	for _, event := range off {
+		if slices.ContainsFunc(cfg.User.Hooks, func(h configs.Hook) bool { return h.Event == event }) {
+			silenced = append(silenced, event)
+		}
 	}
-	return hookWarnings(cfg, root, inContainer)
+	warnings := hookWarnings(cfg, root, inContainer, off)
+	if len(silenced) == 0 {
+		return warnings
+	}
+	notice := fmt.Sprintf("a hook started this Zest, as %s=%s says, so your %s hooks don't run in it", execution.StartedByHook, os.Getenv(execution.StartedByHook), configs.PlainList(silenced))
+	return append([]string{notice}, warnings...)
 }
 
-func hookWarnings(cfg configs.Config, root string, inContainer bool) []string {
+func hookWarnings(cfg configs.Config, root string, inContainer bool, off []string) []string {
 	names := ownToolNames()
 	for _, tool := range cfg.User.Tools {
 		names = append(names, tool.Name)
 	}
 	var warnings []string
 	for i, h := range cfg.User.Hooks {
+		if slices.Contains(off, h.Event) {
+			continue
+		}
 		where := fmt.Sprintf("hooks entry %d (%s)", i+1, h.Event)
 		for _, tool := range h.Tools {
 			same := func(name string) bool { return strings.EqualFold(name, tool) }

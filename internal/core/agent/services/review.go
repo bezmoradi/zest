@@ -50,6 +50,7 @@ func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.Re
 	}
 	defer r.setActiveRun("")
 	r.mu.Lock()
+	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys)
 	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)
 	r.mu.Unlock()
 	end := rn.review(req)
@@ -113,10 +114,11 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Refused: refusal.Text}
 		}
 		if rn.ctx.Err() != nil {
-			return domain.ReviewEnd{RunEnd: cancelledEnd()}
+			return domain.ReviewEnd{RunEnd: domain.CancelledEnd()}
 		}
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
+	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys)
 	reviewers, skipped := domain.SelectReviewers(rn.deps.ReviewPrompts, change)
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {
@@ -171,7 +173,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		return rv.failed(ids)
 	}
 	if rv.noneFinished(ids) {
-		return rv.halt(domain.ReviewStopped, cancelledEnd())
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd())
 	}
 	report := domain.ReviewReport{Change: change, Focus: req.Focus, Skipped: skipped, Judged: map[int]domain.Adjudication{}}
 	if len(reports) > 0 {
@@ -184,7 +186,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			report.Unmerged = reports
 		}
 	}
-	report.Nowhere, err = rn.deps.Changes.Nowhere(change, report.Merged.Findings)
+	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Merged.Findings)
 	if err != nil {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
 			return domain.ReviewEnd{RunEnd: outputError(err)}
@@ -458,7 +460,7 @@ func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
 	case limit != domain.LimitNone:
 		return rv.halt(domain.ReviewAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
 	case rv.rn.ctx.Err() != nil:
-		return rv.halt(domain.ReviewStopped, cancelledEnd()), true
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd()), true
 	}
 	return domain.ReviewEnd{}, false
 }

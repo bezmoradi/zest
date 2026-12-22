@@ -6,9 +6,14 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
-const maxFileRows = 8
+const (
+	maxFileRows     = 8
+	minFileListRows = 2
+)
 
 type fileListState int
 
@@ -50,15 +55,17 @@ func (m *model) atToken() (string, bool) {
 	return word, true
 }
 
+func (m *model) fileListOpen() bool {
+	_, ok := m.atToken()
+	return ok && m.at.state == filesListed && m.input.Value() != m.at.closed
+}
+
 func (m *model) fileItems() []string {
-	token, ok := m.atToken()
-	if !ok || m.input.Value() == m.at.closed {
+	if !m.fileListOpen() {
 		return nil
 	}
-	if m.at.state != filesListed {
-		return nil
-	}
-	typed := strings.ToLower(strings.TrimPrefix(token, "@"))
+	token, _ := m.atToken()
+	typed := strings.ToLower(agentdomain.MentionTyped(token))
 	var first, rest []string
 	for _, f := range m.at.files {
 		lower := strings.ToLower(f)
@@ -70,7 +77,7 @@ func (m *model) fileItems() []string {
 		}
 	}
 	items := append(first, rest...)
-	if len(items) == 1 && "@"+items[0] == token {
+	if len(items) == 1 && agentdomain.Mention(items[0]) == token {
 		return nil
 	}
 	if token != m.at.token {
@@ -116,8 +123,7 @@ func (m *model) fileKey(stroke string, items []string) bool {
 		m.at.sel = (m.at.sel + 1) % len(items)
 	case "tab":
 		token, _ := m.atToken()
-		value := m.input.Value()
-		m.setInput(strings.TrimSuffix(value, token) + "@" + items[m.at.sel] + " ")
+		m.setInput(strings.TrimSuffix(m.typedText(), token) + agentdomain.Mention(items[m.at.sel]) + " ")
 	case "esc":
 		m.at.closed = m.input.Value()
 	default:
@@ -142,7 +148,7 @@ func (m *model) fileLines(items []string, room int) []string {
 		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
 	}
 	if more := len(items) - rows; more > 0 {
-		lines = append(lines, th.muted.Render(fit("  "+plural(more, "more file", "more files")+" · Tab completes · Esc closes", m.width)))
+		lines = append(lines, th.muted.Render(droppingParts([]string{"  " + plural(more, "more file", "more files"), "Tab completes", "Esc closes"}, m.width)))
 	}
 	return lines
 }

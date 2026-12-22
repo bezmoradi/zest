@@ -57,7 +57,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 		Short: "Forget the saved sign-in of a remote MCP server",
 		Args:  exactArgs(1, "zest mcp logout takes the name of one remote server"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return logoutMCP(args[0], stdout, exitCode, load)
+			return logoutMCP(cmd.Context(), args[0], stdout, exitCode, load)
 		},
 	})
 	return cmd
@@ -139,6 +139,15 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	if err != nil {
 		return err
 	}
+	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("creating the config folder: %w", err)
+	}
+	tokens := mcp.NewTokenFile(cfg.Paths.Config)
+	if err := tokens.Check(ctx); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
 	secret := ""
 	if server.ClientID != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
@@ -146,11 +155,6 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 	}
-	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
-		*exitCode = agentdomain.ExitError
-		return fmt.Errorf("creating the config folder: %w", err)
-	}
-	tokens := mcp.NewTokenFile(cfg.Paths.Config)
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
 	var browser <-chan error
@@ -159,6 +163,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		Tokens:       tokens,
 		ClientSecret: secret,
 		Version:      zestVersion,
+		Sanitizer:    sanitizer,
 		Show: func(address string) error {
 			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
 			if _, err := io.WriteString(stdout, text); err != nil {
@@ -256,7 +261,7 @@ func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sani
 	return nil
 }
 
-func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) error {
+func logoutMCP(ctx context.Context, name string, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -266,7 +271,7 @@ func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) 
 		return err
 	}
 	tokens := mcp.NewTokenFile(cfg.Paths.Config)
-	removed, err := tokens.Remove(name)
+	removed, err := tokens.Remove(ctx, name)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

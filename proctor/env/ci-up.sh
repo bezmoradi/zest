@@ -66,8 +66,9 @@ if [ -n "${ZEST_VM_SHARE:-}" ]; then
 	printf '%s\n' "$root" >"$home/vm-root"
 fi
 run="$root/run"
-mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
+mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/docs" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
+cp "$checkout/docs/guides/install.md" "$run/docs/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
@@ -164,8 +165,12 @@ if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 fi
 
 values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
+releases_binding="  releases:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", ZEST_RELEASES_URL: \"https://github-sim:8443/repos/bezmoradi/zest/releases/latest\" }"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1" }'
+	releases_binding=
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
@@ -173,6 +178,7 @@ drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: $values
+$releases_binding
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
 $otel_binding

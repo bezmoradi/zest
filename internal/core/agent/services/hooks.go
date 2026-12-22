@@ -25,9 +25,9 @@ func (rn *run) hookInput(event domain.HookEvent) domain.HookInput {
 	return domain.HookInput{Event: event, SessionID: rn.cfg.SessionID, SessionRoot: rn.cfg.SessionRoot}
 }
 
-func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+func (rn *run) hooksFor(in domain.HookInput) []domain.Hook {
 	if rn.readOnlyRun {
-		return nil, nil
+		return nil
 	}
 	var hooks []domain.Hook
 	for _, hook := range rn.cfg.Hooks {
@@ -35,6 +35,11 @@ func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]dom
 			hooks = append(hooks, hook)
 		}
 	}
+	return hooks
+}
+
+func (rn *run) runHooks(in domain.HookInput, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
+	hooks := rn.hooksFor(in)
 	for i := 0; i < len(hooks); {
 		next := i + 1
 		for hooks[i].Parallel && next < len(hooks) && hooks[next].Parallel {
@@ -57,7 +62,7 @@ type hookResult struct {
 
 func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed bool, message func([]domain.HookRun) string) ([]domain.HookRun, *halt) {
 	if rn.ctx.Err() != nil {
-		return nil, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if rn.deps.Hooks == nil {
 		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("can't run %s: no hook runner is set up", group[0])}
@@ -144,12 +149,15 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		if r.run.Status == domain.HookPassed || r.run.Status == domain.HookCancelled || r.run.Ran() || failClosed {
 			continue
 		}
+		if in.Event == domain.HookTurnEnd {
+			rn.unfinishedChecks = append(rn.unfinishedChecks, r.run)
+		}
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: in.CallID, Text: r.run.Warning()}); err != nil {
 			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 		}
 	}
 	if cancelled {
-		return nil, &halt{end: cancelledEnd(), rest: domain.NotRunCancelled}
+		return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 	}
 	if text != "" {
 		rn.messages = append(rn.messages, conversation.UserMessage(text, nil))
@@ -165,6 +173,10 @@ func (rn *run) noteCheckHook(hook domain.Hook) {
 }
 
 func (rn *run) turnEnd() (domain.RunEnd, bool) {
+	if !rn.worked.Load() {
+		return domain.RunEnd{Reason: domain.EndFinished}, false
+	}
+	rn.unfinishedChecks = nil
 	failed, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
 		if rn.sentBack == domain.MaxHookSendBacks {
 			return ""
@@ -174,6 +186,8 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 	switch {
 	case h != nil:
 		return h.end, false
+	case len(failed) == 0 && len(rn.unfinishedChecks) > 0 && rn.cfg.ChecksMustFinish && !rn.expectsNews():
+		return domain.UnfinishedChecksEnd(rn.unfinishedChecks), false
 	case len(failed) == 0:
 		return domain.RunEnd{Reason: domain.EndFinished}, false
 	case rn.sentBack == domain.MaxHookSendBacks:
@@ -218,15 +232,17 @@ func (rn *run) beforeTool(call conversation.ToolCall, prepared domain.PreparedCa
 }
 
 func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCall, out *domain.Outcome) *halt {
-	failed, h := rn.runHooks(rn.toolHookInput(domain.HookAfterTool, call, prepared), false, noHookMessage)
-	if h != nil {
-		return h
-	}
+	in := rn.toolHookInput(domain.HookAfterTool, call, prepared)
+	failed, h := rn.runHooks(in, false, noHookMessage)
 	if len(failed) > 0 {
-		*out = out.WithSavedNote()
-		out.Content += "\n\n" + domain.HookAfterFailed(failed)
+		*out = out.WithSavedNote().Append("\n\n" + domain.HookAfterFailed(failed))
 	}
-	return nil
+	if out.SinceEdit != nil && len(rn.hooksFor(in)) > 0 {
+		if note := out.SinceEdit(); note != "" {
+			out.Content += "\n\n" + note
+		}
+	}
+	return h
 }
 
 func hookRecord(res domain.HookRun, text string) session.Entry {

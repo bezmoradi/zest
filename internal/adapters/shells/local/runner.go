@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,17 +132,9 @@ func (r *Runner) resolve() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
-	found, err := exec.LookPath(r.cfg.Executable)
+	abs, path, err := r.find()
 	if err != nil {
-		return "", fmt.Errorf("find shell %q: %w", r.cfg.Executable, err)
-	}
-	abs, err := filepath.Abs(found)
-	if err != nil {
-		return "", fmt.Errorf("resolve shell %q: %w", found, err)
-	}
-	path, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", fmt.Errorf("resolve shell %q: %w", abs, err)
+		return "", err
 	}
 	rootInfo, err := os.Stat(root)
 	if err != nil {
@@ -153,6 +146,41 @@ func (r *Runner) resolve() (string, error) {
 		}
 	}
 	return path, nil
+}
+
+func (r *Runner) find() (named, path string, err error) {
+	name := r.cfg.Executable
+	found, err := exec.LookPath(name)
+	switch {
+	case errors.Is(err, exec.ErrDot):
+		return "", "", fmt.Errorf("PATH finds %q only through a relative folder, which Zest doesn't use", name)
+	case errors.Is(err, exec.ErrNotFound):
+		return "", "", fmt.Errorf("no program named %q is on PATH", name)
+	case errors.Is(err, fs.ErrNotExist):
+		return "", "", fmt.Errorf("there is no program at %s", name)
+	case err != nil:
+		return "", "", fmt.Errorf("%s isn't a program you can run", name)
+	}
+	abs, err := filepath.Abs(found)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve shell %q: %w", found, err)
+	}
+	path, err = filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve shell %q: %w", abs, err)
+	}
+	return abs, path, nil
+}
+
+func (r *Runner) CheckBash(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, path, err := r.find()
+	if err != nil {
+		return err
+	}
+	_, err = r.shellVersion(ctx, path)
+	return err
 }
 
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
@@ -171,11 +199,14 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 	if ferr := r.finished(cmd.Process.Pid); ferr != nil {
 		return "", errors.Join(fmt.Errorf("get version of shell %s: %w", path, ferr), err)
 	}
-	if err != nil {
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("%s didn't answer when asked for its bash version: %w", path, ctx.Err())
+	}
+	if _, exited := errors.AsType[*exec.ExitError](err); err != nil && !exited {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
-	if out.Len() == 0 {
-		return "", fmt.Errorf("shell %s reports no bash version", path)
+	if err != nil || out.Len() == 0 {
+		return "", fmt.Errorf("%s isn't bash", path)
 	}
 	return out.String(), nil
 }

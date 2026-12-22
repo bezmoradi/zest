@@ -65,13 +65,18 @@ func (e Entry) Validate() error {
 }
 
 func (e Entry) Matches(words []string) bool {
-	if len(e.Words) == 0 {
+	return len(words) > 0 && e.names(words[0], words[1:])
+}
+
+func (e Entry) names(program string, args []string) bool {
+	if len(e.Words) == 0 || e.Words[0] != program {
 		return false
 	}
+	named := e.Words[1:]
 	if e.Prefix {
-		return len(words) >= len(e.Words) && slices.Equal(words[:len(e.Words)], e.Words)
+		return len(args) >= len(named) && slices.Equal(args[:len(named)], named)
 	}
-	return slices.Equal(words, e.Words)
+	return slices.Equal(args, named)
 }
 
 func (e Entry) Equal(other Entry) bool {

@@ -19,38 +19,63 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 	if err != nil {
 		return refusedEnd(err)
 	}
-	notices := r.deps.Watch.Take()
-	if len(notices) == 0 {
+	rn.budget = r.lastMessageBudget()
+	rn.noChannel = r.denials
+	news := r.deps.Watch.Take()
+	if len(news) == 0 {
 		r.setActiveRun("")
 		return refusedEnd(errNothingToWake)
 	}
 	return r.runClaimed(rn, func(rn *run) domain.RunEnd {
-		if end, ok := rn.deliver(notices); !ok {
+		if end, ok := rn.deliver(news); !ok {
 			return end
 		}
 		return rn.turns()
 	})
 }
 
+func (r *Runner) WakeRefusal() string {
+	r.mu.Lock()
+	noLongerFits := r.noLongerFits
+	r.mu.Unlock()
+	if noLongerFits {
+		return domain.WakeNoLongerFits
+	}
+	return r.lastMessageBudget().WakeRefusal()
+}
+
+func (rn *run) expectsNews() bool {
+	return rn.deps.Watch != nil && (rn.deps.Watch.Watching() || rn.deps.Watch.Pending())
+}
+
 func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
 	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return domain.RunEnd{}, true
 	}
-	notices := rn.deps.Watch.Take()
-	if len(notices) == 0 {
+	news := rn.deps.Watch.Take()
+	if len(news) == 0 {
 		return domain.RunEnd{}, true
 	}
-	return rn.deliver(notices)
+	return rn.deliver(news)
 }
 
-func (rn *run) deliver(notices []string) (domain.RunEnd, bool) {
+func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
+	notices := make([]string, 0, len(news))
+	ended := false
+	for _, n := range news {
+		notices = append(notices, n.ForModel)
+		ended = ended || n.Ended
+	}
+	if ended {
+		rn.worked.Store(true)
+	}
 	block := session.NoticeBlock(notices)
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block, ShellEnded: ended}); err != nil {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))
-	for _, text := range notices {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+	for _, n := range news {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: n.ForUser}); err != nil {
 			return outputError(err), false
 		}
 	}

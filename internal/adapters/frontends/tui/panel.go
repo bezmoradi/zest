@@ -122,10 +122,10 @@ type settingChoice struct {
 	cols     []string
 	note     string
 	unusable bool
+	cutLast  bool
 }
 
 type settingsPanel struct {
-	limit   string
 	row     int
 	editing bool
 	direct  bool
@@ -167,7 +167,7 @@ func (m *model) settingsCommand(args []string) {
 		m.commitUsage("/settings isn't available in this session")
 		return
 	}
-	m.panel = &settingsPanel{limit: m.readLimit()}
+	m.panel = &settingsPanel{}
 }
 
 func (m *model) openPicker(kind settingKind) {
@@ -213,7 +213,7 @@ func (m *model) settingRows() []settingRow {
 	if m.cfg.Effort != nil {
 		rows = append(rows, settingRow{kind: settingEffort, value: effortLabel(m.cfg.Effort.Effort())})
 	}
-	rows = append(rows, settingRow{kind: settingLimit, value: m.panel.limit})
+	rows = append(rows, settingRow{kind: settingLimit, value: m.limitInForce()})
 	if m.cfg.Themes != nil {
 		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
 	}
@@ -262,19 +262,34 @@ func effortLabel(level string) string {
 	return level
 }
 
-func (m *model) readLimit() string {
-	if m.limitOverride != "" {
-		return m.limitOverride
-	}
+func (m *model) limitInForce() string {
+	return dollarsPerRun(m.cfg.MaxRunCostMicroUSD)
+}
+
+func (m *model) savedLimit() (int64, error) {
 	saved, err := m.cfg.Settings.Limit()
 	if err != nil {
-		return "can't be read: " + m.sanitize(err.Error())
+		return 0, err
 	}
-	micro, err := m.cfg.Settings.ParseLimit(saved)
-	if err != nil {
-		return "can't be read: " + m.sanitize(err.Error())
+	return m.cfg.Settings.ParseLimit(saved)
+}
+
+func (m *model) limitAndFile() string {
+	shown := m.limitInForce()
+	_, sessionOnly := m.sessionOnly[settingLimit]
+	if sessionOnly {
+		shown += thisSession
 	}
-	return dollarsPerRun(micro)
+	saved, err := m.savedLimit()
+	switch {
+	case err != nil:
+		return shown + ", the saved value can't be read: " + m.sanitize(err.Error())
+	case saved == m.cfg.MaxRunCostMicroUSD:
+		return shown
+	case sessionOnly:
+		return shown + " (the file says " + dollarsPerRun(saved) + ")"
+	}
+	return shown + " (the file says " + dollarsPerRun(saved) + ", which waits for /reload)"
 }
 
 func dollarsPerRun(microUSD int64) string {
@@ -376,7 +391,7 @@ func (m *model) openSetting(kind settingKind) {
 			return
 		}
 		for _, pt := range slices.Backward(points) {
-			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), clockUTC(pt.Time), m.sanitize(pt.FirstLine())}})
+			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), clockUTC(pt.Time), m.sanitize(pt.FirstLine())}, cutLast: true})
 		}
 		p.title = "Fork from a prompt"
 		p.note = "a new session starts with the conversation before the prompt you choose"
@@ -758,6 +773,8 @@ func (m *model) applyModel(id string, save bool) error {
 	}
 	m.session.Info.Model = id
 	m.next = ""
+	m.releaseIfFits()
+	defer m.holdIfDue()
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
@@ -837,14 +854,9 @@ func (m *model) applyLimit(text string, save bool) error {
 	if err != nil {
 		return err
 	}
-	m.limitOverride = ""
 	micro, err := m.cfg.Settings.ParseLimit(saved)
 	if err != nil {
 		return err
-	}
-	limit := dollarsPerRun(micro)
-	if m.panel != nil {
-		m.panel.limit = limit
 	}
 	shown := limitChosen(micro)
 	if m.session.Limits != nil && m.cfg.Reload != nil {
@@ -870,11 +882,6 @@ func (m *model) sessionLimit(text string) error {
 	}
 	m.session.Limits.SetRunCostLimit(micro)
 	m.cfg.MaxRunCostMicroUSD = micro
-	limit := dollarsPerRun(micro)
-	m.limitOverride = limit
-	if m.panel != nil {
-		m.panel.limit = limit
-	}
 	m.commitDone([]span{{limitChosen(micro), m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
 	return nil
 }
@@ -1114,7 +1121,7 @@ func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int
 		total += w
 	}
 	wrapped = -1
-	if total <= width || len(widths) < 2 {
+	if total <= width || len(widths) < 2 || choices[0].cutLast {
 		return widths, wrapped, false
 	}
 	last := max(len(widths)-2, 1)

@@ -39,6 +39,8 @@ type Session struct {
 	ReadOnly      agentports.ReadOnlySwitch
 	Builder       agentports.BuilderSwitch
 	Resumed       bool
+	ContextTokens int64
+	Interrupted   bool
 	History       []conversation.Message
 	Typed         map[int]string
 	FromZest      map[int]session.ZestMessage
@@ -88,6 +90,7 @@ type Config struct {
 	Welcomed      *Welcomed
 	Notices       []string
 	Prompt        string
+	HideKeys      func(text string) string
 	Kill          func()
 	OpeningGrace  time.Duration
 	JobControl    func() error
@@ -101,7 +104,7 @@ type Config struct {
 	Settings      Settings
 	EffortLevels  []string
 	Effort        agentports.EffortSwitch
-	Update        func(notify func(string) error) (UpdateOutcome, error)
+	Update        Updater
 	Attach        Attacher
 	Notify        Notifier
 	Notifier      func(setting string) Notifier
@@ -177,7 +180,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
 	}
 	p := tea.NewProgram(m, opts...)
-	m.releaseTerminal, m.restoreTerminal = p.ReleaseTerminal, p.RestoreTerminal
+	m.holdTerminal(p)
 	u.mu.Lock()
 	u.program = p
 	u.mu.Unlock()
@@ -202,6 +205,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}()
 	final, runErr := p.Run()
+	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	close(watchDone)
 	close(u.done)
 

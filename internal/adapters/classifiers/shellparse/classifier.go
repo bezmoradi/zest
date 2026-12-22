@@ -36,21 +36,22 @@ func ForEnv(environ []string) Classifier {
 	return Classifier{env: env}
 }
 
-func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Classification {
+func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
 	command := script.Text
+	if !effort.Spend(1 + len(command)/bytesPerStep) {
+		return domain.Classification{Unreadable: true}
+	}
 	file, err := parse(command)
 	if err != nil {
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath}
-	w := walker{text: command, root: sessionRoot, afterCd: script.AfterCd, folders: slices.Clone(script.Folders)}
-	w.home, w.homeKnown = c.home()
-	w.stmts(file.Stmts, 0, false)
-	if w.tooManyFolders {
-		return domain.Classification{Unreadable: true}
-	}
-	out.Calls, out.Writes, out.Folders = w.calls, w.writes, w.folders
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
+	home, homeSet := c.home()
+	w := newWalker(effort, script, home, homeSet)
+	w.walk(file)
+	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
+	out.Calls, out.Writes = w.calls, w.writes
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
@@ -189,7 +190,7 @@ func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hin
 				found[h] = true
 			}
 		case *syntax.Redirect:
-			if writesTo(n.Op) {
+			if writesFile(n) {
 				if target, ok := wordText(n.Word); ok && outside(links, target, root) {
 					found[domain.HintWritesOutside] = true
 				}
@@ -206,12 +207,19 @@ func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hin
 	return out
 }
 
-func writesTo(op syntax.RedirOperator) bool {
-	switch op {
+func writesFile(r *syntax.Redirect) bool {
+	switch r.Op {
 	case syntax.RdrOut, syntax.AppOut, syntax.RdrInOut, syntax.RdrClob, syntax.AppClob, syntax.RdrAll, syntax.RdrAllClob, syntax.AppAll, syntax.AppAllClob:
-		return true
+		return r.Word != nil
+	case syntax.DplOut:
+		return r.Word != nil && !namesDescriptor(r.Word)
 	}
 	return false
+}
+
+func namesDescriptor(w *syntax.Word) bool {
+	target, literal := wordText(w)
+	return literal && strings.Trim(strings.TrimSuffix(target, "-"), "0123456789") == ""
 }
 
 func wordTexts(args []*syntax.Word) []string {
@@ -269,7 +277,7 @@ func unescape(text string, quoted bool) string {
 }
 
 var (
-	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs"}
+	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch"}
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
 	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}

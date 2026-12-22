@@ -69,11 +69,23 @@ type Config struct {
 	Version        string
 	Tracer         contracts.Tracer
 	Started        func(position int, server string, kill func() error) Watch
+	PerSession     bool
 }
 
 type Watch struct {
 	Stopping func()
 	Gone     func()
+}
+
+func (c Config) OffFor() string {
+	if c.PerSession {
+		return "for this session"
+	}
+	return "until you start Zest again"
+}
+
+func (c *Client) OffFor() string {
+	return c.cfg.OffFor()
 }
 
 type State struct {
@@ -209,9 +221,11 @@ func closeError(err error) error {
 
 func (c *Client) connect(ctx context.Context, position int, server Server) (*conn, State) {
 	state := State{Server: server}
+	ctx, renewing := withRenewal(ctx)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	transport, stderr, cmd, err := c.transport(server)
+	private := newPrivate(server, c.cfg.Sanitizer)
+	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
 		return nil, state
@@ -230,13 +244,13 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		}}
 	}
 	if c.cfg.Tracer != nil {
-		transport = &tracedTransport{inner: transport, server: server.Name, tracer: c.cfg.Tracer}
+		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)
 	release()
 	if err != nil {
-		state.Err = startError(start, server, err, stderr, stray)
+		state.Err = startError(start, server, private, renewing, err, stderr, stray)
 		if started != nil {
 			started.watch.Stopping()
 			state.Err = errors.Join(state.Err, started.stopLeftovers())
@@ -245,17 +259,17 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		return nil, state
 	}
 	connected := &conn{session: session, group: started}
-	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, stray: stray})
+	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 	if err != nil {
 		if cerr := connected.close(start); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 		}
-		return nil, State{Server: server, Err: startError(start, server, err, stderr, stray)}
+		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray)}
 	}
 	return connected, state
 }
 
-func startError(ctx context.Context, server Server, err error, stderr *tail, stray *straySink) error {
+func startError(ctx context.Context, server Server, private *private, renewing *renewal, err error, stderr *tail, stray *straySink) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
@@ -264,14 +278,19 @@ func startError(ctx context.Context, server Server, err error, stderr *tail, str
 		err = errors.New(straysOnStdout)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
+		if renewing.stopped() {
+			err = fmt.Errorf("it didn't finish starting within %s: its sign-in couldn't be renewed by then", domain.FormatDuration(server.StartTimeout))
+		}
+	case folderMissing(server.Dir):
+		err = fmt.Errorf("it failed to start: its folder %s doesn't exist", server.Dir)
 	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
 		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
 	case server.Command != "" && errors.Is(err, fs.ErrPermission):
 		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
-	case errors.Is(err, sdk.ErrConnectionClosed), errors.Is(err, io.EOF):
+	case closed(err):
 		err = errors.New("it closed the connection before it finished starting")
 	default:
-		err = errors.New("it failed to start: " + plain(err, server.URL))
+		err = errors.New("it failed to start: " + plain(err, private))
 	}
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
@@ -279,21 +298,25 @@ func startError(ctx context.Context, server Server, err error, stderr *tail, str
 	return errors.Join(err, stray.leftover())
 }
 
-func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {
+func folderMissing(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (c *Client) transport(server Server, private *private) (sdk.Transport, *tail, *exec.Cmd, error) {
 	stderr := &tail{}
 	if server.URL != "" {
-		handler, err := c.signIn(server)
-		if err != nil {
-			return nil, stderr, nil, err
-		}
-		client, err := c.clientFor(server)
+		client, err := c.clientFor(server, private)
 		if err != nil {
 			return nil, stderr, nil, err
 		}
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           client,
-			OAuthHandler:         handler,
+			OAuthHandler:         &storedSignIn{server: server.Name, editor: server.Editor},
 			DisableStandaloneSSE: true,
 		}, stderr, nil, nil
 	}
@@ -344,7 +367,7 @@ func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(t.Name))), problem)
+				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hideCredentials(t.Name)))), problem)
 				continue
 			}
 			seen[tool.name] = true

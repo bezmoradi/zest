@@ -570,6 +570,45 @@ scenarios:
         expect:
           contains: { $.text: ["prefix = [\"git\"]", "prefix = [\"sudo\"]", "\"npm\", \"test\""] }
 
+  - id: pm-13-allow-entry-for-texts-git-runs
+    name: zest permissions add allow warns that git submodule foreach, git bisect and git rebase as a prefix let any command run, since each can be given a text to run, and doesn't warn about a git submodule update or git bisect start prefix
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-1
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git submodule foreach *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"submodule\", \"foreach\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-2
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git bisect *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"bisect\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-3
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git rebase *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"rebase\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-4
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git submodule update *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: add-5
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git bisect start *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm13-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ['prefix = ["git", "submodule", "foreach"]', 'prefix = ["git", "bisect", "start"]'] }
+
   - id: pm-07-terminal-add-and-remove-rules
     name: zest permissions add and remove change permissions.allow, deny and ask in config.toml as zest config add and remove do, by the rule or its number, and refuse a list other than allow, deny or ask, a rule that isn't there and a rule Zest can't write with exit 2, writing nothing
     steps:
@@ -677,7 +716,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown after a crash *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
           excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
 
   - id: pm-09-ui-home-root-status-and-offer

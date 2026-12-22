@@ -184,7 +184,11 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		if action.HelperOp != permission.HelperClose {
 			u.Title += ": " + firstLine(reveal(action.Question))
 		}
-		u.RawInput = map[string]string{"helper": action.Helper, "question": reveal(action.Question)}
+		input := map[string]string{"question": reveal(action.Question)}
+		if action.Helper != "" {
+			input["helper"] = action.Helper
+		}
+		u.RawInput = input
 	case permission.ActionSearch:
 		r := action.Read
 		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))

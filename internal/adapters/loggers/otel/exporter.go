@@ -134,7 +134,7 @@ func (e *Exporter) meter() metric.Meter {
 }
 
 func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
-	opts := []otlptracehttp.Option{otlptracehttp.WithTimeout(exportTimeout), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
+	opts := []otlptracehttp.Option{otlptracehttp.WithTimeout(exportTimeout), otlptracehttp.WithProxy(s.Proxy), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlptracehttp.WithEndpointURL(sig.url))
 	}
@@ -145,7 +145,7 @@ func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
 }
 
 func metricOptions(s Settings, sig signal) []otlpmetrichttp.Option {
-	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(exportTimeout), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
+	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(exportTimeout), otlpmetrichttp.WithProxy(s.Proxy), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlpmetrichttp.WithEndpointURL(sig.url))
 	}
@@ -181,7 +181,7 @@ func (x metricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetri
 	return nil
 }
 
-func (e *Exporter) Destinations() string { return e.plan.destinations() }
+func (e *Exporter) FromEnvironment() string { return e.plan.fromEnvironment() }
 
 func plainFailure(detail string) string {
 	switch {

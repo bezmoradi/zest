@@ -231,7 +231,7 @@ func realOr(dir string) string {
 	return dir
 }
 
-var processExtensionLoader = sync.OnceValue(wazero.New)
+var processExtensionLoader = sync.OnceValue(func() *wazero.Loader { return wazero.New(configs.Proxy) })
 
 var processExtensions = sync.OnceValue(func() *wazero.Session { return processExtensionLoader().NewSession() })
 

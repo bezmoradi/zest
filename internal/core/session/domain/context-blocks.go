@@ -23,6 +23,10 @@ func NoticeBlock(texts []string) string {
 	return noticeOpen + strings.Join(texts, "\n\n") + "\n" + noticeClose
 }
 
+func onlyContextBlocks(e Entry) bool {
+	return len(e.Images) == 0 && StripContextBlocks(e.Text) == ""
+}
+
 func NotesBlock(text string, resent bool) string {
 	if strings.TrimSpace(text) == "" {
 		return ""

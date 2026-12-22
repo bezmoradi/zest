@@ -344,7 +344,7 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 ### HC-41: `zest update` against GitHub
 
 - Steps (after a release newer than the build is published): on macOS and Linux, install an older release with its `install.sh` into `~/.local/bin`, then run `~/.local/bin/zest update` as an ordinary user, with no `ZEST_RELEASES_URL` and with `HTTPS_PROXY` unset, then again through a proxy. Run it once more. Then install the older release with `ZEST_INSTALL_DIR=$HOME/zest-ro`, make that folder read-only (`chmod 0555`), run `$HOME/zest-ro/zest update`, and remove the folder.
-- Expected: the first run prints `Updated Zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.
+- Expected: the first run prints `Updated <home>/.local/bin/zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.
 
 ## Terminal UI checks
 
@@ -546,7 +546,7 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-150: `--clean` under `--isolate`
 
-- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator, and start `zest --isolate --clean`.
+- Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator with a reply that first calls `read` on a file of the project, and start `zest --isolate --clean`.
 - Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers, command tools and extensions are off for this run` and not `MCP is off under --isolate`; the request offers only `bash`, `edit` and `read`, with no skills block; `hook-ran` isn't created.
 
 ## Saved full output checks
@@ -636,7 +636,7 @@ With nothing slow to stop, a second signal exits at once only in a window of a f
 
 ### HC-193: Ctrl+Z and fg
 
-`scr-036` checks only the refusal, since Proctor's tmux panes run Zest without a job-control shell.
+`scr-036` checks the refusal without a job-control shell, and `ak-24` that `y` then Ctrl+Z runs nothing on `fg`; how the terminal looks and types in between is checked by hand.
 
 - Steps: in bash or zsh, start `zest` against Proctor's simulator, press Ctrl+Z, run `echo hi`, paste a line, then `fg` and type a prompt; then send `kill -TSTP <pid>` from another terminal, run `echo hi` again and `fg`
 - Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Enter work
@@ -904,6 +904,41 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 
 - Steps: in a scratch folder with 250,000 small files, start the terminal UI with a simulated model that asks for a `search` of a text no file holds, approve it, and press Ctrl+C about 5 seconds into the search.
 - Expected: the search stops at once and its result line reads `↳ cancelled`, as a stopped `bash` call's does, without `couldn't search` or a second `cancelled`.
+
+### HC-289: An edit on a full disk says the disk is full
+
+A full disk needs a volume of its own, which a Proctor run can't make on every system.
+
+- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Detach the volume afterwards.
+- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume.
+
+### HC-291: A very long command is judged fast, and Ctrl+C stops it
+
+A spec can't tell slow judging from a slow machine.
+
+- Steps: have a simulated model ask for `git submodule foreach ls` followed by `'a b'` 50,000 times, about 292 KB, in the terminal UI under autopilot; then again with 100,000 times, pressing Ctrl+C at once.
+- Expected: Zest settles the first in under half a second on an Apple silicon Mac under normal load. The second never runs: Ctrl+C stops it, or Zest asks because it's too long to check.
+
+### HC-301: A session whose first record doesn't fit takes the prompt again
+
+The failure needs a file-size limit between the length of the journal's header and that of its first record, a few dozen bytes that depend on the machine's paths, finer than `ulimit -f` sets.
+
+- Steps: run `zest --print hello` once with a dummy key and its own `ZEST_HOME`, and take the length of the first line of its session file. Start the terminal UI with the same folder and `RLIMIT_FSIZE` set to that length plus 40 bytes, such as with Python's `resource.setrlimit`, and send two prompts.
+- Expected: both errors give the reason, `file too large`, and end in `send the prompt again once that is fixed`; neither says `already created or released`.
+
+### HC-310: The model corrects itself after macOS's bash 3.2 and BSD tools refuse a command
+
+`prc-03-shell-error-whole` and `prc-04-your-shell-setup` prove that the model gets the shell's version and the whole error. Whether it then writes a command that works only a real model shows.
+
+- Steps: on a Mac whose `bash` is `/bin/bash` 3.2, in a scratch folder with a text file, ask for a script that counts words with an associative array, for a replacement in the file with `sed -i`, and for the date three days ago, each in a session of its own.
+- Expected: each task ends with a command that works, either at once or after one refused try whose error the model names; no backup file such as `notes.txt-e` is left behind unmentioned.
+
+### HC-311: Zest runs as root in a container
+
+Proctor runs every command of a suite as one user, never root: your own on this machine, and the runner's in CI's container.
+
+- Steps: start a container of a Linux image with bash and git as root, such as with `docker run -it --rm --user 0:0`, with a Linux build of Zest, a simulated model, `ANTHROPIC_BASE_URL` pointing at it and a dummy key. Run `zest key set` with the dummy key, then `zest --print --autopilot` with a prompt the model answers with a `bash` call that makes a file, then `zest --continue`.
+- Expected: the key file is root's, with mode 0600, and Zest takes it without a warning; the file is made, the run exits 0, and the session opens again.
 
 ## Results
 

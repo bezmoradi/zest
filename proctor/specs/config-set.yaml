@@ -78,18 +78,22 @@ scenarios:
         with: { command: config-set, args: [provider.anthropic.effort, high], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set provider.anthropic.effort = \"high\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+      - id: shell-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/cfg/cs02-${run.id}/cs02 \"bash\" \\ ${run.id}", /bin/bash] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: set-shell
         do: zest.run
-        with: { command: config-set, args: [shell.executable, "/opt/cs02 \"bash\" \\ ${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        with: { command: config-set, args: [shell.executable, "${state}/cfg/cs02-${run.id}/cs02 \"bash\" \\ ${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set shell.executable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
       - id: file
         do: files.read
         with: { root: state, path: "cfg/cs02-${run.id}/config.toml" }
         expect:
           equal:
             $.mode: "0600"
-            $.text: "schema_version = 1\n\n[sessions]\nretention_days = 30\n\n[provider.anthropic]\neffort = \"high\"\n\n[shell]\nexecutable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+            $.text: "schema_version = 1\n\n[sessions]\nretention_days = 30\n\n[provider.anthropic]\neffort = \"high\"\n\n[shell]\nexecutable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
       - id: show
         do: zest.run
         with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
@@ -100,7 +104,7 @@ scenarios:
               - "/cfg/cs02-${run.id}/config.toml\n"
               - "sessions.retention_days = 30\n"
               - "provider.anthropic.effort = \"high\"\n"
-              - "shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+              - "shell.executable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
 
   - id: cs-06-set-config-flag
     name: zest config set --config writes the file --config names and leaves config.toml in the config folder alone
@@ -583,6 +587,241 @@ scenarios:
         with: { root: state, path: "cfg/cs13-${run.id}/config.toml" }
         expect:
           equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n" }
+
+
+  - id: cs-15-shell-that-cant-work
+    name: zest config set, zest config check and /settings refuse a shell.executable that isn't there or isn't bash, say that Zest needs bash and leave the file alone; starting Zest with such a shell, or with no bash on PATH, names the key and PATH in plain words
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-missing
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "no-such-shell-${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: no program named \"no-such-shell-${run.id}\" is on PATH", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["exec:", "executable file"] }
+      - id: set-missing-path
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "/no-such-folder/bash"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: there is no program at /no-such-folder/bash", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["stat ", "no such file"] }
+      - id: set-other
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "cat"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["cat isn't bash", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["exit status"] }
+      - id: not-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-bash
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "bash"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Set shell.executable = \"bash\" in "] }
+      - id: bad-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"cat\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-file-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"cat\"\n" } }
+      - id: check-other
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: ", "cat isn't bash", "Zest runs commands with bash"] }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-other
+        do: zest.run
+        with: { command: print-home, args: ["Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.stdout_text: "", $.exit_code: 1 }
+          contains: { $.stderr_text: ["shell.executable: ", "cat isn't bash", "Zest runs commands with bash"] }
+          excludes: { $.stderr_text: ["reports no bash version", "exit status"] }
+      - id: default-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: default-file-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: start-no-bash
+        do: zest.run
+        with: { command: print-no-bash, args: ["Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.stdout_text: "", $.exit_code: 1 }
+          contains: { $.stderr_text: ["shell.executable: no program named \"bash\" is on PATH", "Zest runs commands with bash"] }
+          excludes: { $.stderr_text: ["exec:", "executable file"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: cs-14-model-sets-the-sessions-own-config
+    name: a zest config set the model runs and you approve changes the session's own config file, both in a ZEST_HOME folder and with --config, whose file it changes instead of the folder's
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs23-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs23-${run.id}/other.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-written
+        do: files.read
+        with: { root: state, path: "keys/cs23-${run.id}/other.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest config set agent.max_run_cost_usd 5" } } } }
+            - { anthropic: { text: "Set for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest config set agent.max_run_cost_usd 6" } } } }
+            - { anthropic: { text: "Set for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs23-${run.id}", "100", "40", "cs23-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs23-${run.id}", "Set the limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "cs23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest config set agent.max_run_cost_usd 5", "Run this command?"] }
+      - id: approve
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "cs23-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Set for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: home-config
+        do: files.read
+        with: { root: state, path: "keys/cs23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 5\n" } }
+      - id: start-flag
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs23-${run.id}", "100", "40", "cs23-${run.id}", "--config", "${state}/keys/cs23-${run.id}/other.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready-flag
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Set for"] }
+      - id: prompt-flag
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs23-${run.id}", "Set the limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-flag-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "cs23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-flag
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest config set agent.max_run_cost_usd 6", "Run this command?"] }
+      - id: approve-flag
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "cs23-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done-flag
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Set for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: flag-config
+        do: files.read
+        with: { root: state, path: "keys/cs23-${run.id}/other.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 6\n" } }
+      - id: home-config-kept
+        do: files.read
+        with: { root: state, path: "keys/cs23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 5\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+
+
 
 tables:
   - id: cs-03-set-refuses-invalid-values

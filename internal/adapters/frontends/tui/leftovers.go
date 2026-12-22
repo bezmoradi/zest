@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -49,11 +48,9 @@ func (m *model) onLeftovers(msg leftoversMsg) tea.Cmd {
 		return nil
 	}
 	m.localPrompt++
-	m.approval = &pendingApproval{kind: promptLeftovers, id: localPromptBase + m.localPrompt, shown: time.Now(), leftovers: msg.found}
-	m.markApprovalSeen()
-	m.input.Blur()
+	flushed := m.openPrompt(&pendingApproval{kind: promptLeftovers, id: localPromptBase + m.localPrompt, leftovers: msg.found})
 	m.notify(notifyApproval)
-	return nil
+	return flushed
 }
 
 func (m *model) answerLeftovers(stop bool) tea.Cmd {

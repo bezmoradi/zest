@@ -219,3 +219,76 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: una-06-never-started
+    name: "a command that never started, since the session's folder is gone, isn't counted as one that ran without asking"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/una06-${run.id}/notes.txt", "Notes una06.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "una06-${run.id}/notes.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo hi" } } } }
+            - { anthropic: { text: "Tried it una06 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "una06-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: delete
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/una06-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: files.read
+        with: { root: project, path: "una06-${run.id}/notes.txt" }
+        expect:
+          equal: { $.exists: false }
+      - id: try
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Try it una06 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: try-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tried
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["could not be started", "Tried it una06 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["ran without asking"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "could not be started" }

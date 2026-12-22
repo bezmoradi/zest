@@ -310,7 +310,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 	if len(names) == 0 {
 		return nil
 	}
-	out.Content = rn.renderFiltered(current, names, raw.TotalBytes())
+	out.Content, out.OutputLines = rn.renderFiltered(current, names, raw.TotalBytes()), 0
 	return nil
 }
 
@@ -367,9 +367,10 @@ func (rn *run) withhold(out *domain.Outcome, run domain.ExtensionRun) *halt {
 		return haltFor(err)
 	}
 	*out = domain.Outcome{
-		Status:  domain.StatusFailed,
-		Content: fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown. Don't run it again to see the result.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
-		IsError: true,
+		Status:    domain.StatusFailed,
+		Content:   fmt.Sprintf("Withheld: the call ran, but the filter %s failed (%s: %s), so its result isn't shown. Don't run it again to see the result.", run.Entry, run.Reason, rn.deps.Sanitizer.Sanitize(run.Detail)),
+		IsError:   true,
+		SinceEdit: out.SinceEdit,
 	}
 	return nil
 }

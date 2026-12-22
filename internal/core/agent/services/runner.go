@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -24,6 +25,9 @@ const (
 	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
+	notFound       = 404
+
+	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
 
 type Deps struct {
@@ -65,7 +69,7 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
-	ShareBudget           bool
+	ChecksMustFinish      bool
 	SessionID             string
 	SessionRoot           string
 	RootSpellings         []string
@@ -87,6 +91,8 @@ type Config struct {
 	LeftReadOnly          bool
 	LastEnd               string
 	ContextUsed           int64
+	LastActivity          time.Time
+	Forked                bool
 	ContextFrom           int
 	ParentCallID          string
 	NeverAsks             string
@@ -94,8 +100,10 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
+	WaysOn                domain.WaysOn
 	Builder               bool
 	LeftBuilder           bool
 	BuilderState          *session.Resumed
@@ -114,16 +122,18 @@ type Runner struct {
 	messages         []conversation.Message
 	priceNoticeShown bool
 	overheadChecked  bool
-	timedOut         []session.Action
+	unsure           []session.Action
 	compactAt        int64
 	measuredLen      int
 	resendBlocks     bool
 	resendNotes      bool
 	notesNudged      bool
+	lastActivity     time.Time
 	entered          map[string]bool
 	sentFolders      []domain.InstructionsSent
 	instructionBytes int
 
+	journalStopped   atomic.Bool
 	mu               sync.Mutex
 	autopilot        bool
 	readOnly         bool
@@ -136,7 +146,7 @@ type Runner struct {
 	lastResendable   bool
 	maxOutputTokens  int
 	limits           domain.Limits
-	sharedBudget     *domain.Budget
+	messageBudget    *domain.Budget
 	recordedModel    string
 	contextUsed      int64
 	compacted        bool
@@ -163,9 +173,15 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passedOver       map[string]bool
+	edited           []string
+	opened           <-chan string
 	parent           *Runner
 	changedTools     *changedTools
 	lent             *domain.Budget
+	worked           atomic.Bool
+	denials          int
+	noLongerFits     bool
 }
 
 var (
@@ -190,12 +206,13 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 			used += f.Bytes
 		}
 	}
-	return &Runner{
+	r := &Runner{
 		entered:          entered,
 		sentFolders:      slices.Clone(cfg.SentInstructions),
 		instructionBytes: used,
 		deps:             deps,
 		cfg:              cfg,
+		unsure:           slices.Clone(cfg.AskAgain),
 		tools:            tools,
 		messages:         slices.Clone(cfg.History[min(cfg.ContextFrom, len(cfg.History)):]),
 		measuredLen:      len(cfg.History) - min(cfg.ContextFrom, len(cfg.History)),
@@ -204,6 +221,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		recordedReadOnly: cfg.LeftReadOnly,
 		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
 		lastEnd:          cfg.LastEnd,
+		lastActivity:     cfg.LastActivity,
 		resendBlocks:     cfg.ResendBlocks,
 		resendNotes:      cfg.ResendNotes,
 		maxOutputTokens:  cfg.MaxOutputTokens,
@@ -215,7 +233,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
-		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
 		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
@@ -225,44 +242,41 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
 	}
-}
-
-func sharedBudget(cfg Config) *domain.Budget {
-	if !cfg.ShareBudget {
-		return nil
-	}
-	return domain.NewBudget(cfg.Limits)
+	r.worked.Store(cfg.Worked)
+	return r
 }
 
 type run struct {
 	*Runner
-	ctx             context.Context
-	id              string
-	budget          *domain.Budget
-	repeats         *domain.RepeatWatch
-	maxOutputTokens int
-	noChannel       int
-	unasked         []domain.Unasked
-	checkHooks      []domain.Hook
-	checkFiles      domain.CheckFiles
-	sentBack        int
-	continued       int
-	textErr         error
-	asked           []string
-	notesWarning    string
-	usageMu         sync.Mutex
-	stopHelpers     context.CancelCauseFunc
-	helperEvents    map[string][]domain.Event
-	replies         int
-	shown           map[string]bool
-	reply           string
-	readOnlyRun     bool
-	builderRun      bool
-	builderLimit    domain.LimitKind
-	offered         []conversation.ToolSpec
-	prompt          string
-	task            *task
-	doors           *doorKeeper
+	ctx              context.Context
+	id               string
+	budget           *domain.Budget
+	repeats          *domain.RepeatWatch
+	maxOutputTokens  int
+	noChannel        int
+	unasked          []domain.Unasked
+	checkHooks       []domain.Hook
+	unfinishedChecks []domain.HookRun
+	checkFiles       domain.CheckFiles
+	sentBack         int
+	continued        int
+	textErr          error
+	streamed         conversation.TextParts
+	asked            []string
+	notesWarning     string
+	usageMu          sync.Mutex
+	stopHelpers      context.CancelCauseFunc
+	helperEvents     map[string][]domain.Event
+	replies          int
+	shown            map[string]bool
+	reply            string
+	readOnlyRun      bool
+	builderRun       bool
+	builderLimit     domain.LimitKind
+	offered          []conversation.ToolSpec
+	prompt           string
+	task             *task
+	doors            *doorKeeper
 }
 
 func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
@@ -270,7 +284,6 @@ func (r *Runner) Run(ctx context.Context, prompt domain.Prompt) domain.RunEnd {
 		return refusedEnd(err)
 	}
 	return r.execute(ctx, func(rn *run) domain.RunEnd {
-		rn.prompt = prompt.Shown()
 		return rn.loop(prompt)
 	})
 }
@@ -290,6 +303,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	if err != nil {
 		return refusedEnd(err)
 	}
+	r.countFor(rn.budget)
 	return r.runClaimed(rn, body)
 }
 
@@ -308,13 +322,17 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 		end = outputError(err)
 	}
 	r.setLastEnd(end)
+	r.denials = rn.noChannel
+	if end.Limit == domain.LimitRepeats && r.lent == nil {
+		rn.budget.StopForRepeats()
+	}
 	end.NoChannelDenials = rn.noChannel
 	end.Unasked = rn.unasked
 	end.CheckFiles = rn.checkFiles
 	end.ExitCode = domain.ExitCodeFor(end)
 	if err := rn.record(endRecord(end)); err != nil {
 		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
-			end.Message += "; " + err.Error()
+			end = alsoUnsaved(end, err)
 		} else {
 			end = journalEnd(err)
 			end.NoChannelDenials = rn.noChannel
@@ -337,6 +355,13 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 }
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
+	prompt, hidden := prompt.WithoutKeys(rn.cfg.HiddenKeys)
+	if hidden != "" && rn.cfg.ParentCallID == "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: hidden}); err != nil {
+			return outputError(err)
+		}
+	}
+	rn.prompt = prompt.Shown()
 	if err := rn.warnOverhead(); err != nil {
 		return outputError(err)
 	}
@@ -346,12 +371,12 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
 	var notes []string
-	for _, note := range []string{rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
 	}
-	note := strings.Join(notes, "\n\n")
+	note := domain.HideKeysInProse(strings.Join(notes, "\n\n"), rn.cfg.HiddenKeys)
 	if note != "" {
 		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
@@ -360,6 +385,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
+	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
 		return journalEnd(err)
 	}
@@ -370,7 +396,17 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.resendBlocks, rn.resendNotes = false, false
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
+	rn.worked.Store(false)
 	return rn.turns()
+}
+
+func (rn *run) takeReopenedNote() string {
+	last := rn.lastActivity
+	rn.lastActivity = time.Time{}
+	if last.IsZero() {
+		return ""
+	}
+	return domain.ReopenedNote(last, time.Now(), rn.cfg.Forked)
 }
 
 func (rn *run) turns() domain.RunEnd {
@@ -424,6 +460,9 @@ func (rn *run) turns() domain.RunEnd {
 				again = steered
 			}
 			if !again {
+				if end.Reason == domain.EndFinished {
+					rn.worked.Store(false)
+				}
 				return end
 			}
 		case conversation.StopToolUse:
@@ -468,6 +507,7 @@ func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
+	rn.answerFits()
 	if resp.Usage.Compactions > 0 {
 		rn.startAt(resp.Message)
 	} else {
@@ -497,7 +537,11 @@ func (rn *run) emitKept(resp conversation.Response) error {
 			return err
 		}
 	}
-	if text := resp.Message.Text(); text != "" {
+	text := resp.Message.Text()
+	if resp.Stop.Kind == conversation.StopFinished && strings.TrimSpace(text) == "" {
+		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: emptyAnswerNotice})
+	}
+	if text != "" {
 		return rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
 	}
 	return nil
@@ -533,7 +577,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
@@ -549,6 +593,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if kind == summaryRequest {
 			purpose = "summary"
 		}
+		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.compactAt = resp.CompactAt
@@ -566,7 +611,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
-			return conversation.Response{}, cancelledEnd(), false
+			return conversation.Response{}, domain.CancelledEnd(), false
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
@@ -575,15 +620,15 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 				return conversation.Response{}, outputError(err), false
 			}
 			if !rn.wait(resendBackoff) {
-				return conversation.Response{}, cancelledEnd(), false
+				return conversation.Response{}, domain.CancelledEnd(), false
 			}
 			continue
 		}
-		return conversation.Response{}, providerEnd(err, perr, resent, req.Web), false
+		return conversation.Response{}, rn.providerEnd(err, perr, resent, req), false
 	}
 }
 
-func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) domain.RunEnd {
+func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
@@ -594,7 +639,13 @@ func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) 
 	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
 		msg += keyRefusedHint
 	}
-	if perr != nil && web && perr.CustomEndpoint && perr.Status == badRequest {
+	switch {
+	case perr == nil:
+	case perr.About("model", notFound):
+		msg += rn.cfg.WaysOn.OtherModel
+	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
+		msg += rn.cfg.WaysOn.RefusedImage
+	case req.Web && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
@@ -654,15 +705,19 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
 		return
 	}
+	if d.Apart {
+		rn.streamed.Apart()
+		return
+	}
+	if d.Discard || d.Web.Kind != 0 {
+		rn.streamed = conversation.TextParts{}
+	}
 	if d.Web.Kind != 0 {
+		rn.worked.Store(true)
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
 		return
 	}
-	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: d.Text, Discard: d.Discard})
-}
-
-func cancelledEnd() domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndCancelled, Message: "cancelled"}
+	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
 }
 
 func outputError(err error) domain.RunEnd {

@@ -381,7 +381,6 @@
               },
               "required": [
                 "kind",
-                "helper",
                 "question"
               ],
               "additionalProperties": false

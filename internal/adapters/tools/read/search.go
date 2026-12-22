@@ -168,6 +168,9 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	case strings.Contains(q.Name, "{") && strings.Contains(q.Name, ","):
 		return q, "", errors.New(`"name" can't hold {a,b}: search once for each name`)
 	}
+	if err := toolinput.CheckPath(folder); err != nil {
+		return q, "", err
+	}
 	if q.Pattern != "" {
 		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
 			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)

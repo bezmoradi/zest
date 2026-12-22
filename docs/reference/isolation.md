@@ -1,6 +1,6 @@
 # Container isolation (`--isolate`)
 
-With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking**, unless it matches [the deny list](config.md#the-deny-list), which refuses it first, or repeats a call whose outcome is unknown after a crash, which asks even under `--isolate`. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
+With `--isolate`, or `shell.runner = "container"` in the [config file](config.md), Zest runs each `bash` call in a new Docker or Podman container that sees only the project folder and has no network, and runs it **without asking**, unless it matches [the deny list](config.md#the-deny-list), which refuses it first, or repeats a call whose outcome is unknown, which asks even under `--isolate`. Edits made by the `edit` tool are not isolated: they still ask, as without `--isolate`. The `read` tool reads from Zest itself too, and only inside the project: a path outside it is refused, since the container sees nothing else ([The read tool](read.md)).
 
 **A command can still change or delete any file in the project, and [`/undo`](commands.md#undo) takes back only changes to files git doesn't ignore**. Commit or stash your work before you start an isolated session, and review what changed before you run any of the project's own scripts outside the container. `git status` and `git diff` in the repository you started in can be used for that, since its `.git` and the files its settings name were read-only (see [Git folders and settings](#git-folders-and-settings)); look at anything else that looks like a repository, such as a folder Zest [moved aside](#after-each-command), with `ls` and `cat`, never with git.
 
@@ -99,6 +99,16 @@ image = "golang:1.27.5-bookworm"
 ```
 
 The image needs `bash`. Alpine-based images don't have it unless you add it.
+
+### Installing packages
+
+Install packages yourself, outside the container. Zest tells the model never to install or reinstall any under `--isolate`, and to name a missing one to you instead, for three reasons:
+
+- The download fails, since commands have no network, often only after a minute of retries.
+- A clean install, such as `npm ci`, deletes the packages the project already has before it downloads the new ones, so it leaves the project broken on your machine too. [`/undo`](commands.md#undo) doesn't bring back a folder git ignores, such as `node_modules`.
+- Packages with compiled parts belong to one operating system: those installed on a Mac can't run in the Linux container (`Exec format error`), and those installed in the container can't run on a Mac.
+
+This is an instruction to the model, not a block: an install command still runs without asking when the model sends one. To refuse them, put them on [the deny list](config.md#the-deny-list), such as `{ prefix = ["npm", "ci"] }`, which holds under `--isolate` too. For packages the container needs, use an image that holds them.
 
 ### Using your project's own image
 

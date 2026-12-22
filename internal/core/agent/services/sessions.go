@@ -43,23 +43,24 @@ type SessionConfig struct {
 	ResendInterruptedOnce bool
 	Autopilot             bool
 	HiddenKeys            []string
+	WaysOn                domain.WaysOn
 }
 
 type SessionSettings struct {
-	Model           string
-	ExploreModel    string
-	Provider        string
-	Client          conversationports.Provider
-	MaxOutputTokens int
-	Limits          domain.Limits
-	ShareBudget     bool
-	Runner          string
-	Snapshot        []session.Setting
-	ReadOnly        bool
-	Builder         bool
-	Web             bool
-	ExploreApprover permissionports.Approver
-	Asker           ports.Questioner
+	Model            string
+	ExploreModel     string
+	Provider         string
+	Client           conversationports.Provider
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	ChecksMustFinish bool
+	Runner           string
+	Snapshot         []session.Setting
+	ReadOnly         bool
+	Builder          bool
+	Web              bool
+	ExploreApprover  permissionports.Approver
+	Asker            ports.Questioner
 }
 
 type Session struct {
@@ -73,6 +74,8 @@ type Session struct {
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
 	LeftBuilder   bool
+	LastActivity  time.Time
+	Forked        bool
 	workspace     ports.Workspace
 }
 
@@ -140,6 +143,9 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	if len(report.Resumed.History) > 0 {
+		resumed.LastActivity, resumed.Forked = opened.Loaded.LastActivity(), opened.Loaded.JustForked()
+	}
 	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
 	resumed.LeftBuilder = opened.Loaded.Builder()
 	return resumed, nil
@@ -199,7 +205,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
-		ShareBudget:           settings.ShareBudget,
+		ChecksMustFinish:      settings.ChecksMustFinish,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		RootSpellings:         sess.workspace.RootSpellings,
@@ -226,14 +232,18 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
+		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
+		WaysOn:                s.cfg.WaysOn,
 		Extensions:            sess.workspace.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,
 		BuilderState:          sess.State.Builder,
 		BuilderFresh:          sess.State.BuilderFresh,
 		BuilderUndo:           sess.State.BuilderUndo,
+		LastActivity:          sess.LastActivity,
+		Forked:                sess.Forked,
 		LastPolicy:            sess.State.Policy,
 	})
 	runner.warmSnapshots(ctx)
@@ -260,13 +270,7 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 				text = typedText(text)
 			}
 		}
-		images := 0
-		for _, b := range msg.Blocks {
-			if b.Kind == conversation.BlockImage {
-				images++
-			}
-		}
-		if line := domain.ReviewPromptLine(text, images); line != "" {
+		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)
 		}
 	}

@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var (
@@ -63,6 +64,10 @@ type ProviderError struct {
 	StreamStarted  bool
 	Usage          Usage
 	CustomEndpoint bool
+}
+
+func (e *ProviderError) About(subject string, status int) bool {
+	return e.Status == status && strings.Contains(strings.ToLower(e.Message), subject)
 }
 
 func (e *ProviderError) Error() string {

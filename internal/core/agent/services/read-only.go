@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -47,7 +46,7 @@ func (r *Runner) recordPendingReadOnly() error {
 func (r *Runner) recordReadOnly(on bool) error {
 	if r.deps.Journal != nil {
 		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordReadOnlyChanged, ReadOnly: on}); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
+			return r.unsaved(err)
 		}
 	}
 	r.recordedReadOnly = on

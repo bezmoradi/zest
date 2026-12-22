@@ -52,6 +52,45 @@ func (l Loaded) InterruptedHook() (HookRecord, bool) {
 	return *running, true
 }
 
+func (l Loaded) LastRunInterrupted() bool {
+	interrupted := false
+	for _, e := range l.Entries {
+		if e.Agent != "" || e.ParentCallID != "" {
+			continue
+		}
+		switch e.Type {
+		case RecordUserMessage, RecordAssistantMessage, RecordRunCancelled:
+			interrupted = true
+		case RecordRunCompleted, RecordRunFailed, RecordForked:
+			interrupted = false
+		}
+	}
+	return interrupted
+}
+
+func (l Loaded) Recovered(e Entry) Entry {
+	for _, r := range slices.Backward(l.Entries) {
+		if r.Type == RecordToolRequested && r.CallID == e.CallID && r.ParentCallID == e.ParentCallID {
+			e.Action = r.Action
+			return e
+		}
+	}
+	return e
+}
+
+func (l Loaded) LastActivity() time.Time {
+	for _, e := range slices.Backward(l.Entries) {
+		if e.RunID != "" {
+			return e.Time
+		}
+	}
+	return l.Header.Created
+}
+
+func (l Loaded) JustForked() bool {
+	return len(l.Entries) > 0 && l.Entries[len(l.Entries)-1].Type == RecordForked
+}
+
 func (l Loaded) Model() string {
 	for _, e := range slices.Backward(l.Entries) {
 		if e.Type == RecordModelChanged {
@@ -97,6 +136,19 @@ type Summary struct {
 	FirstPrompt  string
 	ForkedFrom   string
 	Unreadable   string
+	Older        bool
+}
+
+func (s Summary) Note() string {
+	switch {
+	case s.Unreadable != "":
+		return s.Unreadable
+	case s.Older:
+		return "from an older Zest: it can't be continued"
+	case s.ForkedFrom != "":
+		return "fork of " + s.ForkedFrom
+	}
+	return ""
 }
 
 func ValidSessionID(id string) bool {

@@ -25,6 +25,7 @@ const (
 	jobCompact
 	jobRetry
 	jobReview
+	jobTerminal
 )
 
 type outcome struct {
@@ -35,11 +36,12 @@ type outcome struct {
 type job struct {
 	kind      int
 	text      string
-	firstText bool
+	line      string
 	plain     bool
 	focus     string
 	skill     string
 	arguments string
+	command   string
 	images    []conversation.Image
 	echo      []any
 	key       string
@@ -305,6 +307,9 @@ func (s *sess) run(ctx context.Context, j *job) {
 			}
 		case jobReview:
 			end = s.runReview(ctx, j.focus)
+		case jobTerminal:
+			s.notice("warning", s.terminalNotice(j.command))
+			end = agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 		default:
 			end = s.host.Runner.Retry(ctx)
 		}

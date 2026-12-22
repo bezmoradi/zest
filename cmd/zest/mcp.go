@@ -42,11 +42,11 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 }
 
 func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) *mcp.Client {
-	return connectServers(ctx, cfg, mcpServers(cfg), sanitizer, tracer, kills)
+	return mcp.Connect(ctx, mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracer, kills))
 }
 
-func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) *mcp.Client {
-	return mcp.Connect(ctx, mcp.Config{
+func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) mcp.Config {
+	return mcp.Config{
 		Servers:        servers,
 		Env:            commandEnv(cfg),
 		Tokens:         mcp.NewTokenFile(cfg.Paths.Config),
@@ -56,11 +56,11 @@ func connectServers(ctx context.Context, cfg configs.Config, servers []mcp.Serve
 		Version:        zestVersion,
 		Tracer:         tracer,
 		Started:        kills.serverStarted,
-	})
+	}
 }
 
-func startServers(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) (*mcp.Client, error) {
-	client := connectServers(ctx, cfg, servers, sanitizer, tracer, kills)
+func startServers(ctx context.Context, config mcp.Config) (*mcp.Client, error) {
+	client := mcp.Connect(ctx, config)
 	if err := ctx.Err(); err != nil {
 		if cerr := client.Close(ctx); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
@@ -78,7 +78,7 @@ func mcpNotices(client *mcp.Client) []string {
 			notices = append(notices, fmt.Sprintf("MCP server %s: %s", name, skipped))
 		}
 		if state.Err != nil {
-			notices = append(notices, fmt.Sprintf("MCP server %s is off for this session: %v", name, state.Err))
+			notices = append(notices, fmt.Sprintf("MCP server %s is off %s: %v", name, client.OffFor(), state.Err))
 			continue
 		}
 		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, plural(len(state.Tools), "tool", "tools")))
@@ -155,7 +155,7 @@ func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
 	if client != nil {
 		return client, nil, nil
 	}
-	client, err := startServers(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills)
+	client, err := startServers(ctx, mcpConfig(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills))
 	if err != nil {
 		return nil, nil, err
 	}

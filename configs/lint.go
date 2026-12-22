@@ -91,7 +91,7 @@ func Lint(cfg Config, repositoryTop func(string) (string, error), homeOf func(st
 func serverWarnings(servers []MCPServer) []string {
 	var warnings []string
 	for _, s := range servers {
-		if strings.ContainsAny(s.Command, " \t") && !strings.Contains(s.Command, "/") {
+		if words := strings.Fields(s.Command); len(words) > 1 && !strings.Contains(words[0], "/") {
 			warnings = append(warnings, fmt.Sprintf("mcp server %s: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args", s.Name))
 		}
 		for _, arg := range s.Args {
