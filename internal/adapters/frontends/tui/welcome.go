@@ -24,6 +24,7 @@ const (
 	welcomeLabel    = 8
 	welcomeListKeys = "↑↓ to move · Enter to choose"
 	welcomeKeyMax   = 4096
+	blankTopRow     = "\r\n"
 )
 
 var (
@@ -101,6 +102,7 @@ type welcome struct {
 	stopped       bool
 	err           error
 	width         int
+	height        int
 	haveSize      bool
 	resizeGen     int
 	haveProfile   bool
@@ -197,10 +199,10 @@ func (w *welcome) keptKey() string {
 }
 
 func (w *welcome) Init() tea.Cmd {
-	return tea.Batch(
+	return tea.Sequence(tea.Raw(blankTopRow), tea.Batch(
 		tea.RequestBackgroundColor,
 		tea.Tick(backgroundWait, func(time.Time) tea.Msg { return backgroundTimeout{} }),
-	)
+	))
 }
 
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -210,7 +212,7 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		width := max(msg.Width, minWidth)
 		resized := w.haveSize && width != w.width
-		w.width = width
+		w.width, w.height = width, msg.Height
 		w.haveSize = true
 		if resized {
 			w.resizeGen++
@@ -219,7 +221,7 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case resizedMsg:
 		if msg.gen == w.resizeGen {
-			return w, tea.Sequence(tea.Raw(clearAll), tea.ClearScreen)
+			return w, clearScreen()
 		}
 	case tea.ColorProfileMsg:
 		w.convert = msg.Convert
@@ -431,7 +433,9 @@ func (w *welcome) View() tea.View {
 	if w.stopped {
 		return v
 	}
-	v.SetContent(strings.Join(w.lines(), "\n"))
+	lines := w.lines()
+	over := max(len(lines)-max(w.height-1, 1), 0)
+	v.SetContent(strings.Join(lines[over:], "\n"))
 	return v
 }
 
