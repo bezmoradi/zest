@@ -271,7 +271,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
-	if w.plan.OnlyModes, err = onlyModes(p, w.paths, different); err != nil {
+	if w.plan.OnlyModes, err = w.onlyModes(p, different); err != nil {
 		return nil, err
 	}
 	w.plan.RepositoryErr, w.plan.RepositoryTook = repositoryErr, repositoryTook
@@ -280,9 +280,9 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	return w, nil
 }
 
-func onlyModes(p *project, paths map[string]domain.PathChange, different map[string]change) (map[string]bool, error) {
+func (w *undoWork) onlyModes(p *project, different map[string]change) (map[string]bool, error) {
 	only := map[string]bool{}
-	for name := range paths {
+	for name := range w.paths {
 		if c, differs := different[name]; domain.IsFolder(name) || !differs || !c.onlyMode() {
 			continue
 		}
@@ -290,7 +290,7 @@ func onlyModes(p *project, paths map[string]domain.PathChange, different map[str
 		if err != nil {
 			return nil, err
 		}
-		if info != nil && !hasOtherNames(info) {
+		if info != nil && (w.before.modes.unread(name) || !hasOtherNames(info)) {
 			only[name] = true
 		}
 	}

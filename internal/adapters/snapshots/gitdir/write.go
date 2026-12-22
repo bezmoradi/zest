@@ -29,6 +29,8 @@ func timeFor(files int) time.Duration {
 	return time.Duration(files) * timePerFile
 }
 
+var errOtherNames = errors.New("its mode was left alone, since the file has another hard link, whose mode would change too")
+
 type blobReader struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
@@ -251,6 +253,9 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 	}
 	if !info.Mode().IsRegular() || info.Mode()&keptModeBits == mode {
 		return nil
+	}
+	if hasOtherNames(info) {
+		return errOtherNames
 	}
 	return p.root.Chmod(localPath(name), mode)
 }

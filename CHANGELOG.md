@@ -10,7 +10,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A killed `/undo` never blocks the next one or the deletion of its session, also when a folder it wrote in is now a link, read-only or gone: what can't be cleared is named, and the rest goes on. The next `/undo` of that task keeps its files in the same folder, so one place holds everything, and a project moved in between is cleared too.
 - `/undo` never overwrites or loses a file that you save at the moment it replaces or removes it: it keeps yours too. Only on a disk without hard links, such as exFAT, a tiny gap remains.
 - `/undo` with the project and Zest's state folder on two disks takes a few seconds for 3,000 files instead of about 20, and its copies are safe against a power cut before the originals go.
-- `/undo` no longer changes the mode of a file outside the project that shares its content with one inside through a hard link, and never moves a file from outside when a folder turns into a link while it works.
+- `/undo` no longer changes the mode of a file outside the project that shares its content with one inside through a hard link: it replaces the one inside, or leaves it alone and says so when it couldn't be read before the task. It never moves a file from outside when a folder turns into a link while it works.
 - The plan of an `/undo` that only sets modes back no longer says that files are moved.
 - A damaged record of a session's last snapshot no longer turns snapshots and `/undo` off for the session.
 - A named pipe called `.gitignore`, which makes git wait for ever, is named in the message when a snapshot or `/undo` stops because of it; before, a session's first snapshot could hang on it.
