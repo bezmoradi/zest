@@ -123,7 +123,9 @@ func wordWidths(header []string, rows [][]string, th theme) []int {
 			}
 			for word := range strings.FieldsSeq(text.String()) {
 				for part := range strings.SplitAfterSeq(word, string(filepath.Separator)) {
-					widths[i] = max(widths[i], cellWidth(part))
+					for _, unit := range breakUnits(part) {
+						widths[i] = max(widths[i], cellWidth(unit))
+					}
 				}
 			}
 		}

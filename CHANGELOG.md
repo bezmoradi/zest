@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A table in Chinese or Japanese keeps its columns in a narrow window, and such text fills its rows: it breaks between characters, never before a mark such as `。`; before, a sentence without spaces counted as one word, so nearly every such table became blocks.
 - In a window of 5 rows or fewer, the `/` list and the `@` list leave the row you type in on the screen, with the cursor in it; before, the list pushed it off.
 - When the model thinks between two texts of one answer, the session and an editor over ACP put a paragraph break there as the answer streams in, as `--print` does; before, the two ran together, and an answer taller than the window showed one of its paragraphs twice.
 - With Anthropic, an answer goes back exactly as it came, blank text between its blocks included; before, that text was left out, which could make the API refuse the thinking after it.

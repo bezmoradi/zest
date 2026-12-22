@@ -3,7 +3,10 @@ package tui
 import (
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 type piece struct {
@@ -52,9 +55,44 @@ func (w *spanWrapper) addLine(line string, from int) {
 		if cut < 0 {
 			cut = len(line)
 		}
-		w.word = append(w.word, piece{line[:cut], from})
+		for i, unit := range breakUnits(line[:cut]) {
+			if i > 0 {
+				w.flushWord()
+			}
+			w.word = append(w.word, piece{unit, from})
+		}
 		line = line[cut:]
 	}
+}
+
+const (
+	neverStartsRow = "、。，．！？：；）」』】〉》〕］｝ー々〜…ぁぃぅぇぉっゃゅょァィゥェォッャュョ"
+	neverEndsRow   = "（「『【〈《〔［｛"
+)
+
+func breakUnits(word string) []string {
+	if !strings.ContainsFunc(word, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return []string{word}
+	}
+	var units []string
+	start, at := 0, 0
+	before := ""
+	for at < len(word) {
+		letter, _ := ansi.FirstGraphemeCluster(word[at:], ansi.GraphemeWidth)
+		breaks := wrapsAlone(before) || wrapsAlone(letter)
+		if at > 0 && breaks && !strings.Contains(neverStartsRow, letter) && !strings.Contains(neverEndsRow, before) {
+			units = append(units, word[start:at])
+			start = at
+		}
+		before = letter
+		at += len(letter)
+	}
+	return append(units, word[start:])
+}
+
+func wrapsAlone(letter string) bool {
+	first, _ := utf8.DecodeRuneInString(letter)
+	return cellWidth(letter) > 1 && !unicode.Is(unicode.Hangul, first)
 }
 
 func (w *spanWrapper) addSpaces(spaces string, from int) {
