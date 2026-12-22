@@ -387,8 +387,13 @@ func (n *nestedCalls) apply(e Entry) error {
 	}
 	key := e.ParentCallID + "\x00" + e.CallID
 	p, seen := n.calls[key]
+	if n.ended[key] && e.Type.StartsCall() {
+		seen = false
+		delete(n.ended, key)
+		n.order = slices.DeleteFunc(n.order, func(k string) bool { return k == key })
+	}
 	switch {
-	case !seen && e.Type != RecordToolRequested:
+	case !seen && !e.Type.StartsCall():
 		return fmt.Errorf("%w: record %d (%s) names call %s of %s before its tool_requested record", ErrDamaged, e.Seq, e.Type, e.CallID, e.ParentCallID)
 	case seen && e.Type == RecordToolRequested:
 		return fmt.Errorf("%w: record %d requests call %s of %s a second time", ErrDamaged, e.Seq, e.CallID, e.ParentCallID)

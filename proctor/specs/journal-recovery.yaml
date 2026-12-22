@@ -231,6 +231,96 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Outcome unknown" }
 
+  - id: jr-12-helper-call-over-limit
+    name: a session whose explore helper was stopped before a call that never ran, one whose only record is not_run, opens again, and the helper's calls stay out of the conversation
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_jr12_ask_${run.id}", name: explore, input: { question: "Look around for jr12 ${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_1_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_2_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_3_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_4_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_5_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr12_6_${run.id}", name: read, input: { path: "no-such-jr12-${run.id}.txt" } } } }
+            - { anthropic: { text: "Stopped there jr12 ${run.id}." } }
+            - { anthropic: { text: "Back again jr-12 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Ask a helper jr-12 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.types[0]": session, "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"not_run","run_id":"[^"]+","call_id":"toolu_jr12_6_${run.id}","parent_call_id":"toolu_jr12_ask_${run.id}".*' }
+      - id: resume
+        do: zest.run
+        with: { command: print-auto-resume, args: ["${sid}", "Come back jr-12 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Back again jr-12 ${run.id}.\n" }
+          excludes: { $.stderr_text: damaged }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 9, $.unmatched: 0, "$.entries[8].body.messages[4].content[0].text": "Come back jr-12 ${run.id}" }
+          length: { "$.entries[8].body.messages": 5 }
+          contains: { "$.entries[8].body.messages[2].content[0].content": "explore-1" }
+
+  - id: jr-13-helper-reuses-call-id
+    name: a session whose explore helper used one tool call ID for a call in each of three replies, the last one rejected, opens again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_jr13_ask_${run.id}", name: explore, input: { question: "Look around for jr13 ${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr13_same_${run.id}", name: search, input: { pattern: "alpha-jr13-${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr13_same_${run.id}", name: search, input: { pattern: "beta-jr13-${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr13_same_${run.id}", name: read, input: { path: "no-such-jr13-${run.id}.txt" } } } }
+            - { anthropic: { text: "Nothing there jr13 ${run.id}." } }
+            - { anthropic: { text: "Asked it jr13 ${run.id}." } }
+            - { anthropic: { text: "Back again jr-13 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Ask a helper jr-13 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.types[0]": session, "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"tool_completed","run_id":"[^"]+","call_id":"toolu_jr13_same_${run.id}","parent_call_id":"toolu_jr13_ask_${run.id}".*"type":"tool_requested","run_id":"[^"]+","call_id":"toolu_jr13_same_${run.id}".*"type":"tool_rejected","run_id":"[^"]+","call_id":"toolu_jr13_same_${run.id}".*' }
+      - id: resume
+        do: zest.run
+        with: { command: print-auto-resume, args: ["${sid}", "Come back jr-13 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Back again jr-13 ${run.id}.\n" }
+          excludes: { $.stderr_text: damaged }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0, "$.entries[6].body.messages[4].content[0].text": "Come back jr-13 ${run.id}" }
+          length: { "$.entries[6].body.messages": 5 }
+          contains: { "$.entries[6].body.messages[2].content[0].content": "Nothing there jr13 ${run.id}." }
+
 
 tables:
   - id: jr-02-strict-actions
@@ -285,3 +375,55 @@ tables:
       - [jr-02-no-command, jr02-no-command, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"command\"}}\n", "line 4: a command action without its command"]
       - [jr-02-stray-field, jr02-stray-field, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"read\",\"path\":\"/nonexistent/jr02\",\"location\":\"outside\",\"command\":\"ls\"}}\n", "line 4: a read action with a field that only another kind of action has"]
       - [jr-02-writing-not-edit, jr02-writing-not-edit, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_requested\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"tool\":\"bash\",\"action\":{\"kind\":\"command\",\"command\":\"true\"}}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"approval_resolved\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"allowed\":true,\"source\":\"autopilot\"}\n{\"seq\":5,\"id\":\"e5\",\"parent_id\":\"e4\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_started\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\"}\n{\"seq\":6,\"id\":\"e6\",\"parent_id\":\"e5\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"edit_writing\",\"run_id\":\"r1\",\"call_id\":\"toolu_jr02\",\"before_sha256\":\"\",\"after_sha256\":\"8b2a1c3f00000000000000000000000000000000000000000000000000000000\"}\n", "names call toolu_jr02, whose action isn't an edit"]
+      - [jr-02-nested-start-first, jr02-nested-start-first, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_started\",\"run_id\":\"r1\",\"call_id\":\"toolu_in\",\"parent_call_id\":\"review-1\"}\n", "names call toolu_in of review-1 before its tool_requested record"]
+      - [jr-02-nested-result-first, jr02-nested-result-first, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_completed\",\"run_id\":\"r1\",\"call_id\":\"toolu_in\",\"parent_call_id\":\"review-1\",\"result\":{\"status\":\"completed\",\"content\":\"ok\",\"is_error\":false}}\n", "names call toolu_in of review-1 before its tool_requested record"]
+      - [jr-02-nested-start-after-result, jr02-nested-start-after-result, "{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_rejected\",\"run_id\":\"r1\",\"call_id\":\"toolu_in\",\"parent_call_id\":\"review-1\",\"result\":{\"status\":\"rejected\",\"content\":\"no\",\"is_error\":true}}\n{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"tool_started\",\"run_id\":\"r1\",\"call_id\":\"toolu_in\",\"parent_call_id\":\"review-1\"}\n", "comes after call toolu_in of review-1 already has a result"]
+
+  - id: jr-11-helper-call-that-never-ran
+    name: a session whose explore helper made a call that Zest rejected or nobody could approve opens again, and the helper's calls stay out of the conversation
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_jr11_ask_${run.id}", name: explore, input: { question: "Look around for jr11 ${run.id}" } } } }
+            - { anthropic: { tool_use: { id: "toolu_jr11_in_${run.id}", name: "${row.tool}", input: { path: "${row.path}" } } } }
+            - { anthropic: { text: "Found nothing jr11 ${run.id}." } }
+            - { anthropic: { text: "Asked it jr11 ${run.id}." } }
+            - { anthropic: { text: "Back again jr-11 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Ask a helper jr-11 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.types[0]": session, "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*"type":"${row.record}","run_id":"[^"]+","call_id":"toolu_jr11_in_${run.id}","parent_call_id":"toolu_jr11_ask_${run.id}".*' }
+      - id: resume
+        do: zest.run
+        with: { command: print-auto-resume, args: ["${sid}", "Come back jr-11 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Back again jr-11 ${run.id}.\n" }
+          excludes: { $.stderr_text: damaged }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0, "$.entries[4].body.messages[4].content[0].text": "Come back jr-11 ${run.id}" }
+          length: { "$.entries[4].body.messages": 5 }
+          contains: { "$.entries[4].body.messages[2].content[0].content": "Found nothing jr11 ${run.id}." }
+    columns: [case, tool, path, record]
+    rows:
+      - [jr-11-missing-file, read, "no-such-jr11-${run.id}.txt", tool_rejected]
+      - [jr-11-secret-name, read, .env, tool_rejected]
+      - [jr-11-unknown-tool, bash, notes.txt, tool_rejected]
+      - [jr-11-empty-path, read, "", tool_rejected]
+      - [jr-11-outside-folder, read, /etc/hosts, tool_rejected]

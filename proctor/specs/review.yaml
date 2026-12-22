@@ -6466,6 +6466,185 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
 
+  - id: rv-58-rejected-calls-reopen
+    name: a session opens again after a /review whose reviewer and adjudicator each made a call Zest rejected, and one whose reviewer's command the user denied, and the next prompt still carries the report
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "rv58-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "rv58-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "rv58-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "rv58-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv58-${run.id}/notes.txt", "Plain notes rv58 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv58-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/rv58-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_adv_rv58_${run.id}", name: read, input: { path: "no-such-adv-rv58.txt" } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer rv58.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | High | Notes leak rv58 | notes.txt:1 |\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with:
+          route: reviewer_security
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_sec_rv58_${run.id}", name: bash, input: { command: "touch rv58-sec-${run.id}" } } } }
+            - { anthropic: { text: "Report of the security reviewer rv58.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with:
+          route: review_merge
+          answers:
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak rv58", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicator
+        do: anthropic.respond
+        as: adjudicator
+        with:
+          route: review_adjudicator
+          answers:
+            - { anthropic: { tool_use: { id: "toolu_adj_rv58_${run.id}", name: read, input: { path: "no-such-adj-rv58.txt" } } } }
+            - { anthropic: { text: "HOLDS\n\nThe file says so.\n" } }
+        expect: { equal: { $.active: true } }
+      - id: fix
+        do: anthropic.respond
+        as: fix
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Back again rv58 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/rv58-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/review start with notes.txt rv58 ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "prompted", "save": {"mid": "result.messageId"}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "user_message", "params.update.messageId": "{{mid}}"}, "as": "user"},
+              {"answer": {"method": "session/request_permission", "params.sessionId": "{{sid}}"}, "choose": "reject_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "agent_message", "params.update.messageId": "review-1"}, "as": "report", "within_ms": 20000},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle", "within_ms": 20000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "rv58-${run.id}/script.json" }
+        expect: { contains: { $.text: "start with notes.txt rv58 ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/rv58-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/rv58-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "rv58-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains:
+            $.text:
+              - '"call_id":"toolu_adv_rv58_${run.id}","parent_call_id":"review-1","result":{"status":"rejected"'
+              - '"call_id":"toolu_adj_rv58_${run.id}","parent_call_id":"review-4","result":{"status":"rejected"'
+              - '"call_id":"toolu_sec_rv58_${run.id}","parent_call_id":"review-2","result":{"status":"not_run"'
+      - id: again
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/rv58-${run.id}/again.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "resumed"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Come back rv58 ${run.id}"}]}}},
+              {"wait": {"id": 3}},
+              {"wait": {"method": "session/update", "params.sessionId": "${sid}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "resumed", "as": "idle", "within_ms": 20000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-written
+        do: files.read
+        with: { root: state, path: "rv58-${run.id}/again.json" }
+        expect: { contains: { $.text: "${sid}" } }
+      - id: resumed
+        do: zest.run
+        with: { command: acp, args: ["zest-home/rv58-${run.id}/again.json", acp], env: { ZEST_HOME: "${state}/rv58-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
+          absent: [$.stdout_json.error, $.stdout_json.got.resumed.error]
+      - id: asked-adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 2 }
+      - id: asked-security
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect:
+          equal: { $.count: 2 }
+      - id: asked-merge
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect:
+          equal: { $.count: 1 }
+      - id: asked-adjudicator
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect:
+          equal: { $.count: 2 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          length: { "$.entries[0].body.messages": 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["1. High: Notes leak rv58", "</review-report>\n\nCome back rv58 ${run.id}"] }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
