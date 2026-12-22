@@ -270,10 +270,7 @@ func (m *model) onChoice(msg choiceMsg) tea.Cmd {
 		msg.reply <- session.ChoiceNone
 		return nil
 	}
-	m.approval = &pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
-	return nil
+	return m.openPrompt(&pendingApproval{kind: promptRecovery, id: msg.id, call: msg.call, choose: msg.reply})
 }
 
 var choiceText = map[session.RecoveryChoice]string{

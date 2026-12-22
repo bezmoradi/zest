@@ -293,6 +293,10 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 }
 
 func (m *model) promptExtras(bar string, inner int) []string {
+	return append(m.promptFacts(bar, inner), barred(bar, m.textRows(inner))...)
+}
+
+func (m *model) promptFacts(bar string, inner int) []string {
 	a := m.approval
 	th := m.th
 	switch {
@@ -404,6 +408,7 @@ func (m *model) resetApprovalView() tea.Cmd {
 	a.scroll = 0
 	a.seenAll = false
 	a.repaint = true
+	a.viewed = time.Now()
 	m.markApprovalSeen()
 	id := a.id
 	return tea.Tick(repaintPause, func(time.Time) tea.Msg { return repaintMsg{id: id} })
@@ -421,7 +426,7 @@ func (m *model) scrollApproval(delta int) {
 
 func (m *model) mayApprove() bool {
 	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && !tooSmall && m.narrowWidth == 0
+	return m.approval.seenAll && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && !tooSmall && m.narrowWidth == 0
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -439,6 +444,9 @@ func (m *model) approvalLines(room int) []string {
 		case promptQuestion:
 			way = "press Esc"
 		}
+		if a.texting {
+			way = "press Esc to go back to the answers"
+		}
 		var rows []string
 		for _, row := range wrapLines(way+", or make the window taller to see all of it", inner) {
 			rows = append(rows, bar+th.warning.Render(row))
@@ -450,7 +458,8 @@ func (m *model) approvalLines(room int) []string {
 	}
 	body := m.approvalBody()
 	lines := []string{title}
-	for _, l := range body[a.scroll : a.scroll+visible] {
+	first := min(a.scroll, total-visible)
+	for _, l := range body[first : first+visible] {
 		if a.repaint {
 			lines = append(lines, bar)
 			continue
@@ -458,7 +467,7 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+spans(append([]span{l.lead}, l.parts...)...))
 	}
 	if visible < total {
-		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)
+		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", first+1, first+visible, total, separator)
 		if !a.seenAll {
 			note += separator + "scroll to the end to approve"
 		}
@@ -494,7 +503,12 @@ func (m *model) promptKeys() []span {
 		return []span{{"n", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" " + what, textStyle}}
 	}
 	stop := key("Ctrl+C", "stop")
-	if a.kind == promptQuestion {
+	switch {
+	case a.texting && m.takesText():
+		return join(key("Enter", "send it"), key("Esc", "back to answers"))
+	case a.texting:
+		return join([]span{{"Enter", keyStyle}, {" or ", textStyle}, {"Esc", keyStyle}, {" keep it and answer", textStyle}})
+	case a.kind == promptQuestion:
 		return m.questionKeys(key, join)
 	}
 	calls := len(a.req.Batch) + 1

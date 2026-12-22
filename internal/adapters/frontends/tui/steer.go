@@ -39,8 +39,7 @@ func (m *model) unsteered() {
 func (m *model) steeringLines() []string {
 	lines := make([]string, 0, len(m.steering))
 	for _, q := range m.steering {
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{"  steering: ", m.th.muted}, span{first, m.th.plain}), m.width))
+		lines = append(lines, m.waitingRow("  steering: ", q, m.width))
 	}
 	return lines
 }

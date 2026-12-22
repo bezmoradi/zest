@@ -1,0 +1,191 @@
+package tui
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+const letterPause = 250 * time.Millisecond
+
+type letterMsg struct{ gen int }
+
+func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
+	flushed := m.flushTyped()
+	p.quiet = time.Now()
+	m.approval = p
+	m.markApprovalSeen()
+	m.input.Blur()
+	return flushed
+}
+
+func printable(k tea.KeyPressMsg) bool {
+	return k.Text != "" && k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModMeta|tea.ModSuper|tea.ModHyper) == 0
+}
+
+func (a *pendingApproval) answerKeys() string {
+	switch {
+	case a.kind == promptRecovery:
+		return "wtc"
+	case a.kind == promptQuestion:
+		return "123456789"[:min(len(a.question.Choices), 9)]
+	case a.kind == promptDefaults, a.kind == promptLeftovers:
+		return "yn"
+	case a.always != nil:
+		return "ynp"
+	case a.batch:
+		return "yno"
+	case a.isEdit():
+		return "ynb"
+	}
+	return "ynasb"
+}
+
+func (a *pendingApproval) answers(stroke string) bool {
+	letter := strings.TrimPrefix(stroke, "shift+")
+	return len(letter) == 1 && strings.Contains(a.answerKeys(), letter)
+}
+
+func (a *pendingApproval) scrollsBy(stroke string) bool {
+	return a.kind != promptQuestion && (stroke == "j" || stroke == "k" || stroke == "space")
+}
+
+func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
+	a := m.approval
+	if held := a.held; held != nil {
+		a.held = nil
+		if held.Keystroke() != stroke || !a.scrollsBy(stroke) {
+			return m.takeText(held.Text + k.Text)
+		}
+	}
+	pause := letterPause
+	switch {
+	case utf8.RuneCountInString(k.Text) > 1:
+		return m.takeText(k.Text)
+	case a.scrollsBy(stroke):
+		m.scrollKey(stroke)
+	case !a.answers(stroke):
+		pause = keyGuard
+	}
+	a.held = &k
+	m.letterGen++
+	gen := m.letterGen
+	return tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} })
+}
+
+func (m *model) onLetter(gen int) tea.Cmd {
+	if m.approval == nil || m.approval.held == nil || gen != m.letterGen {
+		return nil
+	}
+	return m.answerHeld()
+}
+
+func (m *model) answerHeld() tea.Cmd {
+	stroke := m.approval.held.Keystroke()
+	m.approval.held = nil
+	if m.approval.scrollsBy(stroke) {
+		return nil
+	}
+	return m.promptAction(stroke)
+}
+
+func (m *model) takeText(text string) tea.Cmd {
+	a := m.approval
+	if !a.texting {
+		a.texting = true
+		a.sent = false
+		m.clearHint()
+		m.input.Focus()
+	}
+	cmd := m.editInput(tea.PasteMsg{Content: text})
+	m.markApprovalSeen()
+	return cmd
+}
+
+func (m *model) keepStrayKey(k tea.KeyPressMsg) tea.Cmd {
+	m.input.Focus()
+	cmd := m.editInput(tea.PasteMsg{Content: k.Text})
+	m.input.Blur()
+	return cmd
+}
+
+func (m *model) backToAnswers() {
+	m.approval.texting = false
+	m.approval.quiet = time.Now()
+	m.input.Blur()
+	m.markApprovalSeen()
+}
+
+func (m *model) sendText(queue bool) tea.Cmd {
+	if !m.takesText() {
+		m.backToAnswers()
+		return nil
+	}
+	cmd := m.submit(queue)
+	if m.run == nil || strings.TrimSpace(m.input.Value()) == "" {
+		m.approval.sent = true
+		m.backToAnswers()
+	}
+	return cmd
+}
+
+func (m *model) takesText() bool {
+	return m.run != nil || m.opening != nil
+}
+
+func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
+	switch stroke {
+	case "esc":
+		m.backToAnswers()
+		return nil
+	case "enter":
+		if m.enterBreaksLine() {
+			return nil
+		}
+		return m.sendText(false)
+	case "alt+enter":
+		return m.sendText(true)
+	case "up", "down", "pgup", "pgdown":
+		m.scrollKey(stroke)
+		return nil
+	case "tab", "shift+tab", "ctrl+v":
+		return nil
+	}
+	var cmd tea.Cmd
+	if !m.deletesChip(stroke) {
+		cmd = m.editInput(k)
+	}
+	if m.input.Value() == "" {
+		m.backToAnswers()
+	}
+	return cmd
+}
+
+func (m *model) textRows(inner int) []string {
+	a := m.approval
+	th := m.th
+	var rows []string
+	if a.texting {
+		value := m.input.Value()
+		last := m.prose(value[strings.LastIndex(value, "\n")+1:])
+		const lead = "your text: "
+		if over := cellWidth(lead) + cellWidth(last) - inner; over > 0 {
+			last = cellTruncateLeft(last, over+1, ellipsis)
+		}
+		rows = append(rows, fit(spans(span{lead, th.muted}, span{last, th.plain}), inner))
+	}
+	if a.sent {
+		for _, q := range m.steering {
+			rows = append(rows, m.waitingRow("steering: ", q, inner))
+		}
+		for _, q := range m.queued {
+			rows = append(rows, m.waitingRow("queued: ", q, inner))
+		}
+	}
+	if (a.texting || a.sent) && m.hint != "" {
+		rows = append(rows, wrapSpans([]span{{m.hint, th.warning}}, inner)...)
+	}
+	return rows
+}

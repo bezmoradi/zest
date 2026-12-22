@@ -268,10 +268,14 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 func (m *model) queuedLines() []string {
 	lines := make([]string, 0, len(m.queued))
 	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
+		lines = append(lines, m.waitingRow("  queued: ", q, m.width))
 	}
 	return lines
+}
+
+func (m *model) waitingRow(lead string, q queuedPrompt, width int) string {
+	first, _, _ := strings.Cut(m.prose(q.shown), "\n")
+	return fit(spans(span{lead, m.th.muted}, span{first, m.th.plain}), width)
 }
 
 func unixLineEndings(text string) string {

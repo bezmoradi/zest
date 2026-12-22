@@ -85,7 +85,12 @@ type pendingApproval struct {
 	reply     chan<- permission.Answer
 	call      session.RunningCall
 	choose    chan<- session.RecoveryChoice
-	shown     time.Time
+	quiet     time.Time
+	viewed    time.Time
+	pasteTail bool
+	held      *tea.KeyPressMsg
+	texting   bool
+	sent      bool
 	scroll    int
 	seenAll   bool
 	always    *alwaysChoice
@@ -122,6 +127,8 @@ type liveRender struct {
 type model struct {
 	cfg           Config
 	pasted        time.Time
+	lastTyped     time.Time
+	letterGen     int
 	typed         []byte
 	shownView     *tea.View
 	sessions      Sessions
@@ -396,31 +403,28 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		return m.onKey(msg)
 	case tea.PasteMsg:
-		if m.approval != nil {
-			m.approval.shown = time.Now()
-		}
-		if m.approval != nil || m.quitting {
+		if m.quitting {
 			return nil
 		}
-		if m.panel != nil {
+		if a := m.approval; a != nil && !a.texting {
+			a.quiet = time.Now()
+			a.pasteTail = a.held == nil
+			if a.held == nil {
+				return nil
+			}
+			typed := a.held.Text
+			a.held = nil
+			flushed := m.takeText(typed)
+			return tea.Batch(flushed, m.takePaste(msg))
+		}
+		if m.approval == nil && m.panel != nil {
 			if m.panel.editing && m.panel.text {
 				m.panel.field.insert(msg.Content)
 				m.limitEdited()
 			}
 			return nil
 		}
-		flushed := m.flushTyped()
-		m.pasted = time.Now()
-		msg.Content = unixLineEndings(msg.Content)
-		if len(msg.Content) >= largePasteBytes {
-			flushed = tea.Batch(flushed, releaseMemory)
-		}
-		if m.dropImages(msg.Content) || m.paste(msg.Content) {
-			return flushed
-		}
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return tea.Batch(flushed, cmd)
+		return m.takePaste(msg)
 	case clipboardMsg:
 		m.onClipboard(msg)
 		return nil
@@ -524,6 +528,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.nextFrame()
 	case typedMsg:
 		return m.flushTyped()
+	case letterMsg:
+		return m.onLetter(msg.gen)
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint, m.hintWarn = m.undoing, false
@@ -551,6 +557,21 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
+	flushed := m.flushTyped()
+	m.pasted = time.Now()
+	msg.Content = unixLineEndings(msg.Content)
+	if len(msg.Content) >= largePasteBytes {
+		flushed = tea.Batch(flushed, releaseMemory)
+	}
+	if m.dropImages(msg.Content) || m.paste(msg.Content) {
+		return flushed
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return tea.Batch(flushed, cmd)
 }
 
 func (m *model) restyle() {
