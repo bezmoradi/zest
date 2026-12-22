@@ -308,6 +308,30 @@ func (p *project) removeFolder(name string) error {
 	})
 }
 
+func handOpenedToDisk(dir *os.Root) error {
+	folder, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(folderToDisk(folder), folder.Close())
+}
+
+func (p *project) handFoldersToDisk(names []string) error {
+	folders := map[string]bool{}
+	for _, name := range names {
+		for folder := range foldersAbove(name) {
+			folders[folder] = true
+		}
+	}
+	for folder := range folders {
+		err := p.within(folder+".", func(dir *os.Root, _ string) error { return handOpenedToDisk(dir) })
+		if err != nil && !isGone(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p *project) pathBeside(name, other string) string {
 	return filepath.Join(p.dir, localPath(path.Dir(name)), other)
 }

@@ -22,8 +22,12 @@ func holdFolder(gitDir string, how int) (*os.File, error) {
 }
 
 func lockFile(file *os.File, how int) error {
+	return untilAnswered(func() error { return syscall.Flock(int(file.Fd()), how) })
+}
+
+func untilAnswered(call func() error) error {
 	for {
-		if err := syscall.Flock(int(file.Fd()), how); !errors.Is(err, syscall.EINTR) {
+		if err := call(); !errors.Is(err, syscall.EINTR) {
 			return err
 		}
 	}

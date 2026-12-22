@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -116,7 +115,7 @@ func (u *undoProgress) add(files int) {
 type putBack struct {
 	name     string
 	at       int
-	taken    takenFile
+	taken    *takenFile
 	mode     fs.FileMode
 	stored   storedFile
 	content  []byte
@@ -264,17 +263,22 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
 	err := inParallel(ctx, len(batch), func(i int) error {
 		if f := batch[i]; f.err == nil {
-			f.err = k.makeRoom(f)
+			f.err = k.prepare(f)
 		}
 		return nil
 	})
 	taken := make([]*takenFile, 0, len(batch))
 	for _, f := range batch {
 		if f.err == nil {
-			taken = append(taken, &f.taken)
+			taken = append(taken, f.taken)
 		}
 	}
-	flushErr := k.settle(taken)
+	flushErr := k.setAside(ctx, taken)
+	for _, f := range batch {
+		if f.err == nil {
+			f.err = f.taken.err
+		}
+	}
 	return errors.Join(err, inParallel(ctx, len(batch), func(i int) error {
 		f := batch[i]
 		if f.err == nil {
@@ -288,59 +292,39 @@ func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
 	}))
 }
 
-func (k *folderKeeper) settle(taken []*takenFile) error {
-	if !slices.ContainsFunc(taken, func(t *takenFile) bool { return t.copied }) {
-		return nil
-	}
-	if err := handToDisk(k.record.file); err != nil {
-		return leftAlone(err)
-	}
-	return k.kept.flush(taken)
-}
-
-func (k *folderKeeper) makeRoom(f *putBack) error {
+func (k *folderKeeper) prepare(f *putBack) error {
 	f.taken = k.record.taking(f.name)
-	part := localPath(path.Join(path.Dir(f.name), k.record.part(f.at)))
-	var err error
-	if f.stored.mode == linkEntry {
-		err = k.root.Symlink(string(f.content), part)
-	} else {
-		err = k.writePart(part, f.mode, f.content)
-	}
-	if err != nil {
+	if err := k.writePart(f); err != nil {
 		return err
 	}
-	if err := k.removeEmptyFolder(f.name); err != nil {
-		return err
-	}
-	return k.kept.take(k.project, &f.taken)
+	return k.removeEmptyFolder(f.name)
 }
 
 func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 	return k.within(f.name, func(dir *os.Root, base string) error {
 		if flushErr != nil && f.taken.copied {
-			return errors.Join(flushErr, k.kept.giveBack(k.project, dir, &f.taken, base))
+			return errors.Join(flushErr, k.kept.giveBack(k.project, dir, f.taken, base))
 		}
 		for range mostTries {
 			err := putInto(dir, k.record.part(f.at), base)
 			if err == nil {
-				return k.kept.drop(k.project, dir, &f.taken)
+				return k.kept.drop(k.project, dir, f.taken)
 			}
 			if !errors.Is(err, fs.ErrExist) {
-				return errors.Join(err, k.kept.giveBack(k.project, dir, &f.taken, base))
+				return errors.Join(err, k.kept.giveBack(k.project, dir, f.taken, base))
 			}
-			if err := k.kept.drop(k.project, dir, &f.taken); err != nil {
+			if err := k.kept.drop(k.project, dir, f.taken); err != nil {
 				return err
 			}
 			f.taken = k.record.taking(f.name)
-			if err := k.kept.take(k.project, &f.taken); err != nil {
+			if err := k.kept.take(k.project, f.taken); err != nil {
 				return err
 			}
-			if err := k.settle([]*takenFile{&f.taken}); err != nil {
-				return errors.Join(err, k.kept.giveBack(k.project, dir, &f.taken, base))
+			if err := k.kept.flush([]*takenFile{f.taken}); err != nil {
+				return errors.Join(err, k.kept.giveBack(k.project, dir, f.taken, base))
 			}
 		}
-		return errors.Join(errComesBack, k.kept.giveBack(k.project, dir, &f.taken, base))
+		return errors.Join(errComesBack, k.kept.giveBack(k.project, dir, f.taken, base))
 	})
 }
 
@@ -352,18 +336,28 @@ func (k *folderKeeper) removePart(f *putBack) error {
 	return err
 }
 
-func (p *project) writePart(part string, mode fs.FileMode, content []byte) error {
-	f, err := p.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, looseFileMode|ownerWrite)
+func (k *folderKeeper) writePart(f *putBack) error {
+	part := localPath(path.Join(path.Dir(f.name), k.record.part(f.at)))
+	if f.stored.mode == linkEntry {
+		err := k.root.Symlink(string(f.content), part)
+		if err == nil {
+			k.record.touches(f.name)
+		}
+		return err
+	}
+	file, err := k.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, looseFileMode|ownerWrite)
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(content); err != nil {
-		return errors.Join(err, f.Close())
+	k.record.touches(f.name)
+	_, err = file.Write(f.content)
+	if err == nil {
+		err = file.Chmod(f.mode)
 	}
-	if err := f.Chmod(mode); err != nil {
-		return errors.Join(err, f.Close())
+	if err == nil {
+		err = handToDisk(file)
 	}
-	return f.Close()
+	return errors.Join(err, file.Close())
 }
 
 func (p *project) removeEmptyFolder(name string) error {

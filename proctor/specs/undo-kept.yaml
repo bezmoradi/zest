@@ -1587,7 +1587,7 @@ scenarios:
         save: { root: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["format", "zest-home/keys/kp14-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\0000\\0001\\000r1\\000ABCDEFGH\\000fd/m\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/kp14-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\0000\\0001\\000r1\\000ABCDEFGH\\000fd/m\\000fk\\000t1 {inode project/kp14-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run

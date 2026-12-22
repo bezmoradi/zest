@@ -39,6 +39,7 @@ type finishing struct {
 	own     bool
 	ended   bool
 	settled []int
+	touched map[string]bool
 }
 
 func (f finishing) deleting() bool {
@@ -184,6 +185,9 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 		entries = append(entries, settledMark+strconv.Itoa(at))
 	}
 	damaged := s.read(entries)
+	if f.ended {
+		s.files = slices.DeleteFunc(s.files, func(file *recordedFile) bool { return !f.touched[file.name] })
+	}
 	if err := s.finish(); err != nil {
 		return s.left, errors.Join(damaged, fmt.Errorf("clearing what a stopped undo left in %s: %w", root, err))
 	}
@@ -295,6 +299,7 @@ type stoppedUndo struct {
 type recordedFile struct {
 	name   string
 	at     int
+	whole  bool
 	taken  bool
 	folder uint64
 	told   bool
@@ -377,7 +382,7 @@ func follow(files map[int]*recordedFile, mark, rest string) bool {
 	}
 	switch mark {
 	case takenMark:
-		f.taken = true
+		f.whole, f.taken = true, true
 		f.folder, err = strconv.ParseUint(folder, 10, 64)
 	case settledMark:
 		f.taken = false
@@ -467,7 +472,10 @@ func (s *stoppedUndo) finishFile(f *recordedFile) error {
 				return err
 			}
 		}
-		return nil
+		if !old && !made {
+			return nil
+		}
+		return handOpenedToDisk(dir)
 	})
 	if err == nil || !reached && isGone(err) {
 		f.gone = f.taken && (err != nil || moved)
@@ -548,19 +556,9 @@ func (s *stoppedUndo) alreadyKept(dir *os.Root, t *takenFile) (bool, error) {
 }
 
 func (s *stoppedUndo) finishPart(dir *os.Root, f *recordedFile, base string) error {
-	now, err := isThere(dir, base)
-	if err != nil {
-		return err
-	}
-	if !now {
-		kept, err := s.kept.holds(f.name, func(string, fs.FileInfo) (bool, error) { return true, nil })
-		if err != nil {
+	if f.whole {
+		if err := putInto(dir, s.part(f.at), base); !errors.Is(err, fs.ErrExist) {
 			return err
-		}
-		if kept {
-			if err := putInto(dir, s.part(f.at), base); !errors.Is(err, fs.ErrExist) {
-				return err
-			}
 		}
 	}
 	return dir.Remove(s.part(f.at))

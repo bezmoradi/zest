@@ -694,6 +694,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	if stopped == nil {
 		notBack, checkErr = r.notBack(ctx, g, w.before)
 	}
+	diskErr := keeper.record.handToDisk()
 	unsettled, folderErr := keeper.finish()
 	isNotBack := func(name string) bool {
 		if stopped != nil {
@@ -748,7 +749,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	if checkErr != nil {
 		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
 	}
-	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, folderErr)
+	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, folderErr)
 }
 
 func (r *Repo) notBack(ctx context.Context, g *git, before *layout) (map[string]change, error) {
@@ -775,13 +776,15 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 		if ctx.Err() != nil {
 			break
 		}
-		for _, f := range k.takeAway(context.WithoutCancel(ctx), batch) {
+		files, err := k.takeAway(context.WithoutCancel(ctx), batch)
+		errs = append(errs, err)
+		for _, f := range files {
 			if f.err != nil {
-				errs = append(errs, fmt.Errorf("removing %s: %w", f.taken.name, f.err))
+				errs = append(errs, fmt.Errorf("removing %s: %w", f.name, f.err))
 				continue
 			}
-			removed[f.taken.name] = true
-			for dir := path.Dir(f.taken.name); dir != "."; dir = path.Dir(dir) {
+			removed[f.name] = true
+			for dir := path.Dir(f.name); dir != "."; dir = path.Dir(dir) {
 				emptied[dir] = true
 			}
 		}
@@ -820,45 +823,44 @@ func (k *folderKeeper) madeFolders(names []string) []string {
 	return ordered
 }
 
-type removal struct {
-	taken takenFile
-	err   error
+func (k *folderKeeper) takeAway(ctx context.Context, names []string) ([]*takenFile, error) {
+	files := make([]*takenFile, 0, len(names))
+	for _, name := range names {
+		files = append(files, k.record.taking(name))
+	}
+	flushErr := k.setAside(ctx, files)
+	err := inParallel(ctx, len(files), func(i int) error {
+		t := files[i]
+		if !t.copied {
+			return nil
+		}
+		t.err = k.within(t.name, func(dir *os.Root, base string) error {
+			if flushErr != nil {
+				return errors.Join(flushErr, k.kept.giveBack(k.project, dir, t, base))
+			}
+			return k.kept.drop(k.project, dir, t)
+		})
+		return nil
+	})
+	return files, err
 }
 
-func (k *folderKeeper) takeAway(ctx context.Context, names []string) []removal {
-	files := make([]removal, len(names))
-	each := func(work func(f *removal)) {
-		err := inParallel(ctx, len(files), func(i int) error {
-			if files[i].err == nil {
-				work(&files[i])
-			}
-			return nil
-		})
-		for i := range files {
-			files[i].err = errors.Join(files[i].err, err)
+func (k *folderKeeper) setAside(ctx context.Context, files []*takenFile) error {
+	var there []*takenFile
+	for _, t := range files {
+		if info, err := k.root.Lstat(localPath(t.name)); err == nil && !info.IsDir() {
+			there = append(there, t)
 		}
 	}
-	for i, name := range names {
-		files[i].taken = k.record.taking(name)
-	}
-	each(func(f *removal) { f.err = k.kept.take(k.project, &f.taken) })
-	taken := make([]*takenFile, 0, len(files))
-	for i := range files {
-		if files[i].err == nil {
-			taken = append(taken, &files[i].taken)
+	if err := leftAlone(k.record.takes(there)); err != nil {
+		for _, t := range files {
+			t.err = err
 		}
+		return nil
 	}
-	flushErr := k.settle(taken)
-	each(func(f *removal) {
-		if !f.taken.copied {
-			return
-		}
-		f.err = k.within(f.taken.name, func(dir *os.Root, base string) error {
-			if flushErr != nil {
-				return errors.Join(flushErr, k.kept.giveBack(k.project, dir, &f.taken, base))
-			}
-			return k.kept.drop(k.project, dir, &f.taken)
-		})
+	err := inParallel(ctx, len(files), func(i int) error {
+		files[i].err = k.kept.take(k.project, files[i])
+		return nil
 	})
-	return files
+	return errors.Join(err, k.kept.flush(files))
 }

@@ -41,13 +41,29 @@ type takenFile struct {
 	name   string
 	aside  string
 	record *undoing
+	noted  bool
 	moved  string
 	copied bool
 	asRead fs.FileInfo
+	err    error
+}
+
+func (t *takenFile) note() error {
+	if t.noted {
+		return nil
+	}
+	if err := t.record.takes([]*takenFile{t}); err != nil {
+		return err
+	}
+	if !t.noted {
+		return fmt.Errorf("its folder %w", errFolderReplaced)
+	}
+	return nil
 }
 
 func (t *takenFile) settled() {
-	if t.record != nil {
+	if t.noted {
+		t.noted = false
 		t.record.settles(t.name)
 	}
 }
@@ -107,7 +123,7 @@ func holdsContent(mode fs.FileMode) bool {
 }
 
 func (k *keptFolder) take(p *project, t *takenFile) error {
-	reached := false
+	reached, setAside := false, false
 	err := p.within(t.name, func(dir *os.Root, base string) error {
 		info, err := dir.Lstat(base)
 		if err != nil {
@@ -117,29 +133,26 @@ func (k *keptFolder) take(p *project, t *takenFile) error {
 		if info.IsDir() {
 			return leftAlone(p.removeFolder(t.name))
 		}
-		folder, err := dir.Lstat(".")
-		if err != nil {
-			return leftAlone(err)
-		}
-		if err := t.record.takes(t.name, folder); err != nil {
+		if err := t.note(); err != nil {
 			return leftAlone(err)
 		}
 		if err := dir.Rename(base, t.aside); err != nil {
-			t.settled()
 			return leftAlone(err)
 		}
+		setAside = true
 		if err := k.move(p, dir, t); err != nil {
 			if backErr := putInto(dir, t.aside, base); backErr != nil {
 				return fmt.Errorf("keeping a copy of it failed: %w; giving it its name back failed too: %w", cause(err), cause(backErr))
 			}
-			t.settled()
+			setAside = false
 			return leftAlone(err)
 		}
-		if !t.copied {
-			t.settled()
-		}
+		setAside = t.copied
 		return nil
 	})
+	if !setAside {
+		t.settled()
+	}
 	switch {
 	case reached:
 		return err
@@ -257,6 +270,10 @@ func (k *keptFolder) removeEmpty() (gone bool, err error) {
 	return !there, err
 }
 
+func isFilled(err error) bool {
+	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST)
+}
+
 func numbered(path string, n int) string {
 	if n == 1 {
 		return path
@@ -282,10 +299,6 @@ func (k *keptFolder) freePlace(name string) (string, error) {
 		}
 	}
 	return folder, os.MkdirAll(filepath.Dir(folder), privateFolder)
-}
-
-func isFilled(err error) bool {
-	return errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST)
 }
 
 func (k *keptFolder) holds(name string, wanted func(path string, info fs.FileInfo) (bool, error)) (bool, error) {
@@ -329,7 +342,7 @@ func (k *keptFolder) flush(files []*takenFile) error {
 		return nil
 	}
 	for folder := range maps.Keys(folders) {
-		if err := withFile(folder, handToDisk); err != nil {
+		if err := withFile(folder, folderToDisk); err != nil {
 			return leftAlone(err)
 		}
 	}
@@ -345,11 +358,15 @@ func withFile(path string, work func(*os.File) error) error {
 }
 
 func handToDisk(file *os.File) error {
-	for {
-		if err := syscall.Fsync(int(file.Fd())); !errors.Is(err, syscall.EINTR) {
-			return err
-		}
+	return untilAnswered(func() error { return syscall.Fsync(int(file.Fd())) })
+}
+
+func folderToDisk(folder *os.File) error {
+	err := handToDisk(folder)
+	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+		return nil
 	}
+	return err
 }
 
 func (k *keptFolder) giveBack(p *project, dir *os.Root, t *takenFile, base string) error {
@@ -361,6 +378,9 @@ func (k *keptFolder) giveBack(p *project, dir *os.Root, t *takenFile, base strin
 			return err
 		}
 		if err := p.stillLeadsTo(dir, t.name); err != nil {
+			return fmt.Errorf("its old content stays in %s: %w", t.moved, cause(err))
+		}
+		if err := t.note(); err != nil {
 			return fmt.Errorf("its old content stays in %s: %w", t.moved, cause(err))
 		}
 		if err := os.Rename(t.moved, p.pathBeside(t.name, t.aside)); err != nil {
