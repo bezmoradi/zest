@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With messages waiting during a run in a short window, opening the `/` list no longer pushes the line with the time and `Ctrl+C to stop` off the screen: fewer of the waiting messages show instead.
 - A tab where a long line of a command or an edit wraps shows as one `→`, in an approval, the session and the Ctrl+O view; before, it showed as spaces, `····`, or as `→···`.
 - A short paste that holds an en quad or an em quad (U+2000, U+2001) reaches the model with it; before, each became a plain space.
 - A cut output counts the lines the command or the MCP tool printed, also when they are few: one very long line is `1 line`; before, it was `3 lines`, the pieces Zest kept of it.

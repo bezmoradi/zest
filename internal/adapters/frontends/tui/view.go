@@ -11,7 +11,10 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const frameChrome = 4
+const (
+	frameChrome        = 4
+	minCommandListRows = 1
+)
 
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
@@ -181,7 +184,7 @@ func (m *model) recoveryInfo(bar string, inner int) []string {
 func (m *model) bottomLines() ([]string, int) {
 	lines := append(m.activityLines(), m.hintLines()...)
 	leaving := m.leavingLines()
-	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-len(leaving)-m.input.Height())...)
+	lines = append(lines, m.waitingLines(m.frameRows()-frameChrome-len(m.pollLine())-len(lines)-len(leaving)-m.input.Height()-m.leastListRows())...)
 	lines = append(lines, leaving...)
 	rule := m.th.rule.Render(strings.Repeat(ruleChar, max(m.width, 1)))
 	lines = append(lines, rule)
@@ -196,14 +199,24 @@ func (m *model) bottomLines() ([]string, int) {
 	return lines, inputAt
 }
 
+func (m *model) leastListRows() int {
+	switch {
+	case len(m.menuItems()) > 0 && m.run != nil:
+		return minCommandListRows + 1
+	case len(m.menuItems()) > 0:
+		return minCommandListRows
+	case m.fileListOpen():
+		return minFileListRows
+	}
+	return 0
+}
+
 func (m *model) fitInput() {
 	rows := m.frameRows() - frameChrome - len(m.pollLine()) - len(m.activityLines()) - len(m.hintLines()) - len(m.leavingLines())
 	if len(m.steering)+len(m.queued) > 0 {
 		rows--
 	}
-	if m.fileListOpen() {
-		rows -= minFileListRows
-	}
+	rows -= m.leastListRows()
 	rows = min(max(rows, 1), inputMaxHeight)
 	if rows == m.input.MaxHeight {
 		return
