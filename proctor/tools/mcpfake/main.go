@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | dying GROUP MILLISECONDS | unread-stderr PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr PROGRAM [ARGUMENT...]"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -40,6 +40,7 @@ const (
 	goOnFor        = 30 * time.Second
 	goOnEvery      = 200 * time.Millisecond
 	dyingReady     = "ready\n"
+	successorPoll  = 50 * time.Millisecond
 )
 
 type message struct {
@@ -87,6 +88,10 @@ func run(args []string) int {
 		return leaveDying(args[1:])
 	case "dying-hold":
 		return holdDying(args[1:])
+	case "successor":
+		return leaveSuccessor(args[1:])
+	case "successor-hold":
+		return holdSuccessor(args[1:])
 	case "unread-stderr":
 		return unreadStderr(args[1:])
 	}
@@ -250,14 +255,14 @@ func parseSignals(list string) ([]timedSignal, error) {
 	if list == "" {
 		return nil, nil
 	}
-	known := map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM}
+	known := map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP}
 	var out []timedSignal
 	for entry := range strings.SplitSeq(list, ",") {
 		name, wait, _ := strings.Cut(entry, ":")
 		milliseconds, err := strconv.Atoi(wait)
 		sig, ok := known[name]
 		if err != nil || !ok || milliseconds < 0 {
-			return nil, fmt.Errorf("%q isn't INT or TERM, a colon and milliseconds", entry)
+			return nil, fmt.Errorf("%q isn't INT, TERM or HUP, a colon and milliseconds", entry)
 		}
 		out = append(out, timedSignal{wait: time.Duration(milliseconds) * time.Millisecond, signal: sig})
 	}
@@ -302,11 +307,15 @@ func leaveDying(args []string) int {
 }
 
 func startDying(group, hold int, parent, signals, logPath string) error {
+	return startHolder("dying-hold", strconv.Itoa(group), strconv.Itoa(hold), parent, signals, logPath)
+}
+
+func startHolder(args ...string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find this program: %w", err)
 	}
-	holder := exec.Command(self, "dying-hold", strconv.Itoa(group), strconv.Itoa(hold), parent, signals, logPath)
+	holder := exec.Command(self, args...)
 	holder.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := holder.StdoutPipe()
 	if err != nil {
@@ -335,25 +344,11 @@ func holdDying(args []string) int {
 	if groupErr != nil || holdErr != nil || parentErr != nil {
 		return usageError()
 	}
-	child := exec.Command("/bin/sh", "-c", "exit 0")
-	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
-	ends, err := child.StdoutPipe()
+	child, err := holdEnded(group)
 	if err != nil {
 		return 1
 	}
-	if err := child.Start(); err != nil {
-		return 1
-	}
-	if _, err := io.Copy(io.Discard, ends); err != nil {
-		return 1
-	}
 	release := time.Now().Add(time.Duration(hold) * time.Millisecond)
-	if _, err := io.WriteString(os.Stdout, dyingReady); err != nil {
-		return 1
-	}
-	if err := os.Stdout.Close(); err != nil {
-		return 1
-	}
 	f := &fake{logPath: args[4], signals: args[3]}
 	if parent > 1 {
 		f.signalParent(parent)
@@ -363,6 +358,74 @@ func holdDying(args []string) int {
 		return 1
 	}
 	f.note("collected the ended process")
+	return 0
+}
+
+func holdEnded(group int) (*exec.Cmd, error) {
+	child := exec.Command("/bin/sh", "-c", "exit 0")
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
+	ends, err := child.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := child.Start(); err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(io.Discard, ends); err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(os.Stdout, dyingReady); err != nil {
+		return nil, err
+	}
+	return child, os.Stdout.Close()
+}
+
+func leaveSuccessor(args []string) int {
+	if len(args) != 3 {
+		return usageError()
+	}
+	if group, err := strconv.Atoi(args[0]); err != nil || group < 2 {
+		return usageError()
+	}
+	if err := startHolder("successor-hold", args[0], args[1], args[2]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func holdSuccessor(args []string) int {
+	if len(args) != 3 {
+		return usageError()
+	}
+	group, err := strconv.Atoi(args[0])
+	if err != nil {
+		return usageError()
+	}
+	ended, err := holdEnded(group)
+	if err != nil {
+		return 1
+	}
+	f := &fake{logPath: args[2]}
+	for end := time.Now().Add(goOnFor); ; time.Sleep(successorPoll) {
+		if _, err := os.Stat(args[1]); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			f.note("no start file came")
+			return 1
+		}
+	}
+	successor := exec.Command("/bin/sh", "-c", `trap 'echo "the successor got SIGTERM" >> "$1"; exit 0' TERM; echo "the successor runs" >> "$1"; i=0; while [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; echo "the successor ended by itself" >> "$1"`, "zest-mcp-fake-successor", args[2])
+	successor.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
+	if err := successor.Start(); err != nil {
+		f.note("start the successor: %v", err)
+		return 1
+	}
+	if err := errors.Join(ended.Wait(), successor.Wait()); err != nil {
+		f.note("the successor: %v", err)
+		return 1
+	}
 	return 0
 }
 

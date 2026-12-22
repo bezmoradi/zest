@@ -92,6 +92,16 @@ func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	return nil
 }
 
+func (r *Runner) leftBehind(pgid int) (bool, error) {
+	procMu.Lock()
+	defer procMu.Unlock()
+	alive, err := procgroup.Alive(pgid)
+	if !alive {
+		delete(r.live, pgid)
+	}
+	return alive, err
+}
+
 func (r *Runner) finished(pid int) error {
 	procMu.Lock()
 	defer procMu.Unlock()
@@ -263,9 +273,13 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 
 	gateErr := release(pgid, launched, gateWrite, plan.feed, held)
 	waitErr := cmd.Wait()
+	left, leftErr := r.leftBehind(pgid)
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
-	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
+	if left {
+		leftErr = r.stopGroup(pgid, &termAt)
+	}
+	cleanupErr := errors.Join(leftErr, r.finished(pgid))
 	if gateErr != nil {
 		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
 	}

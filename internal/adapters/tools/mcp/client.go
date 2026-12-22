@@ -19,7 +19,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -33,7 +32,6 @@ const (
 	exitWait         = 5 * time.Second
 	outputWait       = 2 * time.Second
 	leftoverGrace    = 2 * time.Second
-	leftoverPoll     = 50 * time.Millisecond
 	LongestStop      = 2*exitWait + outputWait + leftoverGrace
 )
 
@@ -155,46 +153,10 @@ func (cn *conn) end(ctx context.Context) error {
 		return closeError(cn.session.Close())
 	}
 	cn.group.watch.Stopping()
-	defer cn.group.watch.Gone()
-	stopped := make(chan error, 1)
-	release := context.AfterFunc(ctx, func() { stopped <- cn.group.stopLeftovers() })
+	release := context.AfterFunc(ctx, cn.group.stop)
+	defer release()
 	err := closeError(cn.session.Close())
-	if !release() {
-		return errors.Join(err, <-stopped)
-	}
-	return errors.Join(err, cn.group.stopLeftovers())
-}
-
-type group struct {
-	pgid  int
-	watch Watch
-}
-
-func (g *group) stopLeftovers() error {
-	if err := procgroup.Terminate(g.pgid); err != nil {
-		return g.stopError(err)
-	}
-	for deadline := time.Now().Add(leftoverGrace); time.Now().Before(deadline); time.Sleep(leftoverPoll) {
-		alive, err := procgroup.Alive(g.pgid)
-		if err != nil {
-			return g.stopError(err)
-		}
-		if !alive {
-			return nil
-		}
-	}
-	return g.kill()
-}
-
-func (g *group) kill() error {
-	if err := procgroup.Kill(g.pgid); err != nil {
-		return g.stopError(err)
-	}
-	return nil
-}
-
-func (g *group) stopError(err error) error {
-	return fmt.Errorf("stopping what the server left running in process group %d: %w", g.pgid, err)
+	return errors.Join(err, cn.group.ended())
 }
 
 func closeError(err error) error {
@@ -220,13 +182,14 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	release := func() bool { return true }
 	var started *group
 	if server.Command != "" {
-		transport = &watchedTransport{inner: transport, stray: stray, started: func() {
-			started = &group{pgid: cmd.Process.Pid}
-			started.watch = c.cfg.Started(position, server.Name, started.kill)
+		transport = &watchedTransport{inner: transport, stray: stray, started: func(closeConn func() error) *group {
+			started = newGroup(cmd.Process, closeConn)
+			started.register(func() Watch { return c.cfg.Started(position, server.Name, started.kill) })
 			release = context.AfterFunc(start, func() {
 				started.watch.Stopping()
-				stray.leave(started.stopLeftovers())
+				started.stop()
 			})
+			return started
 		}}
 	}
 	if c.cfg.Tracer != nil {
@@ -239,8 +202,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		state.Err = startError(start, server, err, stderr, stray)
 		if started != nil {
 			started.watch.Stopping()
-			state.Err = errors.Join(state.Err, started.stopLeftovers())
-			started.watch.Gone()
+			state.Err = errors.Join(state.Err, started.ended())
 		}
 		return nil, state
 	}
@@ -251,6 +213,9 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 			err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 		}
 		return nil, State{Server: server, Err: startError(start, server, err, stderr, stray)}
+	}
+	if started != nil {
+		started.serving.Store(true)
 	}
 	return connected, state
 }
@@ -276,7 +241,7 @@ func startError(ctx context.Context, server Server, err error, stderr *tail, str
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
 	}
-	return errors.Join(err, stray.leftover())
+	return err
 }
 
 func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {
