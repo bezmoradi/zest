@@ -7829,6 +7829,171 @@ scenarios:
         expect:
           contains: { $.text: ["1. Medium: Stray \\` in ${run.id}, not in ``sh`` (`pkg/__init__.py:1`; from adversarial, security ## Fix now)\n", "Evidence: It ends with \\`\\` here\n", "Fix (untested): Write ``__all__``\n"] }
           excludes: { $.text: "\n## Fix now" }
+  - id: rv-84-marks-and-fences-in-a-finding
+    name: "underscores, asterisks and other Markdown marks in a finding's text show as written in the report of /review, and a fenced code block in its fix keeps its lines, on the screen and in the saved file, also when the fence is never closed"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv84-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv84-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv84-${run.id}/pkg/__init__.py", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv84-${run.id}/pkg/__init__.py" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Medium | Stray | pkg/__init__.py:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with:
+          route: review_merge
+          answers:
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "pkg/__init__.py lacks __all__ in ${run.id}", severity: Medium, location: "pkg/__init__.py:1", sources: [adversarial], evidence: "free(**p) and _private, not snake_case or 2 * 3; [a](b) <script>", fix: "Add this:\n```python\n__all__ = [\n  \"a_b\",\n]\n```\nThen run __main__", tested: untested, group: "your decision", claim: "it lacks a name" }, { title: "Second ${run.id}", severity: Low, location: "pkg/__init__.py:1", sources: [adversarial], evidence: "none", fix: "```sh\nmake a_b\nmake c_d", tested: untested, group: "your decision", claim: "it is second" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv84-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["1. Medium: pkg/__init__.py lacks __all__ in ${run.id} (pkg/__init__.py:1; from adversarial)\n", "Evidence: free(**p) and _private, not snake_case or 2 * 3; [a](b) <script>\n", "\n     Fix (untested): Add this:\n       __all__ = [\n         \"a_b\",\n       ]\n     Then run __main__\n  2. Low: Second ${run.id}", "\n     Fix (untested):\n       make a_b\n       make c_d\n\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
+      - id: reviewer-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: merge-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["1. Medium: pkg/\\_\\_init\\_\\_.py lacks \\_\\_all\\_\\_ in ${run.id} (`pkg/__init__.py:1`; from adversarial)\n", "   Evidence: free(\\*\\*p) and \\_private, not snake_case or 2 * 3; \\[a](b) \\<script>\n", "   Fix (untested): Add this:\n   ```python\n   __all__ = [\n     \"a_b\",\n   ]\n   ```\n   Then run \\_\\_main\\_\\_\n", "   Fix (untested):\n   ```sh\n   make a_b\n   make c_d\n   ```\n\n"] }
+  - id: rv-85-open-fence-ends-with-its-reviewer
+    name: "a code block that one reviewer never closed ends with that reviewer's part of an unmerged report of /review, so the next reviewer's heading and table and the closing lines show as themselves, on the screen and in the saved file"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv85-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv85-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv85-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv85-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | High | First leak ${run.id} | notes.txt:1 |\n\n```go\nx := 1" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: security
+        do: anthropic.respond
+        as: security
+        with: { route: reviewer_security, answers: [{ anthropic: { text: "Report of the security reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Low | Second leak ${run.id} | notes.txt:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with: { route: review_merge, answers: [{ status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "no merge_x_ rv85 \\" } } }] }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv85-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 2 reviewers, findings not merged", "\n    x := 1\n\n  Findings of the security reviewer\n\n", "no merge_x_ rv85 \\)", "\n  2 │ Low      │ Second leak ${run.id}", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
+      - id: merged
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["```go\nx := 1\n```\n\n## Findings of the security reviewer\n", "```go\nx := 1\n```\n\n## security\n"] }
+      - id: adversarial-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: security-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        expect: { equal: { $.count: 1 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

@@ -26,7 +26,6 @@ const (
 
 var (
 	findingsHeading = "## Findings table"
-	fenceLine       = regexp.MustCompile("^[ \t]*(```|~~~)")
 	headingLine     = regexp.MustCompile(`^#+[ \t]`)
 	separatorRow    = regexp.MustCompile(`^[ \t|:-]*$`)
 	noFindingsLine  = regexp.MustCompile(`^[ \t*_]*No findings\.?[ \t*_]*$`)
@@ -39,14 +38,10 @@ type NamedReport struct {
 
 func CountFindings(report string) int {
 	sections, rows, header, none, in := 0, 0, false, false, false
-	fenced := false
+	var code fence
 	for line := range strings.SplitSeq(report, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		if fenceLine.MatchString(line) {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
+		if code.holds(line) {
 			if line == findingsHeading {
 				sections++
 			}
@@ -220,14 +215,14 @@ func (r ReviewReport) Text(show func(string) string) string {
 	}
 	s.WriteString(r.Change.LeftOutLine(show))
 	if r.Focus != "" {
-		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", OneLine(r.Focus))
+		fmt.Fprintf(&s, "\nYou asked the reviewers to start with: %s\n\nThey started there, and still reviewed the whole change.\n", proseLine(r.Focus))
 		if NamesOtherChange(r.Focus) {
 			s.WriteString("\n" + reviewOpensNoOther + "so what was reviewed is " + change.What() + ".\n")
 		}
 	}
 	s.WriteString("\nReviewers:\n\n")
 	for _, row := range r.Reviewers {
-		fmt.Fprintf(&s, "- %s: %s\n", row.Name, row.Result())
+		fmt.Fprintf(&s, "- %s: %s\n", proseLine(row.Name), proseLine(row.Result()))
 	}
 	if len(r.Skipped) > 0 {
 		s.WriteString("\nSkipped:\n\n")
@@ -272,10 +267,11 @@ func (r ReviewReport) Text(show func(string) string) string {
 }
 
 func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(string) string) {
+	indent := strings.Repeat(" ", len(fmt.Sprintf("%d. ", it.n)))
 	if it.risk != nil {
 		fmt.Fprintf(s, "%d. Open risk: %s (from %s)\n", it.n, proseLine(it.risk.Title), proseLine(strings.Join(it.risk.Sources, ", ")))
 		if it.risk.Check != "" {
-			fmt.Fprintf(s, "   Check: %s\n", proseLine(it.risk.Check))
+			s.WriteString(itemField("Check:", it.risk.Check, indent))
 		}
 		return
 	}
@@ -289,20 +285,20 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(strin
 			if ok && a.Missing != "" {
 				why = a.Missing
 			}
-			fmt.Fprintf(s, "   Adjudicator: not checked (%s).\n", proseLine(why))
+			fmt.Fprintf(s, "%sAdjudicator: not checked (%s).\n", indent, proseLine(why))
 		default:
 			fix := a.Fix
 			if fix == "" {
 				fix = "not said"
 			}
-			fmt.Fprintf(s, "   Adjudicator: %s; fix: %s.\n", a.Verdict, fix)
+			fmt.Fprintf(s, "%sAdjudicator: %s; fix: %s.\n", indent, a.Verdict, fix)
 		}
 	}
 	if f.Evidence != "" {
-		fmt.Fprintf(s, "   Evidence: %s\n", proseLine(f.Evidence))
+		s.WriteString(itemField("Evidence:", f.Evidence, indent))
 	}
 	if f.Fix != "" {
-		fmt.Fprintf(s, "   Fix (%s): %s\n", f.Tested, proseLine(f.Fix))
+		s.WriteString(itemField("Fix ("+f.Tested+"):", f.Fix, indent))
 	}
 }
 
@@ -438,11 +434,10 @@ func PastTheEnd(lines int) string {
 
 func renumbered(section string, last int) (string, int) {
 	lines := strings.Split(section, "\n")
-	fenced, header, numbers := false, false, false
+	header, numbers := false, false
+	var code fence
 	for i, line := range lines {
-		if fenceLine.MatchString(line) {
-			fenced = !fenced
-		}
+		fenced := code.holds(line)
 		row := strings.TrimLeft(line, " \t")
 		if fenced || !strings.HasPrefix(row, "|") {
 			continue
@@ -475,7 +470,7 @@ func ReviewRowsList(rows []ReviewRow) string {
 	var s strings.Builder
 	s.WriteString("\nWhen it stopped:\n\n")
 	for _, row := range rows {
-		fmt.Fprintf(&s, "- %s: %s\n", row.Name, row.Result())
+		fmt.Fprintf(&s, "- %s: %s\n", proseLine(row.Name), proseLine(row.Result()))
 	}
 	return s.String()
 }
@@ -484,7 +479,7 @@ func ReviewAppendix(texts []NamedReport) string {
 	var s strings.Builder
 	s.WriteString("\n# Appendix: the full reports\n")
 	for _, t := range texts {
-		fmt.Fprintf(&s, "\n## %s\n\n%s\n", t.Name, strings.TrimRight(t.Text, "\n"))
+		fmt.Fprintf(&s, "\n## %s\n\n%s\n", t.Name, withFenceClosed(strings.TrimRight(t.Text, "\n")))
 	}
 	return s.String()
 }
@@ -499,12 +494,11 @@ func ReviewAttachment(report, copyPath string) string {
 
 func findingsSection(report string) string {
 	var lines []string
-	fenced, in, found := false, false, false
+	in, found := false, false
+	var code fence
 	for line := range strings.SplitSeq(report, "\n") {
 		line = strings.TrimSuffix(line, "\r")
-		if fenceLine.MatchString(line) {
-			fenced = !fenced
-		}
+		fenced := code.holds(line)
 		switch {
 		case !in && !fenced && line == findingsHeading:
 			in, found = true, true
@@ -517,7 +511,7 @@ func findingsSection(report string) string {
 	if !found {
 		return "Its findings table couldn't be read; its full report is in the saved file."
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
+	return withFenceClosed(strings.TrimSpace(strings.Join(lines, "\n")))
 }
 
 var lineBreaks = regexp.MustCompile(`[ \t]*[\n\r\v\f\x{85}\x{2028}\x{2029}][ \t\n\r\v\f\x{85}\x{2028}\x{2029}]*`)

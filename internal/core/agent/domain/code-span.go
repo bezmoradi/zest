@@ -28,36 +28,73 @@ func asCode(show func(string) string) func(string) string {
 }
 
 func proseLine(text string) string {
-	return escapeLoneBackticks(OneLine(text))
+	return escapeMarks(OneLine(text))
 }
 
-func escapeLoneBackticks(text string) string {
+func escapeMarks(text string) string {
 	var b strings.Builder
-	for text != "" {
-		switch text[0] {
+	lastLink := strings.LastIndex(text, "](")
+	before := byte(' ')
+	for at := 0; at < len(text); {
+		n := 1
+		switch c := text[at]; c {
 		case '`':
-			n := backtickRun(text)
-			if span := spanLength(text, n); span > 0 {
+			n = backtickRun(text[at:])
+			if span := spanLength(text[at:], n); span > 0 {
 				n = span
-				b.WriteString(text[:n])
+				b.WriteString(text[at : at+n])
 			} else {
 				b.WriteString(strings.Repeat("\\`", n))
 			}
-			text = text[n:]
 		case '\\':
-			n := min(2, len(text))
-			b.WriteString(text[:n])
-			text = text[n:]
-		default:
-			n := strings.IndexAny(text, "`\\")
-			if n < 0 {
-				n = len(text)
+			n = min(2, len(text)-at)
+			b.WriteString(text[at : at+n])
+			if n == 1 {
+				b.WriteByte(c)
 			}
-			b.WriteString(text[:n])
-			text = text[n:]
+		case '_', '*', '~':
+			n = len(text[at:]) - len(strings.TrimLeft(text[at:], string(c)))
+			after := byte(' ')
+			if at+n < len(text) {
+				after = text[at+n]
+			}
+			if marksText(c, n, before, after) {
+				b.WriteString(strings.Repeat("\\"+string(c), n))
+			} else {
+				b.WriteString(text[at : at+n])
+			}
+		case '[', '<':
+			if c == '[' && at < lastLink || c == '<' && opensTag(text[at+1:]) {
+				b.WriteByte('\\')
+			}
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
 		}
+		before = text[at+n-1]
+		at += n
 	}
 	return b.String()
+}
+
+func marksText(mark byte, count int, before, after byte) bool {
+	switch {
+	case before == ' ' && after == ' ':
+		return false
+	case mark == '_':
+		return !wordByte(before) || !wordByte(after)
+	case mark == '~':
+		return count == 2
+	}
+	return true
+}
+
+func opensTag(rest string) bool {
+	return rest != "" && (wordByte(rest[0]) || strings.IndexByte("/!?", rest[0]) >= 0)
+}
+
+func wordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 func spanLength(text string, fence int) int {
