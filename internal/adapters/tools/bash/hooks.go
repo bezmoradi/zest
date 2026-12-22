@@ -158,7 +158,7 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 			return nil, err
 		}
 		if action.Path != "" {
-			action.RealPath, _ = contain.RealPath(absolutePath(in.SessionRoot, action.Path))
+			action.RealPath, _ = contain.RealPathOnDisk(absolutePath(in.SessionRoot, action.Path))
 		}
 		w.Action = action
 	}

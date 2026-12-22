@@ -3154,3 +3154,96 @@ scenarios:
         expect:
           equal: { $.count: 4 }
           contains: { "$.entries[2].body.messages[2].content[0].content": "in-before_tool-hook", "$.entries[3].body.messages[2].content[0].content": "outer-ran" }
+  - id: hk-47-real-path-of-a-link-that-goes-nowhere
+    name: a before_tool hook gets no real_path for a link that can't be followed, as hooks.md says, so a guard that refuses a call without one refuses it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/hk47-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"cat >>seen.jsonl\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "hk47-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: open
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/hk47-${run.id}/open.txt", "open-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loop
+        do: zest.run
+        with: { command: fixture, args: ["link", "hostile/hk47-${run.id}/loop", "loop"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "hk47-${run.id}/open.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "build_diff", input: { path: "loop" } } } }, { anthropic: { tool_use: { name: "read", input: { path: "open.txt" } } } }, { anthropic: { text: "Done ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk47-${run.id}", "--autopilot", "Read ${run.id}"], env: { ZEST_HOME: "${state}/hk47-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Done ${run.id}." }
+      - id: seen
+        do: files.read
+        with: { root: hostile, path: "hk47-${run.id}/seen.jsonl" }
+        expect:
+          matches: { $.text: '(?s)\{[^\n]*"action":\{"kind":"build_diff","path":"loop"\}\}\n\{[^\n]*"real_path":"/[^"]*/hk47-${run.id}/open\.txt"[^\n]*\}\n' }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3 } }
+
+  - id: hk-48-real-path-in-disk-case
+    name: on a file system that ignores letter case, action.real_path has the letter case on disk, however the model typed the path, so a guard that compares it with a folder's name can't be passed by typing the name in capitals
+    os: [darwin]
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/hk48-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"sh\", \"-c\", \"case $(cat) in *'/Secrets/'*) echo guarded >&2; exit 1;; esac\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "hk48-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/hk48-${run.id}/Secrets/Key.txt", "hidden-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "hk48-${run.id}/Secrets/Key.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "read", input: { path: "SECRETS/key.txt" } } } }, { anthropic: { tool_use: { name: "edit", input: { path: "secrets/new.txt", old_text: "", new_text: "x" } } } }, { anthropic: { text: "Done ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk48-${run.id}", "--autopilot", "Read ${run.id}"], env: { ZEST_HOME: "${state}/hk48-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Done ${run.id}." }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "guarded", "$.entries[2].body.messages[4].content[0].content": "guarded" }

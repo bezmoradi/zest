@@ -63,7 +63,7 @@ A `tool_input` holds Zest's own fields, which differ from Claude Code's, so chan
 | `glob` (`Grep`) | `name` (`search`) |
 | `run_in_background` (`Bash`) | `background` (`bash`) |
 
-A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, so refuse a call that has a `path` and no `real_path`.
+A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, such as through a link that leads to itself or a folder it may not enter, so refuse a call that has a `path` and no `real_path`. The part of it that exists has the letter case it has on disk, since macOS opens `Secrets` for `SECRETS` too; `path` has the case the model typed, and so does the name of a file an edit would create. So compare names in a guard without regard to letter case, such as with `jq -r '.action.real_path | ascii_downcase'`.
 
 To guard files, leave `tools` out: `tools = ["bash"]` covers `bash` and an extension's `exec` door alone, and an edit, a command tool or an MCP tool can change the same file.
 
