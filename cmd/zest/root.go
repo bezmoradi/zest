@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -49,6 +51,16 @@ func exactArgs(n int, msg string) cobra.PositionalArgs {
 	}
 }
 
+func sendsRequests(cmd *cobra.Command) bool {
+	if !cmd.HasParent() {
+		return true
+	}
+	for cmd.Parent().HasParent() {
+		cmd = cmd.Parent()
+	}
+	return slices.Contains([]string{"acp", "mcp", "update"}, cmd.Name())
+}
+
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
 	var opts options
 	root := &cobra.Command{
@@ -61,6 +73,12 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if f := cmd.Flag("config"); f != nil && f.Changed && opts.config == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--config needs the path of a config file"}
+			}
+			if sendsRequests(cmd) && !opts.version {
+				if err := configs.CheckProxy(os.Getenv); err != nil {
+					*exitCode = agentdomain.ExitUsage
+					return err
+				}
 			}
 			return nil
 		},
