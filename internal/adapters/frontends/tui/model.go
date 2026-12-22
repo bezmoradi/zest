@@ -534,6 +534,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case suspendMsg:
 		return m.suspend()
 	case resumedMsg:
+		if m.approval != nil {
+			m.approval.quiet = time.Now()
+		}
 		if msg.err != nil {
 			m.commitWarning("Ctrl+Z: " + m.sanitize(msg.err.Error()))
 		}

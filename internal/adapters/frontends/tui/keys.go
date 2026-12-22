@@ -595,6 +595,9 @@ func (m *model) closeApproval() {
 }
 
 func (m *model) suspend() tea.Cmd {
+	if m.approval != nil {
+		m.approval.held = nil
+	}
 	if err := m.cfg.JobControl(); err != nil {
 		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
 		return nil

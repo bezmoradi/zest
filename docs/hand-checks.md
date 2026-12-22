@@ -636,7 +636,7 @@ A second signal exits at once only in a window of a few milliseconds before the 
 
 ### HC-193: Ctrl+Z and fg
 
-`scr-036` checks only the refusal, since Proctor's tmux panes run Zest without a job-control shell.
+`scr-036` checks the refusal without a job-control shell, and `ak-24` that `y` then Ctrl+Z runs nothing on `fg`; how the terminal looks and types in between is checked by hand.
 
 - Steps: in bash or zsh, start `zest` against Proctor's simulator, press Ctrl+Z, run `echo hi`, paste a line, then `fg` and type a prompt; then send `kill -TSTP <pid>` from another terminal, run `echo hi` again and `fg`
 - Expected: after each stop the shell prints its prompt, `echo hi` prints `hi`, and the paste arrives as plain text with no `ESC[200~` markers and no `ESC[99;5u`-style keys; after `fg` the input box takes keys again and Ctrl+C, arrows and Enter work

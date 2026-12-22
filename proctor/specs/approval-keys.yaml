@@ -1905,6 +1905,99 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "\"answer\":\"feature x\"" }
 
+  - id: ak-24-suspend-drops-letter
+    name: "y, then Ctrl+Z within its pause, drops the letter: fg brings the prompt back and runs nothing, a key within 400 ms of fg answers nothing, and y on its own then runs the command"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak24-${run.id}" } } } }
+            - { anthropic: { text: "Done for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-jobs", "s-${run.id}", "80", "24", "ak24-${run.id}", "Make a marker for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "y or Enter run"] }
+      - id: y-ctrl-z
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["press", "s-${run.id}", "100", "y", "C-z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>"] }
+      - id: nothing-ran-stopped
+        do: files.read
+        with: { root: project, path: "ak24-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: fg
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "fg", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "y or Enter run"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "ak24-${run.id}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: still-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:", "y: runs it"] }
+      - id: y-again
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak24-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done for ${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
   - id: ak-25-draft-ends-in-a-break
     name: "a draft of several lines shows at a prompt as its last line that holds text, after … since there is more above it, also when the draft ends in a line break"
     steps:
