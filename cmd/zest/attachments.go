@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/attachments/clipboard"
@@ -35,6 +36,9 @@ func printImages(attach *agentservices.Attachments, flagged []string, typed stri
 		p, err := attach.File(path)
 		if err != nil {
 			return nil, usageError{err.Error()}
+		}
+		if n := len(found) + 1; strings.Contains(typed, conversation.ImageLabel(n, p.Image.Name, len(p.Image.Data))) {
+			p.Image.Number = n
 		}
 		found = append(found, p)
 	}

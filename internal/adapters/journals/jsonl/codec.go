@@ -471,10 +471,10 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 func encodeImages(images []conversation.Image, owner string) ([]wireImage, error) {
 	var out []wireImage
 	for i, img := range images {
-		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) {
-			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name that isn't UTF-8", i+1, owner, img.MediaType)
+		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) || !utf8.ValidString(img.Path) {
+			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name or path that isn't UTF-8", i+1, owner, img.MediaType)
 		}
-		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Data: img.Data})
+		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Number: img.Number, Path: img.Path, SourceSum: img.SourceSum, Data: img.Data})
 	}
 	return out, nil
 }
@@ -482,10 +482,10 @@ func encodeImages(images []conversation.Image, owner string) ([]wireImage, error
 func decodeImages(images []wireImage, owner string) ([]conversation.Image, error) {
 	var out []conversation.Image
 	for i, w := range images {
-		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 {
-			return nil, fmt.Errorf("image %d of %s has no data or an unknown media_type %q", i+1, owner, w.MediaType)
+		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 || w.Number < 0 {
+			return nil, fmt.Errorf("image %d of %s has no data, a negative number or an unknown media_type %q", i+1, owner, w.MediaType)
 		}
-		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data})
+		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data, Number: w.Number, Path: w.Path, SourceSum: w.SourceSum})
 	}
 	return out, nil
 }

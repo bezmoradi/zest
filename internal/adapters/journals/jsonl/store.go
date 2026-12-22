@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
@@ -769,9 +770,10 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 }
 
 type historyPrompt struct {
-	at   time.Time
-	seq  int64
-	text string
+	at    time.Time
+	seq   int64
+	text  string
+	paths []string
 }
 
 type historyJournal struct {
@@ -824,6 +826,7 @@ func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, e
 			out = append(out, domain.PastPrompt{Text: p.text})
 		}
 		last := &out[len(out)-1]
+		last.Paths = p.paths
 		last.Places = append(last.Places, domain.PromptPlace{Session: p.session, Seq: p.seq})
 	}
 	if len(out) > limit {
@@ -897,7 +900,7 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 			continue
 		}
 		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {
-			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: text})
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: text, paths: conversation.ImagePaths(e.Images)})
 		}
 	}
 }

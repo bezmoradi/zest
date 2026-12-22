@@ -4,11 +4,14 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The input shows its end and the cursor when a long text comes back to it, as with Up on a queued prompt or Down to a draft of more than 8 lines, and when the window gets narrower; before, the cursor stood below the input until the next key.
+- After `/fork` or in a session opened again, Up ties each image to its own label: a lost image with the same name and size no longer takes it, and an image named with `@`, as the hint says, goes out once; before, removing the label still sent the image, or it went out twice.
+- Up shows a prompt at once however large its images are, and the screen goes on while Zest reads and scales the images of a prompt or a drop: a hint says so, keys wait, and Ctrl+C stops it. Before, two large screenshots with one file name held the screen for a second at each Up.
 - A stopped run that gives back a queued prompt, a draft and an older prompt with the same image sends that image once.
 - What you were typing no longer replaces an earlier text you left the same way: Down brings back the newest first. A stopped run gives back only what you typed during it; before, a much older draft could come back with the queued prompt and be sent with it.
-- An API key in the name of a file or folder is hidden in every notice about the undo snapshots too, such as the one that names what they leave out.
+- Up and then Enter sends what the first send sent: a path inside a pasted text, or one that named no image then, attaches nothing now either.
 - An API key in a web search or page read is hidden on the screen, on stderr, in JSON Lines and in an editor; before, only a discarded reply's record hid it.
-- The input shows its end and the cursor when a long text comes back to it, as with Up on a queued prompt or Down to a draft of more than 8 lines, and when the window gets narrower; before, the cursor stood below the input until the next key.
+- An API key in the name of a file or folder is hidden in every notice about the undo snapshots too, such as the one that names what they leave out.
 - When an endpoint of your own refuses a conversation whose compaction recorded a switch of web access, the error names only `/new`; before, it also offered to turn web access back on, which changes nothing there.
 - An image never gets the number of a label that is already in the input, such as one an older prompt brought back without its image; before, both had the same label, and deleting the new chip still sent its picture.
 - Up brings back each of several images with the same file name once, also when only one of their files is gone; before, one could go out twice and another not at all.

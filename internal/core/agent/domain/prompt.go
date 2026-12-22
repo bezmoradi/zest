@@ -132,6 +132,7 @@ func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
 	p.Images = slices.Clone(p.Images)
 	for i := range p.Images {
 		p.Images[i].Name = HideKeysInProse(p.Images[i].Name, keys)
+		p.Images[i].Path = HideKeysInProse(p.Images[i].Path, keys)
 	}
 	return p, notice
 }

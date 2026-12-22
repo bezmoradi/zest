@@ -1,8 +1,9 @@
 package services
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -49,7 +50,13 @@ func (a *Attachments) File(path string) (conversation.Prepared, error) {
 	if err != nil {
 		return conversation.Prepared{}, fmt.Errorf("%s %w", path, err)
 	}
+	p.Image.SourceSum = fileSum(data)
 	return p, nil
+}
+
+func fileSum(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 func (a *Attachments) Clipboard(ctx context.Context) (conversation.Prepared, error) {
@@ -65,72 +72,64 @@ func (a *Attachments) Clipboard(ctx context.Context) (conversation.Prepared, err
 }
 
 func (a *Attachments) InPrompt(prompt string) ([]conversation.Prepared, error) {
-	return a.readAll(domain.PromptImagePaths(prompt))
+	return a.Named(domain.PromptImagePaths(prompt))
+}
+
+func (a *Attachments) Named(paths []string) ([]conversation.Prepared, error) {
+	named, found, err := a.readAll(paths)
+	if err != nil {
+		return nil, err
+	}
+	for i := range found {
+		found[i].Image.Path = named[i]
+	}
+	return found, nil
 }
 
 type namedPath struct {
+	path  string
 	name  string
-	data  []byte
-	there bool
+	sum   string
+	taken bool
 }
 
-func (a *Attachments) NotNamed(prompt string, images []conversation.Image) []int {
+func (a *Attachments) StillNamed(prompt string, images []conversation.Image) ([]string, []int) {
 	var paths []namedPath
 	for _, path := range domain.PromptImagePaths(prompt) {
 		data, err := a.files.ReadImage(path, conversation.MaxImageFileBytes)
-		paths = append(paths, namedPath{name: a.shownName(path), data: data, there: !notAnImage(err)})
+		if !notAnImage(err) {
+			paths = append(paths, namedPath{path: path, name: a.shownName(path), sum: fileSum(data)})
+		}
 	}
-	named, sent := map[string]int{}, map[string]int{}
+	covered := make([]bool, len(images))
+	for _, covers := range []func(namedPath, conversation.Image) bool{
+		func(p namedPath, img conversation.Image) bool { return p.path == img.Path && p.sum == img.SourceSum },
+		func(p namedPath, img conversation.Image) bool { return p.name == img.Name && p.sum == img.SourceSum },
+		func(p namedPath, img conversation.Image) bool { return p.path == img.Path },
+	} {
+		for i, img := range images {
+			if covered[i] {
+				continue
+			}
+			at := slices.IndexFunc(paths, func(p namedPath) bool { return !p.taken && covers(p, img) })
+			if at >= 0 {
+				paths[at].taken, covered[i] = true, true
+			}
+		}
+	}
+	var named []string
 	for _, p := range paths {
-		named[p.name]++
-	}
-	for _, img := range images {
-		sent[img.Name]++
-	}
-	var left []int
-	for i, img := range images {
-		at := -1
-		if shared := named[img.Name] > 1 || sent[img.Name] > 1; shared {
-			at = slices.IndexFunc(paths, func(p namedPath) bool { return a.holds(p, img) })
-		}
-		if at < 0 {
-			left = append(left, i)
-			continue
-		}
-		paths = slices.Delete(paths, at, at+1)
-	}
-	var notNamed []int
-	for _, i := range slices.Backward(left) {
-		at := lastNamed(paths, images[i].Name)
-		if at < 0 || !paths[at].there {
-			notNamed = append(notNamed, i)
-		}
-		if at >= 0 {
-			paths = slices.Delete(paths, at, at+1)
+		if p.taken {
+			named = append(named, p.path)
 		}
 	}
-	slices.Reverse(notNamed)
-	return notNamed
-}
-
-func lastNamed(paths []namedPath, name string) int {
-	for i, p := range slices.Backward(paths) {
-		if p.name == name {
-			return i
+	var gone []int
+	for i := range images {
+		if !covered[i] {
+			gone = append(gone, i)
 		}
 	}
-	return -1
-}
-
-func (a *Attachments) holds(p namedPath, img conversation.Image) bool {
-	if !p.there || p.name != img.Name {
-		return false
-	}
-	if bytes.Equal(p.data, img.Data) {
-		return true
-	}
-	prepared, err := conversation.PrepareImage(p.name, p.data, a.limits)
-	return err == nil && bytes.Equal(prepared.Image.Data, img.Data)
+	return named, gone
 }
 
 func (a *Attachments) shownName(path string) string {
@@ -152,7 +151,7 @@ func (a *Attachments) Dropped(text string) ([]conversation.Prepared, error) {
 
 func (a *Attachments) readDropped(text string) ([]string, []conversation.Prepared, error) {
 	if paths, ok := domain.DroppedPaths(text); ok {
-		found, err := a.readAll(paths)
+		_, found, err := a.readAll(paths)
 		if err != nil || len(found) == len(paths) {
 			return paths, found, err
 		}
@@ -161,8 +160,7 @@ func (a *Attachments) readDropped(text string) ([]string, []conversation.Prepare
 	if !ok {
 		return nil, nil, nil
 	}
-	found, err := a.readAll([]string{path})
-	return []string{path}, found, err
+	return a.readAll([]string{path})
 }
 
 func (a *Attachments) savedClipboard(path string) bool {
@@ -172,7 +170,8 @@ func (a *Attachments) savedClipboard(path string) bool {
 	return strings.Contains(strings.ToLower(filepath.Base(path)), clipboardName)
 }
 
-func (a *Attachments) readAll(paths []string) ([]conversation.Prepared, error) {
+func (a *Attachments) readAll(paths []string) ([]string, []conversation.Prepared, error) {
+	var read []string
 	var found []conversation.Prepared
 	for _, path := range paths {
 		p, err := a.File(path)
@@ -180,11 +179,11 @@ func (a *Attachments) readAll(paths []string) ([]conversation.Prepared, error) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		found = append(found, p)
+		read, found = append(read, path), append(found, p)
 	}
-	return found, nil
+	return read, found, nil
 }
 
 func (a *Attachments) Check(images []conversation.Image) error {

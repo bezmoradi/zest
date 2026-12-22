@@ -17,6 +17,7 @@ type PromptPlace struct {
 
 type PastPrompt struct {
 	Text   string
+	Paths  []string
 	Places []PromptPlace
 }
 

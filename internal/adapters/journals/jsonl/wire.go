@@ -130,6 +130,9 @@ type wireBlock struct {
 type wireImage struct {
 	Name      string `json:"name"`
 	MediaType string `json:"media_type"`
+	Number    int    `json:"number,omitzero"`
+	Path      string `json:"path,omitzero"`
+	SourceSum string `json:"source_sha256,omitzero"`
 	Data      []byte `json:"data"`
 }
 

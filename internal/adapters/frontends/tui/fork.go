@@ -150,7 +150,7 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
 
-func (m *model) forkOpened(s Session, f *forkOpening) {
+func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.model != "" && f.model != s.Info.Model && s.Model != nil {
 		if err := s.Model.SetModel(m.parent, f.model); err != nil {
 			m.commitWarning("couldn't keep model " + m.reveal(f.model) + " in the forked session: " + m.sanitize(err.Error()))
@@ -184,5 +184,9 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	chips, others := m.labelledImages(f.point.Text, f.point.Images)
 	m.pastes = chips
-	m.setInput(m.withUnlabeled(f.point.Text, m.numberImages(others, m.nextImageNumber(f.point.Text))))
+	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
+	return m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
+		m.setInput(m.withGone(f.point.Text, unlabeled, found[0].gone))
+		return nil
+	})
 }

@@ -2,21 +2,21 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type Attacher interface {
 	Dropped(text string) ([]conversation.Prepared, error)
 	Clipboard(ctx context.Context) (conversation.Prepared, error)
-	InPrompt(prompt string) ([]conversation.Prepared, error)
-	NotNamed(prompt string, images []conversation.Image) []int
+	Named(paths []string) ([]conversation.Prepared, error)
+	StillNamed(prompt string, images []conversation.Image) ([]string, []int)
 	Check(images []conversation.Image) error
 }
 
@@ -34,7 +34,7 @@ type attached struct {
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
-	return fmt.Sprintf("[image %d: %s, %s]", n, m.sanitize(img.Name), conversation.FormatSize(len(img.Data)))
+	return conversation.ImageLabel(n, m.sanitize(img.Name), len(img.Data))
 }
 
 func (m *model) imageChip(n int, img conversation.Image) pastedText {
@@ -61,17 +61,34 @@ func (m *model) onClipboard(msg clipboardMsg) {
 	m.insertImages([]conversation.Prepared{msg.prepared})
 }
 
-func (m *model) dropImages(content string) bool {
-	found, err := m.cfg.Attach.Dropped(content)
-	if err != nil {
-		m.commitWarning(m.sanitize(err.Error()) + "; it was pasted as text")
-		return false
+func (m *model) dropOrPaste(content string) tea.Cmd {
+	_, one := agentdomain.DroppedPath(content)
+	if _, several := agentdomain.DroppedPaths(content); !one && !several {
+		return m.pasteText(content)
 	}
-	if len(found) == 0 {
-		return false
+	attach := m.cfg.Attach
+	return m.offLoop(func() {}, func() func() tea.Cmd {
+		found, err := attach.Dropped(content)
+		return func() tea.Cmd {
+			switch {
+			case err != nil:
+				m.commitWarning(m.sanitize(err.Error()) + "; it was pasted as text")
+			case len(found) > 0:
+				m.insertImages(found)
+				return nil
+			}
+			return m.pasteText(content)
+		}
+	})
+}
+
+func (m *model) pasteText(content string) tea.Cmd {
+	if m.paste(content) {
+		return nil
 	}
-	m.insertImages(found)
-	return true
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(tea.PasteMsg{Content: inputForm.Replace(content)})
+	return cmd
 }
 
 func (m *model) insertImages(found []conversation.Prepared) {
@@ -125,7 +142,7 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 	return m.sanitize("attached image " + p.Describe()), true
 }
 
-func (m *model) collect(text string) (attached, bool) {
+func (m *model) collect(text string, named pictures) (attached, bool) {
 	var a attached
 	m.prunePastes()
 	for _, p := range m.pastes {
@@ -136,14 +153,16 @@ func (m *model) collect(text string) (attached, bool) {
 	slices.SortFunc(a.chips, func(x, y pastedText) int { return strings.Index(text, x.label) - strings.Index(text, y.label) })
 	next := m.nextImageNumber(text)
 	for _, c := range a.chips {
-		a.images = append(a.images, *c.image)
+		labelled := *c.image
+		labelled.Number, labelled.Path = c.number, ""
+		a.images = append(a.images, labelled)
 	}
-	found, err := m.cfg.Attach.InPrompt(text)
-	if err != nil {
-		m.commitError(m.sanitize(err.Error()))
+	if named.err != nil {
+		m.commitError(m.sanitize(named.err.Error()))
 		return attached{}, false
 	}
-	for i, p := range found {
+	for i, p := range named.found {
+		p.Image.Path = m.cfg.HideKeys(p.Image.Path)
 		a.images = append(a.images, p.Image)
 		chip := m.imageChip(next+i, p.Image)
 		a.byPath = append(a.byPath, chip)
@@ -153,8 +172,8 @@ func (m *model) collect(text string) (attached, bool) {
 		}
 	}
 	a.last = max(highestNumber(a.chips), highestLabel(text))
-	if len(found) > 0 {
-		a.last = next + len(found) - 1
+	if len(named.found) > 0 {
+		a.last = next + len(named.found) - 1
 	}
 	if err := m.cfg.Attach.Check(a.images); err != nil {
 		m.commitError(m.sanitize(err.Error()))

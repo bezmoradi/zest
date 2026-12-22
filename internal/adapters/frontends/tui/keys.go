@@ -136,7 +136,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		if m.continueLine() {
 			return nil
 		}
-		if time.Since(m.pasted) < keyGuard {
+		if m.arrived.Sub(m.pasted) < keyGuard {
 			m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 			return nil
 		}
@@ -157,8 +157,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
-			m.takeBack()
-			return nil
+			return m.takeBack()
 		}
 		if m.onFirstRow() {
 			if cmd, ok := m.recall(true); ok {
@@ -281,6 +280,25 @@ func (m *model) noteHiddenKey(typed, sent string) {
 }
 
 func (m *model) submit(queue bool) tea.Cmd {
+	return m.readPictures(m.pathsToSend(), func() {}, func(named pictures) tea.Cmd { return m.send(queue, named) })
+}
+
+func (m *model) pathsToSend() []string {
+	if m.run == nil && (m.undoing != "" || m.opening != nil || !m.ready) {
+		return nil
+	}
+	text := m.typedText()
+	if message, ok := queueMessage(text); ok {
+		text = message
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (commandLine(trimmed) && !m.skillCommand(trimmed)) {
+		return nil
+	}
+	return m.promptPaths(text)
+}
+
+func (m *model) send(queue bool, named pictures) tea.Cmd {
 	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
@@ -305,7 +323,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(raw); ok {
+		if att, ok := m.collect(raw, named); ok {
 			m.noteHiddenKey(typed, full)
 			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
 				m.queuePrompt(text, full, att)
@@ -332,7 +350,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	var att attached
 	if !slash {
 		var ok bool
-		if att, ok = m.collect(raw); !ok {
+		if att, ok = m.collect(raw, named); !ok {
 			return nil
 		}
 	}

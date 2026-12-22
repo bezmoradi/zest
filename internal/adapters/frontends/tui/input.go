@@ -167,7 +167,7 @@ func (m *model) onHistory(msg historyMsg) {
 	}
 	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
 	for _, p := range loaded {
-		past = append(past, pastPrompt{text: p.Text, places: p.Places})
+		past = append(past, pastPrompt{text: p.Text, paths: p.Paths, places: p.Places})
 	}
 	m.giveImages(past)
 	m.history = append(past, m.history...)
@@ -262,19 +262,26 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 		m.backToDraft()
 		return nil, true
 	}
+	prompt := m.history[len(m.history)-pos]
+	return m.lookUpPictures([]pictureLookup{{text: prompt.text, unlabeled: prompt.unlabeled}}, func(found []stillNamed) tea.Cmd {
+		return m.showPastPrompt(prompt, pos, older, found[0])
+	}), true
+}
+
+func (m *model) showPastPrompt(prompt pastPrompt, pos int, older bool, found stillNamed) tea.Cmd {
 	if m.histPos == 0 {
 		m.putDraftAway()
 	}
 	m.histPos = pos
-	prompt := m.history[len(m.history)-pos]
 	m.pastes = slices.Clone(prompt.chips)
-	m.input.SetValue(inputForm.Replace(m.withUnlabeled(prompt.text, prompt.unlabeled)))
+	m.setInput(m.withGone(prompt.text, prompt.unlabeled, found.gone))
 	m.recalled = m.input.Value()
+	m.recalledPaths = slices.Concat(prompt.paths, found.paths)
 	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
-	return m.missingImage(prompt.text), true
+	return m.missingImage(prompt.text)
 }
 
 func (m *model) onFirstRow() bool {
@@ -302,25 +309,31 @@ func (m *model) pastedInto(text string) []pastedText {
 	return pastes
 }
 
-func (m *model) takeBack() {
-	m.pastes = nil
+func (m *model) takeBack() tea.Cmd {
 	last := m.queued[len(m.queued)-1]
-	m.queued = m.queued[:len(m.queued)-1]
-	m.setInput(m.restoreQueued(last, ""))
+	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
+		m.queued = m.queued[:len(m.queued)-1]
+		m.pastes = nil
+		m.setInput(m.restoreQueued(last, "", found[0]))
+		return nil
+	})
 }
 
-func (m *model) restoreQueued(q queuedPrompt, around string) string {
+func (q queuedPrompt) lookup() pictureLookup {
+	return pictureLookup{text: q.shown, unlabeled: q.att.byPath}
+}
+
+func (m *model) restoreQueued(q queuedPrompt, around string, found stillNamed) string {
 	text := q.shown
 	for _, p := range q.pastes {
-		if strings.Contains(around, p.label) || m.chipTaken(p.label) {
-			text = q.text
-		}
-	}
-	if text == q.shown {
-		m.pastes = append(m.pastes, q.pastes...)
+		label := freePasteLabel(p.text, func(label string) bool {
+			return strings.Contains(around, label) || m.chipTaken(label) || (label != p.label && strings.Contains(text, label))
+		})
+		text = strings.ReplaceAll(text, p.label, label)
+		m.pastes = append(m.pastes, pastedText{label: label, text: p.text})
 	}
 	m.attachChips(q.att.chips)
-	return m.withUnlabeled(text, q.att.byPath)
+	return m.withGone(text, q.att.byPath, found.gone)
 }
 
 func (m *model) afterRun(finished bool) tea.Cmd {
@@ -339,6 +352,14 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		}
 		return cmd
 	}
+	lookups := make([]pictureLookup, 0, len(m.queued))
+	for _, q := range m.queued {
+		lookups = append(lookups, q.lookup())
+	}
+	return m.lookUpPictures(lookups, m.giveQueueBack)
+}
+
+func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 	if m.showsPastPrompt() {
 		m.emptyInput()
 	}
@@ -348,8 +369,8 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		m.attachChips(d.chips)
 	}
 	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
-	for _, q := range m.queued {
-		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
+	for i, q := range m.queued {
+		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n"), found[i]))
 	}
 	for _, d := range drafts {
 		texts = append(texts, d.text)
@@ -371,20 +392,29 @@ func unixLineEndings(text string) string {
 }
 
 func (m *model) paste(text string) bool {
-	lines := strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
+	lines := pastedLines(text)
 	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	m.input.DeleteSelection()
 	m.prunePastes()
-	count := plural(lines, "line", "lines")
-	label := chipLabelHead + ", " + count + "]"
-	for n := 2; m.chipTaken(label); n++ {
-		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)
-	}
+	label := freePasteLabel(text, m.chipTaken)
 	m.pastes = append(m.pastes, pastedText{label: label, text: text})
 	m.input.InsertString(label)
 	return true
+}
+
+func pastedLines(text string) int {
+	return strings.Count(strings.TrimRight(text, "\n"), "\n") + 1
+}
+
+func freePasteLabel(text string, taken func(string) bool) string {
+	count := plural(pastedLines(text), "line", "lines")
+	label := chipLabelHead + ", " + count + "]"
+	for n := 2; taken(label); n++ {
+		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)
+	}
+	return label
 }
 
 func (m *model) prunePastes() int {

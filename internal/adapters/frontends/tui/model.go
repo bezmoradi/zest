@@ -227,6 +227,12 @@ type model struct {
 
 	history       []pastPrompt
 	resumedImages []pastPrompt
+	recalledPaths []string
+	pictures      int
+	pictureJobs   int
+	stopPictures  func()
+	held          []heldMsg
+	arrived       time.Time
 	lastImage     int
 	histPos       int
 	drafts        []draft
@@ -344,7 +350,8 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.update(msg)
+	m.arrived = time.Now()
+	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
 	m.refreshPlaceholder()
 	m.syncMenu()
 	m.fitInput()
@@ -353,6 +360,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if m.hold(msg) {
+		return nil
+	}
 	switch msg := msg.(type) {
 	case tea.CursorPositionMsg:
 		return m.onSymbolProbe(&msg)
@@ -432,18 +442,18 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		flushed := m.flushTyped()
-		m.pasted = time.Now()
+		m.pasted = m.arrived
 		msg.Content = unixLineEndings(msg.Content)
 		if len(msg.Content) >= largePasteBytes {
 			flushed = tea.Batch(flushed, releaseMemory)
 		}
-		if m.dropImages(msg.Content) || m.paste(msg.Content) {
-			return flushed
-		}
-		var cmd tea.Cmd
-		msg.Content = inputForm.Replace(msg.Content)
-		m.input, cmd = m.input.Update(msg)
-		return tea.Batch(flushed, cmd)
+		return tea.Batch(flushed, m.dropOrPaste(msg.Content))
+	case picturesMsg:
+		return m.onPictures(msg)
+	case afterOpenMsg:
+		return m.keyAfterOpen(string(msg))
+	case slowPicturesMsg:
+		return m.onSlowPictures(msg)
 	case clipboardMsg:
 		m.onClipboard(msg)
 		return nil
@@ -671,7 +681,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
-	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 

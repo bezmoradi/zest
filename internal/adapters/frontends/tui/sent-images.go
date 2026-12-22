@@ -3,7 +3,6 @@ package tui
 import (
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,15 +13,13 @@ import (
 
 const hintImageGone = " isn't attached: paste it, drop it or name the file with @ to send it again"
 
-var (
-	imageLabels       = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KB|MB)\]`)
-	imageLabelNumbers = regexp.MustCompile(`\[image (\d+): `)
-)
+var imageLabels = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KB|MB)\]`)
 
 type pastPrompt struct {
 	text      string
 	chips     []pastedText
 	unlabeled []pastedText
+	paths     []string
 	places    []session.PromptPlace
 }
 
@@ -69,7 +66,7 @@ func (m *model) keepResumedImages(s Session) {
 		unlabeled := m.numberImages(others, m.lastImage+1)
 		m.lastImage += len(unlabeled)
 		place := session.PromptPlace{Session: s.Info.ID, Seq: s.PromptSeqs[i]}
-		m.resumedImages = append(m.resumedImages, pastPrompt{text: text, chips: chips, unlabeled: unlabeled, places: []session.PromptPlace{place}})
+		m.resumedImages = append(m.resumedImages, pastPrompt{chips: chips, unlabeled: unlabeled, places: []session.PromptPlace{place}})
 	}
 	m.giveImages(m.history)
 }
@@ -108,49 +105,19 @@ func (m *model) giveImages(prompts []pastPrompt) {
 func (m *model) labelledImages(text string, images []conversation.Image) ([]pastedText, []conversation.Image) {
 	var chips []pastedText
 	var others []conversation.Image
-	places := imageLabelNumbers.FindAllStringSubmatchIndex(text, -1)
-	taken := map[int]bool{}
 	for _, img := range images {
-		var chip pastedText
-		at := -1
-		for _, place := range places {
-			number, err := strconv.Atoi(text[place[2]:place[3]])
-			if err != nil || taken[place[0]] {
-				continue
-			}
-			label := m.imageLabel(number, img)
-			if !strings.HasPrefix(text[place[0]:], label) {
-				continue
-			}
-			repeated := slices.ContainsFunc(chips, func(p pastedText) bool { return p.label == label })
-			if repeated && at >= 0 {
-				continue
-			}
-			at = place[0]
-			chip = m.imageChip(number, img)
-			if !repeated {
-				break
-			}
-		}
-		if at < 0 {
+		chip := m.imageChip(img.Number, img)
+		if img.Number > 0 && strings.Contains(text, chip.label) {
+			chips = append(chips, chip)
+		} else {
 			others = append(others, img)
-			continue
 		}
-		taken[at] = true
-		chips = append(chips, chip)
 	}
 	return chips, others
 }
 
-func (m *model) withUnlabeled(text string, unlabeled []pastedText) string {
-	if len(unlabeled) == 0 {
-		return text
-	}
-	images := make([]conversation.Image, 0, len(unlabeled))
-	for _, chip := range unlabeled {
-		images = append(images, *chip.image)
-	}
-	for _, i := range m.cfg.Attach.NotNamed(text, images) {
+func (m *model) withGone(text string, unlabeled []pastedText, gone []int) string {
+	for _, i := range gone {
 		chip := unlabeled[i]
 		m.pastes = append(m.pastes, chip)
 		if text = strings.TrimRight(text, inputBlanks); text != "" {
