@@ -400,7 +400,7 @@ The system prompt says when the session is read-only, and the first prompt after
 
 | Code | Meaning |
 |---|---|
-| 0 | Success, and quitting the interactive UI however you quit: `/exit`, Ctrl+D, or Ctrl+C twice on an empty input, which is a quit, not an interruption. |
+| 0 | Success, and quitting the interactive UI however you quit: `/exit`, Ctrl+D, or Ctrl+C twice on an empty input, which is a quit, not an interruption. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed. |
 | 1 | A runtime or provider error, a failed write to stdout (such as a pipe whose reader went away, which Zest reports on stderr as `zest: run ended: error: writing output: …`), a broken response, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks the model to continue in smaller steps, at most twice per run. |
 | 2 | A usage or config error, such as an unknown flag, a subcommand given arguments it doesn't take, an invalid config file or no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, a session ID for `--resume` or `zest sessions rm` that no session has, `--continue` in a folder with no session to continue, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal, and the action not one autopilot runs). |

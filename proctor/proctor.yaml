@@ -300,6 +300,50 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-commit:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-commit: not a name in the project: $1" >&2; exit 64;; esac;
+              export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
+              git init -q "$1"; cd "$1"; echo changed >file; git add file; rc=0;
+              git commit -q -m "$(git diff --cached | zest --print "$2")" || rc=$?;
+              echo "commit-exit=$rc"; git log --all --format="subject=%s"
+            - print-commit
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-cron:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
+              z=$(command -v zest); h="$PWD/$1"; k="$h/.config/zest"; if [ "$(uname -s)" = Darwin ]; then k="$h/.zest"; fi;
+              mkdir -p "$k" "$h/work"; echo proctor-dummy-key-not-a-secret >"$k/api-key"; cd "$h/work";
+              exec env -i HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
+            - print-cron
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-auto:
           program: zest
           args: [--print, --autopilot]
