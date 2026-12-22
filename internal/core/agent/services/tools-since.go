@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -47,14 +48,23 @@ func goneNotice(gone []string) string {
 	return fmt.Sprintf("%d tools this session started with are gone: %s. The model still knows them, and a call to one is refused; a new session offers only the tools there are now", len(gone), named)
 }
 
-func (rn *run) toolChanged(tool string) bool {
-	rn.mu.Lock()
-	defer rn.mu.Unlock()
-	return slices.Contains(rn.cfg.ChangedTools, tool)
+type changedTools struct {
+	mu    sync.Mutex
+	names []string
 }
 
-func (rn *run) toolReviewed(tool string) {
-	rn.mu.Lock()
-	defer rn.mu.Unlock()
-	rn.cfg.ChangedTools = slices.DeleteFunc(rn.cfg.ChangedTools, func(t string) bool { return t == tool })
+func newChangedTools(names []string) *changedTools {
+	return &changedTools{names: slices.Clone(names)}
+}
+
+func (c *changedTools) has(tool string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Contains(c.names, tool)
+}
+
+func (c *changedTools) reviewed(tool string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.names = slices.DeleteFunc(c.names, func(t string) bool { return t == tool })
 }

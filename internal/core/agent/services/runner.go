@@ -164,6 +164,7 @@ type Runner struct {
 	lastPolicy       *session.Policy
 	undone           bool
 	parent           *Runner
+	changedTools     *changedTools
 	lent             *domain.Budget
 }
 
@@ -222,6 +223,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderFresh:     cfg.BuilderFresh,
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
+		changedTools:     newChangedTools(cfg.ChangedTools),
 	}
 }
 

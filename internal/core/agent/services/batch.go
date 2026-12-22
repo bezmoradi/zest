@@ -27,7 +27,7 @@ func (rn *run) lookahead(later []conversation.ToolCall, autopilot bool) []permis
 			Action:               prepared.Action,
 			SessionRoot:          rn.cfg.SessionRoot,
 			OutcomeUnknownRepeat: rn.repeatsUnknown(prepared.Action),
-			ToolChanged:          rn.toolChanged(prepared.Tool),
+			ToolChanged:          rn.changedTools.has(prepared.Tool),
 			Autopilot:            autopilot,
 		})
 	}
