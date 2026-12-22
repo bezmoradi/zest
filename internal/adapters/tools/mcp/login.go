@@ -82,7 +82,9 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 	}()
 
-	client := newHTTPClient()
+	private := newPrivate(cfg.Server)
+	private.add(cfg.ClientSecret)
+	client := &http.Client{Transport: notingTransport{base: newHTTPClient().Transport, private: private}}
 	var saved *newSignIn
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         redirect,
@@ -97,6 +99,9 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			}
 			select {
 			case answer := <-answers:
+				if answer.result != nil {
+					private.add(answer.result.Code)
+				}
 				mu.Lock()
 				pages = append(pages, answer.page)
 				mu.Unlock()
@@ -118,8 +123,9 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 				Token:        tok,
 			}
 			source := &newSignIn{
-				server: cfg.Server.Name,
-				base:   oc.TokenSource(ctx, tok),
+				server:  cfg.Server.Name,
+				private: private,
+				base:    oc.TokenSource(ctx, tok),
 				save: func(tok *oauth2.Token) error {
 					creds.Token = tok
 					return cfg.Tokens.Save(cfg.Server.Name, creds)
@@ -153,12 +159,12 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: handler, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("signing in to %s: %w", cfg.Server.Name, plainError{err: err, private: private})
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
 	if err := errors.Join(listErr, closeErr); err != nil {
-		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, plainError{err: err, address: cfg.Server.URL})
+		return SignInResult{}, fmt.Errorf("listing the tools of %s after signing in: %w", cfg.Server.Name, plainError{err: err, private: private})
 	}
 	mu.Lock()
 	source := saved

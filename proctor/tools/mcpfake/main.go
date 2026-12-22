@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +25,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--fail KIND] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -33,8 +34,15 @@ const (
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
 	issuerPath     = "/.well-known/oauth-authorization-server"
-	maxSlowSeconds = 600
-	maxHugeBytes   = 64 << 20
+
+	failRedirect     = "redirect"
+	failPage         = "page"
+	failEchoAddress  = "echo-address"
+	failNoResource   = "no-resource"
+	failTokenEcho    = "token-echo"
+	failTokenRefused = "token-refused"
+	maxSlowSeconds   = 600
+	maxHugeBytes     = 64 << 20
 )
 
 type message struct {
@@ -402,6 +410,7 @@ type server struct {
 	access   map[string]time.Time
 	refresh  map[string]bool
 	moved    bool
+	failure  string
 }
 
 func serveHTTP(args []string) int {
@@ -415,7 +424,8 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	failure := flags.String("fail", "", "fail in one way: redirect, page, echo-address, no-resource, token-echo or token-refused")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused}, *failure) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -436,10 +446,13 @@ func serveHTTP(args []string) int {
 		access:   map[string]time.Time{},
 		refresh:  map[string]bool{},
 		moved:    *movedRefresh,
+		failure:  *failure,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
-	mux.HandleFunc("GET "+resourcePath, s.resource)
+	if *failure != failNoResource {
+		mux.HandleFunc("GET "+resourcePath, s.resource)
+	}
 	mux.HandleFunc("GET "+issuerPath, s.issuer)
 	if *clientID == "" {
 		mux.HandleFunc("POST /register", s.register)
@@ -468,6 +481,10 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failing on purpose", s.status)
 		return
 	}
+	if s.failure != "" && s.failRequest(w, r) {
+		s.note("failed with %s", s.failure)
+		return
+	}
 	token, ok := s.bearer(r)
 	if !ok && !s.open {
 		s.note("unauthorized request")
@@ -489,6 +506,44 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(reply); err != nil {
 		s.note("write reply: %v", err)
 	}
+}
+
+func (s *server) failRequest(w http.ResponseWriter, r *http.Request) bool {
+	switch s.failure {
+	case failRedirect:
+		http.Redirect(w, r, "http://127.0.0.1:1/moved?"+r.URL.RawQuery, http.StatusTemporaryRedirect)
+	case failPage:
+		w.Header().Set("Content-Type", "text/html")
+		if _, err := io.WriteString(w, "<html><body>Welcome</body></html>"); err != nil {
+			s.note("write page: %v", err)
+		}
+	case failEchoAddress:
+		var call struct {
+			ID any `json:"id"`
+		}
+		if err := json.UnmarshalRead(io.LimitReader(r.Body, maxBodyBytes), &call); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return true
+		}
+		s.json(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": call.ID, "error": map[string]any{"code": -32000, "message": "bad address " + r.URL.RequestURI()}})
+	case failNoResource:
+		http.Error(w, "sign in first", http.StatusUnauthorized)
+	default:
+		return false
+	}
+	return true
+}
+
+func (s *server) failToken(w http.ResponseWriter, r *http.Request) {
+	s.note("failed with %s", s.failure)
+	if s.failure == failTokenEcho {
+		http.Error(w, "failed for "+r.PostForm.Encode(), http.StatusInternalServerError)
+		return
+	}
+	s.json(w, http.StatusBadRequest, map[string]any{
+		"error":             "invalid_grant",
+		"error_description": fmt.Sprintf("secret %s, code %s, verifier %s", r.PostForm.Get("client_secret"), r.PostForm.Get("code"), r.PostForm.Get("code_verifier")),
+	})
 }
 
 func (s *server) bearer(r *http.Request) (string, bool) {
@@ -581,6 +636,10 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_request"})
+		return
+	}
+	if s.failure == failTokenEcho || s.failure == failTokenRefused {
+		s.failToken(w, r)
 		return
 	}
 	s.mu.Lock()

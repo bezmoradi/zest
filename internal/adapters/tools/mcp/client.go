@@ -169,27 +169,28 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	state := State{Server: server}
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	transport, stderr, cmd, err := c.transport(server)
+	private := newPrivate(server)
+	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
 		return conn{}, state
 	}
 	if c.cfg.Tracer != nil {
-		transport = &tracedTransport{inner: transport, server: server.Name, address: server.URL, tracer: c.cfg.Tracer}
+		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)
 	if err == nil {
-		state.Tools, state.Skipped, err = c.listTools(start, server, session)
+		state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private})
 		if err != nil {
 			if cerr := (conn{session: session, cmd: cmd}).close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 			}
-			return conn{}, State{Server: server, Err: startError(start, server, err, stderr)}
+			return conn{}, State{Server: server, Err: startError(start, server, private, err, stderr)}
 		}
 	}
 	if err != nil {
-		state.Err = startError(start, server, err, stderr)
+		state.Err = startError(start, server, private, err, stderr)
 		if cmd != nil && cmd.Process != nil {
 			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
 		}
@@ -198,7 +199,7 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	return conn{session: session, cmd: cmd}, state
 }
 
-func startError(ctx context.Context, server Server, err error, stderr *tail) error {
+func startError(ctx context.Context, server Server, private *private, err error, stderr *tail) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
@@ -209,10 +210,10 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
 	case server.Command != "" && errors.Is(err, fs.ErrPermission):
 		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
-	case errors.Is(err, sdk.ErrConnectionClosed), errors.Is(err, io.EOF):
+	case closed(err):
 		err = errors.New("it closed the connection before it finished starting")
 	default:
-		err = errors.New("it failed to start: " + plain(err, server.URL))
+		err = errors.New("it failed to start: " + plain(err, private))
 	}
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
@@ -220,14 +221,14 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 	return err
 }
 
-func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {
+func (c *Client) transport(server Server, private *private) (sdk.Transport, *tail, *exec.Cmd, error) {
 	stderr := &tail{}
 	if server.URL != "" {
-		handler, err := c.signIn(server)
+		handler, err := c.signIn(server, private)
 		if err != nil {
 			return nil, stderr, nil, err
 		}
-		client, err := c.clientFor(server)
+		client, err := c.clientFor(server, private)
 		if err != nil {
 			return nil, stderr, nil, err
 		}
@@ -258,15 +259,14 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, erro
 	return &sdk.CommandTransport{Command: cmd}, stderr, cmd, nil
 }
 
-func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
-	l := &link{session: session}
+func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool, []string, error) {
 	var tools []*Tool
 	var left leftOut
 	seen := map[string]bool{}
 	offered := map[string]bool{}
 	cursor := ""
 	for range maxToolPages {
-		page, err := session.ListTools(ctx, &sdk.ListToolsParams{Cursor: cursor})
+		page, err := l.session.ListTools(ctx, &sdk.ListToolsParams{Cursor: cursor})
 		if err != nil {
 			return nil, nil, fmt.Errorf("listing its tools: %w", err)
 		}

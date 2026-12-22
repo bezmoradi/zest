@@ -62,6 +62,7 @@ type savedSource struct {
 	ctx     context.Context
 	tokens  *TokenFile
 	current *oauth2.Token
+	private *private
 }
 
 func (s *savedSource) Token() (*oauth2.Token, error) {
@@ -80,7 +81,7 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 		return fresh
 	})
 	if renewErr != nil {
-		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", renewErr)}
+		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: renewErr, private: s.private})}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("renewing the sign-in of server %s: %w", s.server, err)
@@ -90,11 +91,12 @@ func (s *savedSource) Token() (*oauth2.Token, error) {
 }
 
 type newSignIn struct {
-	mu     sync.Mutex
-	server string
-	base   oauth2.TokenSource
-	last   string
-	save   func(*oauth2.Token) error
+	mu      sync.Mutex
+	server  string
+	private *private
+	base    oauth2.TokenSource
+	last    string
+	save    func(*oauth2.Token) error
 }
 
 func (s *newSignIn) Token() (*oauth2.Token, error) {
@@ -102,7 +104,7 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 	defer s.mu.Unlock()
 	tok, err := s.base.Token()
 	if err != nil {
-		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", err)}
+		return nil, &SignInError{Server: s.server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: s.private})}
 	}
 	if tok.AccessToken != s.last {
 		if err := s.save(tok); err != nil {
@@ -113,7 +115,7 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 	return tok, nil
 }
 
-func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
+func (c *Client) signIn(server Server, private *private) (auth.OAuthHandler, error) {
 	handler := &storedSignIn{server: server.Name, editor: server.Editor}
 	if server.Editor {
 		return handler, nil
@@ -128,9 +130,10 @@ func (c *Client) signIn(server Server) (auth.OAuthHandler, error) {
 	handler.source = &savedSource{
 		server:  server.Name,
 		url:     server.URL,
-		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, renewalClient(c.http)),
+		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, renewalClient(notingTransport{base: c.http.Transport, private: private})),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
+		private: private,
 	}
 	return handler, nil
 }
@@ -169,15 +172,16 @@ func newHTTPClient() *http.Client {
 	return &http.Client{Transport: limitedTransport{base: http.DefaultTransport}}
 }
 
-func (c *Client) clientFor(server Server) (*http.Client, error) {
+func (c *Client) clientFor(server Server, private *private) (*http.Client, error) {
+	noted := notingTransport{base: c.http.Transport, private: private}
 	if len(server.Headers) == 0 {
-		return c.http, nil
+		return &http.Client{Transport: noted}, nil
 	}
 	origin, err := url.Parse(server.URL)
 	if err != nil {
 		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
 	}
-	return &http.Client{Transport: headerTransport{base: c.http.Transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}}, nil
+	return &http.Client{Transport: headerTransport{base: noted, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}}, nil
 }
 
 type headerTransport struct {
@@ -202,9 +206,9 @@ func (t headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 var errRenewalRedirect = errors.New("the token endpoint answered with a redirect, which Zest doesn't follow when renewing a sign-in")
 
-func renewalClient(base *http.Client) *http.Client {
+func renewalClient(transport http.RoundTripper) *http.Client {
 	return &http.Client{
-		Transport: base.Transport,
+		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errRenewalRedirect
 		},

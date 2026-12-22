@@ -360,6 +360,7 @@ scenarios:
         with: { root: state, path: "mcp05-${run.id}/config.toml" }
         expect:
           contains: { $.text: "[mcp.servers." }
+
   - id: mcp-06-isolate-off
     name: under --isolate Zest says once that MCP is off because its servers would run outside the container, and starts none of them
     steps:
@@ -424,6 +425,7 @@ scenarios:
         with: { root: state, path: "mcp07-${run.id}/config.toml" }
         expect:
           contains: { $.text: "[mcp.servers." }
+
   - id: mcp-08-hang-bounded
     name: a server that never answers while starting is given up after its start_timeout_seconds with a notice, and the run goes on without it
     steps:
@@ -505,6 +507,7 @@ scenarios:
         with: { root: state, path: "mcp09-${run.id}/config.toml" }
         expect:
           contains: { $.text: "[mcp.servers." }
+
   - id: mcp-10-remote-sign-in
     name: a remote server needs sign-in until zest mcp login signs in through the browser, which saves the tokens in a private file in Zest's config folder; a later session sends the saved token, refreshes it when it expires and saves the new one
     steps:
@@ -756,6 +759,7 @@ scenarios:
         with: { root: state, path: "mcp13-${run.id}/config.toml" }
         expect:
           contains: { $.text: "[mcp.servers." }
+
   - id: mcp-14-config-checked
     name: a server table that is invalid is refused with exit code 2 and a message naming the key, before any server starts
     steps:
@@ -1939,7 +1943,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "secret-${run.id}" } }
 
   - id: mcp-40-trace-hides-the-query
-    name: "with --trace, a remote server that can't be reached is written to the trace with its address up to the ?, so a token in the query never reaches the file"
+    name: "with --trace, a remote server that can't be reached is written to the trace with its address up to the ?, so a token in the query never reaches the file, also when the query holds a quote and a backslash"
     steps:
       - id: state
         do: zest.run
@@ -1948,7 +1952,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp40-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"http://127.0.0.1:1/mcp?token=secret-${run.id}\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp40-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"http://127.0.0.1:1/mcp?token=secret-${run.id}\"\n\n[mcp.servers.quoted]\nurl = 'http://127.0.0.1:1/quoted?token=secret-${run.id}\\x\"y'\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -1972,6 +1976,10 @@ scenarios:
       - id: address-traced
         do: zest.run
         with: { command: trace-count, args: ["${state}/mcp40-${run.id}/logs/trace-${sid}.jsonl", "http://127.0.0.1:1/mcp?…"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: quoted-address-traced
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/mcp40-${run.id}/logs/trace-${sid}.jsonl", "http://127.0.0.1:1/quoted?…"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
       - id: token-kept-out
         do: zest.run
@@ -2051,6 +2059,7 @@ tables:
     rows:
       - [mcp-35-upper, upper, "http://LOCALHOST:1/mcp"]
       - [mcp-35-mapped, mapped, "http://[::ffff:127.0.0.1]:1/mcp"]
+
   - id: mcp-36-http-remote-hosts-refused
     name: a remote server's http address is refused on a name or address that isn't localhost or a loopback address, even one that resolves there, with exit code 2 and a message naming the rule
     steps:
@@ -2108,3 +2117,118 @@ tables:
       - [mcp-39-fragment, fragment, "https://127.0.0.1:1/mcp#me@corp.com&token=secret-${run.id}", 2, "got \"https://…\"\n"]
       - [mcp-39-no-scheme, noscheme, "127.0.0.1:1/mcp?token=secret-${run.id}&next=https://a.example", 2, "got \"127.0.0.1:1/mcp?…\"\n"]
       - [mcp-39-password, password, "https://u:secret-${run.id}?ss@127.0.0.1:1/mcp", 2, "got \"https://…\"\n"]
+
+  - id: mcp-42-failures-alike
+    name: "a remote server that redirects, answers with a web page, repeats its address in an error or names an address without the query is reported in plain words, the same in zest mcp login, in zest mcp list and at the start of a session, and the token in its query is never shown"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp42-${row.key}-${run.id}/fake.log", "--fail", "${row.fail}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, base: { from: $.stdout_text, capture: 'listening on (http://[^/\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp42-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=secret-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Without it for ${run.id}-${row.key}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: ["login", "s"], env: { ZEST_HOME: "${state}/mcp42-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: ${row.login}\n" }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp42-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "s: off: ${row.start}" }
+          excludes: { $.stdout_text: ["secret-"], $.stderr_text: ["secret-"] }
+      - id: session
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Go on for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/mcp42-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "MCP server s is off for this session: ${row.start}" }
+          excludes: { $.stdout_text: ["secret-"], $.stderr_text: ["secret-"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: asked
+        do: files.read
+        with: { root: state, path: "mcp42-${row.key}-${run.id}/fake.log" }
+        expect: { contains: { $.text: "failed with ${row.fail}" } }
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "mcp42-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, fail, login, start]
+    rows:
+      - ["mcp-42-redirect", "redirect", "redirect", "it redirects to http://127.0.0.1:1/moved?…, which Zest doesn't follow; if you trust that address, set the server's url to it", "it failed to start: it redirects to http://127.0.0.1:1/moved?…, which Zest doesn't follow; if you trust that address, set the server's url to it"]
+      - ["mcp-42-page", "page", "page", "it answered with \"text/html\", not as an MCP server does; check the server's url", "it failed to start: it answered with \"text/html\", not as an MCP server does; check the server's url"]
+      - ["mcp-42-address", "address", "echo-address", "bad address /mcp?…", "it failed to start: bad address /mcp?…"]
+      - ["mcp-42-issuer", "issuer", "no-resource", "failed to get authorization server metadata: metadata issuer \"${base}\" does not match issuer URL \"${base}?…\"", "it needs you to sign in: run zest mcp login s"]
+
+  - id: mcp-43-token-refused
+    name: "when the token request fails, zest mcp login shows its HTTP status and the error and description the server gave, with … for the client secret, the code and the verifier in them, and never the body"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp43-${row.key}-${run.id}/fake.log", "--client-id", "app", "--client-secret", "secret-${run.id}", "--fail", "${row.fail}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, base: { from: $.stdout_text, capture: 'listening on (http://[^/\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp43-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\nclient_id = "app"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], stdin: "secret-${run.id}\n", env: { ZEST_HOME: "${state}/mcp43-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stderr_text: "${row.shown}" }
+      - id: asked
+        do: files.read
+        with: { root: state, path: "mcp43-${row.key}-${run.id}/fake.log" }
+        expect: { contains: { $.text: "failed with ${row.fail}" } }
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "mcp43-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, fail, shown]
+    rows:
+      - ["mcp-43-body", "body", "token-echo", "zest: signing in to s: the token request was answered HTTP 500 Internal Server Error\n"]
+      - ["mcp-43-description", "description", "token-refused", "zest: signing in to s: the token request was answered HTTP 400 Bad Request: invalid_grant secret …, code …, verifier …\n"]

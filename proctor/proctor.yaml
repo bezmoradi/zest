@@ -2891,7 +2891,7 @@ drivers:
           args: [http]
           kind: act
           targets: [mcp]
-          extra_args: 6
+          extra_args: 8
           dir: "${instance.dir}/run/zest-home"
           timeout: 170s
           grace: 5s
