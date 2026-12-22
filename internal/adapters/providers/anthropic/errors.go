@@ -82,7 +82,7 @@ func (a *Adapter) hideIn(key apiKey) func(text string) string {
 	return func(text string) string { return a.hideKeys(key.Redact(text)) }
 }
 
-func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide func(string) string) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
@@ -126,6 +126,9 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(
 	}
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
+	}
+	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
+		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

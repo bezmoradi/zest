@@ -685,7 +685,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case perr == nil:
 	case refusalHint(perr) != "":
 		msg += refusalHint(perr)
-	case perr.About("model", notFound):
+	case perr.Kind == conversation.ErrorModelUnavailable, perr.About("model", notFound):
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage

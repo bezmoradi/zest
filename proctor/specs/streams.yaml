@@ -270,6 +270,30 @@ scenarios:
             "$.entries[1].body.messages[0].content[0].text": "Wait through the silence for ${run.id}"
           length: { "$.entries[1].body.messages": 1 }
 
+  - id: st-40-long-thinking-is-not-silence
+    name: "a model that only thinks for more than 90 seconds, sending nothing but empty thinking blocks a few seconds apart, is waited for: its answer arrives and the request is sent once"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ thinking: { text: "", signature: "sig-one-${run.id}" } }, { thinking: { text: "", signature: "sig-two-${run.id}" } }, { thinking: { text: "", signature: "sig-three-${run.id}" } }, { text: "Thought-through." }], stream: { pause: 8s } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-slow, args: ["Think for a long time ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Thought-through.\n" }
+          at_least: { $.duration_ms: 96000 }
+      - id: sent-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: st-30-empty-answer
     name: "an answer with no content, and one that is a single empty text block, each show one line saying the model answered with nothing, and the next request leaves the empty answer out"
     steps:

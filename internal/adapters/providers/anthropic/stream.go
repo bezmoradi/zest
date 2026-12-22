@@ -81,6 +81,9 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
+	if problem := modelProblem(req.Model); problem != "" {
+		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: problem + ", so nothing was sent"}
+	}
 	body, err := buildBody(req, opts)
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
@@ -176,7 +179,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, requestID, hide)
+		return a.statusFailure(res, req.Model, requestID, hide)
 	}
 
 	asm := &assembler{onText: onText}
