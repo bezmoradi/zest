@@ -20,6 +20,7 @@ import (
 
 const (
 	keptName                 = "kept"
+	copySuffix               = "-copy"
 	keptFileMode             = 0o600
 	ownerRead    fs.FileMode = 0o400
 	mostTries                = 3
@@ -178,12 +179,15 @@ func (k *keptFolder) move(p *project, dir *os.Root, t *takenFile) error {
 	if !errors.Is(err, syscall.EXDEV) {
 		return err
 	}
-	copied := k.copyOf(t)
-	if t.asRead, err = copyOut(dir, t.aside, copied, info); err == nil {
+	copied, half := k.copyOf(t), k.halfCopyOf(t)
+	if t.asRead, err = copyOut(dir, t.aside, half, info); err == nil {
+		err = os.Rename(half, copied)
+	}
+	if err == nil {
 		err = k.moveTo(t, copied)
 	}
 	if err != nil {
-		return errors.Join(err, removeIfThere(copied))
+		return errors.Join(err, removeIfThere(half), removeIfThere(copied))
 	}
 	t.copied = true
 	return nil
@@ -191,6 +195,10 @@ func (k *keptFolder) move(p *project, dir *os.Root, t *takenFile) error {
 
 func (k *keptFolder) copyOf(t *takenFile) string {
 	return filepath.Join(k.path, t.aside)
+}
+
+func (k *keptFolder) halfCopyOf(t *takenFile) string {
+	return k.copyOf(t) + copySuffix
 }
 
 func (k *keptFolder) hold() (*os.File, error) {

@@ -22,7 +22,7 @@ Zest creates these folders with mode 0700, and makes them 0700 at startup when t
 `undoing-<tag>` in the session's snapshot folder names the files an [`/undo`](commands.md#undo) works on and which of them it has set aside. A finished undo deletes it. After a killed one, each start of Zest in the project and each `/undo` there goes through it and acts on what it finds on the disk:
 
 - A set-aside file, `.zest-undo-<tag>-<number>-old`, goes back to its place when that is free, and otherwise into the kept folder. Zest deletes it only when the kept folder holds a file of that name with the same content.
-- A copy in the kept folder that has no name yet gets its place there when its original is gone, and is deleted when the original is still there.
+- A copy on its way to the kept folder, `.zest-undo-<tag>-<number>-old-copy`, is deleted, since its original goes only after the copy is whole and has its name. A whole copy that has no name yet, `.zest-undo-<tag>-<number>-old` in the kept folder, gets its place there when its original isn't in its folder any more, and is deleted when the original is still there.
 - A set-aside file whose folder is closed is named in the result of each `/undo` until you open the folder. When Zest can't tell whether something is left in a closed folder, it names the folder. A set-aside file is also named while the kept folder is closed, since Zest can't look there for its copy.
 - A set-aside file whose folder is gone, or whose place a link, a file or another folder has taken, is named in the result of the next `/undo`, and not again. The record stays, so the file still gets its name back when you put the folder back.
 

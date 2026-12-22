@@ -434,7 +434,7 @@ func (s *stoppedUndo) noteFolders() []error {
 
 func (s *stoppedUndo) finishFile(f *recordedFile) error {
 	part, aside := path.Join(path.Dir(f.name), s.part(f.at)), path.Join(path.Dir(f.name), s.aside(f.at))
-	copied, keptErr := isAt(s.kept.copyOf(s.taking(f)))
+	copied, keptErr := s.wholeCopy(s.taking(f))
 	f.taken = f.taken || copied
 	stuck := path.Dir(f.name) + "/"
 	if f.taken {
@@ -476,6 +476,13 @@ func (s *stoppedUndo) finishFile(f *recordedFile) error {
 	}
 	s.left = append(s.left, leftover{path: stuck})
 	return err
+}
+
+func (s *stoppedUndo) wholeCopy(t *takenFile) (bool, error) {
+	if err := removeIfThere(s.kept.halfCopyOf(t)); err != nil {
+		return false, err
+	}
+	return isAt(s.kept.copyOf(t))
 }
 
 func (s *stoppedUndo) taking(f *recordedFile) *takenFile {
