@@ -175,6 +175,16 @@ type recordedInput struct {
 	Name    string `json:"name"`
 }
 
+func (in recordedInput) names(kind permission.ActionKind) bool {
+	switch kind {
+	case permission.ActionCommand:
+		return in.Command != ""
+	case permission.ActionSearch:
+		return in.Pattern != "" || in.Name != ""
+	}
+	return in.Path != ""
+}
+
 var recordedTools = map[string]permission.ActionKind{
 	"bash":   permission.ActionCommand,
 	"edit":   permission.ActionEdit,
@@ -186,7 +196,7 @@ func (s *sess) neverRequested(call conversation.ToolCall) permission.Action {
 	unnamed := permission.Action{Tool: call.Name}
 	kind, known := recordedTools[call.Name]
 	var in recordedInput
-	if !known || json.Unmarshal(call.Input, &in) != nil || in == (recordedInput{}) {
+	if !known || json.Unmarshal(call.Input, &in) != nil || !in.names(kind) {
 		return unnamed
 	}
 	path := in.Path

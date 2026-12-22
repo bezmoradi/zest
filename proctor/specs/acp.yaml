@@ -3862,3 +3862,78 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+  - id: acp-84-replayed-call-without-its-file
+    name: "a replayed edit, read, bash and search call that was refused because it lacks its path, its command or its pattern is shown by its tool's name alone, as it was live, with no empty path, title or file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: proj
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a84-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"content": [{"tool_use": {"name": "edit", "input": {"old_text": "a", "new_text": "b"}}}, {"tool_use": {"name": "read", "input": {"pattern": "zz"}}}, {"tool_use": {"name": "bash", "input": {"path": "x"}}}, {"tool_use": {"name": "search", "input": {"path": "x"}}}]}}
+            - {"anthropic": {"text": "Failed ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a84-${run.id}/first.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Search for ${run.id}\"}]}}}, {\"wait\": {\"id\": 3}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-written
+        do: files.read
+        with: { root: state, path: "a84-${run.id}/first.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: live
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a84-${run.id}/first.json", acp], env: { ZEST_HOME: "${state}/a84-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: edit, params.update.kind: other, params.update.status: pending }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: read, params.update.kind: other, params.update.status: pending }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: bash, params.update.kind: other, params.update.status: pending }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: search, params.update.kind: other, params.update.status: pending }
+        save: { sid: $.stdout_json.vars.sid }
+      - id: second
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/a84-${run.id}/second.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\", \"replayFrom\": {\"type\": \"start\"}}}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"replay_complete\"}, \"as\": \"replayed\"}, {\"wait\": {\"id\": 2}}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-written
+        do: files.read
+        with: { root: state, path: "a84-${run.id}/second.json" }
+        expect:
+          contains: { $.text: "proctor-${run.id}" }
+      - id: replay
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a84-${run.id}/second.json", acp], env: { ZEST_HOME: "${state}/a84-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: edit, params.update.kind: other, params.update.status: failed }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: read, params.update.kind: other, params.update.status: failed }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: bash, params.update.kind: other, params.update.status: failed }
+              - { params.update.sessionUpdate: tool_call_update, params.update.title: search, params.update.kind: other, params.update.status: failed }
+          excludes: { $.stdout_text: ['"locations"', '"path":""', '"path": ""', "from the start"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
