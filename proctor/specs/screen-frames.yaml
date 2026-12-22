@@ -1272,7 +1272,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["the queued prompts are back in the input"] }
+          matches: { $.stdout_text: '(?s).*\n! the run didn''t finish, so the queued prompts are back in the input\n─.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
