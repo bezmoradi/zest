@@ -823,7 +823,7 @@ scenarios:
 
 tables:
   - id: err-13-malformed-proxy
-    name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, instead of the request going out without the proxy"
+    name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
     steps:
       - id: state
         do: zest.run
@@ -852,20 +852,21 @@ tables:
         with: { command: openai-home, args: ["zest", "--print", "Go around for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: HTTPS_PROXY isn't a proxy address Zest can read, so nothing was sent; set it to an http, https, socks5 or socks5h address" }
+          contains: { $.stderr_text: "zest: HTTPS_PROXY ${row.problem}, so nothing was sent; set it to an http, https, socks5 or socks5h address" }
           excludes: { $.stderr_text: "secret" }
       - id: not-sent
         do: anthropic.received
         with: { after: "${mark}", text_contains: "Go around for ${run.id}-${row.key}" }
         expect: { equal: { $.count: 0 } }
-    columns: [case, key, proxy]
+    columns: [case, key, proxy, problem]
     rows:
-      - ["err-13-escape", "escape", "http://user:secret@127.0.0.1:%zz"]
-      - ["err-13-hash", "hash", "http://user:12#secret@proxy-gone.invalid:3128"]
-      - ["err-13-slash", "slash", "http://user:12/secret@proxy-gone.invalid:3128"]
-      - ["err-13-scheme", "scheme", "ftp://user:secret@127.0.0.1:1"]
-      - ["err-13-port", "port", "http://user:secret@127.0.0.1:99999"]
-      - ["err-13-host", "host", "http://user:secret@:3128"]
+      - ["err-13-escape", "escape", "http://user:secret@127.0.0.1:%zz", "isn't a proxy address Zest can read"]
+      - ["err-13-hash", "hash", "http://user:12#secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-slash", "slash", "http://user:12/secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-scheme", "scheme", "ftp://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-socks4", "socks4", "socks4://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-port", "port", "http://user:secret@127.0.0.1:99999", "isn't a proxy address Zest can read"]
+      - ["err-13-host", "host", "http://user:secret@:3128", "isn't a proxy address Zest can read"]
 
   - id: err-14-malformed-proxy-commands
     name: "every command that sends a request stops with exit 2 on a proxy address Zest can't use, before it sends anything"

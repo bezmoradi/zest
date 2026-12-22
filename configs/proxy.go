@@ -17,8 +17,11 @@ var (
 func CheckProxy(getenv func(string) string) error {
 	for _, names := range proxyVariables {
 		used := slices.IndexFunc(names, func(name string) bool { return getenv(name) != "" })
-		if used >= 0 && !usableProxy(getenv(names[used])) {
-			return &EnvironmentError{Problem: names[used] + " isn't a proxy address Zest can read, so nothing was sent; set it to an http, https, socks5 or socks5h address such as http://proxy.example.com:3128, or unset it"}
+		if used < 0 {
+			continue
+		}
+		if problem := proxyProblem(getenv(names[used])); problem != "" {
+			return &EnvironmentError{Problem: names[used] + " " + problem + ", so nothing was sent; set it to an http, https, socks5 or socks5h address such as http://proxy.example.com:3128, or unset it"}
 		}
 	}
 	return nil
@@ -31,20 +34,28 @@ func Proxy(req *http.Request) (*url.URL, error) {
 	return http.ProxyFromEnvironment(req)
 }
 
-func usableProxy(value string) bool {
+const (
+	unreadableProxy  = "isn't a proxy address Zest can read"
+	unsupportedProxy = "names a kind of proxy Zest doesn't support"
+)
+
+func proxyProblem(value string) string {
 	if !strings.Contains(value, "://") {
 		value = "http://" + value
 	}
 	proxy, err := url.Parse(value)
-	if err != nil || !slices.Contains(proxySchemes, proxy.Scheme) || proxy.Hostname() == "" {
-		return false
+	switch {
+	case err != nil:
+		return unreadableProxy
+	case !slices.Contains(proxySchemes, proxy.Scheme):
+		return unsupportedProxy
+	case proxy.Hostname() == "", proxy.Path != "" && proxy.Path != "/", strings.ContainsAny(value, "?#"):
+		return unreadableProxy
+	case proxy.Port() == "":
+		return ""
 	}
-	if proxy.Path != "" && proxy.Path != "/" || strings.ContainsAny(value, "?#") {
-		return false
+	if port, err := strconv.ParseUint(proxy.Port(), 10, 16); err != nil || port == 0 {
+		return unreadableProxy
 	}
-	if proxy.Port() == "" {
-		return true
-	}
-	port, err := strconv.ParseUint(proxy.Port(), 10, 16)
-	return err == nil && port > 0
+	return ""
 }
