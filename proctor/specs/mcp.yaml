@@ -519,7 +519,7 @@ scenarios:
       - id: server
         do: zest.start
         as: http
-        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "15"] }
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
         expect: { equal: { $.started: true } }
       - id: listening
         do: zest.output
@@ -572,9 +572,12 @@ scenarios:
             $.json.servers.remote.access_token: access-1
             $.json.servers.remote.refresh_token: refresh-1
             $.json.servers.remote.client_id: fake-client-1
+      - id: expire
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp10-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
       - id: session
         do: zest.run
-        wait: 6s
         with: { command: mcp-print, args: [".", --autopilot, "Use the remote tool for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Remote echoed for ${run.id}.\n" }
@@ -1552,7 +1555,7 @@ scenarios:
       - id: server
         do: zest.start
         as: http
-        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "15", --refresh-redirect] }
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --refresh-redirect] }
         expect: { equal: { $.started: true } }
       - id: listening
         do: zest.output
@@ -1580,9 +1583,12 @@ scenarios:
             - { anthropic: { text: "No renewal for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: expire
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp27-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
       - id: session
         do: zest.run
-        wait: 6s
         with: { command: mcp-print, args: [".", "After the token expired for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No renewal for ${run.id}.\n" }
@@ -2290,6 +2296,7 @@ scenarios:
           equal:
             $.count: 6
             $.unmatched: 0
+            "$.entries[3].body.messages[-1].content[0].content": "asked for /mcp?tools=company_research_exa&project_ref=abcdefghijklmnopqrst"
             "$.entries[4].body.messages[-1].content[0].content": "asked for /mcp?tools=company_research_exa&project_ref=abcdefghijklmnopqrst"
             "$.entries[5].body.messages[-1].content[0].content": "upstream refused /mcp?…"
           contains:
@@ -2568,7 +2575,7 @@ scenarios:
       - id: server
         do: zest.start
         as: http
-        with: { command: mcp-http, args: ["--log", "${state}/mcp54-${run.id}/fake.log", "--token-life", "15", "--fail", "renewal-refused"] }
+        with: { command: mcp-http, args: ["--log", "${state}/mcp54-${run.id}/fake.log", "--fail", "renewal-refused"] }
         expect: { equal: { $.started: true } }
       - id: listening
         do: zest.output
@@ -2596,9 +2603,12 @@ scenarios:
             - { anthropic: { text: "No renewal for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: expire
+        do: zest.run
+        with: { command: mcp-expire, args: ["mcp54-${run.id}/mcp-tokens.json"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "expired\n" } }
       - id: session
         do: zest.run
-        wait: 6s
         with: { command: mcp-print, args: [".", "After the token expired for ${run.id}"], env: { ZEST_HOME: "${state}/mcp54-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "No renewal for ${run.id}.\n" }

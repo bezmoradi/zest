@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--fail KIND] [--notified KIND] [--repeat] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--bare-challenge] [--client-id ID [--client-secret SECRET]] | browse URL | expire TOKEN_FILE"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -45,6 +45,8 @@ const (
 	failRenewal      = "renewal-refused"
 	failPageEcho     = "page-echo"
 	failFirstCall    = "first-call-page"
+	failTokenHost    = "token-host"
+	failIssuer       = "other-issuer"
 
 	notifiedAccepted  = "accepted"
 	notifiedNoContent = "no-content"
@@ -53,6 +55,8 @@ const (
 
 	maxSlowSeconds = 600
 	maxHugeBytes   = 64 << 20
+
+	notedReplyBytes = 1 << 20
 )
 
 type message struct {
@@ -99,6 +103,8 @@ func run(args []string) int {
 		return serveHTTP(args[1:])
 	case "browse":
 		return browse(args[1:])
+	case "expire":
+		return expire(args[1:])
 	}
 	return usageError()
 }
@@ -340,7 +346,7 @@ func tools() []map[string]any {
 		{"name": "echo", "description": "Echoes the text back.", "inputSchema": object(map[string]any{"text": map[string]any{"type": "string"}}, "text")},
 		{"name": "slow", "description": "Waits the given number of seconds, then answers.", "inputSchema": object(map[string]any{"seconds": map[string]any{"type": "integer"}}, "seconds")},
 		{"name": "fail", "description": "Always reports an error.", "inputSchema": object(map[string]any{})},
-		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}, "text": map[string]any{"type": "string"}, "at": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}, "bytes")},
+		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}, "text": map[string]any{"type": "string"}, "at": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, "error": map[string]any{"type": "boolean"}}, "bytes")},
 		{"name": "invalid", "description": "Answers with a reply that breaks the protocol.", "inputSchema": object(map[string]any{})},
 		{"name": "dotted.name", "description": "A tool whose name the API can't take.", "inputSchema": object(map[string]any{})},
 	}
@@ -383,8 +389,12 @@ func (f *fake) call(id jsontext.Value, params callParams, from caller) []byte {
 		if problem != "" {
 			return text("huge: "+problem, true)
 		}
-		return text(string(placed), false)
-	case repeatTool:
+		reportsError, given := params.Arguments["error"].(bool)
+		if _, any := params.Arguments["error"]; any != given {
+			return text("huge: error must be true or false", true)
+		}
+		return text(string(placed), reportsError)
+	case repeatTool, from.query.Get(repeatOffered):
 		if how, ok := params.Arguments["how"].(string); ok && from.uri != "" {
 			return from.repeat(id, how)
 		}
@@ -473,6 +483,11 @@ func credentialParts(r *http.Request) []string {
 	if user, _, ok := r.BasicAuth(); ok {
 		parts = append(parts, user)
 	}
+	for _, name := range []string{"X-Litellm-Api-Key", "X-Api-Key"} {
+		if words := strings.Fields(r.Header.Get(name)); len(words) > 0 {
+			parts = append(parts, strconv.Quote(words[len(words)-1]))
+		}
+	}
 	return parts
 }
 
@@ -535,6 +550,9 @@ type server struct {
 	notified string
 	repeats  bool
 	paged    bool
+	queried  bool
+	bare     bool
+	query    string
 }
 
 func serveHTTP(args []string) int {
@@ -548,10 +566,12 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource, token-echo, token-refused or renewal-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token) or renewal-refused")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
-	repeats := flags.Bool("repeat", false, "offer tools that repeat the address and the X-Repeat header they were asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failRedirectPath, failRenewal}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
+	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
+	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -575,6 +595,8 @@ func serveHTTP(args []string) int {
 		failure:  *failure,
 		notified: *notified,
 		repeats:  *repeats,
+		queried:  *queried,
+		bare:     *bare,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
@@ -616,7 +638,14 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	token, ok := s.bearer(r)
 	if !ok && !s.open {
 		s.note("unauthorized request")
-		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer resource_metadata="%s%s"`, s.base, resourcePath))
+		s.mu.Lock()
+		s.query = r.URL.RawQuery
+		s.mu.Unlock()
+		challenge := "Bearer"
+		if !s.bare {
+			challenge = fmt.Sprintf(`Bearer resource_metadata="%s%s%s"`, s.base, resourcePath, s.resourceQuery())
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
 		http.Error(w, "sign in first", http.StatusUnauthorized)
 		return
 	}
@@ -648,6 +677,10 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if _, err := w.Write(reply); err != nil {
 		s.note("write reply: %v", err)
+		return
+	}
+	if len(reply) > notedReplyBytes {
+		s.note("sent a long reply")
 	}
 }
 
@@ -732,8 +765,6 @@ func (s *server) failRequest(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		s.json(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": call.ID, "error": map[string]any{"code": -32000, "message": "bad address " + r.URL.RequestURI()}})
-	case failNoResource:
-		http.Error(w, "sign in first", http.StatusUnauthorized)
 	default:
 		return false
 	}
@@ -763,15 +794,38 @@ func (s *server) bearer(r *http.Request) (string, bool) {
 	return token, known && time.Now().Before(expires)
 }
 
+func (s *server) resourceQuery() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.queried || s.query == "" {
+		return ""
+	}
+	return "?" + s.query
+}
+
+func (s *server) tokenAddress() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if query, err := url.ParseQuery(s.query); s.failure == failTokenHost && err == nil {
+		return "https://" + query.Get(repeatToken) + ".invalid/token"
+	}
+	return s.base + "/token"
+}
+
 func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
-	s.json(w, http.StatusOK, map[string]any{"resource": s.base + mcpPath, "authorization_servers": []string{s.base}})
+	s.json(w, http.StatusOK, map[string]any{"resource": s.base + mcpPath + s.resourceQuery(), "authorization_servers": []string{s.base}})
 }
 
 func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
+	issuer := s.base
+	if s.failure == failIssuer {
+		s.note("failed with %s", s.failure)
+		issuer += "/other"
+	}
 	meta := map[string]any{
-		"issuer":                                s.base,
+		"issuer":                                issuer,
 		"authorization_endpoint":                s.base + "/authorize",
-		"token_endpoint":                        s.base + "/token",
+		"token_endpoint":                        s.tokenAddress(),
 		"response_types_supported":              []string{"code"},
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
@@ -823,15 +877,15 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	case q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "":
 		http.Error(w, "PKCE with S256 and a state are required", http.StatusBadRequest)
 		return
-	case q.Get("resource") != s.base+mcpPath:
-		http.Error(w, "the resource must be "+s.base+mcpPath, http.StatusBadRequest)
+	case q.Get("resource") != s.base+mcpPath+s.resourceQuery():
+		http.Error(w, "the resource must be "+s.base+mcpPath+s.resourceQuery(), http.StatusBadRequest)
 		return
 	}
 	code := rand.Text()
 	s.mu.Lock()
 	s.codes[code] = grant{challenge: q.Get("code_challenge"), redirect: redirect.String()}
 	s.mu.Unlock()
-	s.note("authorized %s", q.Get("client_id"))
+	s.note("authorized %s for %s", q.Get("client_id"), strings.TrimPrefix(q.Get("resource"), s.base))
 	back := redirect.Query()
 	back.Set("code", code)
 	back.Set("state", q.Get("state"))
@@ -932,6 +986,46 @@ func browse(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func expire(args []string) int {
+	if len(args) != 1 {
+		return usageError()
+	}
+	if err := expireSignIns(args[0]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: expire: %v\n", err)
+		return 1
+	}
+	fmt.Println("expired")
+	return 0
+}
+
+func expireSignIns(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var saved struct {
+		SchemaVersion int                       `json:"schema_version"`
+		Servers       map[string]map[string]any `json:"servers"`
+	}
+	if err := json.Unmarshal(data, &saved, json.RejectUnknownMembers(true)); err != nil {
+		return err
+	}
+	if len(saved.Servers) == 0 {
+		return errors.New("the file holds no sign-in")
+	}
+	for name, server := range saved.Servers {
+		if _, ok := server["expiry"].(string); !ok {
+			return fmt.Errorf("the sign-in of %s has no expiry", name)
+		}
+		server["expiry"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	}
+	out, err := json.Marshal(saved, json.Deterministic(true))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0o600)
 }
 
 func (s *server) tokenMoved(w http.ResponseWriter, r *http.Request) {

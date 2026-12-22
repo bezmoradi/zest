@@ -2886,6 +2886,14 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             BROWSER: "sh ${instance.dir}/run/zest-home/mcp-browser.sh"
+        mcp-expire:
+          program: zest-mcp-fake
+          args: [expire]
+          kind: act
+          targets: [mcp]
+          extra_args: 1
+          dir: "${instance.dir}/run/zest-home"
+          timeout: 10s
         mcp-http:
           program: zest-mcp-fake
           args: [http]
