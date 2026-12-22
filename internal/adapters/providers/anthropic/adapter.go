@@ -38,7 +38,7 @@ type Config struct {
 	CacheOneHour   bool
 	Tracer         contracts.Tracer
 	Sanitizer      contracts.Sanitizer
-	HideKeys       func(ctx context.Context, text string) string
+	HideKeys       func(text string) string
 }
 
 type Adapter struct {
@@ -54,7 +54,7 @@ type Adapter struct {
 	compactionOff atomic.Bool
 	tracer        contracts.Tracer
 	sanitizer     contracts.Sanitizer
-	hideKeys      func(ctx context.Context, text string) string
+	hideKeys      func(text string) string
 	custom        bool
 	retries       int
 }

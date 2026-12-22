@@ -188,7 +188,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -251,7 +252,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	allowlist := newUserConfig(cfg)
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
-	secrets := hiddenKeys(ctx, cfg)
 	ui := tui.New(tui.Config{
 		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
 		In:            in,
@@ -505,7 +505,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	ws.Extensions = extensions.active
 	if !s.clean {
-		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, s.sanitizer, s.sink); err != nil {
+		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, hiddenKeys(ctx, cfg), s.sanitizer, s.sink); err != nil {
 			return agentports.Workspace{}, err
 		}
 	}

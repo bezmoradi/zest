@@ -26,7 +26,7 @@ import (
 
 const modelListTimeout = 10 * time.Second
 
-type keyHider func(ctx context.Context, text string) string
+type keyHider func(text string) string
 
 type providerWiring struct {
 	label   string
@@ -190,8 +190,8 @@ func keyVariables(cfg configs.Config) []string {
 	return append(vars, otel.HeaderVariables...)
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, logger, tracer, false)
+func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
@@ -211,9 +211,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	if err := checkExploreModel(cfg, wiring); err != nil {
 		return nil, err
 	}
-	hideKeys := func(ctx context.Context, text string) string {
-		return agentdomain.HideKeysInProse(text, hiddenKeys(ctx, cfg))
-	}
+	hideKeys := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
 	adapter, err := wiring.build(cfg, keys, logger, tracer, hideKeys, personPauses)
 	if err != nil {
 		return nil, err
@@ -247,7 +245,7 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	case err != nil:
 		return notChecked("the API key can't be read: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil, nil, false)
+	provider, err := buildProvider(cfg, store, nil, nil, nil, false)
 	if err != nil {
 		return notChecked(err.Error())
 	}

@@ -15,6 +15,7 @@ const (
 
 	proseKeyMinBytes = 16
 	jsonBackslash    = `\\`
+	jsonEscapable    = `/"\`
 )
 
 type Prompt struct {
@@ -58,7 +59,9 @@ func HideKeysInReply(r conversation.Response, keys []string) conversation.Respon
 	r.Message.Blocks = slices.Clone(r.Message.Blocks)
 	for i := range r.Message.Blocks {
 		b := &r.Message.Blocks[i]
-		b.Text = HideKeysInProse(b.Text, keys)
+		if hidden := HideKeysInProse(b.Text, keys); hidden != b.Text {
+			b.Text, b.Provider = hidden, conversation.ProviderData{}
+		}
 		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
 		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
 	}
@@ -91,17 +94,22 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 	return []byte(text)
 }
 
+func HideKeysInAPIText(text string, keys []string) string {
+	return string(hideKeysInJSON([]byte(text), keys))
+}
+
 func jsonSpellings(key string) *regexp.Regexp {
 	var pattern strings.Builder
-	pattern.WriteString(regexp.QuoteMeta(jsonBackslash))
-	pattern.WriteString("|")
 	for _, r := range key {
-		fmt.Fprintf(&pattern, `(?:%s|\\u(?i:%04x)`, regexp.QuoteMeta(string(r)), r)
-		if r == '/' {
-			pattern.WriteString(`|\\/`)
+		plain := regexp.QuoteMeta(string(r))
+		fmt.Fprintf(&pattern, `(?:\\u(?i:%04x)`, r)
+		if strings.ContainsRune(jsonEscapable, r) {
+			fmt.Fprintf(&pattern, `|\\%s`, plain)
 		}
-		pattern.WriteString(")")
+		fmt.Fprintf(&pattern, `|%s)`, plain)
 	}
+	pattern.WriteString("|")
+	pattern.WriteString(regexp.QuoteMeta(jsonBackslash))
 	return regexp.MustCompile(pattern.String())
 }
 

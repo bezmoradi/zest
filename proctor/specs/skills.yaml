@@ -779,3 +779,41 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: skl-14-key-across-the-cut-of-a-skill-file
+    name: "a skill's file longer than Zest reads, with an API key across the place where it is cut, shows no part of the key to the model"
+    steps:
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl14-${run.id}/home/.agents/skills/big/SKILL.md", "---\nname: big\ndescription: Holds a big file.\n---\nSee big.md.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fill
+        do: zest.run
+        with: {"command": "fixture", "args": ["fill", "hostile/skl14-${run.id}/home/.agents/skills/big/big.md", "65526"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: append
+        do: zest.run
+        with: {"command": "fixture", "args": ["append", "hostile/skl14-${run.id}/home/.agents/skills/big/big.md", "proctor-dummy-key-not-a-secret tail\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: proj
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl14-${run.id}/proj/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big-there
+        do: files.read
+        with: {"root": "hostile", "path": "skl14-${run.id}/home/.agents/skills/big/SKILL.md"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "skill", "input": {"name": "big", "file": "big.md"}}}}, {"anthropic": {"text": "Read ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "skills-jsonl", "args": ["skl14-${run.id}", "Read the big file"]}
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": "proctor-du"}, "contains": {"$.stdout_text": "stopped reading here"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

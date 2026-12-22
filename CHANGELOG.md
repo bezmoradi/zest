@@ -5,6 +5,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - On a model that takes no tool-change message, such as Claude Sonnet 5, web access you turned off stays off after a `/compact` that recorded it on; before, the model could still search.
+- An API key is hidden before a text is cut, so no part of it is left in the error about an answer that isn't in the API's format, in a long skill file, in a long `build_diff` or in an extension's error.
+- The other provider's API key is hidden in the trace's `response` lines too, a key written with JSON escapes in an answer that isn't in the API's format, and one split over two parts of a discarded OpenAI reply.
 - `/retry` in a session opened again tells the model once that time has passed and files may have changed, with the date; before, it told the date, and your next prompt told it again.
 - A compaction whose recorded tool changes are empty goes back with the beta header it needs.
 - The input shows its end and the cursor when a long text comes back to it, as with Up on a queued prompt or Down to a draft of more than 8 lines, and when the window gets narrower; before, the cursor stood below the input until the next key.

@@ -1,6 +1,7 @@
 package wazero
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -77,6 +79,16 @@ func (c *capturedOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+func (c *capturedOutput) wholeWords() []byte {
+	if !c.overflow {
+		return c.data
+	}
+	if lastWord := bytes.LastIndexFunc(c.data, unicode.IsSpace); lastWord >= 0 {
+		return c.data[:lastWord]
+	}
+	return c.data
+}
+
 type runFailure struct {
 	reason string
 	detail string
@@ -113,7 +125,7 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 	if err == nil {
 		return nil
 	}
-	detail := firstLine(string(stderr.data))
+	detail := firstLine(string(stderr.wholeWords()))
 	exit, isExit := errors.AsType[*sys.ExitError](err)
 	switch {
 	case ctx.Err() != nil:

@@ -106,7 +106,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message, r.err.RequestID = a.hideKeys(ctx, r.err.Message), a.hideKeys(ctx, r.err.RequestID)
+		r.err.Message, r.err.RequestID = key.Redact(a.hideKeys(r.err.Message)), key.Redact(a.hideKeys(r.err.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -166,19 +166,19 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID := res.Header.Get("request-id")
+	requestID, hide := res.Header.Get("request-id"), a.hideIn(key)
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", key.Redact(requestID), "error", err.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, requestID, key)
+		return a.statusFailure(res, requestID, hide)
 	}
 
 	asm := &assembler{onText: onText}
 	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, key.Redact, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	events := newSSEReader(answer)
@@ -195,19 +195,19 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
-		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", key.Redact(requestID))
+		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", hide(requestID))
 	}
-	asm.model = key.Redact(asm.model)
+	asm.model = hide(asm.model)
 	usage := priced(pricingModel(asm, model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
-	stop.Raw, stop.Detail = key.Redact(stop.Raw), key.Redact(stop.Detail)
+	stop.Raw, stop.Detail = hide(stop.Raw), hide(stop.Detail)
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
 		Stop:      stop,
 		Usage:     usage,
-		ID:        key.Redact(asm.id),
-		RequestID: key.Redact(requestID),
+		ID:        hide(asm.id),
+		RequestID: hide(requestID),
 		Model:     asm.model,
 		Web:       asm.web.done,
 	}}

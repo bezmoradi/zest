@@ -167,7 +167,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			}
 		}
 	}()
-	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -210,7 +211,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	workspace.Extensions = extensions.active
 	if !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, secrets, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
@@ -259,7 +260,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
-		HiddenKeys:            hiddenKeys(ctx, cfg),
+		HiddenKeys:            secrets,
 		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)

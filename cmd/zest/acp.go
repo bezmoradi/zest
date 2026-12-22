@@ -366,7 +366,8 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	provider, err := buildProvider(cfg, keys, h.logger, nil, true)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := buildProvider(cfg, keys, secrets, h.logger, nil, true)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -376,7 +377,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	ws := withCommands(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
 	ws.Extensions = extensions.active
-	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, h.sanitizer, setup.Sink); err != nil {
+	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, secrets, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}
 	var client *mcp.Client

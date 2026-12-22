@@ -28,12 +28,12 @@ func findSkills(ctx context.Context, root string, rules instructionRules) instru
 	if err != nil {
 		notices = append(notices, fmt.Sprintf("not looking for your own skills: %v", err))
 	}
-	found := instructions.FindSkills(ctx, skills.New(), rules, home, project)
+	found := instructions.FindSkills(ctx, skills.New(nil), rules, home, project)
 	found.Notices = append(notices, found.Notices...)
 	return found
 }
 
-func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
+func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, secrets []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
 	found := findSkills(ctx, root, newInstructionRules(paths))
 	for _, notice := range append(slices.Clone(found.Notices), commandClashes(found)...) {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
@@ -51,7 +51,7 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 			Command:     s.Typable() && !tui.BuiltIn(s.Name),
 		})
 	}
-	src := skills.New()
+	src := skills.New(secrets)
 	commands := skillCommands{found: found, src: src}
 	names := found.Names()
 	if len(names) == 0 {
