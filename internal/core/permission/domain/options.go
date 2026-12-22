@@ -27,10 +27,11 @@ const (
 	optCode
 	optCheck
 	optTells
+	optEach
 	optAssign
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optAssign}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optEach, optAssign}
 
 type options struct {
 	short map[byte]option

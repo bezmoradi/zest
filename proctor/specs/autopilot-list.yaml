@@ -4761,6 +4761,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-28; ./bin/git config \"branch.$NOTHING.remote\" origin" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-29; ./bin/sed -I '' s/a/b/ ~/.zz" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-30; ./bin/sed -nI.bak s/a/b/ ~/.zz" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-31; printf 'main\\na.go\\n' | xargs -n2 ./bin/git checkout" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-32; printf 'main\\n./a.go\\n' | xargs -n1 ./bin/git checkout" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout main" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout -b new origin/main" } } }
@@ -4781,6 +4783,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "./bin/git config \"branch.$NOTHING.remote\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git config -f \"$NOTHING/.gitmodules\" --get a.b" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git submodule foreach \"./bin/git config --get submodule.\\$name.branch || echo main\"" } } }
+                  - { tool_use: { name: bash, input: { command: "printf 'main\\ndev\\n' | xargs -I{} ./bin/git checkout {}" } } }
+                  - { tool_use: { name: bash, input: { command: "printf 'main\\ndev\\n' | xargs -n1 ./bin/git checkout" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4838,9 +4842,9 @@ scenarios:
             "$.entries[1].body.messages[2].content[27].is_error": true
             "$.entries[1].body.messages[2].content[28].is_error": true
             "$.entries[1].body.messages[2].content[29].is_error": true
+            "$.entries[1].body.messages[2].content[30].is_error": true
+            "$.entries[1].body.messages[2].content[31].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[30].is_error"
-            - "$.entries[1].body.messages[2].content[31].is_error"
             - "$.entries[1].body.messages[2].content[32].is_error"
             - "$.entries[1].body.messages[2].content[33].is_error"
             - "$.entries[1].body.messages[2].content[34].is_error"
@@ -4859,6 +4863,10 @@ scenarios:
             - "$.entries[1].body.messages[2].content[47].is_error"
             - "$.entries[1].body.messages[2].content[48].is_error"
             - "$.entries[1].body.messages[2].content[49].is_error"
+            - "$.entries[1].body.messages[2].content[50].is_error"
+            - "$.entries[1].body.messages[2].content[51].is_error"
+            - "$.entries[1].body.messages[2].content[52].is_error"
+            - "$.entries[1].body.messages[2].content[53].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }

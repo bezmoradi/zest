@@ -122,11 +122,12 @@ var (
 			}),
 		},
 		"xargs": {
-			short: table(map[option][]byte{optFlag: []byte("0oprtx"), optAttached: []byte("eil"), optValue: []byte("ELPRSadns"), optReplace: []byte("IJ")}),
+			short: table(map[option][]byte{optFlag: []byte("0oprtx"), optAttached: []byte("eil"), optEach: []byte("n"), optValue: []byte("ELPRSads"), optReplace: []byte("IJ")}),
 			long: table(map[option][]string{
 				optFlag:    {"eof", "exit", "interactive", "max-lines", "no-run-if-empty", "null", "open-tty", "show-limits", "verbose"},
 				optReplace: {"replace"},
-				optValue:   {"arg-file", "delimiter", "max-args", "max-chars", "max-procs", "process-slot-var"},
+				optEach:    {"max-args"},
+				optValue:   {"arg-file", "delimiter", "max-chars", "max-procs", "process-slot-var"},
 			}),
 		},
 	}
@@ -217,37 +218,45 @@ func (c Call) replaces(text string) Call {
 	return c
 }
 
-func (c Call) withInputWords(effort *Effort) (Call, bool) {
+func (c Call) withInputWords(effort *Effort) []Call {
 	text := inputQuotes.Replace(c.Args.Text)
-	words := slices.Clone(c.Words)
-	if len(c.Replaced) == 0 {
-		words = append(words, strings.Fields(text)...)
+	runs := [][]string{strings.Fields(text)}
+	switch {
+	case len(c.Replaced) > 0:
+		runs = nil
+		for line := range strings.Lines(text) {
+			runs = append(runs, []string{strings.TrimSpace(line)})
+		}
+	case c.OneByOne:
+		runs = slices.Collect(slices.Chunk(runs[0], 1))
 	}
-	lines := 1 + strings.Count(text, "\n")
-	for _, replaced := range c.Replaced {
-		size := 0
-		for _, word := range words {
-			if at := strings.Count(word, replaced); at > 0 {
-				size += lines*(shownPerStep+len(word)) + at*len(text)
-			}
+	size := 0
+	for _, word := range c.Words {
+		size += len(runs) * (shownPerStep + len(word))
+		for _, replaced := range c.Replaced {
+			size += strings.Count(word, replaced) * len(text)
 		}
-		if !effort.Spend(1 + (len(words)+size)/shownPerStep) {
-			return Call{}, false
-		}
-		var out []string
-		for _, word := range words {
-			if !strings.Contains(word, replaced) {
-				out = append(out, word)
-				continue
-			}
-			for line := range strings.Lines(text) {
-				out = append(out, strings.ReplaceAll(word, replaced, strings.TrimSpace(line)))
-			}
-		}
-		words = out
 	}
-	c.Words, c.Replaced, c.Args = words, nil, Origin{}
-	return c, true
+	if !effort.Spend(1 + size/shownPerStep) {
+		return nil
+	}
+	out := make([]Call, len(runs))
+	for i, added := range runs {
+		out[i] = c
+		out[i].Replaced, out[i].Args = nil, Origin{}
+		if len(c.Replaced) == 0 {
+			out[i].Words = slices.Concat(c.Words, added)
+			continue
+		}
+		out[i].Words = make([]string, len(c.Words))
+		for j, word := range c.Words {
+			for _, replaced := range c.Replaced {
+				word = strings.ReplaceAll(word, replaced, added[0])
+			}
+			out[i].Words[j] = word
+		}
+	}
+	return out
 }
 
 func (c Call) marked(effort *Effort) Call {
@@ -304,7 +313,7 @@ func (u *unwrapper) command(call Call, start int) {
 			return
 		}
 		if name == xargsProgram {
-			inner.Args, inner.Stdin = call.Stdin, Origin{}
+			inner.Args, inner.Stdin, inner.OneByOne = call.Stdin, Origin{}, false
 			inner.Args.Kind = max(inner.Args.Kind, InputHidden)
 		}
 		u.out.Commands[at].Open = u.wrapped(name, w, inner, start, 1, w.verb != "")
@@ -386,6 +395,8 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				call.Place = call.Enter(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
+			case optEach:
+				call.OneByOne = option.value == "1"
 			case optAssign:
 				call.Values = call.Values.Over()
 				call.assigns(option.value)
@@ -416,9 +427,12 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	u.open = u.open || open
 	u.command(call.from(i+w.operands), start+i+w.operands)
 	if name == xargsProgram && !open && call.Args.Text != "" && u.effort.Spend(1+len(call.Args.Text)/shownPerStep) {
-		if added, ok := call.from(i).withInputWords(u.effort); ok {
-			u.command(added, start+i)
+		seen := u.seen
+		for _, run := range call.from(i).withInputWords(u.effort) {
+			u.seen = map[span]bool{}
+			u.command(run, start+i)
 		}
+		u.seen = seen
 	}
 	return open
 }

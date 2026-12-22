@@ -52,6 +52,7 @@ type Call struct {
 	Scripts    []string
 	Args       Origin
 	Wrapper    []string
+	OneByOne   bool
 	Open       bool
 	Read       bool
 }
