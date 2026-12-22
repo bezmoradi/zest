@@ -2238,7 +2238,7 @@ scenarios:
         expect: { contains: { $.text: 'call repeat {"how":"spellings"}' } }
 
   - id: mcp-49-chosen-by-the-address
-    name: "a tool the server's address asks for by name is offered and runs, and a project reference or tenant in the address reaches the model as the server sent it, in a result, a description and an input schema; an error the server reports and the trace show … for them"
+    name: "a tool the server's address asks for by name is offered and runs, and a project reference or tenant in the address reaches the model as the server sent it, in a result, a description and an input schema; an error the server reports and the trace's record of the server's messages show … for them, while the trace's record of the request to the model holds the result as the model gets it"
     steps:
       - id: state
         do: zest.run
@@ -2305,7 +2305,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp49-${run.id}/logs/trace-${sid}.jsonl" }
         expect:
-          contains: { $.text: ['"text":"asked for /mcp?…"', '"text":"upstream refused /mcp?…"'] }
+          contains: { $.text: ['"text":"asked for /mcp?…"', '"text":"upstream refused /mcp?…"', '"content":"asked for /mcp?tools=company_research_exa&project_ref=abcdefghijklmnopqrst"'] }
           excludes: { $.text: ['"text":"asked for /mcp?tools='] }
       - id: server-log
         do: files.read
