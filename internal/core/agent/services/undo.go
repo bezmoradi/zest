@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -333,15 +334,16 @@ func (r *Runner) Close() error {
 }
 
 type task struct {
-	prompt   string
-	at       time.Time
-	before   string
-	after    string
-	checked  string
-	failure  string
-	recorded bool
-	ran      bool
-	changing bool
+	prompt     string
+	at         time.Time
+	before     string
+	repository string
+	after      string
+	checked    string
+	failure    string
+	recorded   bool
+	ran        bool
+	changing   bool
 }
 
 func (r *Runner) noteEdited(path string) {
@@ -406,7 +408,18 @@ func (rn *run) startTask() string {
 }
 
 func (rn *run) takeBefore() string {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		started := time.Now()
+		repository, err := rn.deps.Snapshots.Repository(rn.ctx)
+		if err != nil {
+			rn.trace("snapshot", "of", "the repository's HEAD and index", "ok", false, "duration_ms", since(started))
+			repository = session.RepositoryUnknown
+		}
+		rn.task.repository = repository
+	})
 	before, notice := rn.takeSnapshot(rn.ctx, "before this task")
+	wg.Wait()
 	rn.task.before = before
 	return notice
 }
@@ -448,7 +461,7 @@ func (rn *run) recordTaskBefore(ran bool) error {
 		return nil
 	}
 	t.recorded = true
-	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before})
+	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository})
 }
 
 func (rn *run) snapshotAfterCalls() {
@@ -494,7 +507,7 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 	if t.before != "" || t.ran {
 		edited := rn.takeEdited()
 		rn.mu.Lock()
-		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure, Edited: edited})
+		rn.undoable = append(rn.undoable, session.Undoable{ID: rn.id, Prompt: t.prompt, At: t.at, Before: t.before, After: after, Failure: failure, Edited: edited, Repository: t.repository})
 		rn.mu.Unlock()
 	}
 	for _, notice := range []string{notice, rn.refusedNotice(), rn.noteCheckFiles()} {

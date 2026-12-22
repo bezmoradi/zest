@@ -468,7 +468,7 @@ func (u *taskLog) find(runID string) *Undoable {
 func (u *taskLog) apply(e Entry) {
 	switch e.Type {
 	case RecordSnapshotBefore:
-		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot})
+		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot, Repository: e.Repository})
 		u.open[e.RunID] = true
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {

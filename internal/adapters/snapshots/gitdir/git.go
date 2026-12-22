@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,12 @@ func environ(inherited []string, gitDir, root string) []string {
 		"LC_ALL=C",
 		"LANGUAGE=",
 	)
+}
+
+func projectEnviron(inherited []string) []string {
+	return slices.DeleteFunc(environ(inherited, "", ""), func(kv string) bool {
+		return strings.HasPrefix(kv, "GIT_DIR=") || strings.HasPrefix(kv, "GIT_WORK_TREE=")
+	})
 }
 
 func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {

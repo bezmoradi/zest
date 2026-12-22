@@ -89,6 +89,7 @@ type wireEntry struct {
 	Focus       string         `json:"focus,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
+	Repository  string         `json:"repository,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`
 	Restored    []string       `json:"restored,omitzero"`
 	Removed     []string       `json:"removed,omitzero"`

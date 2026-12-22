@@ -20,6 +20,7 @@ const (
 	undoAskClean  = "/undo yes undoes it."
 	undoApart     = "No edit of the task touched these. They changed while it ran, so some may be your own"
 	undoFinal     = "This can't be undone."
+	undoCommits   = "Commits and staged changes made since the task began stay as they are."
 	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
@@ -117,6 +118,9 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	}
 	if session.AnyFolder(slices.Concat(plan.Restore, plan.Conflicts)...) {
 		closing += " " + undoFolders
+	}
+	if plan.RepositoryMoved {
+		closing += " " + undoCommits
 	}
 	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing + " " + undoCovers, last: last})
 }

@@ -13,5 +13,6 @@ type Snapshots interface {
 	Changed(ctx context.Context, from, to string) ([]string, error)
 	Diff(ctx context.Context, from, to, path string) (string, error)
 	NotCovered(ctx context.Context, target domain.Undoable) ([]string, error)
+	Repository(ctx context.Context) (string, error)
 	LeftOut() []string
 }

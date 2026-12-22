@@ -65,6 +65,10 @@ func (s snapshotsOff) NotCovered(context.Context, domain.Undoable) ([]string, er
 	return nil, s.reason
 }
 
+func (s snapshotsOff) Repository(context.Context) (string, error) {
+	return "", s.reason
+}
+
 func (snapshotsOff) LeftOut() []string {
 	return nil
 }

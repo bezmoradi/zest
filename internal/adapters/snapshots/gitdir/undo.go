@@ -160,6 +160,8 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
+	repository, err := r.Repository(ctx)
+	w.plan.RepositoryMoved = err != nil || repository != target.Repository
 	return w, nil
 }
 

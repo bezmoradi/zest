@@ -9,15 +9,18 @@ import (
 	"time"
 )
 
+const RepositoryUnknown = "unknown"
+
 type Undoable struct {
-	ID      string
-	Prompt  string
-	At      time.Time
-	Before  string
-	After   string
-	Waiting int
-	Failure string
-	Edited  []string
+	ID         string
+	Prompt     string
+	At         time.Time
+	Before     string
+	After      string
+	Waiting    int
+	Failure    string
+	Edited     []string
+	Repository string
 }
 
 func (u Undoable) Missing() string {
@@ -78,9 +81,10 @@ func (p UndoPaths) where(keep func(name string) bool) UndoPaths {
 type UndoPlan struct {
 	UndoPaths
 
-	Target     Undoable
-	Edited     map[string]bool
-	NotCovered []string
+	Target          Undoable
+	Edited          map[string]bool
+	NotCovered      []string
+	RepositoryMoved bool
 
 	Running       string
 	BesideRunning bool
