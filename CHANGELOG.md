@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- In a window of 5 rows or fewer, the `/` list and the `@` list leave the row you type in on the screen, with the cursor in it; before, the list pushed it off.
 - When the model thinks between two texts of one answer, the session and an editor over ACP put a paragraph break there as the answer streams in, as `--print` does; before, the two ran together, and an answer taller than the window showed one of its paragraphs twice.
 - With Anthropic, an answer goes back exactly as it came, blank text between its blocks included; before, that text was left out, which could make the API refuse the thinking after it.
 - With OpenAI, an answer that ends with reasoning after a web search and has no text goes back without that reasoning; before, the next request held reasoning with no item after it, which the API refuses.

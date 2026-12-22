@@ -75,12 +75,18 @@ func (m *model) view() tea.View {
 	lines = append(lines, poll...)
 	above := len(lines) + inputAt
 	lines = append(lines, bottom...)
+	c := m.input.Cursor()
 	if over := len(lines) - m.frameRows(); over > 0 {
-		lines = lines[over:]
-		above -= over
+		typedAt := above
+		if c != nil {
+			typedAt += c.Y
+		}
+		hidden := min(over, typedAt)
+		lines = lines[hidden:][:max(m.frameRows(), 1)]
+		above -= hidden
 	}
 	v.SetContent(strings.Join(lines, "\n"))
-	if c := m.input.Cursor(); c != nil && m.focus.shows() && !m.picking {
+	if c != nil && m.focus.shows() && !m.picking {
 		c.Y += above
 		v.Cursor = c
 	}
