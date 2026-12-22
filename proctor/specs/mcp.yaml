@@ -3321,6 +3321,53 @@ scenarios:
         with: { root: state, path: "mcp96-${run.id}/fake.log" }
         expect: { equal: { $.text: "${server_log}" } }
 
+  - id: mcp-97-stalled-terminal-ends-on-signals
+    name: "a third signal ends the terminal UI with code 130 also while its terminal takes no more output, and leaves no MCP server running"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp97-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp97-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stubborn]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--goes-on", "until-killed", "--signal-parent", "TERM:1500"]\n\n[mcp.servers.closing]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/closing.log", "--goes-on", "until-killed", "--leaves-dying", "2000", "--signal-parent", "INT:500,HUP:500"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-stalled, "s-${run.id}", "100", "40", "mcp97-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: files.read
+        with: { root: state, path: "mcp97-${run.id}/exit-code" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.text: "exit code 130\n" } }
+      - id: still-stalled
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=0\n" }
+      - id: signals-sent
+        do: files.read
+        with: { root: state, path: "mcp97-${run.id}/closing.log" }
+        expect: { contains: { $.text: ["sent the parent interrupt", "sent the parent hangup"] } }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp97-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp97-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

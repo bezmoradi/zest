@@ -71,7 +71,10 @@ func (k *killSwitch) forceQuit() bool {
 	if force == nil || ended(forced) {
 		return false
 	}
-	force()
+	go func() {
+		defer restoreTerminalOnPanic()
+		force()
+	}()
 	return true
 }
 
@@ -314,7 +317,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 }
 
 func exitRestored(stderr io.Writer, code int, text string) {
-	if err := restoreTerminal(); err != nil {
+	if err := hurriedRestore(); err != nil {
 		code = exitWith(code, stderr, err.Error())
 	}
 	if text != "" {
@@ -339,7 +342,7 @@ func quitWithDump(stderr io.Writer, stacks string, kills *killSwitch, signals <-
 		case <-time.After(insistedStopWait):
 		}
 	}
-	err := restoreTerminal()
+	err := hurriedRestore()
 	if werr := writeInPieces(stderr, "SIGQUIT: quit\n\n"+stacks); werr != nil {
 		err = errors.Join(err, fmt.Errorf("writing the goroutines: %w", werr))
 	}

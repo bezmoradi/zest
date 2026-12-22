@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -93,7 +93,9 @@ func run(args []string) int {
 	case "successor-hold":
 		return holdSuccessor(args[1:])
 	case "unread-stderr":
-		return unreadStderr(args[1:])
+		return runUnread(os.Stderr, args[1:])
+	case "unread-stdout":
+		return runUnread(os.Stdout, args[1:])
 	}
 	return usageError()
 }
@@ -429,7 +431,7 @@ func holdSuccessor(args []string) int {
 	return 0
 }
 
-func unreadStderr(args []string) int {
+func runUnread(stream *os.File, args []string) int {
 	if len(args) == 0 {
 		return usageError()
 	}
@@ -447,10 +449,10 @@ func unreadStderr(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return 1
 	}
-	if err := syscall.Close(int(os.Stderr.Fd())); err != nil {
+	if err := syscall.Close(int(stream.Fd())); err != nil {
 		return 1
 	}
-	if stderr, err := syscall.Dup(ends[1]); err != nil || stderr != int(os.Stderr.Fd()) {
+	if end, err := syscall.Dup(ends[1]); err != nil || end != int(stream.Fd()) {
 		return 1
 	}
 	if err := syscall.Close(ends[1]); err != nil {
