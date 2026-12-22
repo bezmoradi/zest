@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - An image never gets the number of a label that is already in the input, such as one an older prompt brought back without its image; before, both had the same label, and deleting the new chip still sent its picture.
 - Up brings back each of several images with the same file name once, also when only one of their files is gone; before, one could go out twice and another not at all.
+- After a `/fork`, Up gives a prompt with the same words as an earlier one its own image, or none when the fork doesn't hold it; before, it could get the earlier one's.
 - A queued prompt that comes back to the input keeps the image it named by a path whose file is gone, as a chip; before, the image was left out in silence.
 - A reply that Zest discards, such as a refusal, is saved without the API key when the model repeated it; before, an OpenAI refusal kept the key in the session file. Zest never sends such a reply back.
 - In a session that goes on after midnight, your next prompt tells the model the new date; before, it went on with the day the session started, unless the session was opened again after an hour.

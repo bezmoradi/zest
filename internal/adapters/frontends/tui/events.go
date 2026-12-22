@@ -41,6 +41,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.onSteered(ev.Text)
 			return nil
 		}
+		m.promptSaved(ev.Seq)
 		if ev.Skill != "" {
 			m.commitSkillStarted(ev.Skill)
 		}

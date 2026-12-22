@@ -145,7 +145,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	}
 	switch {
 	case o.purpose == openFork:
-		m.shareWithFork(o.fork.from, msg.session.Info.ID)
+		m.shareWithFork(o.fork.from, msg.session)
 		m.keepResumedImages(msg.session)
 		m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:

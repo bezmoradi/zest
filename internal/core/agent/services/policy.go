@@ -30,7 +30,7 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 	if change.Trigger == permission.TriggerResume && r.lastPolicy != nil && r.lastPolicy.SameRules(policy) {
 		return nil
 	}
-	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
+	if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
 		return r.unsaved(err)
 	}
 	r.lastPolicy = &policy

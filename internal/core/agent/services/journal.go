@@ -45,14 +45,20 @@ func (e *unsavedError) Error() string { return "recording the session journal: "
 func (e *unsavedError) Unwrap() error { return e.err }
 
 func (rn *run) record(e session.Entry) error {
+	_, err := rn.recordSeq(e)
+	return err
+}
+
+func (rn *run) recordSeq(e session.Entry) (int64, error) {
 	if rn.deps.Journal == nil {
-		return nil
+		return 0, nil
 	}
 	e.RunID = rn.id
-	if err := rn.deps.Journal.Append(e); err != nil {
-		return rn.unsaved(err)
+	seq, err := rn.deps.Journal.Append(e)
+	if err != nil {
+		return 0, rn.unsaved(err)
 	}
-	return nil
+	return seq, nil
 }
 
 func (rn *run) recordSync(e session.Entry) error {
@@ -71,9 +77,9 @@ type toolJournal struct {
 	parentCall string
 }
 
-func (j *toolJournal) Append(e session.Entry) error {
+func (j *toolJournal) Append(e session.Entry) (int64, error) {
 	if !e.Type.NestedCallRecord() {
-		return nil
+		return 0, nil
 	}
 	e.ParentCallID = j.parentCall
 	return j.inner.Append(e)

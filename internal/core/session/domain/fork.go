@@ -48,6 +48,16 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 	return out
 }
 
+func CopiedSeqs(copied []Entry) map[int64]int64 {
+	seqs := map[int64]int64{}
+	for i, e := range copied {
+		if e.Type == RecordUserMessage {
+			seqs[e.Seq] = int64(i) + 1
+		}
+	}
+	return seqs
+}
+
 func ForkEntries(entries []Entry, at int64, undone string, forkedAt time.Time) []Entry {
 	var out []Entry
 	runs := map[string]bool{}

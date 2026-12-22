@@ -90,6 +90,7 @@ type Event struct {
 	End             RunEnd
 	Hook            HookRun
 	Skill           string
+	Seq             int64
 	Steer           bool
 	Continue        OutputLimitContinue
 	Review          ReviewProgress

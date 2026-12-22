@@ -44,7 +44,7 @@ func (r *Runner) recordPendingReadOnly() error {
 
 func (r *Runner) recordReadOnly(on bool) error {
 	if r.deps.Journal != nil {
-		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordReadOnlyChanged, ReadOnly: on}); err != nil {
+		if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordReadOnlyChanged, ReadOnly: on}); err != nil {
 			return r.unsaved(err)
 		}
 	}

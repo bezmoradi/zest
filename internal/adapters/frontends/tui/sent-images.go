@@ -34,13 +34,14 @@ func (p *pastPrompt) addPlaces(places []session.PromptPlace) {
 	}
 }
 
-func (p pastPrompt) sentAs(text string, place session.PromptPlace) bool {
-	return slices.ContainsFunc(p.places, func(own session.PromptPlace) bool {
-		if own.Session != place.Session {
-			return false
+func (m *model) promptSaved(seq int64) {
+	unsaved := session.PromptPlace{Session: m.session.Info.ID}
+	for i := range slices.Backward(m.history) {
+		if at := slices.Index(m.history[i].places, unsaved); at >= 0 {
+			m.history[i].places[at].Seq = seq
+			return
 		}
-		return own.Seq == place.Seq || own.Seq == 0 && strings.TrimSpace(p.text) == strings.TrimSpace(text)
-	})
+	}
 }
 
 func (m *model) forgetSentImages() {
@@ -81,10 +82,12 @@ func (m *model) numberImages(images []conversation.Image, from int) []pastedText
 	return chips
 }
 
-func (m *model) shareWithFork(from, fork string) {
+func (m *model) shareWithFork(from string, fork Session) {
 	for i, p := range m.history {
-		if slices.ContainsFunc(p.places, func(place session.PromptPlace) bool { return place.Session == from }) {
-			m.history[i].addPlaces([]session.PromptPlace{{Session: fork}})
+		for _, place := range p.places {
+			if seq, ok := fork.CopiedSeqs[place.Seq]; ok && place.Session == from {
+				m.history[i].addPlaces([]session.PromptPlace{{Session: fork.Info.ID, Seq: seq}})
+			}
 		}
 	}
 }
@@ -93,7 +96,7 @@ func (m *model) giveImages(prompts []pastPrompt) {
 	next := len(prompts)
 	for _, resumed := range slices.Backward(m.resumedImages) {
 		for i := next - 1; i >= 0; i-- {
-			if prompts[i].sentAs(resumed.text, resumed.places[0]) {
+			if slices.Contains(prompts[i].places, resumed.places[0]) {
 				prompts[i].chips, prompts[i].unlabeled = resumed.chips, resumed.unlabeled
 				next = i
 				break

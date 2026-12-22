@@ -35,28 +35,32 @@ type Journal struct {
 
 var _ ports.Journal = (*Journal)(nil)
 
-func (j *Journal) Append(e domain.Entry) error {
+func (j *Journal) Append(e domain.Entry) (int64, error) {
 	return j.append(e, false)
 }
 
 func (j *Journal) AppendSync(e domain.Entry) error {
-	return j.append(e, true)
+	_, err := j.append(e, true)
+	return err
 }
 
-func (j *Journal) append(e domain.Entry, sync bool) error {
+func (j *Journal) append(e domain.Entry, sync bool) (int64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.closed {
-		return errors.New("the journal is closed")
+		return 0, errors.New("the journal is closed")
 	}
 	if j.broken {
-		return &stoppedError{err: errEarlierWrite}
+		return 0, &stoppedError{err: errEarlierWrite}
 	}
 	if err := j.dropCutLine(); err != nil {
-		return j.stop(err)
+		return 0, j.stop(err)
 	}
 	e.Time = time.Now().UTC()
-	return j.write(e, sync)
+	if err := j.write(e, sync); err != nil {
+		return 0, err
+	}
+	return j.seq, nil
 }
 
 func (j *Journal) write(e domain.Entry, sync bool) error {

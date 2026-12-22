@@ -48,7 +48,7 @@ func (r *Runner) recordPendingBuilder() error {
 		return nil
 	}
 	if r.deps.Journal != nil {
-		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
+		if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
 			return r.unsaved(err)
 		}
 	}
@@ -242,7 +242,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.System, cfg.Tools = resumed.System, resumed.Tools
 	} else if b.journal != nil {
 		b.journal.parent = callID
-		if err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {
+		if _, err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {
 			return nil, rn.unsaved(err)
 		}
 	}
@@ -352,7 +352,7 @@ type builderJournal struct {
 	parent string
 }
 
-func (j *builderJournal) Append(e session.Entry) error {
+func (j *builderJournal) Append(e session.Entry) (int64, error) {
 	e.Agent, e.ParentCallID = session.AgentBuilder, j.parent
 	return j.inner.Append(e)
 }

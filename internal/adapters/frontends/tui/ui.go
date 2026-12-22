@@ -44,6 +44,7 @@ type Session struct {
 	History       []conversation.Message
 	Typed         map[int]string
 	PromptSeqs    map[int]int64
+	CopiedSeqs    map[int64]int64
 	FromZest      map[int]session.ZestMessage
 	Web           map[int][]conversation.WebCall
 	Usage         conversation.Usage

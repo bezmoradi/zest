@@ -626,7 +626,9 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 		return tui.Session{}, withJournalClosed(opened.Journal, fmt.Errorf("copying the builder's notes into the forked session: %w", err))
 	}
 	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
-	return s.resume(ctx, opened, true)
+	forked, err := s.resume(ctx, opened, true)
+	forked.CopiedSeqs = session.CopiedSeqs(entries)
+	return forked, err
 }
 
 func (s *uiSessions) List() ([]session.Summary, error) {

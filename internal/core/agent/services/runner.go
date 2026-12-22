@@ -395,13 +395,14 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
 		typed = prompt.Text
 	}
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web}); err != nil {
+	seq, err := rn.recordSeq(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web})
+	if err != nil {
 		return journalEnd(err)
 	}
 	rn.appendSaved(update, sent, prompt.Images)
 	rn.resendBlocks, rn.resendNotes = false, false
 	rn.notesSaved()
-	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
+	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill, Seq: seq}); err != nil {
 		return outputError(err)
 	}
 	rn.asked = append(rn.asked[:0], prompt.Text)
