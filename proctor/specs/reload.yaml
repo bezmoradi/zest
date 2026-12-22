@@ -850,12 +850,12 @@ scenarios:
           excludes: { $.stdout_text: ["provider.*"] }
       - id: config-others
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n\n[telemetry]\ninclude_content = true\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[telemetry]\ninclude_content = true\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-others-written
         do: files.read
         with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n\n[telemetry]\ninclude_content = true\n" } }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[telemetry]\ninclude_content = true\n" } }
       - id: reload-others
         do: zest.run
         with: { command: tmux, args: ["type", "rl11-${run.id}", "/reload"] }

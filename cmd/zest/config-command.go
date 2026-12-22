@@ -196,7 +196,7 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	if err := valueWorks(ctx, paths, key, value); err != nil {
+	if err := valueWorks(ctx, src, paths, key, value); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return errors.New(sanitizer.Reveal(err.Error()))
 	}
@@ -209,18 +209,29 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 	return err
 }
 
-func valueWorks(ctx context.Context, paths configs.Paths, key, value string) error {
+func valueWorks(ctx context.Context, src configs.Sources, paths configs.Paths, key, value string) error {
 	var err error
 	switch {
 	case key == themeKey && configs.ValidThemeName(value):
 		_, err = loadTheme(newThemeFiles(paths), value)
 	case key == shellKey && configs.ValidShellName(value):
 		err = checkShell(ctx, value)
+	case key == exploreModelKey:
+		err = exploreModelWorks(src, value)
 	}
 	if err != nil {
 		return errors.New(err.Error() + "; nothing was written")
 	}
 	return nil
+}
+
+func exploreModelWorks(src configs.Sources, model string) error {
+	cfg, err := configs.Load(src)
+	if err != nil {
+		return err
+	}
+	cfg.ExploreModel = model
+	return checkExploreModel(cfg)
 }
 
 func configWriteExit(err error) int {
@@ -311,6 +322,10 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		return err
 	}
 	if err := checkShell(ctx, cfg.Shell); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	if err := checkExploreModel(cfg); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}

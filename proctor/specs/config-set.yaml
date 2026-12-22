@@ -820,8 +820,62 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
-
-
+  - id: cs-42-values-a-start-refuses
+    name: "zest config set and zest config check refuse a shell inside the project, before running it, and an explore.model the provider doesn't have, as starting Zest does, and the file stays as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: shell
+        do: zest.run
+        with: { command: fixture, args: [link, "project/cs42-${run.id}/bash", /bin/bash] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-shell
+        do: zest.run
+        with: { command: config-set, args: [shell.executable, "./cs42-${run.id}/bash"], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: shell\.executable: refusing shell /[^\n]*/cs42-${run.id}/bash: it is inside the session root /[^\n]*; nothing was written\n' }
+      - id: set-explore
+        do: zest.run
+        with: { command: config-set, args: [explore.model, claude-haiku-4-5], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: explore\.model "claude-haiku-4-5" isn''t a model of the anthropic provider; its models are [^\n]*claude-haiku-5-5[^\n]*; nothing was written\n' }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "keys/cs42-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: config-shell
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"./cs42-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-shell
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "it is inside the session root" }
+      - id: config-explore
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-explore
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/cs42-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-haiku-4-5" } }
 
 tables:
   - id: cs-03-set-refuses-invalid-values

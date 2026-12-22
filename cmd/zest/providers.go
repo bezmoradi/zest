@@ -212,7 +212,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string,
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	if err := checkExploreModel(cfg, wiring); err != nil {
+	if err := checkExploreModel(cfg); err != nil {
 		return nil, err
 	}
 	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
@@ -276,12 +276,12 @@ func providerLabel(name string) string {
 	return name
 }
 
-func checkExploreModel(cfg configs.Config, wiring providerWiring) error {
+func checkExploreModel(cfg configs.Config) error {
 	if cfg.ExploreModel == "" {
 		return nil
 	}
 	var ids []string
-	for _, c := range wiring.models() {
+	for _, c := range providerWirings[cfg.Provider].models() {
 		if c.id == cfg.ExploreModel {
 			return nil
 		}

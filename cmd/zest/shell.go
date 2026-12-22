@@ -134,7 +134,11 @@ func unusableShell(err error) error {
 }
 
 func checkShell(ctx context.Context, executable string) error {
-	runner := local.New(local.Config{Executable: executable})
+	root, err := sessionRoot()
+	if err != nil {
+		return err
+	}
+	runner := local.New(local.Config{Executable: executable, SessionRoot: root})
 	if err := runner.CheckBash(ctx); err != nil {
 		return unusableShell(err)
 	}

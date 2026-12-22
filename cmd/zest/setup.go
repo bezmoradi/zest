@@ -24,18 +24,19 @@ import (
 )
 
 const (
-	modelKey      = "model.id"
-	costKey       = "agent.max_run_cost_usd"
-	themeKey      = "ui.theme"
-	shellKey      = "shell.executable"
-	notifyKey     = "ui.notify"
-	providerKey   = "provider.name"
-	webKey        = "web.enabled"
-	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
-	setupDone     = "Setup is done."
-	setupSettings = "Change these later with /settings."
-	keyFileName   = "the key file"
-	keychainName  = "the system keychain"
+	modelKey        = "model.id"
+	costKey         = "agent.max_run_cost_usd"
+	themeKey        = "ui.theme"
+	shellKey        = "shell.executable"
+	exploreModelKey = "explore.model"
+	notifyKey       = "ui.notify"
+	providerKey     = "provider.name"
+	webKey          = "web.enabled"
+	setupNoTTY      = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
+	setupDone       = "Setup is done."
+	setupSettings   = "Change these later with /settings."
+	keyFileName     = "the key file"
+	keychainName    = "the system keychain"
 )
 
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -405,7 +406,7 @@ func (s uiSettings) SetKey(key, value string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := valueWorks(context.Background(), paths, key, value); err != nil {
+	if err := valueWorks(context.Background(), s.src, paths, key, value); err != nil {
 		return "", err
 	}
 	change, err := configs.SetValue(s.src, key, value)

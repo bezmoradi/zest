@@ -175,7 +175,7 @@ func (r *Runner) find() (named, path string, err error) {
 func (r *Runner) CheckBash(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_, path, err := r.find()
+	path, err := r.resolve()
 	if err != nil {
 		return err
 	}

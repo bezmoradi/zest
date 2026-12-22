@@ -178,6 +178,9 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.clean {
 		fresh = cleanConfig(fresh)
 	}
+	if err := checkExploreModel(fresh); err != nil {
+		return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
+	}
 	theme, err := r.themes.Load(fresh.Theme)
 	if err != nil {
 		return tui.Reloaded{}, err
@@ -196,7 +199,11 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		s.reloadExtensions = true
 		extensions = append(extensions, "extensions")
 	}
-	next, out := reloadedConfig(s.cfg, fresh)
+	next, out, err := reloadedConfig(s.cfg, fresh)
+	if err != nil {
+		s.mu.Unlock()
+		return tui.Reloaded{}, err
+	}
 	out.Provider = fresh.Provider
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		if name == s.cfg.Provider && name == fresh.Provider {
@@ -317,7 +324,7 @@ func (r *reloader) reloadAllowlist(fresh configs.User) ([]string, error) {
 	return changed, nil
 }
 
-func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
+func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, error) {
 	next := fresh
 	var out tui.Reloaded
 	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
@@ -327,7 +334,10 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 			continue
 		}
 		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
-		k := reloadKeys[name]
+		k, known := reloadKeys[name]
+		if !known && !namedApart[name] {
+			return old, tui.Reloaded{}, fmt.Errorf("/reload has no rule for the setting %s; this is a bug in Zest", name)
+		}
 		ownKey := strings.HasPrefix(k.key, providerKeyPrefix)
 		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
 		if namedApart[name] || k.when == afterRestart {
@@ -348,7 +358,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 	out.Restart = append(out.Restart, fresh.Telemetry.ChangedKeys(old.Telemetry)...)
 	next.Model = old.Model
 	next.Paths = old.Paths
-	return next, out
+	return next, out, nil
 }
 
 func changedProviderKeys(name string, before, now map[string]any) ([]string, error) {
