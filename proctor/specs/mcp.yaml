@@ -1921,7 +1921,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/mcp51-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.dot]\ncommand = \"zest-mcp-fake\"\nargs = [\"--root\", \".\"]\n\n[mcp.servers.tilde]\ncommand = \"zest-mcp-fake\"\nargs = [\"~/notes\", \"$HOME/notes\", \"/srv/notes\"]\n\n[mcp.servers.line]\ncommand = \"npx -y foo\"\n\n[mcp.servers.fine]\ncommand = \"zest-mcp-fake\"\nargs = [\".\"]\ncwd = \"/srv\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/mcp51-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.dot]\ncommand = \"zest-mcp-fake\"\nargs = [\"--root\", \".\"]\n\n[mcp.servers.tilde]\ncommand = \"zest-mcp-fake\"\nargs = [\"~/notes\", \"$HOME/notes\", \"/srv/notes\"]\n\n[mcp.servers.line]\ncommand = \"npx -y foo\"\n\n[mcp.servers.scoped]\ncommand = \"npx -y @scope/server\"\n\n[mcp.servers.spaced]\ncommand = \"/opt/My Tools/server\"\n\n[mcp.servers.fine]\ncommand = \"zest-mcp-fake\"\nargs = [\".\"]\ncwd = \"/srv\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -1932,8 +1932,8 @@ scenarios:
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/mcp51-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["warning: mcp server dot: the argument \".\" is read from your home folder, where the server starts: write an absolute path, or set cwd\n", "warning: mcp server tilde: the argument \"~/notes\" reaches the server as written, since no shell reads it: write the whole path\n", "warning: mcp server tilde: the argument \"$HOME/notes\" reaches the server as written", "warning: mcp server line: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n"] }
-          excludes: { $.stdout_text: ["/srv/notes", "server fine"] }
+          contains: { $.stdout_text: ["warning: mcp server dot: the argument \".\" is read from your home folder, where the server starts: write an absolute path, or set cwd\n", "warning: mcp server tilde: the argument \"~/notes\" reaches the server as written, since no shell reads it: write the whole path\n", "warning: mcp server tilde: the argument \"$HOME/notes\" reaches the server as written", "warning: mcp server line: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n", "warning: mcp server scoped: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n"] }
+          excludes: { $.stdout_text: ["/srv/notes", "server fine", "server spaced"] }
 
   - id: mcp-52-same-call-after-a-timeout-asks
     name: under autopilot, the same MCP call sent again after it timed out isn't sent without asking, since the server may have carried it out, while a call with other arguments runs
