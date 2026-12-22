@@ -1544,7 +1544,7 @@ scenarios:
         expect: { equal: { $.exists: true } }
 
   - id: dn-25-inside-the-texts-git-runs
-    name: "permissions.deny refuses a denied command inside the text of git submodule foreach, git bisect run and git rebase -x, and a denied git push after git's own options whatever their values, and runs harmless text there"
+    name: "permissions.deny refuses a denied command inside the text of git submodule foreach, git bisect run and git rebase -x and behind arch, and a denied git push after git's own options whatever their values, and runs harmless text there"
     steps:
       - id: state
         do: zest.run
@@ -1581,6 +1581,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git rebase -x 'rm -f dn25-${run.id}/work/kept' main" } } }
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git rebase --exe='true; rm -f dn25-${run.id}/work/kept' main" } } }
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git submodule foreach 'dn25-${run.id}/work/bin/git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "arch -arm64 rm -f dn25-${run.id}/work/kept" } } }
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git --git-dir=\"$NOTHING/.git\" push" } } }
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git --work-tree=\"$NOTHING\" push" } } }
                   - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git -C \"$NOTHING\" push" } } }
@@ -1608,13 +1609,14 @@ scenarios:
             "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[7].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[8].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[9].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
           absent:
-            - "$.entries[1].body.messages[2].content[10].is_error"
             - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
       - id: kept-there
         do: files.read
         with: { root: project, path: "dn25-${run.id}/work/kept" }

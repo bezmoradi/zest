@@ -27,14 +27,17 @@ const (
 	optCode
 	optCheck
 	optTells
+	optAssign
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optAssign}
 
 type options struct {
 	short map[byte]option
 	long  map[string]option
 	exact bool
+
+	dashed bool
 }
 
 type given struct {
@@ -59,7 +62,11 @@ func table[K comparable](kinds map[option][]K) map[K]option {
 
 func (o options) read(words []string, i int) ([]given, int) {
 	word := words[i]
-	if name, ok := strings.CutPrefix(word, "--"); ok {
+	name, ok := strings.CutPrefix(word, "--")
+	if !ok && o.dashed {
+		name, ok = strings.CutPrefix(word, "-")
+	}
+	if ok {
 		name, value, attached := strings.Cut(name, "=")
 		kind := o.named(name)
 		switch {

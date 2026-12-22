@@ -75,6 +75,15 @@ var (
 			}),
 			assigns: true,
 		},
+		"arch": {
+			long: table(map[option][]string{
+				optFlag:   {"32", "64", "arm64", "arm64e", "c", "h", "i386", "x86_64", "x86_64h"},
+				optAssign: {"e"},
+				optValue:  {"arch", "d"},
+			}),
+			exact:  true,
+			dashed: true,
+		},
 		"builtin": {},
 		"command": {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
 		"exec":    {short: table(map[option][]byte{optFlag: []byte("cl"), optValue: []byte("a")})},
@@ -377,6 +386,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				call.Place = call.Enter(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
+			case optAssign:
+				call.Values = call.Values.Over()
+				call.assigns(option.value)
 			case optUnknown:
 				guesses = true
 			}
@@ -395,13 +407,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		return false
 	}
 	if w.assigns {
-		values := call.Values.Over()
+		call.Values = call.Values.Over()
 		for ; i < len(words) && strings.IndexByte(words[i], '=') > 0; i++ {
-			name, _, _ := strings.Cut(Written(words[i]), "=")
-			values.Hold(name, call.origin(words[i:i+1]))
-			call.LastStaysIn, call.KeepsTraps = call.LastStaysIn || ShellSettings(name), call.KeepsTraps || ShellSettings(name)
+			call.assigns(words[i])
 		}
-		call.Values = values
 	}
 	open := i+w.operands >= len(words) && w.verb == ""
 	u.open = u.open || open
@@ -412,6 +421,12 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		}
 	}
 	return open
+}
+
+func (c *Call) assigns(word string) {
+	name, _, _ := strings.Cut(opening(word), "=")
+	c.Values.Hold(name, c.origin([]string{word}))
+	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
 }
 
 type shellRun struct {
