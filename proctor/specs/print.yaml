@@ -683,6 +683,154 @@ scenarios:
         expect:
           equal: { $.count: 6, $.unmatched: 0 }
 
+
+  - id: prt-32-missing-home-and-symbol-width
+    name: --print with a HOME that names no folder says nothing about the instruction files that can't be there, and a ZEST_SYMBOL_WIDTH other than 1 or 2 is refused with exit code 2 before anything is sent
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered without a home ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: no-home
+        do: zest.run
+        with: { command: print-env, args: ["HOME=/no-such-home-zest", "ZEST_HOME=${state}/p32-${run.id}", "Answer ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered without a home ${run.id}.\n" }
+          excludes: { $.stderr_text: ["skipped", "no such file"] }
+      - id: log
+        do: files.read
+        with: { root: state, path: "p32-${run.id}/logs/zest.log" }
+        expect: { equal: { $.type: file } }
+      - id: width
+        do: zest.run
+        with: { command: print-env, args: ["ZEST_SYMBOL_WIDTH=3", "ZEST_HOME=${state}/p32-${run.id}", "Never sent ${run.id}"] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ZEST_SYMBOL_WIDTH must be 1 or 2, got \"3\"\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+
+  - id: prt-30-failed-write-exits-1
+    name: every subcommand and --help exits 1, not as a usage error, when its output can't be written because the reader of the pipe has gone
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: version
+        do: zest.run
+        with: { command: closed-stdout, args: ["version"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: version-flag
+        do: zest.run
+        with: { command: closed-stdout, args: ["--version"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: key
+        do: zest.run
+        with: { command: closed-stdout, args: ["key", "status"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: show
+        do: zest.run
+        with: { command: closed-stdout, args: ["config", "show"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: path
+        do: zest.run
+        with: { command: closed-stdout, args: ["config", "path"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: sessions
+        do: zest.run
+        with: { command: closed-stdout, args: ["sessions", "list"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: help
+        do: zest.run
+        with: { command: closed-stdout, args: ["--help"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: help-config
+        do: zest.run
+        with: { command: closed-stdout, args: ["config", "--help"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: prt-31-message-after-ctrl-c-on-its-own-line
+    name: Ctrl+C while --print waits for an answer ends the row the terminal echoed ^C on, so what Zest says next starts on a line of its own
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 40s, anthropic: { text: "Too late for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Wait for ${run.id}"], env: { ZEST_HOME: "${state}/p31-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: interrupt
+        do: zest.stdin
+        on: tty
+        wait: 500ms
+        with: { text: "\x03" }
+        expect: { equal: { $.bytes: 1 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: "\nzest: run ended: cancelled" }
+          excludes: { $.stdout_text: "^Czest" }
+      - id: log
+        do: files.read
+        with: { root: state, path: "p31-${run.id}/logs/zest.log" }
+        expect: { equal: { $.type: file } }
+
+
+
+
+
+
+
+
+
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

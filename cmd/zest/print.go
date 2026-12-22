@@ -30,6 +30,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
+	if _, err := symbolWidthSetting(os.Getenv); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	resuming := opts.resume != "" || opts.cont
 	cfg, err := loadConfig(opts.config)
 	if err != nil {

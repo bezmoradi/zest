@@ -49,6 +49,32 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-env:
+          program: /bin/sh
+          args: [-c, 'a=$1; b=$2; shift 2; exec env "$a" "$b" zest --print "$@"', print-env]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        closed-stdout:
+          program: /bin/sh
+          args: [-c, '{ sleep 1; zest "$@" 2>&3; echo "zest exited $?" >&3; } 3>&2 | true', closed-stdout]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-closed-stdout:
           program: /bin/sh
           args: [-c, '{ zest --print --output "$1" "$2" 2>&3; echo "zest exited $?" >&3; } 3>&2 | case $1 in jsonl) head -c 1 >/dev/null;; *) true;; esac', print-closed-stdout]
@@ -1031,6 +1057,30 @@ drivers:
           timeout: 30s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
+        update-from:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; umask 077;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "update-from: not a folder name: $1" >&2; exit 2;; esac;
+              ZEST_HOME="$RELEASE_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              d="$UPDATE_DIRS/$1";
+              ZEST_RELEASES_URL=$2; export ZEST_RELEASES_URL;
+              exec "$d/zest" update
+            - zest-update-from
+          kind: act
+          targets: [releases]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [CI, GITHUB_ACTIONS]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+            RELEASE_HOMES: "${instance.dir}/run/zest-home/release"
             UPDATE_DIRS: "${instance.dir}/run/zest-home/update"
         update:
           program: sh
@@ -2085,6 +2135,19 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-no-bash:
+          program: /bin/sh
+          args: [-c, 'z=$(command -v zest); mkdir -p no-bash-bin; PATH=$PWD/no-bash-bin exec "$z" --print "$@"', print-no-bash]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         config-set:
           program: zest
           args: [config, set]
