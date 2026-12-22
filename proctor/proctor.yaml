@@ -2866,6 +2866,34 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             BROWSER: zest-mcp-fake browse
+        grpc-port:
+          program: zest-mcp-fake
+          args: [grpc]
+          kind: act
+          targets: [mcp]
+          extra_args: 0
+          dir: "${instance.dir}/run/zest-home"
+          timeout: 100s
+          grace: 5s
+          start: true
+          fixed_env:
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-login-quiet:
+          program: zest
+          args: [mcp, login]
+          kind: act
+          targets: [mcp]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          grace: 5s
+          start: true
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            BROWSER: /usr/bin/true
         mcp-cmd-browser:
           program: zest
           args: [mcp]
@@ -3208,6 +3236,28 @@ drivers:
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-refused:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; code=$1; shift;
+              case $code in
+              401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
+              *) echo "otel-refused: unknown answer $code" >&2; exit 64;;
+              esac
+            - zest-otel-refused
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-print-off:

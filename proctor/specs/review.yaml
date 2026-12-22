@@ -395,6 +395,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "/review won't read this change: .git/config sets filter.rv05.clean to touch filter-ran-${run.id}, a program git would run on the change's files" }
+          matches: { $.stdout_text: "(?s).*Leave\\s+the\\s+filter\\s+in\\s+place,\\s+since\\s+one\\s+such\\s+as\\s+git-crypt's\\s+keeps\\s+files\\s+from\\s+being\\s+committed\\s+as\\s+plain\\s+text.*" }
           excludes: { $.stdout_text: "filter.lfs" }
       - id: nothing-sent
         do: anthropic.received
@@ -7066,7 +7067,109 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
-
+  - id: rv-65-lock-files-left-out
+    name: "/review leaves a package manager's lock files out of the diff its reviewers get and names them in the brief, so a large one doesn't push the code out of it"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv65-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv65-${run.id}", "base"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: zest.run
+        with: { command: git-repo, args: ["rename", "rv65-${run.id}", "main"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-4
+        do: zest.run
+        with: { command: git-repo, args: ["branch", "rv65-${run.id}", "feature"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv65-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"rv65 ${run.id}\") }\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-6
+        do: zest.run
+        with: { command: fixture, args: ["fill", "project/rv65-${run.id}/web/package-lock.json", "90000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv65-${run.id}/go.sum", "sum-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-8
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "rv65-${run.id}", "all-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-9
+        do: files.read
+        with: { root: project, path: "rv65-${run.id}/go.sum" }
+        expect:
+          equal: { $.exists: true }
+      - id: step-10
+        do: files.read
+        with: { root: project, path: "rv65-${run.id}/web/package-lock.json" }
+        expect:
+          equal: { $.exists: true }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect:
+          present: [$.last_seq]
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: step-13
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv65-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-14
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: step-15
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-16
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-17
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished"] }
+      - id: adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv65 ${run.id}"] }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "aaaaaaaa"] }
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

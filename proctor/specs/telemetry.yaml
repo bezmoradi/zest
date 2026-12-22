@@ -1024,3 +1024,176 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2 } }
+  - id: otel-21-collector-refuses-key
+    name: "a collector that answers 401 gets a notice with that status and the setting and the variable that carry its key"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/otel21-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/otel21-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "otel21-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answered ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: otel-refused, args: ["401", "Send for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: telemetry: sending telemetry to http[^\\n ]+/v1/(?:traces|metrics) failed as Zest exited, so some of it is lost: [^\\n]*401 Unauthorized[^\\n]*; telemetry\\.headers in the config file, or OTEL_EXPORTER_OTLP_HEADERS, carries the key it wants\\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+  - id: otel-22-collector-forbids-key
+    name: "a collector that answers 403 gets a notice with that status and the setting and the variable that carry its key"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/otel22-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/otel22-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "otel22-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answered ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: otel-refused, args: ["403", "Send for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: telemetry: sending telemetry to http[^\\n ]+/v1/(?:traces|metrics) failed as Zest exited, so some of it is lost: [^\\n]*403 Forbidden[^\\n]*; telemetry\\.headers in the config file, or OTEL_EXPORTER_OTLP_HEADERS, carries the key it wants\\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+  - id: otel-23-collector-busy
+    name: "a collector that answers 503 gets a notice that it was too busy or not ready, with the statuses that mean so"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/otel23-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/otel23-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "otel23-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answered ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: otel-refused, args: ["503", "Send for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: telemetry: sending telemetry to http[^\\n ]+/v1/(?:traces|metrics) failed as Zest exited, so some of it is lost: it was too busy or not ready \\(HTTP 429, 502, 503 or 504\\)\\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+  - id: otel-24-grpc-port
+    name: "an endpoint that doesn't answer over HTTP, such as a collector's gRPC port, gets a notice that names the gRPC and the HTTP port"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/otel24-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.start
+        as: grpc
+        with: { command: grpc-port }
+        expect:
+          equal: { $.started: true }
+      - id: step-3
+        do: zest.output
+        on: grpc
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: step-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/otel24-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\nendpoint = \"${url}\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: files.read
+        with: { root: state, path: "otel24-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answered ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-7
+        do: zest.run
+        with: { command: otel-print, args: ["Send for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          contains: { $.stderr_text: "failed as Zest exited, so some of it is lost: it doesn't answer over HTTP there; a collector's gRPC port, usually 4317, takes no OTLP over HTTP, whose port is usually 4318\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

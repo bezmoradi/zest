@@ -37,6 +37,7 @@ type ReviewChange struct {
 	Files       []ReviewFile
 	Secret      []string
 	Own         []string
+	Locks       []string
 	Diff        string
 	Hashes      map[string]string
 }
@@ -195,6 +196,9 @@ func (b ReviewBrief) Text() string {
 	}
 	if len(c.Own) > 0 {
 		fmt.Fprintf(&s, "Left out of the diff, since they are Zest's own files: %s\n", strings.Join(c.Own, ", "))
+	}
+	if len(c.Locks) > 0 {
+		fmt.Fprintf(&s, "Left out of the diff, since a package manager writes these lock files: %s. Read one with git diff or read when a finding depends on it.\n", strings.Join(c.Locks, ", "))
 	}
 	if b.Focus != "" {
 		s.WriteString("\nThe user asked the reviewers to start here, then cover the rest of the change:\n<focus>\n")

@@ -261,6 +261,15 @@ func (g git) fetchedAt(ctx context.Context, ref string) (time.Time, bool) {
 	return time.Unix(secs, 0), true
 }
 
+var lockFiles = []string{
+	"Cargo.lock", "Gemfile.lock", "Pipfile.lock", "bun.lock", "composer.lock", "deno.lock", "flake.lock", "go.sum", "mix.lock",
+	"npm-shrinkwrap.json", "package-lock.json", "packages.lock.json", "pdm.lock", "pnpm-lock.yaml", "poetry.lock", "pubspec.lock", "uv.lock", "yarn.lock",
+}
+
+func lockFile(path string) bool {
+	return slices.Contains(lockFiles, filepath.Base(path))
+}
+
 func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error {
 	var files []domain.ReviewFile
 	if !c.NoCommits {
@@ -309,6 +318,10 @@ func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error 
 		c.Hashes[f.Path] = fileHash(filepath.Join(g.dir, f.Path))
 	}
 	c.Files = files
+	if code := slices.DeleteFunc(slices.Clone(kept), lockFile); len(code) > 0 {
+		c.Locks = slices.DeleteFunc(slices.Clone(kept), func(path string) bool { return !lockFile(path) })
+		kept = code
+	}
 	var diff strings.Builder
 	if !c.NoCommits {
 		keptSet := make(map[string]bool, len(kept))

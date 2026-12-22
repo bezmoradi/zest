@@ -179,6 +179,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	}
 	if err != nil {
 		*exitCode = agentdomain.ExitError
+		if ctx.Err() != nil {
+			*exitCode = agentdomain.ExitInterrupted
+		}
 		return err
 	}
 	if result.PageErr != nil {

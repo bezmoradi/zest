@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -71,6 +71,8 @@ func run(args []string) int {
 		return serveStdio(args[1:])
 	case "http":
 		return serveHTTP(args[1:])
+	case "grpc":
+		return serveGRPC(args[1:])
 	case "browse":
 		return browse(args[1:])
 	}
@@ -691,4 +693,34 @@ func placeText(out []byte, args map[string]any) ([]byte, string) {
 		copy(out[int(offset):], s)
 	}
 	return out, ""
+}
+
+var http2Settings = []byte{0, 0, 0, 4, 0, 0, 0, 0, 0}
+
+func serveGRPC(args []string) int {
+	if len(args) != 0 {
+		return usageError()
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	fmt.Printf("listening on http://%s\n", listener.Addr())
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+			return 1
+		}
+		go answerHTTP2(conn)
+	}
+}
+
+func answerHTTP2(conn net.Conn) {
+	_, readErr := conn.Read(make([]byte, 64<<10))
+	_, writeErr := conn.Write(http2Settings)
+	if err := errors.Join(readErr, writeErr, conn.Close()); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: grpc: %v\n", err)
+	}
 }
