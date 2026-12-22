@@ -137,6 +137,7 @@ type model struct {
 	narrowWidth     int
 	stops           chan os.Signal
 	watchStop       chan struct{}
+	refusalSaid     bool
 	releaseTerminal func() error
 	restoreTerminal func() error
 	haveSize        bool
@@ -461,8 +462,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.onRunDone()
 		m.retryHint(msg.end)
 		next := m.afterRun(msg.end.Reason == agentdomain.EndFinished)
-		if next == nil && msg.end.Reason == agentdomain.EndFinished {
+		switch {
+		case next == nil && msg.end.Reason == agentdomain.EndFinished:
 			next = m.wakeIfDue()
+		case next == nil && msg.end.Reason == agentdomain.EndLimit && m.wakeDue():
+			m.wakeRefused()
 		}
 		m.notifyRunEnd(msg.end)
 		return tea.Batch(cmd, next)
@@ -640,6 +644,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.remember(prompt)
+	m.refusalSaid = false
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 

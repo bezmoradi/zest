@@ -19,6 +19,7 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 	if err != nil {
 		return refusedEnd(err)
 	}
+	rn.budget = r.lastMessageBudget()
 	notices := r.deps.Watch.Take()
 	if len(notices) == 0 {
 		r.setActiveRun("")
@@ -30,6 +31,10 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 		}
 		return rn.turns()
 	})
+}
+
+func (r *Runner) WakeRefusal() string {
+	return r.lastMessageBudget().WakeRefusal()
 }
 
 func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {

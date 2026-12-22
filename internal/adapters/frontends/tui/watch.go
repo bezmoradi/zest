@@ -17,6 +17,7 @@ func (m *model) listenWatch() tea.Cmd {
 		close(m.watchStop)
 		m.watchStop = nil
 	}
+	m.refusalSaid = false
 	watch := m.session.Watch
 	if watch == nil {
 		return nil
@@ -45,12 +46,25 @@ func (m *model) onWatchReady(msg watchReadyMsg) tea.Cmd {
 }
 
 func (m *model) wakeIfDue() tea.Cmd {
-	watch := m.session.Watch
-	if watch == nil || m.run != nil || m.opening != nil || m.undoing != "" || m.quitting || !watch.Pending() {
+	if !m.wakeDue() || m.wakeRefused() {
 		return nil
 	}
 	runner := m.session.Runner
 	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Wake(ctx)}
 	})
+}
+
+func (m *model) wakeDue() bool {
+	watch := m.session.Watch
+	return watch != nil && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
+}
+
+func (m *model) wakeRefused() bool {
+	refusal := m.session.Runner.WakeRefusal()
+	if refusal != "" && !m.refusalSaid {
+		m.refusalSaid = true
+		m.commitNotice(refusal)
+	}
+	return refusal != ""
 }

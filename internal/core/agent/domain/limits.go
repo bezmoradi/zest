@@ -12,6 +12,7 @@ type Budget struct {
 	turns        int
 	toolCalls    int
 	costMicroUSD int64
+	refusedCall  bool
 }
 
 func NewBudget(limits Limits) *Budget {
@@ -30,10 +31,22 @@ func (b *Budget) BeforeRequest() LimitKind {
 }
 
 func (b *Budget) BeforeToolCall() LimitKind {
-	if b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls {
+	if b.toolCallsUsed() {
+		b.refusedCall = true
 		return LimitToolCalls
 	}
 	return b.costHit()
+}
+
+func (b *Budget) toolCallsUsed() bool {
+	return b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls
+}
+
+func (b *Budget) beforeWake() LimitKind {
+	if b.refusedCall && b.toolCallsUsed() {
+		return LimitToolCalls
+	}
+	return b.BeforeRequest()
 }
 
 func (b *Budget) OverCost() bool {
@@ -112,6 +125,21 @@ func (b *Budget) Describe(kind LimitKind) string {
 	default:
 		return "the run stopped at a limit"
 	}
+}
+
+func (b *Budget) WakeRefusal() string {
+	used := ""
+	switch kind := b.beforeWake(); kind {
+	case LimitNone:
+		return ""
+	case LimitTurns:
+		used = fmt.Sprintf("its limit of model replies (%s = %d)", kind, b.limits.MaxTurns)
+	case LimitToolCalls:
+		used = fmt.Sprintf("its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
+	default:
+		used = fmt.Sprintf("its spending limit (%s = %s)", kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD))
+	}
+	return "a watched background command has news, but no turn starts for it: since your last message, Zest has reached " + used + ". Your next message brings the model the news and starts a new count; /shells lists the commands."
 }
 
 func FormatMicroUSD(microUSD int64) string {

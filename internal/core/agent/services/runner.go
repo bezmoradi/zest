@@ -66,7 +66,6 @@ type Config struct {
 	System                string
 	MaxOutputTokens       int
 	Limits                domain.Limits
-	ShareBudget           bool
 	ChecksMustFinish      bool
 	SessionID             string
 	SessionRoot           string
@@ -139,7 +138,7 @@ type Runner struct {
 	lastResendable   bool
 	maxOutputTokens  int
 	limits           domain.Limits
-	sharedBudget     *domain.Budget
+	messageBudget    *domain.Budget
 	recordedModel    string
 	contextUsed      int64
 	compacted        bool
@@ -219,7 +218,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
-		sharedBudget:     sharedBudget(cfg),
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
 		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
@@ -231,13 +229,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 	}
 	r.worked.Store(cfg.Worked)
 	return r
-}
-
-func sharedBudget(cfg Config) *domain.Budget {
-	if !cfg.ShareBudget {
-		return nil
-	}
-	return domain.NewBudget(cfg.Limits)
 }
 
 type run struct {
@@ -297,6 +288,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 	if err != nil {
 		return refusedEnd(err)
 	}
+	r.countFor(rn.budget)
 	return r.runClaimed(rn, body)
 }
 

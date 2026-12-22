@@ -261,7 +261,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		HiddenKeys:            hiddenKeys(ctx, cfg),
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
-	settings.ShareBudget = true
 	settings.ChecksMustFinish = true
 	var started agentservices.Session
 	if resuming {
