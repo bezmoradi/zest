@@ -1447,7 +1447,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 3 }
-          contains: { "$.entries[1].body.messages[2].content[0].text": ["Second [Zest's API key, hidden] k44"], "$.entries[2].body": ["keep [Zest's API key, hidden] k44"] }
+          contains: { "$.entries[1].body.messages[2].content[0].text": ["Second [Zest's API key, hidden] k44"], "$.entries[2].body.compaction.instructions": ["keep [Zest's API key, hidden] k44"] }
           excludes: { "$.entries[1].body": ["proctor-dummy-key-not-a-secret"], "$.entries[2].body": ["proctor-dummy-key-not-a-secret"] }
       - id: asked-adversarial
         do: anthropic.received
