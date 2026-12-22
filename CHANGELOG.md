@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A command that never started, such as one in a folder that is gone, isn't counted in `ran without asking`.
 - Up brings back a prompt's images with it, also after you open the session again, and says when an image isn't attached; before, only the image's label came back.
 - A prompt typed while `/compact` or `/review` runs shows as queued, a stopped `/compact` no longer suggests `continue`, and `/compact` right after `/compact` says there is nothing to compact instead of paying for a summary of the summary.
 - When a session's file can't be written, as on a full disk, the error gives its reason once and the command that opens the session again, `zest --resume <id>`, and `/undo` says that the last task may have changed files; before, the reason came two or three times with no way on, and `/undo` said that no task had changed files. When the file is deleted while the session is open, one warning says that the session can't be opened again.

@@ -169,9 +169,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		hardened, err := execution.HardenGit(env)
 		if err != nil {
 			return domain.Outcome{
-				Status:  domain.StatusFailed,
-				Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-				IsError: true,
+				Status:       domain.StatusFailed,
+				Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+				NeverStarted: true,
+				IsError:      true,
 			}, nil
 		}
 		env = hardened
@@ -217,9 +218,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 	}
 	if err != nil {
 		return domain.Outcome{
-			Status:  domain.StatusFailed,
-			Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-			IsError: true,
+			Status:       domain.StatusFailed,
+			Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
 	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)

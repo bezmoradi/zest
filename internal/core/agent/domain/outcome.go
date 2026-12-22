@@ -38,6 +38,7 @@ type Outcome struct {
 	Truncated    bool
 	Content      string
 	IsError      bool
+	NeverStarted bool
 	Images       []conversation.Image
 	Summary      string
 	SavedNote    string
