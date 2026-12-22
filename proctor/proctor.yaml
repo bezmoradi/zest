@@ -1438,6 +1438,7 @@ drivers:
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
               before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
+              today) date +%F; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
               echo "fixture: $op $p"
