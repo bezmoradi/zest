@@ -390,6 +390,9 @@ func gitFolder(root, path string, spared func() bool) bool {
 }
 
 func (s Spot) gitHold(args []string, call Call) string {
+	if !s.Effort.Spend(1 + len(args)) {
+		return HoldExhausted
+	}
 	written := args
 	addsWords := call.Args.Kind != InputNone && len(call.Replaced) == 0
 	if addsWords {

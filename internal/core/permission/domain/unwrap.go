@@ -200,13 +200,23 @@ func (c Call) replaces(text string) Call {
 	return c
 }
 
-func (c Call) withInputWords() Call {
+func (c Call) withInputWords(effort *Effort) (Call, bool) {
 	text := inputQuotes.Replace(c.Args.Text)
 	words := slices.Clone(c.Words)
 	if len(c.Replaced) == 0 {
 		words = append(words, strings.Fields(text)...)
 	}
+	lines := 1 + strings.Count(text, "\n")
 	for _, replaced := range c.Replaced {
+		size := 0
+		for _, word := range words {
+			if at := strings.Count(word, replaced); at > 0 {
+				size += lines*(shownPerStep+len(word)) + at*len(text)
+			}
+		}
+		if !effort.Spend(1 + (len(words)+size)/shownPerStep) {
+			return Call{}, false
+		}
 		var out []string
 		for _, word := range words {
 			if !strings.Contains(word, replaced) {
@@ -220,7 +230,7 @@ func (c Call) withInputWords() Call {
 		words = out
 	}
 	c.Words, c.Replaced, c.Args = words, nil, Origin{}
-	return c
+	return c, true
 }
 
 func (c Call) marked(effort *Effort) Call {
@@ -388,7 +398,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	u.open = u.open || open
 	u.command(call.from(i+w.operands), start+i+w.operands)
 	if name == xargsProgram && !open && call.Args.Text != "" && u.effort.Spend(1+len(call.Args.Text)/shownPerStep) {
-		u.command(call.from(i).withInputWords(), start+i)
+		if added, ok := call.from(i).withInputWords(u.effort); ok {
+			u.command(added, start+i)
+		}
 	}
 	return open
 }
@@ -495,6 +507,7 @@ func (c Call) origin(words []string) Origin {
 
 func (u *unwrapper) find(call Call, start int) {
 	words := call.Words
+	var inFolder *Place
 	for i := 1; i < len(words) && u.effort.Spend(1); i++ {
 		if !slices.Contains(findRunsCommand, words[i]) {
 			continue
@@ -502,7 +515,14 @@ func (u *unwrapper) find(call Call, start int) {
 		inner := call
 		inner.Found = true
 		if slices.Contains(findRunsInFolder, words[i]) {
-			inner.Place = call.Enter(startFolders(words[1:])...)
+			if inFolder == nil && u.effort.Spend(len(words)) {
+				starts := call.Enter(startFolders(words[1:])...)
+				inFolder = &starts
+			}
+			if inFolder == nil {
+				return
+			}
+			inner.Place = *inFolder
 		}
 		from := i + 1
 		i = execEnd(words, from)

@@ -35,8 +35,11 @@ func matchCalls(entries []Entry, calls [][]string) (Entry, bool) {
 		folded[i] = Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
 	}
 	for _, words := range calls {
-		named := withFoldedProgram(words)
-		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.Matches(named) }); at >= 0 {
+		if len(words) == 0 {
+			continue
+		}
+		program, args := foldedProgram(words)
+		if at := slices.IndexFunc(folded, func(e Entry) bool { return e.names(program, args) }); at >= 0 {
 			return entries[at], true
 		}
 	}
@@ -47,6 +50,11 @@ func withFoldedProgram(words []string) []string {
 	if len(words) == 0 {
 		return words
 	}
+	program, args := foldedProgram(words)
+	return append([]string{program}, args...)
+}
+
+func foldedProgram(words []string) (string, []string) {
 	program := ProgramKey(words[0])
 	rest := words[1:]
 	switch program {
@@ -56,7 +64,7 @@ func withFoldedProgram(words []string) []string {
 	case zestProgram:
 		rest = zestSubcommand(rest)
 	}
-	return append([]string{program}, rest...)
+	return program, rest
 }
 
 func ProgramKey(word string) string {
