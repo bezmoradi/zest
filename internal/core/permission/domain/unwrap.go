@@ -47,6 +47,8 @@ var (
 	lineOptions     = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}
 	findRunsCommand = []string{"-exec", "-execdir", "-ok", "-okdir"}
 
+	foreachOptions = []string{"--quiet", "-q", "--recursive"}
+
 	findRunsInFolder = []string{"-execdir", "-okdir"}
 
 	commandWrappers = map[string]wrapper{
@@ -260,6 +262,8 @@ func (u *unwrapper) command(call Call, start int) {
 	case name == "find":
 		u.open = true
 		u.find(inner, start)
+	case name == "git":
+		u.out.Commands[at].Open = u.git(inner, start)
 	case slices.Contains(shells, name):
 		u.open = true
 		u.shell(name, inner)
@@ -492,6 +496,83 @@ func (u *unwrapper) find(call Call, start int) {
 		inner.Words = words[from:i]
 		u.command(inner, start+from)
 	}
+}
+
+func (u *unwrapper) git(call Call, start int) bool {
+	options, at := gitOwnOptions(call.Words[1:])
+	for _, option := range options {
+		if option.name == gitFolderFlag {
+			call.Place = call.Enter(option.value)
+		}
+	}
+	at++
+	sub, rest := wordAt(call.Words, at), call.from(at+1).Words
+	switch sub {
+	case "bisect":
+		return u.bisect(call, rest, start+at+1)
+	case "rebase":
+		return u.rebase(call, readGit(sub, rest))
+	case "submodule":
+		return u.submodule(call, rest)
+	}
+	return false
+}
+
+func (u *unwrapper) bisect(call Call, rest []string, start int) bool {
+	if len(rest) > 0 && rest[0] != "run" {
+		return false
+	}
+	u.open = true
+	if len(rest) < 2 {
+		return len(rest) == 1
+	}
+	call.Words, call.Place = rest[1:], call.Enter()
+	u.command(call, start+1)
+	return false
+}
+
+func (u *unwrapper) rebase(call Call, given gitWords) bool {
+	u.open = true
+	call.Place = call.Enter()
+	for _, option := range given.given("-x", "--exec") {
+		if option.missing {
+			return true
+		}
+		u.script(call.script(option.value))
+	}
+	return false
+}
+
+func (u *unwrapper) submodule(call Call, rest []string) bool {
+	rest = afterOptions(rest, foreachOptions)
+	if len(rest) > 0 && rest[0] != "foreach" {
+		return false
+	}
+	u.open = true
+	if len(rest) == 0 {
+		return false
+	}
+	if rest = afterOptions(rest[1:], foreachOptions); len(rest) == 0 {
+		return true
+	}
+	call.Place = call.Enter()
+	call.Context = call.Holding(PositionalValues, call.origin(rest[1:]))
+	script := call.script(rest[0])
+	for _, word := range rest[1:] {
+		script.Text += " " + shellWord(word)
+	}
+	if call.Args.Kind != InputNone && len(call.Replaced) == 0 {
+		script.Text += ` "$@"`
+	}
+	u.script(script)
+	return false
+}
+
+func afterOptions(words, options []string) []string {
+	for len(words) > 0 && slices.Contains(options, words[0]) {
+		words = words[1:]
+	}
+	return words
 }
 
 func startFolders(args []string) []string {

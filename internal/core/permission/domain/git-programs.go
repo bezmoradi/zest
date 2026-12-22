@@ -8,14 +8,12 @@ import (
 type gitRunner struct {
 	always  bool
 	options []string
-	verb    string
 }
 
 const gitOutputOption = "--output-directory"
 
 var (
 	gitRunners = map[string]gitRunner{
-		"bisect":        {verb: "run"},
 		"clone":         {options: []string{"-u", "--upload-pack"}},
 		"difftool":      {options: []string{"-x", "--extcmd"}},
 		"fetch":         {options: []string{"--upload-pack"}},
@@ -23,8 +21,6 @@ var (
 		"grep":          {options: []string{"-O", "--open-files-in-pager"}},
 		"ls-remote":     {options: []string{"--upload-pack"}},
 		"pull":          {options: []string{"--upload-pack"}},
-		"rebase":        {options: []string{"-x", "--exec"}},
-		"submodule":     {verb: "foreach"},
 	}
 	gitOutputLetters = []string{"archive", "format-patch"}
 
@@ -38,7 +34,7 @@ var (
 )
 
 func (r gitRunner) runs(given gitWords) bool {
-	return r.always || given.has(r.options...) || r.verb != "" && slices.Contains(given.operands, r.verb)
+	return r.always || given.has(r.options...)
 }
 
 func gitOutputs(sub string, given gitWords) []string {

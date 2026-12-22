@@ -1542,3 +1542,80 @@ scenarios:
         do: files.read
         with: { root: project, path: "dn24-${run.id}/work/added" }
         expect: { equal: { $.exists: true } }
+
+  - id: dn-25-inside-the-texts-git-runs
+    name: "permissions.deny refuses a denied command inside the text of git submodule foreach, git bisect run and git rebase -x, while harmless text there runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/dn25-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"rm\"] }, { prefix = [\"sed\"] }, { prefix = [\"view\"] }, { prefix = [\"git\", \"push\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/dn25-${run.id}/work/kept", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/dn25-${run.id}/work/bin/git", "#!/bin/sh\nexit 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/dn25-${run.id}/work/bin/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git submodule foreach 'rm -f dn25-${run.id}/work/kept'" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git submodule foreach rm -f dn25-${run.id}/work/kept" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git bisect run rm -f dn25-${run.id}/work/kept" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git rebase -x 'rm -f dn25-${run.id}/work/kept' main" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git rebase --exe='true; rm -f dn25-${run.id}/work/kept' main" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git submodule foreach 'dn25-${run.id}/work/bin/git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git submodule foreach 'echo rm' && touch dn25-${run.id}/work/viewed" } } }
+                  - { tool_use: { name: bash, input: { command: "dn25-${run.id}/work/bin/git rebase -x 'go test ./...' main && touch dn25-${run.id}/work/added" } } }
+            - { anthropic: { text: "Names checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["--autopilot", "Run them for ${run.id}"], env: { ZEST_HOME: "${state}/dn25-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Names checked for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+          absent:
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+      - id: kept-there
+        do: files.read
+        with: { root: project, path: "dn25-${run.id}/work/kept" }
+        expect: { equal: { $.exists: true } }
+      - id: viewed-there
+        do: files.read
+        with: { root: project, path: "dn25-${run.id}/work/viewed" }
+        expect: { equal: { $.exists: true } }
+      - id: added-there
+        do: files.read
+        with: { root: project, path: "dn25-${run.id}/work/added" }
+        expect: { equal: { $.exists: true } }
