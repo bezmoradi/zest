@@ -189,7 +189,9 @@ jobs:
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
           APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
+          TMPDIR: ${{ runner.temp }}/proctor
         run: |
+          mkdir -m 700 "$TMPDIR"
           set --
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
