@@ -218,8 +218,7 @@ func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCal
 		return h
 	}
 	if len(failed) > 0 {
-		*out = out.WithSavedNote()
-		out.Content += "\n\n" + domain.HookAfterFailed(failed)
+		*out = out.WithSavedNote().Append("\n\n" + domain.HookAfterFailed(failed))
 	}
 	return nil
 }

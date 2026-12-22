@@ -37,7 +37,7 @@ type Watcher struct {
 
 	mu      sync.Mutex
 	watched map[string]chan struct{}
-	pending []string
+	pending []domain.ShellNews
 }
 
 var _ ports.ShellWatch = (*Watcher)(nil)
@@ -50,7 +50,7 @@ func (w *Watcher) Ready() <-chan struct{} {
 	return w.ready
 }
 
-func (w *Watcher) Take() []string {
+func (w *Watcher) Take() []domain.ShellNews {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	taken := w.pending
@@ -132,7 +132,10 @@ func (w *Watcher) ended(id string) {
 	if !found {
 		return
 	}
-	w.add(id, w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)))
+	w.add(id, domain.ShellNews{
+		ForModel: w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)),
+		ForUser:  w.sanitize(fmt.Sprintf("%s ended: %s · %s", id, shell.End, shell.Command)),
+	})
 }
 
 func (w *Watcher) drop(id string, stop chan struct{}) {
@@ -143,14 +146,15 @@ func (w *Watcher) drop(id string, stop chan struct{}) {
 	}
 }
 
-func (w *Watcher) quietNotice(shell execution.BackgroundShell, quiet time.Duration) string {
-	return w.sanitize(fmt.Sprintf("Background shell %s that you watch still runs and has printed nothing for %s. Its command: %s. Check it with shell_output, stop it with shell_stop, or stop watching it with shell_watch and watch false, which leaves it running.", shell.ID, domain.FormatElapsed(quiet), shell.Command))
+func (w *Watcher) quietNotice(shell execution.BackgroundShell, quiet time.Duration) domain.ShellNews {
+	forModel := w.sanitize(fmt.Sprintf("Background shell %s that you watch still runs and has printed nothing for %s. Its command: %s. Check it with shell_output, stop it with shell_stop, or stop watching it with shell_watch and watch false, which leaves it running.", shell.ID, domain.FormatElapsed(quiet), shell.Command))
+	return domain.ShellNews{ForModel: forModel, ForUser: w.sanitize(fmt.Sprintf("%s still runs and has printed nothing for %s · %s", shell.ID, domain.FormatElapsed(quiet), shell.Command))}
 }
 
-func (w *Watcher) add(id, text string) {
+func (w *Watcher) add(id string, news domain.ShellNews) {
 	w.mu.Lock()
 	if _, ok := w.watched[id]; ok {
-		w.pending = append(w.pending, text)
+		w.pending = append(w.pending, news)
 	}
 	w.mu.Unlock()
 	select {

@@ -181,7 +181,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s didn't answer within %s, and it may still carry out the call", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true, TimedOutAfter: t.server.CallTimeout, TimeoutSetting: "mcp.servers." + t.server.Name + ".call_timeout_seconds"}, nil
 	case err != nil:
 		return t.failed(err), nil
 	}
@@ -197,6 +197,9 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		hooks.SaveOutput([]byte(full))
 	}
 	out := domain.Outcome{Status: domain.StatusCompleted, Content: text, Truncated: truncated, IsError: res.IsError}
+	if truncated {
+		out.OutputLines = strings.Count(strings.TrimSuffix(full, "\n"), "\n") + 1
+	}
 	if hooks.Capture > 0 {
 		out.Raw = &domain.RawResult{
 			Source:         domain.SourceMCP,

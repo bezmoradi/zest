@@ -2,6 +2,7 @@ package domain
 
 import (
 	"strings"
+	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -30,29 +31,41 @@ const (
 )
 
 type Outcome struct {
-	Status       OutcomeStatus
-	NotRun       NotRunReason
-	ExitCode     int
-	HasExitCode  bool
-	Signal       string
-	Truncated    bool
-	Content      string
-	IsError      bool
-	Images       []conversation.Image
-	Summary      string
-	SavedNote    string
-	Instructions InstructionsSent
-	Hidden       int
-	Raw          *RawResult
-	Extension    *ExtensionRun
-	Report       *HandoffReport
+	Status         OutcomeStatus
+	NotRun         NotRunReason
+	TimedOutAfter  time.Duration
+	TimeoutSetting string
+	ExitCode       int
+	HasExitCode    bool
+	Signal         string
+	Truncated      bool
+	OutputLines    int
+	Content        string
+	IsError        bool
+	Images         []conversation.Image
+	Summary        string
+	SavedNote      string
+	SavedPath      string
+	Appended       string
+	Instructions   InstructionsSent
+	Hidden         int
+	Raw            *RawResult
+	Extension      *ExtensionRun
+	Report         *HandoffReport
+}
+
+func (o Outcome) TimedOut() string {
+	if o.TimedOutAfter == 0 {
+		return "timed out"
+	}
+	return "timed out after " + FormatDuration(o.TimedOutAfter) + ", the limit in " + o.TimeoutSetting
 }
 
 func (o Outcome) Reason() string {
 	if o.Summary != "" && strings.Contains(o.Content, o.Summary) {
 		return o.Summary
 	}
-	return o.Content
+	return o.OwnContent()
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {
@@ -62,16 +75,27 @@ func (o Outcome) WithoutKeys(keys []string) Outcome {
 		}
 		o.Content = strings.ReplaceAll(o.Content, key, HiddenKey)
 		o.Summary = strings.ReplaceAll(o.Summary, key, HiddenKey)
+		o.Appended = strings.ReplaceAll(o.Appended, key, HiddenKey)
 	}
 	return o
 }
 
 func (o Outcome) WithSavedNote() Outcome {
 	if o.SavedNote != "" {
-		o.Content += "\n" + o.SavedNote
+		o = o.Append("\n" + o.SavedNote)
 		o.SavedNote = ""
 	}
 	return o
+}
+
+func (o Outcome) Append(note string) Outcome {
+	o.Content += note
+	o.Appended += note
+	return o
+}
+
+func (o Outcome) OwnContent() string {
+	return strings.TrimSuffix(o.Content, o.Appended)
 }
 
 func IsStreamHeader(line, label string) bool {

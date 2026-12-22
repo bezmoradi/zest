@@ -499,7 +499,7 @@ func (rn *run) noteSaved(callID string, saved *savedOutput, out *domain.Outcome)
 		return nil
 	}
 	if path != "" && out.Truncated {
-		out.SavedNote = domain.SavedOutputNote(path, cut)
+		out.SavedNote, out.SavedPath = domain.SavedOutputNote(path, cut), path
 	}
 	return nil
 }
