@@ -364,7 +364,7 @@ scenarios:
           excludes: { "$.entries[1].body.messages[2].content[0].content": [startup-file-ran, function-ran] }
 
   - id: prc-05-reads-and-pagers-end
-    name: a command that reads from standard input gets its end at once instead of waiting for keys, and a pager prints everything and ends
+    name: in the terminal UI, whose own input is the keyboard, a command that reads from standard input gets its end at once instead of waiting for keys, and a pager prints everything and ends
     steps:
       - id: answer
         do: anthropic.respond
@@ -376,12 +376,22 @@ scenarios:
             - { anthropic: { text: "Nothing waited for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: run
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
         do: zest.run
-        with: { command: print-auto, args: ["Ask for keys for ${run.id}"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30", "--autopilot", "Ask for keys for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Nothing waited for ${run.id}.\n" }
-          at_most: { $.duration_ms: 30000 }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Nothing waited for ${run.id}." }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
