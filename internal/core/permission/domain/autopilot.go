@@ -250,6 +250,9 @@ func (s Spot) commandHold(name string, call Call) string {
 			return HoldOn(HoldUnreadCommand, shown(words))
 		}
 		if (call.Stdin.Kind != InputNone || fed) && run.readsInput() {
+			if namesUnclearly(run.script) {
+				return HoldOn(HoldUnreadCommand, shown(words))
+			}
 			return HoldOn(HoldStdinScript, shown(words))
 		}
 	}
@@ -707,10 +710,10 @@ func PipeHold(steps []Step) string {
 			if command.runByUV() {
 				name = "uv"
 			}
-			if run := readShell(name, command.Words[1:]); slices.Contains(shells, name) && (run.command && command.Args.Kind == InputDownload || run.readsInput() && !Unread(run.script)) {
+			if run := readShell(name, command.Words[1:]); slices.Contains(shells, name) && (run.command && command.Args.Kind == InputDownload || run.readsInput() && !namesUnclearly(run.script)) {
 				return HoldOn(HoldDownloadShell, from.By+" | "+name)
 			}
-			if p, ok := command.program(); ok && p.fromInput && !Unread(p.script) {
+			if p, ok := command.program(); ok && p.fromInput && !namesUnclearly(p.script) {
 				return HoldOn(HoldDownloadProgram, from.By+" | "+name)
 			}
 		}

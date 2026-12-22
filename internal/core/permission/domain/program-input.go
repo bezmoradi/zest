@@ -76,7 +76,7 @@ func programHold(name string, call Call) string {
 	switch {
 	case slices.ContainsFunc(p.code, downloaded), slices.ContainsFunc(p.code, isWebAddress), isWebAddress(p.script):
 		return HoldOn(HoldDownloadProgram, shown(words))
-	case openFile(p.script), Unread(p.script) && (p.fromInput && call.Stdin.Kind >= InputHidden || strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
+	case openFile(p.script), p.fromInput && namesUnclearly(p.script) && call.Stdin.Kind >= InputHidden, Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
 		return HoldOn(HoldUnreadCommand, shown(words))
 	case call.Stdin.Kind >= InputHidden && p.fromInput:
 		return HoldOn(HoldStdinProgram, shown(words))

@@ -146,3 +146,7 @@ func NamesFile(word string) bool {
 	base := path.Base(path.Clean(FoldName(name)))
 	return base != standardInput && strings.Trim(base, "0123456789") != ""
 }
+
+func namesUnclearly(script string) bool {
+	return Unread(script) || strings.ContainsAny(script, globChars)
+}
