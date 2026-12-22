@@ -684,3 +684,107 @@ scenarios:
         with: { root: "hostile", path: "sh31-${run.id}", depth: 1 }
         expect:
           equal: { $.exists: true, $.type: "folder" }
+
+  - id: sh-40-undo-that-cant-be-saved
+    name: "an /undo whose record can't be written puts the files back, and says that it wasn't saved, that the model won't know of it and the command that opens the session again"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/sh40-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "sh40-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "pad=$(printf %060d 0); for i in $(seq 1 300); do : > \"made-$i-$pad\"; done" } } } }, { anthropic: { text: "Made sh40 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-file-limit", "s-${run.id}", "120", "60", "sh40-${run.id}", "60", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make many files sh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made sh40 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: undo
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: offered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/undo yes", "cursor-row=› Ask Zest to do something\n"] }
+      - id: yes
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: yes-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: said
+        do: zest.run
+        with: { command: "tmux-history", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*files\s+went\s+back,\s+but\s+the\s+undo\s+wasn.t\s+saved,\s+so\s+the\s+model\s+won.t\s+know\s+of\s+it:\s.*\szest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s.*' }
+      - id: back
+        do: files.tree
+        with: { root: "project", path: "sh40-${run.id}" }
+        expect:
+          equal: { $.exists: true }
+          length: { $.entries: 1 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }
