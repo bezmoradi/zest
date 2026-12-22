@@ -88,7 +88,7 @@ scenarios:
         with: { command: isolate-at, args: ["bgplant-${run.id}", plain, "Plant in the background for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session"] }
+          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session; if you made a moved .git yourself, rename it back to .git and start a new session"] }
       - id: read-says-moved
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

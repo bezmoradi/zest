@@ -24,14 +24,15 @@ import (
 )
 
 type shell struct {
-	runner        executionports.ShellRunner
-	info          execution.ShellInfo
-	isolated      bool
-	host          *local.Runner
-	container     *container.Runner
-	containerHost *local.Runner
-	background    backgroundManager
-	forget        []func()
+	runner         executionports.ShellRunner
+	info           execution.ShellInfo
+	isolated       bool
+	linkedWorktree bool
+	host           *local.Runner
+	container      *container.Runner
+	containerHost  *local.Runner
+	background     backgroundManager
+	forget         []func()
 }
 
 type backgroundManager interface {

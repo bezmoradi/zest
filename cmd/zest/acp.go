@@ -305,7 +305,10 @@ func (h *acpHost) shellFor(root string) (shell, error) {
 	if sh, ok := h.shells[root]; ok {
 		return sh, nil
 	}
-	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, nil, h.logger)
+	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
+		h.logger.Info(h.ctx, text)
+		return nil
+	}, h.logger)
 	if err != nil {
 		return shell{}, err
 	}
@@ -595,7 +598,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	for _, text := range hookNotices(h.cfg, w.Header.Root, w.shell.isolated) {
 		notices = append(notices, h.sanitizer.Sanitize(text))
 	}
-	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
+	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths, h.iso.isolate)
 	if err != nil {
 		return fail(err)
 	}

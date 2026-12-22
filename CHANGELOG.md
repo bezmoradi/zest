@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Under `--isolate`, `/status` says that commands run without asking in a container, the `Continue:` line at the end holds `--isolate` and works as printed, the first start's notice no longer recommends the mode you are in, and a start that has to download the image says so before it waits. The model is told that every `.git` is read-only; a linked git worktree, where git can't work in the container, is named at the start; and when Zest moved a `.git` aside, the message says how to put back one you made yourself ([isolation.md](docs/reference/isolation.md)).
 - `/extensions` shows a long list of doors from the top, says how many lines there are and offers the yes answer only once you scrolled to the end; before, in a short window the first doors were hidden without a sign. A list of entries that doesn't fit says how many are hidden, Space checks a box as Enter does, and an extension that couldn't start in this session says so instead of a plain `on`.
 - `zest extension add` and `pin` wrap the doors between words, mark a new door before its words, and say that `state` is kept across sessions and projects. A refused `pin` names every `--grant` to leave out and the `--yes` to add in one message.
 - An extension's module that its group can write, or in a folder its group can write, is refused, since on a Mac every local user is in one group; `chmod g-w` fixes it.

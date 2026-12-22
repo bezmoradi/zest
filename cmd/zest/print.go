@@ -171,9 +171,15 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, stderr, logger)
+	shell, err := selectShell(ctx, opts.isolateOptions, cfg, root, kills, func(text string) error { return printNotice(stderr, text) }, logger)
 	if err != nil {
 		return isolateExit(err), err
+	}
+	for _, text := range shell.isolateNotices() {
+		if err := printNotice(stderr, text); err != nil {
+			shell.release()
+			return agentdomain.ExitError, err
+		}
 	}
 	if err := shell.checkLeftovers(ctx, opened.Loaded.Entries); err != nil {
 		shell.release()
@@ -194,7 +200,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if err := showFirstRunNotice(cfg.Paths, stderr); err != nil {
+	if err := showFirstRunNotice(cfg.Paths, opts.isolate, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
 	sink := newSink(opts.output, stdout, stderr, sanitizer)

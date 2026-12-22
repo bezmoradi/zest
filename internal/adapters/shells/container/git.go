@@ -152,6 +152,14 @@ func (p *protector) place(path, what string) (string, bool, error) {
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
+	dir, ok, err := gitdirIn(file)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return p.place(dir, "the .git file "+file)
+}
+
+func gitdirIn(file string) (string, bool, error) {
 	line, ok, err := firstLine(file)
 	if err != nil || !ok {
 		return "", false, err
@@ -164,7 +172,7 @@ func (p *protector) gitdirOf(file string) (string, bool, error) {
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(filepath.Dir(file), dir)
 	}
-	return p.place(dir, "the .git file "+file)
+	return dir, true, nil
 }
 
 func (p *protector) repository(gitdir, worktree string) error {
@@ -482,7 +490,7 @@ func (r *Runner) recheck(callID string) error {
 	if len(changes) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: %s; look at it with ls and cat, never with git, whose settings can run programs; no more commands run in this session", domain.ErrIsolationBroken, strings.Join(changes, "; "))
+	return fmt.Errorf("%w: %s; look at it with ls and cat, never with git, whose settings can run programs; no more commands run in this session; if you made a moved .git yourself, rename it back to .git and start a new session", domain.ErrIsolationBroken, strings.Join(changes, "; "))
 }
 
 func quarantine(path, callID string) (string, error) {

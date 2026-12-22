@@ -10,27 +10,37 @@ import (
 	"github.com/bezmoradi/zest/configs"
 )
 
-const firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
+const (
+	accountNotice  = `Zest edits files with the permissions of your operating-system account. Review each edit before you approve it: under --isolate only commands run in a container, and --autopilot skips that review.`
+	firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
+)
+
+func firstNotice(isolated bool) string {
+	if isolated {
+		return accountNotice
+	}
+	return firstRunNotice
+}
 
 const firstRunStamp = "first-run-notice-shown"
 
-func showFirstRunNotice(paths configs.Paths, stderr io.Writer) error {
+func showFirstRunNotice(paths configs.Paths, isolated bool, stderr io.Writer) error {
 	first, err := firstTime(paths, firstRunStamp)
 	if err != nil || !first {
 		return err
 	}
-	if _, err := fmt.Fprintf(stderr, "zest: %s\n\n", firstRunNotice); err != nil {
+	if _, err := fmt.Fprintf(stderr, "zest: %s\n\n", firstNotice(isolated)); err != nil {
 		return fmt.Errorf("writing the first-run notice to stderr: %w", err)
 	}
 	return markShown(paths, firstRunStamp)
 }
 
-func takeFirstRunNotice(paths configs.Paths) (string, bool, error) {
+func takeFirstRunNotice(paths configs.Paths, isolated bool) (string, bool, error) {
 	first, err := firstTime(paths, firstRunStamp)
 	if err != nil || !first {
 		return "", false, err
 	}
-	return firstRunNotice, true, markShown(paths, firstRunStamp)
+	return firstNotice(isolated), true, markShown(paths, firstRunStamp)
 }
 
 func firstTime(paths configs.Paths, stampName string) (bool, error) {

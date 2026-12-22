@@ -1,0 +1,137 @@
+scenarios:
+  - id: iui-01-status-and-continue-line
+    name: "the interactive UI under --isolate shows a first notice that fits isolation, /status says commands run without asking in a container, and the Continue line it prints at the end resumes the session as printed"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo in-${run.id}"}}}}
+            - {"anthropic": {"text": "Isolated ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-2
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui01-${run.id}", "debian:bookworm-slim", "--isolate", "Run it for ${run.id}"], cols: 100, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-3
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Isolated ${run.id}.", "--isolate is on: "] }
+          excludes: { $.text: ["use zest --isolate", "reach anything your account can"] }
+      - id: step-4
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "/status", keys: [Enter] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-5
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          matches: { $.text: "(?s).*\\n +Commands +run without asking, in a container \\(--isolate\\)\\n +Edits +ask before applying\\n.*" }
+      - id: step-6
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-7
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.text: ["Continue: zest --isolate --resume "] }
+        save: { sid: { from: $.text, capture: 'Continue: zest --isolate --resume ([0-9a-f-]+)' } }
+      - id: step-8
+        do: zest.start
+        as: again
+        with: { command: ui-isolate, args: ["iui01-${run.id}", "debian:bookworm-slim", "--isolate", "--resume", "${sid}"], cols: 100, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-9
+        do: zest.screen
+        on: again
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          contains: { $.text: ["Isolated ${run.id}."] }
+      - id: step-10
+        do: zest.stdin
+        on: again
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect:
+          equal: { $.closed: false }
+      - id: step-11
+        do: zest.screen
+        on: again
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+  - id: iui-02-missing-image-said
+    name: "a start with --isolate whose image isn't on this machine says at once that the container runtime downloads it, before it waits, and ends with the reason when it can't"
+    steps:
+      - id: step-1
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui02-${run.id}", "localhost:1/zest-none-${run.id}:1", "--isolate", "Never sent ${run.id}"], cols: 200, rows: 40 }
+        expect:
+          equal: { $.started: true }
+      - id: step-2
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 1 }
+          contains: { $.text: ["zest: the image localhost:1/zest-none-${run.id}:1 ", "isn't on this machine, so ", "downloads it now", "can't start isolated: "] }
+  - id: iui-03-read-only-git-told
+    name: "under --isolate the model is told that every .git is read-only so the user commits, and a project that is a linked git worktree of a repository outside it starts with a notice that git doesn't work in its commands"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/iui03-${run.id}/.git", "gitdir: /srv/main-${run.id}/.git/worktrees/w\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: files.read
+        with: { root: hostile, path: "iui03-${run.id}/.git" }
+        expect:
+          contains: { $.text: "main-${run.id}" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Seen ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-4
+        do: zest.run
+        with: { command: isolate-at, args: ["iui03-${run.id}", "plain", "Look for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: this folder is a linked git worktree of a repository outside it, which commands under --isolate can't see, so every git command they run fails.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.system[0].text": "every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user" }

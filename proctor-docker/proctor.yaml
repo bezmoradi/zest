@@ -302,6 +302,31 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        ui-isolate:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; image=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate: not a folder name: $name" >&2; exit 64;; esac;
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$name" "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "%s"\n' "$image" >"$ZEST_HOME/config.toml";
+              cd "$name"; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
+            ZEST_BIN: "${instance.dir}/bin/zest"
         tty-isolate:
           program: /bin/sh
           args: [-c, 'set -eu; f="$ISOLATE_CONFIG"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f.$$"; mv -f "$f.$$" "$f"; PATH="$ZEST_BIN_DIR:$PATH"; export PATH; exec "$ZEST_TTY" --config "$f" --print --isolate "$@"', tty-isolate]

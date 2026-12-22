@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"runtime"
 	"strconv"
@@ -22,6 +21,8 @@ import (
 const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
 	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and /undo takes back only changes to files git doesn't ignore, so commit or stash first."
+	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
+	worktreeNotice      = "this folder is a linked git worktree of a repository outside it, which commands under --isolate can't see, so every git command they run fails."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
 )
 
@@ -39,13 +40,24 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 	return iso
 }
 
-func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, notice io.Writer, logger contracts.Logger) (shell, error) {
+func (iso isolateOptions) resumeFlag(cfg configs.Config) string {
+	configured := cfg.ShellRunner == configs.RunnerContainer
+	switch {
+	case iso.isolate == configured:
+		return ""
+	case iso.isolate:
+		return "--isolate "
+	}
+	return "--isolate=false "
+}
+
+func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, tell func(string) error, logger contracts.Logger) (shell, error) {
 	if !iso.isolate {
 		return newShell(ctx, cfg, root, kills, logger)
 	}
 	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
 	sh := shell{isolated: true, forget: []func(){kills.add(host.KillActive)}}
-	runner, err := startContainer(ctx, iso, cfg, root, host)
+	runner, err := startContainer(ctx, iso, cfg, root, host, tell)
 	if err != nil {
 		sh.release()
 		return shell{}, err
@@ -57,13 +69,11 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	}
 	sh.runner = runner
 	sh.container, sh.containerHost = runner, host
-	processExtensions().Isolate(root, runner.ReadOnlyPaths())
-	if notice != nil {
-		if err := printNotice(notice, isolateNotice(runner.Runtime().Flavor.String(), runner.Image())); err != nil {
-			sh.release()
-			return shell{}, err
-		}
+	if sh.linkedWorktree, err = runner.LinkedWorktree(); err != nil {
+		sh.release()
+		return shell{}, fmt.Errorf(isolateRefusal, err)
 	}
+	processExtensions().Isolate(root, runner.ReadOnlyPaths())
 	return sh, nil
 }
 
@@ -74,7 +84,7 @@ func isolateExit(err error) int {
 	return agentdomain.ExitError
 }
 
-func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner) (*container.Runner, error) {
+func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner, tell func(string) error) (*container.Runner, error) {
 	if _, err := host.Describe(ctx); err != nil {
 		return nil, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
 	}
@@ -91,6 +101,9 @@ func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config,
 		Private:     zestFolders(cfg.Paths),
 		Shared:      sharedFolders(os.Getenv),
 		StateDir:    cfg.Paths.State,
+		Pulling: func(runtime, image string) error {
+			return tell(fmt.Sprintf(pullingFormat, image, runtime))
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf(isolateRefusal, err)
@@ -127,15 +140,15 @@ func sharedFolders(getenv func(string) string) []string {
 	return out
 }
 
-func isolateNotice(runtime, image string) string {
-	return fmt.Sprintf(isolateNoticeFormat, runtime, image)
-}
-
 func (sh shell) isolateNotices() []string {
 	if sh.container == nil {
 		return nil
 	}
-	return []string{isolateNotice(sh.container.Runtime().Flavor.String(), sh.container.Image())}
+	notices := []string{fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String(), sh.container.Image())}
+	if sh.linkedWorktree {
+		notices = append(notices, worktreeNotice)
+	}
+	return notices
 }
 
 func isolateInspector(iso isolateOptions, cfg configs.Config, root string, inner executionports.ProcessInspector) executionports.ProcessInspector {
@@ -156,5 +169,5 @@ func promptOS(iso isolateOptions) string {
 	if !iso.isolate {
 		return runtime.GOOS
 	}
-	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists"
+	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user"
 }

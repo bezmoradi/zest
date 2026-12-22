@@ -50,6 +50,7 @@ type Config struct {
 	Private     []string
 	Shared      []string
 	StateDir    string
+	Pulling     func(runtime, image string) error
 }
 
 type Runner struct {
@@ -134,6 +135,9 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}, readOnly: protected}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
+	if err := r.announcePull(ctx); err != nil {
+		return nil, err
+	}
 	info, err := r.probe(ctx, submounts)
 	if err != nil {
 		return nil, err
@@ -398,6 +402,33 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 		return []string{"-c", "--", opts.Command}, "", nil
 	}
 	return nil, "", errors.New("run command: no command line or argument list is set")
+}
+
+func (r *Runner) announcePull(ctx context.Context) error {
+	_, err := r.rt.output(ctx, infoTimeout, "image", "inspect", "--format", "{{.Id}}", r.cfg.Image)
+	switch {
+	case ctx.Err() != nil:
+		return err
+	case err == nil, errors.Is(err, errTimedOut):
+		return nil
+	}
+	return r.cfg.Pulling(filepath.Base(r.rt.Path), r.cfg.Image)
+}
+
+func (r *Runner) LinkedWorktree() (bool, error) {
+	dotGit := filepath.Join(r.root, ".git")
+	if mode, ok := r.gits[dotGit]; !ok || !mode.IsRegular() {
+		return false, nil
+	}
+	dir, named, err := gitdirIn(dotGit)
+	if err != nil || !named {
+		return false, err
+	}
+	real, ok := contain.RealPath(dir)
+	if !ok {
+		real = dir
+	}
+	return !contain.Within(r.root, real), nil
 }
 
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {

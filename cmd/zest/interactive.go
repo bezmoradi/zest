@@ -134,7 +134,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			}
 		}
 	}()
-	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw}
+	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw, tell: func(text string) error { return printNotice(stderr, text) }}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
@@ -199,7 +199,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 
 	var notices []string
-	firstRun, ok, err := takeFirstRunNotice(cfg.Paths)
+	firstRun, ok, err := takeFirstRunNotice(cfg.Paths, opts.isolate)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -333,7 +333,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return code, err
 	}
-	if err := continueLine(out, store, ui.LastSession()); err != nil {
+	if err := continueLine(out, store, ui.LastSession(), opts.resumeFlag(cfg)); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -350,7 +350,7 @@ func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() erro
 	}
 }
 
-func continueLine(out io.Writer, store *jsonl.Store, id string) error {
+func continueLine(out io.Writer, store *jsonl.Store, id, flag string) error {
 	if id == "" {
 		return nil
 	}
@@ -361,13 +361,14 @@ func continueLine(out io.Writer, store *jsonl.Store, id string) error {
 	if !saved {
 		return nil
 	}
-	if _, err := fmt.Fprintf(out, "Continue: zest --resume %s\n", id); err != nil {
+	if _, err := fmt.Fprintf(out, "Continue: zest %s--resume %s\n", flag, id); err != nil {
 		return fmt.Errorf("printing how to continue the session: %w", err)
 	}
 	return nil
 }
 
 type uiSessions struct {
+	tell       func(string) error
 	ctx        context.Context
 	cfg        configs.Config
 	extensions startedExtensions
@@ -425,7 +426,7 @@ func (s *uiSessions) shellFor(root string) (shell, configs.Config, error) {
 	if sh, ok := s.shells[root]; ok {
 		return sh, s.cfg, nil
 	}
-	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, nil, s.logger)
+	sh, err := selectShell(s.ctx, s.isolateOptions, s.cfg, root, s.kills, s.tell, s.logger)
 	if err != nil {
 		return shell{}, configs.Config{}, err
 	}
