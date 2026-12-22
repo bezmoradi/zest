@@ -282,9 +282,10 @@ func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {
 	return tea.Batch(texted, pasted)
 }
 
-func (m *model) pasteAnswer(text string) bool {
+func (m *model) pasteAnswer(pasted string) bool {
 	a := m.approval
-	if !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxDoorAnswerBytes {
+	text := strings.TrimRight(pasted, "\r\n")
+	if text == "" || !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxDoorAnswerBytes {
 		return false
 	}
 	a.typed += text

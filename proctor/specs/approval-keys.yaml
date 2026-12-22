@@ -1828,7 +1828,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0, "$.entries[2].body.messages[-1].content[0].type": image, "$.entries[2].body.messages[-1].content[1].text": "[image 1: clipboard, 84 B]" }
 
   - id: ak-23-paste-an-answer
-    name: "text pasted at an extension's question that takes a typed answer joins the answer, and Enter right after the paste doesn't send it yet; a paste of several lines goes to your input instead, where Esc keeps it"
+    name: "text pasted at an extension's question that takes a typed answer joins the answer without the line break at its end, and Enter right after the paste doesn't send it yet; a paste of several lines goes to your input instead, where Esc keeps it"
     steps:
       - id: answer
         do: anthropic.respond
@@ -1888,7 +1888,7 @@ scenarios:
       - id: paste-enter
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["hex-string", "s-${run.id}", "1b5b3230307e6665617475726520781b5b3230317e0d"] }
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "1b5b3230307e6665617475726520780a1b5b3230317e0d"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: joined
         do: zest.run
