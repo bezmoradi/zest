@@ -132,7 +132,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	requestID := res.Header.Get("x-request-id")
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", cerr.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", key.Redact(requestID), "error", cerr.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
@@ -194,6 +194,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
+	resp.Stop.Raw, resp.Stop.Detail = key.Redact(resp.Stop.Raw), key.Redact(resp.Stop.Detail)
 	for _, call := range resp.Web {
 		asm.forwardWeb(call, onText)
 	}

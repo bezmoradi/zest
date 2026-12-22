@@ -159,7 +159,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	requestID := res.Header.Get("request-id")
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", key.Redact(requestID), "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
@@ -185,13 +185,15 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
-		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
+		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", key.Redact(requestID))
 	}
 	usage := priced(pricingModel(asm, model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
+	stop := asm.stop()
+	stop.Raw, stop.Detail = key.Redact(stop.Raw), key.Redact(stop.Detail)
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
-		Stop:      asm.stop(),
+		Stop:      stop,
 		Usage:     usage,
 		ID:        asm.id,
 		RequestID: requestID,

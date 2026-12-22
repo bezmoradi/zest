@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An API key repeated in the text of a refusal or in a stop reason shows as `[redacted]` in the error, JSON Lines and the session file.
 - When the first prompt of a fork, or of a session opened again, can't be saved, sending it again still tells the model what it has to know, such as the files `/fork <n> undo` took back, a mode switched since or a finished `/review`; before, the failed prompt used those notes up.
 - Images are numbered through the session, so the next prompt's first image after `image 1` is `image 2`; before, each prompt began at 1 again, and two queued prompts brought back to the input could hold the same label, so deleting one chip sent the wrong picture.
 - A session you open again says when its last run was interrupted, by a crash, a closed terminal or Ctrl+C, and the input suggests `continue`; it shows how many tokens the conversation holds, and when it was last used over an hour ago, your first prompt tells the model today's date and that files may have changed.
