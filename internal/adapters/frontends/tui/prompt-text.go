@@ -275,14 +275,12 @@ func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {
 	}
 	if strings.TrimSpace(m.input.Value()+msg.Content) == "" {
 		m.approval.held = nil
-		m.backToAnswers()
+		m.dropBlankText()
 		return nil
 	}
 	texted := m.textAtPrompt()
 	pasted := m.takePaste(msg)
-	if strings.TrimSpace(m.input.Value()) == "" {
-		m.backToAnswers()
-	}
+	m.dropBlankText()
 	m.markApprovalSeen()
 	return tea.Batch(texted, pasted)
 }
@@ -358,10 +356,15 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	if !m.deletesChip(stroke) {
 		cmd = m.editInput(k)
 	}
+	m.dropBlankText()
+	return cmd
+}
+
+func (m *model) dropBlankText() {
 	if strings.TrimSpace(m.input.Value()) == "" {
+		m.input.Reset()
 		m.backToAnswers()
 	}
-	return cmd
 }
 
 func (m *model) lastLine(width int) string {
