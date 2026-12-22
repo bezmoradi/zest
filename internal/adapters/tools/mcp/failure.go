@@ -39,10 +39,17 @@ type shownError struct {
 }
 
 func (e shownError) Error() string {
-	if e.address == "" {
-		return e.err.Error()
+	text := e.err.Error()
+	addresses := []string{e.address}
+	if sent, ok := errors.AsType[*url.Error](e.err); ok {
+		addresses = append(addresses, sent.URL)
 	}
-	return strings.ReplaceAll(e.err.Error(), e.address, conversation.ShownURL(e.address))
+	for _, address := range addresses {
+		if address != "" {
+			text = strings.ReplaceAll(text, address, conversation.ShownURL(address))
+		}
+	}
+	return text
 }
 
 func (e shownError) Unwrap() error {

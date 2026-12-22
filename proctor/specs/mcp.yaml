@@ -1938,6 +1938,52 @@ scenarios:
         with: { root: state, path: "mcp38-${run.id}-user/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "secret-${run.id}" } }
 
+  - id: mcp-40-trace-hides-the-query
+    name: "with --trace, a remote server that can't be reached is written to the trace with its address up to the ?, so a token in the query never reaches the file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/mcp40-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.down]\nurl = \"http://127.0.0.1:1/mcp?token=secret-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Traced for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: ["--trace", "Trace for ${run.id}"], env: { ZEST_HOME: "${state}/mcp40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: address-traced
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/mcp40-${run.id}/logs/trace-${sid}.jsonl", "http://127.0.0.1:1/mcp?…"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: token-kept-out
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/mcp40-${run.id}/logs/trace-${sid}.jsonl", "secret-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

@@ -175,7 +175,7 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 		return conn{}, state
 	}
 	if c.cfg.Tracer != nil {
-		transport = &tracedTransport{inner: transport, server: server.Name, tracer: c.cfg.Tracer}
+		transport = &tracedTransport{inner: transport, server: server.Name, address: server.URL, tracer: c.cfg.Tracer}
 	}
 	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
 	session, err := client.Connect(start, transport, nil)

@@ -13,24 +13,26 @@ import (
 )
 
 type tracedTransport struct {
-	inner  sdk.Transport
-	server string
-	tracer contracts.Tracer
+	inner   sdk.Transport
+	server  string
+	address string
+	tracer  contracts.Tracer
 }
 
 func (t *tracedTransport) Connect(ctx context.Context) (sdk.Connection, error) {
 	conn, err := t.inner.Connect(ctx)
 	if err != nil {
-		t.tracer.Trace("mcp_error", "server", t.server, "error", "connecting: "+err.Error())
+		t.tracer.Trace("mcp_error", "server", t.server, "error", "connecting: "+shownError{err: err, address: t.address}.Error())
 		return nil, err
 	}
-	return &tracedConn{inner: conn, server: t.server, tracer: t.tracer}, nil
+	return &tracedConn{inner: conn, server: t.server, address: t.address, tracer: t.tracer}, nil
 }
 
 type tracedConn struct {
-	inner  sdk.Connection
-	server string
-	tracer contracts.Tracer
+	inner   sdk.Connection
+	server  string
+	address string
+	tracer  contracts.Tracer
 }
 
 func (c *tracedConn) SessionID() string { return c.inner.SessionID() }
@@ -51,7 +53,7 @@ func (c *tracedConn) Close() error { return c.inner.Close() }
 
 func (c *tracedConn) note(direction string, msg jsonrpc.Message, err error) {
 	if err != nil {
-		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", err.Error())
+		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", shownError{err: err, address: c.address}.Error())
 		return
 	}
 	data, encErr := jsonrpc.EncodeMessage(msg)
