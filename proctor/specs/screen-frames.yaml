@@ -885,6 +885,21 @@ scenarios:
   - id: scr-110-lists-leave-the-input-in-a-tiny-window
     name: "in a window of 5, 4 or 3 rows the / list and the @ list leave the row you type in on the screen, with the cursor in it and the selected entry below it"
     steps:
+      - id: alpha
+        do: zest.run
+        with: { command: fixture, args: [write, "project/scr110-${run.id}/alpha.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: beta
+        do: zest.run
+        with: { command: fixture, args: [write, "project/scr110-${run.id}/beta.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: files-written
+        do: files.tree
+        with: { root: project, path: "scr110-${run.id}", depth: 1 }
+        expect:
+          length: { $.entries: 2 }
       - id: server
         do: zest.start
         as: tmux
@@ -893,7 +908,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "24", "scr110-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ready
