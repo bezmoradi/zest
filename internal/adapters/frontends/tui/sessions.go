@@ -154,6 +154,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	case msg.session.Resumed:
 		m.keepSessionOnly()
 		m.commitResumed(msg.session)
+		m.keepResumedImages(msg.session)
 	}
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
@@ -420,7 +421,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		if line, ok := typed[i]; ok {
 			text = line
 		} else if user {
-			text = session.StripContextBlocks(instructions.StripBlocks(text))
+			text = typedText(text)
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {
@@ -436,6 +437,10 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 		return all, 0
 	}
 	return all[len(all)-shown:], len(all) - shown
+}
+
+func typedText(sent string) string {
+	return session.StripContextBlocks(instructions.StripBlocks(sent))
 }
 
 func zestText(z session.ZestMessage) (pastText, bool) {

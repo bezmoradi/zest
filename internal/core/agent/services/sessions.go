@@ -253,13 +253,7 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 				text = typedText(text)
 			}
 		}
-		images := 0
-		for _, b := range msg.Blocks {
-			if b.Kind == conversation.BlockImage {
-				images++
-			}
-		}
-		if line := domain.ReviewPromptLine(text, images); line != "" {
+		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)
 		}
 	}

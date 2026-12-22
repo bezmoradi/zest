@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type Role int
 
@@ -77,4 +80,18 @@ func (m Message) Text() string {
 		}
 	}
 	return strings.Join(parts, "")
+}
+
+func (m Message) Images() []Image {
+	var images []Image
+	for _, b := range m.Blocks {
+		if b.Kind == BlockImage {
+			images = append(images, b.Image)
+		}
+	}
+	return images
+}
+
+func HasImages(messages []Message) bool {
+	return slices.ContainsFunc(messages, func(m Message) bool { return len(m.Images()) > 0 })
 }

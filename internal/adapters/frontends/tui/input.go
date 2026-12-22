@@ -173,13 +173,13 @@ func (m *model) remember(text string) {
 	}
 }
 
-func (m *model) recall(older bool) bool {
+func (m *model) recall(older bool) (tea.Cmd, bool) {
 	pos := m.histPos - 1
 	if older {
 		pos = m.histPos + 1
 	}
 	if pos < 0 || pos > len(m.history) {
-		return false
+		return nil, false
 	}
 	if m.histPos == 0 {
 		m.draft = m.input.Value()
@@ -187,14 +187,15 @@ func (m *model) recall(older bool) bool {
 	m.histPos = pos
 	if pos == 0 {
 		m.setInput(m.draft)
-		return true
+		return nil, true
 	}
-	m.input.SetValue(m.history[len(m.history)-pos])
+	prompt := m.history[len(m.history)-pos]
+	m.input.SetValue(prompt)
 	m.menuClosed = m.input.Value()
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
-	return true
+	return m.attachRecalled(prompt), true
 }
 
 func (m *model) onFirstRow() bool {

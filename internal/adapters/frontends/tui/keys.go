@@ -155,12 +155,16 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			m.takeBack()
 			return nil
 		}
-		if m.onFirstRow() && m.recall(true) {
-			return nil
+		if m.onFirstRow() {
+			if cmd, ok := m.recall(true); ok {
+				return cmd
+			}
 		}
 	case "down":
-		if m.onLastRow() && m.recall(false) {
-			return nil
+		if m.onLastRow() {
+			if cmd, ok := m.recall(false); ok {
+				return cmd
+			}
 		}
 	case "backspace", "shift+backspace", "ctrl+h":
 		if m.deleteChip(true) {

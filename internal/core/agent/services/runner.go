@@ -25,6 +25,9 @@ const (
 	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
+	notFound       = 404
+	refusedImage   = "; the image stays in this conversation and goes out with every prompt: /fork goes back to before it, /new starts over"
+	missingModel   = "; /model or --model picks another"
 )
 
 type Deps struct {
@@ -585,11 +588,11 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			}
 			continue
 		}
-		return conversation.Response{}, providerEnd(err, perr, resent, req.Web), false
+		return conversation.Response{}, providerEnd(err, perr, resent, req), false
 	}
 }
 
-func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) domain.RunEnd {
+func providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
 	}
@@ -600,7 +603,13 @@ func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) 
 	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
 		msg += keyRefusedHint
 	}
-	if perr != nil && web && perr.CustomEndpoint && perr.Status == badRequest {
+	switch {
+	case perr == nil:
+	case perr.About("model", notFound):
+		msg += missingModel
+	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
+		msg += refusedImage
+	case req.Web && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}

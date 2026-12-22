@@ -222,9 +222,10 @@ type model struct {
 	wideSymbols  bool
 	updating     bool
 
-	history []string
-	histPos int
-	draft   string
+	history    []string
+	sentImages map[string][]pastedText
+	histPos    int
+	draft      string
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -253,6 +254,7 @@ func newModel(ctx context.Context, cfg Config, sessions Sessions) *model {
 		searches:     map[string]permission.Action{},
 		explores:     map[string]exploreStart{},
 		shellCalls:   map[string]permission.Action{},
+		sentImages:   map[string][]pastedText{},
 		afterHooks:   map[string][]func(){},
 		width:        80,
 		height:       24,
@@ -640,6 +642,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.remember(prompt)
+	m.keepSentImages(prompt, att.chips)
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Up brings back a prompt's images with it, also after you open the session again, and says when an image isn't attached; before, only the image's label came back.
 - A prompt typed while `/compact` or `/review` runs shows as queued, a stopped `/compact` no longer suggests `continue`, and `/compact` right after `/compact` says there is nothing to compact instead of paying for a summary of the summary.
 - When a session's file can't be written, as on a full disk, the error gives its reason once and the command that opens the session again, `zest --resume <id>`, and `/undo` says that the last task may have changed files; before, the reason came two or three times with no way on, and `/undo` said that no task had changed files. When the file is deleted while the session is open, one warning says that the session can't be opened again.
 - An API key Zest knows is hidden in what you send too, such as a message you paste it into, an instruction file, or the change `/review` reads: the screen, the prompt history, the session, its export and the model get `[Zest's API key, hidden]`, and Zest says it hid it ([keys.md](docs/reference/keys.md)); before, only tool results were checked.
