@@ -84,6 +84,7 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
+	ShellEnded   bool
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string

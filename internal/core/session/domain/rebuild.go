@@ -44,7 +44,10 @@ type Resumed struct {
 	Worked                       bool
 }
 
-const contextLimitReason = "context_limit"
+const (
+	contextLimitReason = "context_limit"
+	finishedReason     = "finished"
+)
 
 type ZestMessage struct {
 	Type  RecordType
@@ -132,7 +135,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	undo := newTaskLog()
 	var builder []Entry
 	restartedAt := 0
-	promptRun := ""
+	begunRun := ""
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -178,11 +181,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.Typed[len(r.History)] = e.Typed
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
-			switch {
-			case IsNotice(e.Text):
+			if e.RunID != begunRun && !onlyContextBlocks(e) {
+				r.Worked = false
+			}
+			begunRun = e.RunID
+			if e.ShellEnded {
 				r.Worked = true
-			case e.RunID != promptRun:
-				r.Worked, promptRun = false, e.RunID
 			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
@@ -201,11 +205,15 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
+			if r.LastEnd == finishedReason {
+				r.Worked = false
+			}
 			r.endSummary(e, summaries)
 		case RecordAssistantMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			begunRun = e.RunID
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {

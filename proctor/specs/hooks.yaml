@@ -1321,6 +1321,349 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
 
+  - id: hk-85-steered-woken-turn-still-checked-after-a-restart
+    name: "a turn that a watched command started, that used a tool, was steered and then lost its answer has its turn_end hooks run once /retry brings the answer, also when Zest was restarted in between"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk85-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "echo ran >> checks.log"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk85-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk85-${run.id}/notes.txt", "hk85\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "hk85-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "hk85\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e a ]; do sleep 0.2; done", "background": true} } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting hk85 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "notes.txt"} }, stream: { pause: 700ms } } }
+            - { anthropic: { text: "Half hk85.", stream: { stop_after: 1, drop: true } } }
+            - { anthropic: { text: "Recovered hk85 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk85-${run.id}", "120", "40", "hk85-${run.id}", "hk85-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk85-${run.id}", "Build it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk85-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: waiting
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting hk85 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: release-a
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk85-${run.id}/a", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: release-a-written
+        do: files.read
+        with: { root: project, path: "hk85-${run.id}/a" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: steerable
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+      - id: steer-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk85-${run.id}", "Mind the edges for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk85-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: lost
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/retry sends the same request again", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: checked-once
+        do: files.read
+        with: { root: project, path: "hk85-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\n" } }
+      - id: exit-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk85-${run.id}", "/exit"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: exit-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk85-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1" }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk85-${run.id}", "120", "40", "hk85-${run.id}", "hk85-${run.id}", "--continue"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: retry-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk85-${run.id}", "/retry"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: retry-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk85-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: recovered
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk85-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Recovered hk85 for ${run.id}.", "⚑ hook turn_end: sh -c 'echo ran >> checks.log'\n  ↳ passed\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: checked-twice
+        do: files.read
+        with: { root: project, path: "hk85-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\nran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+
+  - id: hk-86-steered-retry-still-checked-after-a-restart
+    name: "a /retry run that was steered and then lost its answer again has its turn_end hooks run once another /retry brings the answer, also when Zest was restarted in between, since what the first run did is still unchecked"
+    steps:
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/hk86-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "echo ran >> checks.log"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk86-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk86-${run.id}/notes.txt", "hk86\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "hk86-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "hk86\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "notes.txt"} } } }
+            - { anthropic: { text: "Half hk86.", stream: { stop_after: 1, drop: true } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "notes.txt"} }, stream: { pause: 700ms } } }
+            - { anthropic: { text: "Half hk86.", stream: { stop_after: 1, drop: true } } }
+            - { anthropic: { text: "Recovered hk86 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk86-${run.id}", "120", "40", "hk86-${run.id}", "hk86-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk86-${run.id}", "Read it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: prompt-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk86-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: lost
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/retry sends the same request again", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: retry-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk86-${run.id}", "/retry"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: retry-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk86-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steerable
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+      - id: steer-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk86-${run.id}", "Mind the edges for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk86-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: lost-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Mind the edges for ${run.id}", "/retry sends the same request again", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: not-yet-checked
+        do: files.read
+        with: { root: project, path: "hk86-${run.id}/checks.log" }
+        expect: { equal: { $.exists: false } }
+      - id: exit-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk86-${run.id}", "/exit"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: exit-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk86-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1" }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk86-${run.id}", "120", "40", "hk86-${run.id}", "hk86-${run.id}", "--continue"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: second-retry-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk86-${run.id}", "/retry"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: second-retry-sent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk86-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: recovered
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk86-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Recovered hk86 for ${run.id}.", "⚑ hook turn_end: sh -c 'echo ran >> checks.log'\n  ↳ passed\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: checked
+        do: files.read
+        with: { root: project, path: "hk86-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+
   - id: hk-77-web-search-is-a-tool
     name: "a run whose only tool was the provider's web search still runs its turn_end hooks"
     steps:

@@ -426,6 +426,9 @@ func (rn *run) turns() domain.RunEnd {
 				again = steered
 			}
 			if !again {
+				if end.Reason == domain.EndFinished {
+					rn.worked.Store(false)
+				}
 				return end
 			}
 		case conversation.StopToolUse:

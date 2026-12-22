@@ -105,7 +105,7 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 
 `turn_end` hooks run when the model finishes its reply and the run did something: a command ran, a file was edited or a tool was used, one that only reads and the provider's own [web search](web.md) included. After a run that only answered, such as one for a question, there is nothing to check, so none runs, and nothing on screen or in the journal names one. A call that never ran, such as one you denied or a `before_tool` hook blocked, doesn't count.
 
-- A turn that a [watched background shell](background-shells.md) starts counts as one that did something, since the shell's command did, even when the model only answers.
+- A turn that tells the model that a [watched background shell](background-shells.md) ended counts as one that did something, since the shell's command did, even when the model only answers: the turn Zest starts for it, and one your own message starts that carries the news. News that the shell still runs and has printed nothing doesn't count.
 - `/retry` goes on with the run that stopped, so what that run did still counts, also after you resumed the session.
 - In [builder mode](builder.md), the builder's run and the main model's run each go by what they did themselves; the main model's `build` call is a tool call.
 
