@@ -1919,7 +1919,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "\"answer\":\"feature x\"" }
 
   - id: ak-24-suspend-drops-letter
-    name: "y, then Ctrl+Z within its pause, drops the letter: fg brings the prompt back and runs nothing, a key within 400 ms of fg answers nothing, and y on its own then runs the command"
+    name: "y, then Ctrl+Z within its pause, drops the letter: fg brings the prompt back and runs nothing, y pressed right after fg answers nothing and only starts a text when more follows it, and y on its own then runs the command"
     steps:
       - id: answer
         do: anthropic.respond
@@ -1966,7 +1966,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
       - id: fg
         do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "fg", "Enter"] }
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "66670d79"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: back
         do: zest.run
@@ -1988,8 +1988,32 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "y or Enter run"] }
           excludes: { $.stdout_text: ["your text:", "y: runs it"] }
+      - id: more
+        do: zest.run
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "6573"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: early-y-had-arrived
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "┃ your text: yes\n"] }
+      - id: erase
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "3", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ touch ak24-${run.id}\n", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
       - id: y-again
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ran

@@ -903,7 +903,7 @@ tables:
       - ["err-14-acp", "acp", "acp", "--config=none.toml"]
 
   - id: err-15-unused-or-valid-proxy
-    name: "a proxy address Zest can use is taken, with a user name and password, a slash at its end, no scheme, an IPv6 host or socks5, and a broken https_proxy doesn't matter while HTTPS_PROXY is set, since only HTTPS_PROXY is used then"
+    name: "a proxy address Zest can use is used for an https address, here a remote MCP server's, with a user name and password, a slash at its end, no scheme, an IPv6 host or socks5, and a broken https_proxy doesn't matter while HTTPS_PROXY is set, since only HTTPS_PROXY is used then"
     steps:
       - id: state
         do: zest.run
@@ -932,8 +932,7 @@ tables:
         with: { command: openai-home, args: ["zest", "--print", "Go through for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}", TESTED_LOWERCASE_PROXY: "${row.lower}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "400" }
-          excludes: { $.stderr_text: "isn't a proxy address" }
+          contains: { $.stderr_text: ["Zest couldn't reach https://mcp-gone.invalid/mcp through the proxy the environment names: nothing is listening there", "400"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", text_contains: "Go through for ${run.id}-${row.key}" }
