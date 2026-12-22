@@ -94,8 +94,8 @@ start-in)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
 	;;
-start-in-home)
-	[ $# -ge 4 ] || fail "usage: start-in-home SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
+start-in-home | start-with-tools)
+	[ $# -ge 4 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
 	rows=$2
@@ -112,7 +112,9 @@ start-in-home)
 	shift 4
 	mkdir -p "$home"
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	path=$PATH
+	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$self" hold "$@"
 	;;
 start-own-folders | start-below-own-home)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
@@ -293,6 +295,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

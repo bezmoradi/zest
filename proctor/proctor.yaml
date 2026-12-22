@@ -1406,7 +1406,9 @@ drivers:
               link) mk "$p"; ln -s "$v" "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
+              stopped-part) tag=$(cat "$v"/undoing* | tr '\000' '\n' | grep -E '^[A-Z2-7]{8}$' | head -n 1); [ -n "$tag" ] || { echo "fixture: no undo was stopped in $v" >&2; exit 2; }; mkdir -p "$p"; printf half >"$p/.zest-undo-$tag-0";;
               remove) rm -rf "$p";;
+              move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mv "$p" "$v";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
@@ -1445,6 +1447,32 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 30s
+        tree-modes:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              find . -exec ls -ld {} + | awk '{print substr($1, 1, 10) " " $NF}' | LC_ALL=C sort -k 2
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+        temporary:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              echo "$(find . -name ".zest-*" | wc -l | tr -d " ") temporary"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
         tree-sum:
           program: sh
           args:

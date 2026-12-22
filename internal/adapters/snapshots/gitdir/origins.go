@@ -106,10 +106,14 @@ func (r *Repo) recallLastTake(ctx context.Context, g *git, index string) error {
 		return err
 	}
 	l, err := r.layoutOf(ctx, g, last.id)
-	if err != nil {
-		return err
+	if err == nil {
+		err = l.list(ctx, g)
 	}
-	if err := l.list(ctx, g); err != nil {
+	if err != nil && ctx.Err() == nil {
+		r.left(r.id, fmt.Errorf("reading the snapshot that the record of the last one names: %w", err))
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	idx.entries = slices.DeleteFunc(idx.entries, func(e indexEntry) bool { return l.files[e.name] == storedFile{} })
