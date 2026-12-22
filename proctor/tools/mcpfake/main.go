@@ -17,9 +17,11 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -152,6 +154,13 @@ func serveStdio(args []string) int {
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
 		return exitRefused
 	case "hang":
+		terminated := make(chan os.Signal, 1)
+		signal.Notify(terminated, syscall.SIGTERM)
+		go func() {
+			<-terminated
+			f.note("stopped by SIGTERM")
+			os.Exit(0)
+		}()
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}

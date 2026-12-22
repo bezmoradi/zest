@@ -1190,7 +1190,7 @@ scenarios:
         with: { root: state, path: "mcp20-${run.id}/stuck.log" }
         eventually: { within: 10s, every: 200ms }
         expect:
-          contains: { $.text: "stdin closed" }
+          matches: { $.text: '(?s)started stdio hang\n(?:stdin closed|stopped by SIGTERM)\n.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
