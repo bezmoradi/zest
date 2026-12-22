@@ -50,10 +50,10 @@ tables:
           equal: { $.count: 1, $.unmatched: 0 }
     columns: [case, marker, signal, command]
     rows:
-      - [s17-cancel-stops-children, cancel, INT, "(until [ -e m17-cancel-release-${run.id} ]; do sleep 0.1; done; touch m17-cancel-${run.id}) & touch m17-cancel-started-${run.id}; exec sleep 50"]
-      - [s17-cancel-kills-term-ignoring-child, ignore, INT, "(trap '' TERM; until [ -e m17-ignore-release-${run.id} ]; do sleep 0.1; done; touch m17-ignore-${run.id}) & touch m17-ignore-started-${run.id}; exec sleep 50"]
-      - [s17-closed-terminal, closed-terminal, HUP, "(until [ -e m17-closed-terminal-release-${run.id} ]; do sleep 0.1; done; touch m17-closed-terminal-${run.id}) & touch m17-closed-terminal-started-${run.id}; exec sleep 50"]
-      - [s17-terminated, terminated, TERM, "(until [ -e m17-terminated-release-${run.id} ]; do sleep 0.1; done; touch m17-terminated-${run.id}) & touch m17-terminated-started-${run.id}; exec sleep 50"]
+      - [s17-cancel-stops-children, cancel, INT, "(until [ -e m17-cancel-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-cancel-${run.id}) & touch m17-cancel-started-${run.id}; exec sleep 50"]
+      - [s17-cancel-kills-term-ignoring-child, ignore, INT, "(trap '' TERM; until [ -e m17-ignore-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-ignore-${run.id}) & touch m17-ignore-started-${run.id}; exec sleep 50"]
+      - [s17-closed-terminal, closed-terminal, HUP, "(until [ -e m17-closed-terminal-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-closed-terminal-${run.id}) & touch m17-closed-terminal-started-${run.id}; exec sleep 50"]
+      - [s17-terminated, terminated, TERM, "(until [ -e m17-terminated-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-terminated-${run.id}) & touch m17-terminated-started-${run.id}; exec sleep 50"]
 
 scenarios:
   - id: s17-timeout
@@ -70,7 +70,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 126; touch m17-timeout-${run.id}) & exec sleep 300" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 126; touch m17-timeout-${run.id}) & exec sleep 180" } } } }
             - { anthropic: { text: "Timed out for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

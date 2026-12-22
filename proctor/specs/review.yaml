@@ -6388,7 +6388,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; while :; do sleep 1; done" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; for i in $(seq 90); do sleep 1; done" } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: security

@@ -8,7 +8,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while true; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "i=0; while [ $i -lt 450 ]; do echo tick-$i-${run.id}; i=$((i+1)); sleep 0.2; done", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1" } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
@@ -62,7 +62,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo stopped > bg02-${run.id}.stopped; exit 0' TERM; echo started > bg02-${run.id}.started; while true; do sleep 0.1; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo stopped > bg02-${run.id}.stopped; exit 0' TERM; echo started > bg02-${run.id}.started; for i in $(seq 900); do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1" } } } }
             - { anthropic: { text: "Left it running for ${run.id}." } }
             - { anthropic: { tool_use: { name: bash, input: { command: "touch bg02-${run.id}.asked", background: true } } } }
@@ -287,7 +287,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg04-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg04-${run.id}", background: true } } } }
             - { anthropic: { text: "Started it for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -356,7 +356,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*  Background shells\n    bg1 +running · [0-9]+s +while true; do sleep 0\.2; done # bg04-${run.id}\n.*/shells stop <id>.*' }
+          matches: { $.stdout_text: '(?s).*  Background shells\n    bg1 +running · [0-9]+s +sleep 90 # bg04-${run.id}\n.*/shells stop <id>.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /shells stop bg1] }
@@ -388,7 +388,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg22-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg22-${run.id}", background: true } } } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
             - { anthropic: { text: "Stopped it for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -474,9 +474,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg09-first-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg09-first-${run.id}", background: true } } } }
             - { anthropic: { text: "Started the first for ${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do sleep 0.2; done # bg09-second-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg09-second-${run.id}", background: true } } } }
             - { anthropic: { text: "Started the second for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -557,7 +557,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "while true; do echo p-${run.id}; sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "for i in $(seq 450); do echo p-${run.id}; sleep 0.2; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 2 } } } }
@@ -852,9 +852,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-first ]; do sleep 0.1; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-first ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-release ]; do sleep 0.1; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e bg18-${run.id}-release ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg2, watch: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "touch bg18-${run.id}-first; sleep 3" } } } }
             - { anthropic: { text: "Waiting on bg2 for ${run.id}." } }
@@ -934,7 +934,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 600", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 180", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "Waiting quietly for ${run.id}." } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
@@ -1235,9 +1235,9 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "zest-mcp-fake http | tee bg23-${run.id}-first", background: true } } }
+                  - { tool_use: { name: bash, input: { command: "zest-mcp-fake http --life 90s | tee bg23-${run.id}-first", background: true } } }
                   - { tool_use: { name: bash, input: { command: "no-such-server-${run.id} --port 3000", background: true } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -s bg23-${run.id}-first ]; do sleep 0.1; done; taken=$(sed -n 's/.*127\\.0\\.0\\.1:\\([0-9]*\\).*/\\1/p' bg23-${run.id}-first); exec zest-mcp-fake http --addr \"127.0.0.1:$taken\"", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -s bg23-${run.id}-first ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; taken=$(sed -n 's/.*127\\.0\\.0\\.1:\\([0-9]*\\).*/\\1/p' bg23-${run.id}-first); exec zest-mcp-fake http --life 90s --addr \"127.0.0.1:$taken\"", background: true } } } }
             - anthropic:
                 content:
                   - { tool_use: { name: shell_output, input: { id: bg3, wait_seconds: 20 } } }
@@ -1372,7 +1372,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "nohup sh -c 'touch bg25-${run.id}-up; until [ -e bg25-${run.id}-release ]; do sleep 0.1; done; touch bg25-${run.id}-outlived' >/dev/null 2>&1 & until [ -e bg25-${run.id}-up ]; do sleep 0.1; done; echo server-up" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "nohup sh -c 'touch bg25-${run.id}-up; until [ -e bg25-${run.id}-release ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch bg25-${run.id}-outlived' >/dev/null 2>&1 & until [ -e bg25-${run.id}-up ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; echo server-up" } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "touch bg25-${run.id}-release; sleep 2; if [ -e bg25-${run.id}-outlived ]; then echo server-lives; else echo server-gone; fi" } } } }
             - { anthropic: { text: "Asked twice for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -1400,8 +1400,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e release ]; do sleep 0.2; done; touch outlived-one", background: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e release ]; do sleep 0.2; done; touch outlived-two", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e release ] || [ $((n+=1)) -gt 600 ]; do sleep 0.2; done; touch outlived-one", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e release ] || [ $((n+=1)) -gt 600 ]; do sleep 0.2; done; touch outlived-two", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "kill -KILL $PPID" } } } }
             - { anthropic: { text: "Reported for ${run.id}." } }
             - { anthropic: { text: "Clean for ${run.id}." } }
@@ -1417,7 +1417,7 @@ scenarios:
         with: { command: print-auto-sh-at, args: ["bg26-${run.id}", "Start again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Reported for ${run.id}.\nzest-exit=0\n" }
-          matches: { $.stderr_text: '(?s).*zest: 2 background commands from a session that crashed still run: until \[ -e release \]; do sleep 0\.2; done; touch outlived-one \(process group [0-9]+, session [^)]+\); until \[ -e release \]; do sleep 0\.2; done; touch outlived-two \(process group [0-9]+, session [^)]+\); Zest leaves them running here.*' }
+          matches: { $.stderr_text: '(?s).*zest: 2 background commands from a session that crashed still run: until \[ -e release \] \|\| \[ \$\(\(n\+=1\)\) -gt 600 \]; do sleep 0\.2; done; touch outlived-one \(process group [0-9]+, session [^)]+\); until \[ -e release \] \|\| \[ \$\(\(n\+=1\)\) -gt 600 \]; do sleep 0\.2; done; touch outlived-two \(process group [0-9]+, session [^)]+\); Zest leaves them running here.*' }
       - id: server
         do: zest.start
         as: tmux

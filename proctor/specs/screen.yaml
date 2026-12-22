@@ -3084,7 +3084,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; while :; do sleep 1; done" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "trap '' TERM INT; echo up > up.txt; for i in $(seq 90); do sleep 1; done" } } }] } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server

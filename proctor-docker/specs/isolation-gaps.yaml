@@ -42,7 +42,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 300", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 90", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
             - { anthropic: { text: "Stopped for ${run.id}." } }
