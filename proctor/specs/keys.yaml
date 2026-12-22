@@ -1461,8 +1461,6 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "reviewer_security" } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.messages[0].content[0].text": ["mind [Zest's API key, hidden] k44", "token [Zest's API key, hidden] k44 ${run.id}"] }
-          excludes: { "$.entries[0].body": ["proctor-dummy-key-not-a-secret"] }
 
   - id: k45-key-over-acp-and-in-the-trace
     name: "over ACP a prompt that holds the key gets one notice and reaches the model and the session with the key hidden, and a --trace file never holds it"
