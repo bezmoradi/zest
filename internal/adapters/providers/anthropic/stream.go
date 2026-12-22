@@ -81,7 +81,10 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	betas = withToolChanges(betas, req)
+	toolsChanged := changesTools(req)
+	if toolsChanged {
+		betas += "," + betaToolChanges
+	}
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -98,6 +101,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
 		}
+		r.err.ToolsChanged = toolsChanged
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"

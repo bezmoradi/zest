@@ -231,6 +231,9 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		msg := "the compaction request failed: " + err.Error() + "; the conversation is unchanged"
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
 			msg += refusalHint(perr)
+			if maybeToolChange(perr) {
+				msg += maybeToolChangeHint
+			}
 		}
 		return domain.RunEnd{Reason: domain.EndError, Message: msg}
 	}

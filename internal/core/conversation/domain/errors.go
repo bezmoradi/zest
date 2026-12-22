@@ -68,6 +68,7 @@ type ProviderError struct {
 	StreamStarted  bool
 	Usage          Usage
 	CustomEndpoint bool
+	ToolsChanged   bool
 }
 
 func (e *ProviderError) About(subject string, status int) bool {

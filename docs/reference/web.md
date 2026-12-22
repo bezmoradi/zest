@@ -31,6 +31,12 @@ Some gateways and proxies in front of the API, set through `base_url` or `ANTHRO
   this endpoint may not support the provider's web tools; zest config set web.enabled false turns them off
 ```
 
+When the 400 comes after web access was switched in the middle of a conversation, the line is about that instead, also after `/compact`:
+
+```text
+  this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again
+```
+
 ## What you see
 
 Each search and page read is one line, with its query or URL and, for a search, its cost, or the provider's error code when it failed:

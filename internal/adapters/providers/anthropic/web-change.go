@@ -78,9 +78,6 @@ func webChange(on bool) (apiMessage, error) {
 	return msg, nil
 }
 
-func withToolChanges(betas string, req domain.Request) string {
-	if len(planWeb(req).after) == 0 {
-		return betas
-	}
-	return betas + "," + betaToolChanges
+func changesTools(req domain.Request) bool {
+	return len(planWeb(req).after) > 0
 }
