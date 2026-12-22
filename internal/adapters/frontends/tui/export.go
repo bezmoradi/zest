@@ -36,12 +36,8 @@ func (e *folderError) Unwrap() error {
 	return e.err
 }
 
-func (m *model) exportCommand(args []string) {
-	if len(args) > 1 {
-		m.commitUsage("usage: /export [<file>], with at most one file name")
-		return
-	}
-	file := strings.Join(args, "")
+func (m *model) exportCommand(typed string) {
+	file := unquoted(strings.TrimSpace(typed))
 	id := m.session.Info.ID
 	name := filepath.Join(m.cfg.ExportFolder, "zest-"+id+exportExtension)
 	if file != "" {
@@ -83,6 +79,14 @@ func (m *model) exportCommand(args []string) {
 	default:
 		m.commitDone([]span{{"exported the conversation to ", m.th.muted}, {m.reveal(name), m.th.plain}})
 	}
+}
+
+func unquoted(typed string) string {
+	last := len(typed) - 1
+	if last > 1 && typed[0] == typed[last] && (typed[0] == '"' || typed[0] == '\'') {
+		return typed[1:last]
+	}
+	return typed
 }
 
 func fromHome(file string) (string, error) {
@@ -197,7 +201,11 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
-				section(&b, "## "+s.Sanitize(modelName(current)), s.Sanitize(assistantText(e.Assistant.Message)))
+				heading, text := "## "+s.Sanitize(modelName(current)), s.Sanitize(assistantText(e.Assistant.Message))
+				if text == "" && len(e.Assistant.Message.ToolCalls()) > 0 {
+					fmt.Fprintf(&b, "\n%s\n", heading)
+				}
+				section(&b, heading, text)
 			}
 		case session.RecordToolRequested:
 			writeCall(&b, e.Action, s)

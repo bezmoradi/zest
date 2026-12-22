@@ -767,3 +767,99 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: exp-008-spaces-and-call-only-reply
+    name: "/export takes a file name with spaces, plain or in quotes, and a reply that is only a tool call stands under the model's name, not under You"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: {"command": "echo ran"} } }
+            - { anthropic: { text: "Answer for exp8-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp8-${run.id}/proj/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-default-home", "exp8-${run.id}", "250", "45", "exp8-${run.id}", "proj", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "Ask ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answer for exp8-${run.id}", "› Ask Zest to do something"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-plain
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "/export my talk"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plain
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to my talk.md\n" }
+      - id: type-quoted
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "/export \"their talk.txt\""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-quoted
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quoted-exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to their talk.txt\n" }
+      - id: quoted-file
+        do: files.read
+        with: { root: project, path: "exp8-${run.id}/proj/their talk.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Answer for exp8-${run.id}" } }
+      - id: plain-file
+        do: files.read
+        with: { root: project, path: "exp8-${run.id}/proj/my talk.md" }
+        expect:
+          equal: { $.type: file }
+          matches: { $.text: '(?s).*\n## You\n\nAsk ${run.id}\n\n## Opus 5\.5\n\n\*\*bash\*\*\n\n```sh\necho ran\n```\n.*\n## Opus 5\.5\n\nAnswer for exp8-${run.id}\n' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
