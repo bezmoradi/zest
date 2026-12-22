@@ -261,7 +261,7 @@ func removedBy(effort *Effort, words []string) (removal, bool) {
 		name, args := ProgramKey(command.Words[0]), command.Words[1:]
 		if deletesOnly(name, args) {
 			recursive := name == "rm" && slices.ContainsFunc(args, func(a string) bool {
-				return shortened(a, "--recursive") || shortFlag(a, 'r') || shortFlag(a, 'R')
+				return shortened(a, "--recursive") || shortFlag(a, 'r', "") || shortFlag(a, 'R', "")
 			})
 			return removal{targets: operands(args), folders: recursive}, true
 		}

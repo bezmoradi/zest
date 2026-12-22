@@ -55,6 +55,7 @@ var (
 			optExtras:  {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
 		}),
 	}
+	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"cp":       {copyOptions, moveOptions},
 		"install":  {installOptions, installSuffixOptions},
@@ -136,6 +137,6 @@ func writtenBy(name string, given arguments) []string {
 
 func inPlace(name string, args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return shortFlag(a, 'i') || name == "sed" && shortened(a, "--in-place")
+		return shortFlag(a, 'i', inPlaceValues[name]) || name == "sed" && shortened(a, "--in-place")
 	})
 }

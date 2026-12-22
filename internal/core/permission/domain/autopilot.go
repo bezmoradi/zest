@@ -55,6 +55,7 @@ const (
 	deleteSteps         = 100
 	maxSubjectRunes     = 80
 	subjectHeadRunes    = 24
+	shredValues         = "ns"
 )
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
@@ -68,9 +69,8 @@ var (
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
 	globChars           = "*?["
-	gitValueFlags       = []string{gitFolderFlag, "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path", "--list-cmds", "--attr-source"}
-	gitDiscards         = []string{"--", ".", "-p"}
-	gitLongDiscards     = []string{"--force", "--patch", "--ours", "--theirs"}
+	gitDiscards         = []string{"-f", "-p", "--force", "--ours", "--patch", "--pathspec-from-file", "--theirs"}
+	gitCreates          = []string{"-b", "-B", "--orphan"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
 	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
@@ -398,40 +398,25 @@ func (s Spot) gitHold(args []string, call Call) string {
 		}
 		return HoldOn(HoldGitUnread, word)
 	}
-	i := 0
-	for i < len(args) {
-		a := args[i]
-		switch {
-		case Unread(a):
-			return unread(a)
-		case slices.Contains(gitValueFlags, a):
-			value := wordAt(args, i+1)
-			switch a {
-			case gitFolderFlag:
-				call.Place = call.Enter(value)
-			case gitSettingFlag, gitSettingFromEnv:
-				if hold := gitSettingHold(value); hold != "" {
-					return hold
-				}
+	options, at := gitOwnOptions(args)
+	for _, o := range options {
+		switch o.name {
+		case gitFolderFlag:
+			call.Place = call.Enter(o.value)
+		case gitSettingFlag, gitSettingFromEnv:
+			if hold := gitSettingHold(o); hold != "" {
+				return hold
 			}
-			i += 2
-			continue
-		case strings.HasPrefix(a, "-"):
-			if setting, ok := strings.CutPrefix(a, gitSettingFromEnv+"="); ok {
-				if hold := gitSettingHold(setting); hold != "" {
-					return hold
-				}
-			}
-			i++
-			continue
 		}
-		break
 	}
-	if i >= len(args) {
+	if at >= len(args) {
 		return ""
 	}
-	sub, rest := args[i], args[i+1:]
-	subject := "git " + shown(written[min(i, len(written)):])
+	sub, rest := args[at], args[at+1:]
+	if Unread(sub) {
+		return unread(sub)
+	}
+	subject := "git " + shown(written[min(at, len(written)):])
 	if slices.Contains(gitReadsWords, sub) {
 		if at := slices.IndexFunc(rest, func(a string) bool {
 			return Unread(a) && (!added(a) || strings.HasPrefix(Written(a), "-"))
@@ -439,53 +424,48 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return unread(rest[at])
 		}
 	}
-	if gitRunners[sub].runs(rest) {
+	given := readGit(sub, rest)
+	if gitRunners[sub].runs(given) {
 		return HoldOn(HoldGitProgram, subject)
 	}
-	if hold := s.writesHold(gitOutputs(sub, rest), call); hold != "" {
+	if hold := s.writesHold(gitOutputs(sub, given), call); hold != "" {
 		return hold
 	}
 	switch sub {
 	case "config":
 		return s.gitConfigHold(rest, subject, call)
 	case "init", "clone":
-		if slices.ContainsFunc(rest, func(a string) bool {
-			return slices.ContainsFunc(gitSetupConfig, func(f string) bool { return a == f || shortened(a, f) })
-		}) {
+		if given.has(gitSetupConfig...) {
 			return HoldOn(HoldWriteGit, subject)
 		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
 	case "reset":
-		if slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--hard") }) {
+		if given.has("--hard") {
 			return HoldOn(HoldGitReset, subject)
 		}
 	case "clean":
-		if !slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--dry-run") || shortFlag(a, 'n') }) {
+		if !given.has("-n", "--dry-run") {
 			return HoldOn(HoldGitClean, subject)
 		}
 	case "checkout":
-		if slices.ContainsFunc(rest, func(a string) bool {
-			return slices.Contains(gitDiscards, a) || shortFlag(a, 'f') && !strings.ContainsAny(a, "bB") ||
-				slices.ContainsFunc(gitLongDiscards, func(long string) bool { return shortened(a, long) })
-		}) {
+		named := len(given.operands)
+		if addsWords {
+			named -= len(args) - len(written) - 1
+		}
+		if given.paths || given.has(gitDiscards...) || !given.has(gitCreates...) && (named > 1 || slices.ContainsFunc(given.operands, neverBranch)) {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "switch":
-		if slices.ContainsFunc(rest, func(a string) bool {
-			return shortFlag(a, 'f') && !strings.ContainsAny(a, "cC") || shortened(a, "--force") || shortened(a, "--discard-changes")
-		}) {
+		if given.has("-f", "--force", "--discard-changes") {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "restore":
-		staged := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--staged") || shortFlag(a, 'S') })
-		worktree := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--worktree") || shortFlag(a, 'W') })
-		if !staged || worktree {
+		if !given.has("-S", "--staged") || given.has("-W", "--worktree") {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "stash":
-		ops := operands(rest)
-		switch {
+		switch ops := given.operands; {
 		case len(ops) == 0:
 		case added(ops[0]):
 			return unread(ops[0])
@@ -493,13 +473,18 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return HoldOn(HoldGitStash, subject)
 		}
 	case "branch":
-		deletes := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--delete") || shortFlag(a, 'd') })
-		forced := slices.ContainsFunc(rest, func(a string) bool { return shortened(a, "--force") || shortFlag(a, 'f') })
-		if slices.ContainsFunc(rest, func(a string) bool { return shortFlag(a, 'D') }) || deletes && forced {
+		if given.has("-D") || given.has("-d", "--delete") && given.has("-f", "--force") {
 			return HoldOn(HoldGitBranch, subject)
 		}
 	}
 	return ""
+}
+
+func neverBranch(operand string) bool {
+	if Unread(operand) {
+		return false
+	}
+	return strings.HasPrefix(operand, ".") || strings.HasPrefix(operand, ":") || strings.HasPrefix(operand, "/") || strings.HasSuffix(operand, "/") || strings.ContainsAny(operand, globChars)
 }
 
 func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
@@ -553,8 +538,19 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call) string {
 	return HoldOn(HoldWriteGit, subject)
 }
 
-func shortFlag(arg string, flag rune) bool {
-	return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.ContainsRune(arg[1:], flag)
+func shortFlag(arg string, flag byte, takeValue string) bool {
+	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+		return false
+	}
+	for i := 1; i < len(arg); i++ {
+		if arg[i] == flag {
+			return true
+		}
+		if strings.IndexByte(takeValue, arg[i]) >= 0 {
+			break
+		}
+	}
+	return false
 }
 
 func (c Call) feeds(ops []string) bool {
@@ -609,7 +605,7 @@ func (s Spot) writesHold(paths []string, call Call) string {
 
 func shredRemoves(args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {
-		return shortened(a, "--remove") || shortFlag(a, 'u')
+		return shortened(a, "--remove") || shortFlag(a, 'u', shredValues)
 	})
 }
 

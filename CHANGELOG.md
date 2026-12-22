@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With autopilot on, `git checkout HEAD a.go`, `git checkout ./`, `:/`, `src/` and `'*.go'` ask, as `git checkout -- a.go` does, since they throw away uncommitted changes; before, they ran.
+- A letter inside a git, `perl` or `sed` option's value no longer counts as an option: `git clean -fdx -e.env` and `git restore -sSTABLE a.go` ask, `git clone -ccore.hooksPath=…` asks, and `git grep -e -Order` runs.
 - **Breaking:** without a terminal, such as in a script, `zest extension pin` of a new build needs `--yes`, also when the build asks for no doors; without it, Zest writes nothing, exits 2 and names every flag it needs. Each door still needs its `--grant`. Before, a build with no doors was pinned with nothing confirming it. Add `--yes` to scripts that pin.
 - After a first run's welcome screen, resizing the window keeps what the welcome screen settled, such as a key Zest couldn't check or that no spending limit is set; before, the resize printed only the session again and dropped it.
 - `Add an extension` in `/extensions` checks `command_check`'s tool names when you enter them and keeps what you typed, and its hint names only tools `command_check` can have; before, it suggested `bash,read`, refused `read` only after you had accepted the doors, and started over. `zest extension add` also refuses such a name before it asks about the doors.

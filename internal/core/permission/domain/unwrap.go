@@ -294,7 +294,7 @@ func ReadTrap(words []string) (text string, onlyAtExit bool) {
 
 func KeepsTraps(words []string) bool {
 	return slices.ContainsFunc(words, func(word string) bool {
-		return shortFlag(word, 'E') || shortFlag(word, 'T') || slices.Contains(trapOptions, word)
+		return shortFlag(word, 'E', "") || shortFlag(word, 'T', "") || slices.Contains(trapOptions, word)
 	})
 }
 

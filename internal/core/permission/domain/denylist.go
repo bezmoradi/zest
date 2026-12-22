@@ -51,7 +51,8 @@ func withFoldedProgram(words []string) []string {
 	rest := words[1:]
 	switch program {
 	case "git":
-		rest = gitSubcommand(rest)
+		_, at := gitOwnOptions(rest)
+		rest = rest[at:]
 	case zestProgram:
 		rest = zestSubcommand(rest)
 	}
@@ -74,19 +75,6 @@ func zestSubcommand(words []string) []string {
 		option := words[0]
 		words = words[1:]
 		if option == zestConfigOption && len(words) > 0 {
-			words = words[1:]
-		}
-	}
-	return words
-}
-
-var gitOptionsWithValue = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
-
-func gitSubcommand(words []string) []string {
-	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "--" {
-		option := words[0]
-		words = words[1:]
-		if slices.Contains(gitOptionsWithValue, option) && len(words) > 0 {
 			words = words[1:]
 		}
 	}
