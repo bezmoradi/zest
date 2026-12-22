@@ -391,7 +391,27 @@ func stages(b *syntax.BinaryCmd) []*syntax.Stmt {
 }
 
 func (w *walker) piped(stage *syntax.Stmt, stdin domain.Origin) domain.Origin {
+	if w.copiesInline(stage) {
+		return domain.Origin{Kind: domain.InputShown}
+	}
 	return domain.Origin{Kind: domain.InputHidden}.Or(stdin).Or(w.origin(stage))
+}
+
+func (w *walker) copiesInline(stage *syntax.Stmt) bool {
+	call, ok := stage.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) > 0 || len(stage.Redirs) != 1 {
+		return false
+	}
+	words := w.words(call)
+	if _, replaced := w.functions["cat"]; replaced {
+		return false
+	}
+	if len(words) == 0 || words[0] != "cat" || len(words) > 2 || len(words) == 2 && words[1] != "-" {
+		return false
+	}
+	r := stage.Redirs[0]
+	input, redirects := w.redirected(r, domain.Origin{})
+	return redirects && r.N == nil && input.Kind == domain.InputShown
 }
 
 func (w *walker) assign(a *syntax.Assign) {

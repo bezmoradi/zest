@@ -3,12 +3,15 @@ package domain
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 const (
 	foundPath   = "{}"
 	findDeletes = "-delete"
+	findDepth   = "-maxdepth"
+	coreDumps   = "core.[0-9]"
 	findOptions = "EHLPXdsx"
 )
 
@@ -33,7 +36,7 @@ var (
 		"-ilname", "-inum", "-iregex", "-links", "-lname", "-mmin", "-mtime", "-newer", "-perm", "-printf", "-samefile", "-size",
 		"-uid", "-used", "-user", "-xattrname", "-xtype", "-Bmin", "-Btime", "-Bnewer",
 	}
-	findSettings   = []string{"-maxdepth", "-mindepth", "-regextype", "-files0-from"}
+	findSettings   = []string{findDepth, "-mindepth", "-regextype", "-files0-from"}
 	findDepthFirst = []string{findDeletes, "-depth", "-d"}
 	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync", findDeletes}
 
@@ -239,8 +242,12 @@ func (f findCommand) sparesGit(start string, gitIsFolder bool) bool {
 	if path.Clean(start) != "." && startIsFound(f.expr) && walk(start, true, true).deletes {
 		return false
 	}
+	depth := walk(start, true, true).depth
 	for _, folder := range gitFoldersFrom(start) {
 		for _, probe := range gitProbes {
+			if depth > 0 && 1+strings.Count(probe, "/") > depth {
+				continue
+			}
 			w := walk(folder+probe, false, probe == "" && gitIsFolder)
 			if w.deletes {
 				return false
@@ -267,6 +274,7 @@ type findWalk struct {
 	isFolder bool
 	deletes  bool
 	pruned   bool
+	depth    int
 }
 
 func (w *findWalk) peek() string {
@@ -343,6 +351,11 @@ func (w *findWalk) one(reach verdict) verdict {
 		return maybe
 	}
 	switch {
+	case word == findDepth:
+		if depth, err := strconv.Atoi(w.value()); err == nil {
+			w.depth = max(w.depth, depth)
+		}
+		return surely
 	case slices.Contains(findSettings, word):
 		w.next++
 		return surely
@@ -385,7 +398,7 @@ func (w *findWalk) matches(test, pattern string) verdict {
 		return maybe
 	case strings.Contains(pattern, `\`):
 		return maybe
-	case w.isStart, byName && !nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
+	case w.isStart, w.depth == 1, byName && !nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
 		return never
 	}
 	return maybe
@@ -427,6 +440,9 @@ func nameInGit(pattern string) bool {
 	pattern = widened(folded)
 	if slices.ContainsFunc(gitOwnNames, func(name string) bool { return globMatches(pattern, FoldName(name)) }) {
 		return true
+	}
+	if strings.HasPrefix(folded, coreDumps) {
+		return false
 	}
 	wild := strings.ContainsAny(pattern, globChars)
 	if strings.Trim(pattern, "0123456789abcdef"+globChars) == "" {

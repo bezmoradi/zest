@@ -3367,3 +3367,98 @@ scenarios:
         do: files.read
         with: { root: project, path: "al48-${run.id}/work/ran.log" }
         expect: { equal: { $.text: "deno serve main.ts\npipx run ruff check .\ngfind . -name x\n" } }
+
+  - id: al-49-ordinary-commands-that-run-again
+    name: "under --autopilot a find that -maxdepth keeps out of .git, one for core dumps, and a here-document copied by cat into an interpreter run, while the same with a depth that reaches .git, other text beside it or a shell reading it ask"
+    steps:
+      - id: payload
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/pay", "echo payload >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/home/keep/a", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/xq1", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/core.12", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: curl-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/bin/curl", "#!/bin/sh\ncat pay\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: curl-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al49-${run.id}/work/bin/curl", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: python3-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al49-${run.id}/work/bin/python3", "#!/bin/sh\necho \"python3 $*\" >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: python3-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al49-${run.id}/work/bin/python3", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; find . -maxdepth 4 -name 'xq*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; find . -name 'xq*' -exec echo -maxdepth 1 \\; -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; find . -maxdepth 1 -name '.g*' -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; cat <<E | ./bin/python3 -\n$(./bin/curl -s x)\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; cat pay - <<'E' | ./bin/python3 -\nprint(1)\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; cat <<'E' | bash\necho hi\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\" && test ! -e ran.log" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -maxdepth 1 -type f -name 'xq*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name 'core.[0-9]*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "cat <<'E' | ./bin/python3 -\nprint(1)\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "test ! -e xq1 && test ! -e core.12 && test -e .git/HEAD" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al49-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains: { $.stderr_text: ["it deletes the project's .git folder: ."] }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+      - id: home-kept
+        do: files.read
+        with: { root: project, path: "al49-${run.id}/home/keep/a" }
+        expect: { equal: { $.exists: true } }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "al49-${run.id}/work/ran.log" }
+        expect: { equal: { $.text: "python3 -\n" } }
