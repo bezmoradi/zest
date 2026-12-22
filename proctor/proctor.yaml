@@ -56,7 +56,7 @@ drivers:
           args: [-c, 'a=$1; b=$2; shift 2; exec env "$a" "$b" zest --print "$@"', print-env]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           fixed_env:
@@ -311,8 +311,8 @@ drivers:
               case $1 in '' | *[!A-Za-z0-9._-]*) echo "print-commit: not a plain name: $1" >&2; exit 64;; esac;
               export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Proctor GIT_AUTHOR_EMAIL=proctor@example.invalid GIT_COMMITTER_NAME=Proctor GIT_COMMITTER_EMAIL=proctor@example.invalid;
               r="$PWD/../zest-home/$1"; git init -q "$r"; cd "$r"; echo changed >file; git add file; rc=0;
-              git commit -q -m "$(git diff --cached | zest --print "$2")" || rc=$?;
-              echo "commit-exit=$rc"; git log --all --format="subject=%s"
+              git commit -q -m "$(git diff --cached | { c=0; zest --print "$2" || c=$?; echo "$c" >.git/zest-exit; })" || rc=$?;
+              echo "zest-exit=$(cat .git/zest-exit)"; echo "commit-exit=$rc"; git log --all --format="subject=%s"
             - print-commit
           kind: act
           targets: [model]

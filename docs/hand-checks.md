@@ -926,6 +926,13 @@ The failure needs a file-size limit between the length of the journal's header a
 - Steps: on a Mac whose `bash` is `/bin/bash` 3.2, in a scratch folder with a text file, ask for a script that counts words with an associative array, for a replacement in the file with `sed -i`, and for the date three days ago, each in a session of its own.
 - Expected: each task ends with a command that works, either at once or after one refused try whose error the model names; no backup file such as `notes.txt-e` is left behind unmentioned.
 
+### HC-311: Zest runs as root in a container
+
+Proctor runs every command of a suite as one user, never root: your own on this machine, and the runner's in CI's container.
+
+- Steps: start a container of a Linux image with bash and git as root, such as with `docker run -it --rm --user 0:0`, with a Linux build of Zest, a simulated model, `ANTHROPIC_BASE_URL` pointing at it and a dummy key. Run `zest key set` with the dummy key, then `zest --print --autopilot` with a prompt the model answers with a `bash` call that makes a file, then `zest --continue`.
+- Expected: the key file is root's, with mode 0600, and Zest takes it without a warning; the file is made, the run exits 0, and the session opens again.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

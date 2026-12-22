@@ -905,7 +905,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": "Summarize one.txt\n\ntwo.txt\nthree.txt" }
 
   - id: prt-43-empty-or-refused-commit-message
-    name: "used for a commit message in $(...), only the answer reaches git: a refused run leaves the message empty and exits with code 5, an answer with nothing in it leaves it empty too, and git then makes no commit"
+    name: "used for a commit message in $(...), only the answer reaches git: a refused run leaves the message empty and exits with code 5, an answer with nothing in it leaves it empty too with code 0, and git then makes no commit"
     steps:
       - id: answer
         do: anthropic.respond
@@ -920,7 +920,7 @@ scenarios:
         do: zest.run
         with: { command: print-commit, args: ["prt43-${run.id}-good", "Write a message for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "commit-exit=0\nsubject=Subject for ${run.id}\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=0\ncommit-exit=0\nsubject=Subject for ${run.id}\n" }
       - id: good-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -940,7 +940,7 @@ scenarios:
         do: zest.run
         with: { command: print-commit, args: ["prt43-${run.id}-refused", "Write a message for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "commit-exit=1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=5\ncommit-exit=1\n" }
           contains: { $.stderr_text: ["zest: run ended: refused", "Aborting commit due to empty commit message"] }
       - id: refused-request
         do: anthropic.received
@@ -970,7 +970,7 @@ scenarios:
         do: zest.run
         with: { command: print-commit, args: ["prt43-${run.id}-empty", "Write a message for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "commit-exit=1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=0\ncommit-exit=1\n" }
           contains: { $.stderr_text: ["zest: the model answered with nothing", "Aborting commit due to empty commit message"] }
       - id: empty-request
         do: anthropic.received
@@ -1071,6 +1071,10 @@ scenarios:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*Please answer y, a, s or n\.\r?\n.*Allow\? \[y\]es once.*' }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "prt41-${run.id}" }
+        expect: { equal: { $.exists: false } }
       - id: answer-2
         do: zest.stdin
         on: tty

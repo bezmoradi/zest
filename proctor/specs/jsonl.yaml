@@ -207,7 +207,7 @@ scenarios:
         do: zest.run
         with: { command: wx-jsonl, args: ["jsl02-${run.id}", project, "Do everything for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished, "$.stdout_json.records[-2].type": assistant_text, "$.stdout_json.records[-2].text": "Main answer for ${run.id}." }
           count:
             $.stdout_json.records: { where: { type: usage }, is: 8 }
           any:
@@ -221,6 +221,8 @@ scenarios:
               - { type: usage, input_tokens: 7001 }
               - { type: usage, compactions: 1 }
               - { type: web, kind: search, cost_usd: 0.01 }
+          present: ["$.stdout_json.records[?@.text=='Builder done for ${run.id}.'].parent_action_id"]
+          absent: ["$.stdout_json.records[?@.text=='Main answer for ${run.id}.'].parent_action_id"]
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -270,27 +272,25 @@ scenarios:
         do: zest.run
         with: { command: interactive, args: ["--output", "jsonl", "Never sent"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: --output works only with --print\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output works only with --print\n" }
       - id: misspelled
         do: zest.run
         with: { command: interactive, args: ["--print", "--outptu=jsonl", "Never sent"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: unknown flag: --outptu" }
+          matches: { $.stderr_text: 'zest: unknown flag: --outptu[^\n]*\n' }
       - id: format
         do: zest.run
         with: { command: interactive, args: ["--print", "--output=json", "Never sent"] }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: --output must be text or jsonl, got \"json\"\n" }
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output must be text or jsonl, got \"json\"\n" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
         expect: { equal: { $.count: 0 } }
 
   - id: jsl-05-failed-command-is-completed
-    name: a command that exits nonzero is a completed action_result with its exit_code, the run still finishes with 0, and the last assistant_text is the answer, so a script that asks whether the work succeeded reads exit_code, not status
+    name: a command that exits nonzero is a completed action_result with its exit_code, the run still finishes with 0, and the last assistant_text is the answer, so a script that asks whether the work succeeded reads exit_code, not status; Zest's own notices go to stderr, and stdout holds only records
     steps:
       - id: answer
         do: anthropic.respond
@@ -313,15 +313,120 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_result'].exit_code": 7
             "$.stdout_json.records[?@.type=='assistant_text'].text": "Lint fails for ${run.id}."
             "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: "zest: using the API endpoint " }
+          excludes: { $.stdout_json.records: "using the API endpoint" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: jsl-06-refusal-has-no-answer
+    name: a reply the model refused gives no assistant_text, only its usage and a run_end that says refused with exit code 5, so a script never takes words of a refusal for the answer
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Half a refusal for ${run.id}.", stop_reason: refusal } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl, args: ["Refuse this for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 5
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": refused
+            "$.stdout_json.records[-1].exit_code": 5
+          count:
+            $.stdout_json.records: { where: { type: usage }, is: 1 }
+          none: { $.stdout_json.types: assistant_text }
+          excludes: { $.stdout_json.records: "Half a refusal" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: jsl-07-broken-reply-in-the-sum
+    name: a reply that breaks off counts in run_cost_usd with what arrived of it, marked estimated, next to the whole reply that isn't, and /status in the session opened again shows the same sum
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "Words that break off for ${run.id}."
+                usage: { input_tokens: 100000, output_tokens: 500 }
+                stream: { stop_after: 4, drop: true }
+            - { anthropic: { text: "Whole answer for ${run.id}.", usage: { input_tokens: 60000, output_tokens: 2000 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Break one reply for ${run.id}"], env: { ZEST_HOME: "${instance.dir}/run/zest-home/keys/jsl07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          count:
+            $.stdout_json.records: { where: { type: usage }, is: 2 }
+          any:
+            $.stdout_json.records:
+              - { type: usage, estimated: true, input_tokens: 100000 }
+              - { type: usage, estimated: false, input_tokens: 60000, cost_usd: 0.28 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "jsl07-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: opened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Whole answer for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /status\n" }
+      - id: status-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Cost +\$0\.68 this session.*' }
+
 tables:
   - id: jsl-01-exit-codes
-    name: "a script can take the outcome from the last record alone: every run that starts ends with exactly one run_end whose exit_code is Zest's own, 0 also when a command failed, and SIGINT, SIGTERM and SIGHUP give cancelled and 130"
+    name: "a script can take the outcome from the last record alone: every run that starts ends with exactly one run_end whose exit_code is Zest's own, from 0 to 5 without 2, which only a run refused before it starts gives, and SIGINT, SIGTERM and SIGHUP give cancelled and 130"
     steps:
       - id: config
         do: zest.run
@@ -364,7 +469,8 @@ tables:
           equal: { $.count: "${row.sent}", $.unmatched: 0 }
     columns: [case, key, command, turns, stop, code, reason, sent]
     rows:
-      - [jsl-01-failed-command, failed-command, "echo lint; exit 7", 50, tool_use, 0, finished, 2]
+      - [jsl-01-finished, finished, "echo done", 50, tool_use, 0, finished, 2]
+      - [jsl-01-unexpected-stop, unexpected-stop, "echo never", 50, end_turn, 1, unexpected_stop, 1]
       - [jsl-01-unfinished-context, unfinished-context, "echo never", 50, model_context_window_exceeded, 5, context_limit, 1]
       - [jsl-01-not-approved, not-approved, "sudo -n true", 50, tool_use, 3, finished, 2]
       - [jsl-01-limit, limit, "echo one", 1, tool_use, 4, limit, 2]
