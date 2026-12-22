@@ -65,4 +65,4 @@ When the tool isn't on `PATH`, or the clipboard holds no image, the session says
 
 A `user_message` record holds each image's name, media type and bytes (base64), as sent, after any scaling ([journal format](journal.md)). The journal keeps the bytes rather than the file's path, so resuming sends exactly the image the model saw even after the file changed, moved or was deleted, and a clipboard image, which has no file, can be resumed too. The journal file grows by the size of each image.
 
-`/export` writes a line such as `*Attached image shot.png (image/png, 84.2 KB).*` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.
+`/export` writes a line such as ``*Attached image `shot.png` (image/png, 84.2 KB).*`` under the prompt, never the image's bytes. The log records how many images a run started with, never their bytes or names.

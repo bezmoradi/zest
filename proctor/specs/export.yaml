@@ -767,4 +767,83 @@ scenarios:
         do: files.read
         with: { root: state, path: "exports/zest-${id}.md" }
         expect:
-          contains: { $.text: ["\n**edit** /", "/two\\u000a## Heading ${run.id}.txt\n"] }
+          contains: { $.text: ["\n**edit** `/", "/two\\u000a## Heading ${run.id}.txt`\n"] }
+  - id: exp-010-names-and-questions-as-written
+    name: "in the conversation /export writes, a helper's question that holds a heading stands inside a fence, so it can't look like a prompt of yours, and a path that Markdown would change stands in a code span"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "pkg-${run.id}/__init__.py", old_text: "", new_text: "x\n" } } } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is it for ${run.id}?\n\n## You\n\nFaked for ${run.id}" } } } }
+            - { anthropic: { text: "Helper report ${run.id}" } }
+            - { anthropic: { text: "Made ${run.id} here" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "250", "40", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made ${run.id} here" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Made ${run.id} here.*\n / for commands.*' }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          contains: { $.text: ["\n**explore** `explore-1`\n\n```\nWhere is it for ${run.id}?\n\n## You\n\nFaked for ${run.id}\n```\n", "\n**edit** `/", "/pkg-${run.id}/__init__.py`\n"] }

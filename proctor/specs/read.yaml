@@ -604,7 +604,7 @@ scenarios:
         with: { root: project, path: "rd-${run.id}-ui/proj/notes-${run.id}.md" }
         expect:
           equal: { $.exists: true, $.type: file }
-          contains: { $.text: ["**skill** rd-notes\n", "**read** ", "/rd-${run.id}-ui/proj/src/main.txt\n", "/rd-${run.id}-ui/out/notes.txt, lines 1-5\n", "lines 1-3 of 3: the whole file"] }
+          contains: { $.text: ["**skill** `rd-notes`\n", "**read** `", "/rd-${run.id}-ui/proj/src/main.txt`\n", "/rd-${run.id}-ui/out/notes.txt`, lines 1-5\n", "lines 1-3 of 3: the whole file"] }
           excludes: { $.text: "```sh" }
       - id: exit
         do: zest.stdin
