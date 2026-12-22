@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -13,9 +14,10 @@ import (
 const (
 	undoCovers    = "Undo covers files in the project folder that git doesn't ignore. It never covers .git, ignored files, files outside the project, network requests, git push, MCP calls or databases."
 	undoAsk       = "/undo yes undoes it; /undo overwrite also overwrites the files that changed since."
+	undoAskFolder = "What is listed under Leave alone changed since the task. /undo yes undoes it; /undo overwrite also puts that back."
+	undoFolders   = "A path that ends in / is a folder, and only its permissions go back."
 	undoAskClean  = "/undo yes undoes it."
 	undoNoPlan    = "run /undo first to see what it changes"
-	undoNothing   = "the task changed no file that is still in the project, so there is nothing to undo"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
 	hintUndoing   = "/undo is working: wait for it"
@@ -81,10 +83,6 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
 		return
 	}
-	if plan.Empty() {
-		m.commitInfo([]span{{undoNothing, m.th.muted}})
-		return
-	}
 	m.undoPlan = &plan
 	a := plan.Target
 	head := []reportRow{
@@ -105,8 +103,14 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		files = append(files, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
 	}
 	closing := undoAskClean
-	if len(plan.Conflicts) > 0 {
+	switch {
+	case session.AnyFolder(plan.Conflicts...):
+		closing = undoAskFolder
+	case len(plan.Conflicts) > 0:
 		closing = "The files under Leave alone changed since the task. " + undoAsk
+	}
+	if session.AnyFolder(slices.Concat(plan.Restore, plan.Conflicts)...) {
+		closing += " " + undoFolders
 	}
 	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files}, closing: closing + " " + undoCovers})
 }

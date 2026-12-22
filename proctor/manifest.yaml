@@ -141,6 +141,8 @@ specifications:
     path: specs/command-tools.yaml
   - id: undo
     path: specs/undo.yaml
+  - id: undo-folders
+    path: specs/undo-folders.yaml
   - id: snapshot-git
     path: specs/snapshot-git.yaml
   - id: fork

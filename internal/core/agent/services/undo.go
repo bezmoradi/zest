@@ -52,11 +52,7 @@ func (r *Runner) stillRunning(taskID string) string {
 }
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
-	target, running, err := r.undoTarget()
-	if err != nil {
-		return session.UndoPlan{}, err
-	}
-	plan, err := r.deps.Snapshots.Plan(ctx, target)
+	plan, running, err := r.planOffered(ctx)
 	if err != nil || running == nil {
 		return plan, err
 	}
@@ -66,6 +62,26 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	plan.Running = running.Line()
 	plan.BesideRunning = true
 	return plan, nil
+}
+
+func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Undoable, error) {
+	for {
+		target, running, err := r.undoTarget()
+		if err != nil {
+			return session.UndoPlan{}, nil, err
+		}
+		plan, err := r.deps.Snapshots.Plan(ctx, target)
+		if err != nil || !plan.Empty() {
+			return plan, running, err
+		}
+		r.forgetTask(target.ID)
+	}
+}
+
+func (r *Runner) forgetTask(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.undoable = slices.DeleteFunc(r.undoable, func(u session.Undoable) bool { return u.ID == id })
 }
 
 func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, running session.Undoable) error {

@@ -16,7 +16,12 @@ const (
 	invalidPrefix  = "error: invalid path '"
 	notAddedPrefix = "error: unable to add '"
 	notAddedSuffix = "' to index"
-	addFailed      = "fatal: adding files failed"
+	fatalPrefix    = "fatal: "
+	addFailed      = fatalPrefix + "adding files failed"
+	statPrefix     = fatalPrefix + "unable to stat '"
+	folderPrefix   = "warning: could not open directory '"
+	openPrefix     = "error: open(\""
+	deniedSuffix   = ": Permission denied"
 	takeTimeout    = 5 * time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
@@ -76,6 +81,11 @@ func environ(inherited []string, gitDir, root string) []string {
 }
 
 func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	out, _, err := g.output(ctx, stdin, args...)
+	return out, err
+}
+
+func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
 	full := make([]string, 0, 2*len(fixedSettings)+len(args))
 	for _, s := range fixedSettings {
 		full = append(full, "-c", s)
@@ -91,11 +101,11 @@ func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, er
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("git %s stopped: %w", subcommand(args), ctx.Err())
+			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), ctx.Err())
 		}
-		return nil, &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
+		return nil, stderr.String(), &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
 	}
-	return stdout.Bytes(), nil
+	return stdout.Bytes(), stderr.String(), nil
 }
 
 func subcommand(args []string) string {
@@ -139,7 +149,7 @@ func (e *gitError) onlyUnreadable() bool {
 }
 
 func unreadableLine(line string) bool {
-	return strings.HasSuffix(line, ": Permission denied") || strings.HasPrefix(line, "error: unable to index file ")
+	return !strings.HasPrefix(line, fatalPrefix) && strings.HasSuffix(line, deniedSuffix) || strings.HasPrefix(line, "error: unable to index file ")
 }
 
 func (e *gitError) refusedPaths() []string {
@@ -159,6 +169,28 @@ func (e *gitError) refusedPaths() []string {
 		}
 		if line != addFailed && !unreadableLine(line) {
 			return nil
+		}
+	}
+	return found
+}
+
+func (e *gitError) closedFolder() (string, bool) {
+	for line := range strings.SplitSeq(e.stderr, "\n") {
+		if rel, ok := between(line, statPrefix, "'"+deniedSuffix); ok {
+			slash := strings.LastIndexByte(rel, '/')
+			return rel[:slash+1], slash > 0
+		}
+	}
+	return "", false
+}
+
+func unreadPaths(messages string) []string {
+	var found []string
+	for line := range strings.SplitSeq(messages, "\n") {
+		if folder, ok := between(line, folderPrefix, "'"+deniedSuffix); ok {
+			found = append(found, strings.TrimSuffix(folder, "/")+"/")
+		} else if file, ok := between(line, openPrefix, "\")"+deniedSuffix); ok {
+			found = append(found, file)
 		}
 	}
 	return found

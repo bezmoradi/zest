@@ -46,6 +46,16 @@ func (u Undoable) Named() string {
 	return `"` + u.Line() + `"`
 }
 
+const folderEnd = "/"
+
+func IsFolder(path string) bool {
+	return strings.HasSuffix(path, folderEnd)
+}
+
+func AnyFolder(paths ...string) bool {
+	return slices.ContainsFunc(paths, IsFolder)
+}
+
 type UndoPlan struct {
 	Target    Undoable
 	Restore   []string
@@ -163,6 +173,9 @@ func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []stri
 	}
 	if len(left) > 0 {
 		fmt.Fprintf(b, " These files had changed since and were left as they are: %s.", strings.Join(left, ", "))
+	}
+	if AnyFolder(slices.Concat(changed, failed, unchecked, left)...) {
+		b.WriteString(" A path that ends in / is a folder, and only its permissions are meant.")
 	}
 }
 
