@@ -252,7 +252,7 @@ func (u *UndoneSince) Add(r UndoRecord) {
 	u.Failed = append(u.Failed, r.Failed...)
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
 	u.NotCovered = withNew(u.NotCovered, r.NotCovered)
-	u.NotCleared = r.NotCleared
+	u.NotCleared = withNew(u.NotCleared, r.NotCleared)
 	if r.Kept.Count > 0 {
 		u.Kept = append(u.Kept, r.Kept)
 	}
