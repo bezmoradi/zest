@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -10,7 +11,11 @@ type gitRunner struct {
 	options []string
 }
 
-const gitOutputOption = "--output-directory"
+const (
+	gitOutputOption = "--output-directory"
+	bareLess        = `(?:cat|less(?: -[EFIJKMNQRSXeimqsw]+)*)`
+	bareDelta       = `delta(?: (?:--dark|--light|--line-numbers|--navigate|--paging=never|--side-by-side|-n|-s))*`
+)
 
 var (
 	gitRunners = map[string]gitRunner{
@@ -28,9 +33,19 @@ var (
 		"core.alternaterefscommand", "core.askpass", "core.editor", "core.fsmonitor", "core.gitproxy", "core.hookspath", "core.pager", "core.sshcommand", "diff.external", "include.path",
 		"interactive.difffilter", "sequence.editor", "uploadpack.packobjectshook",
 	}
-	gitProgramSections = []string{"alias", "includeif", "pager"}
-	gitProgramNames    = []string{"clean", "cmd", "command", "driver", "helper", "process", "program", "smudge", "textconv"}
+	gitProgramSections = []string{"alias", "includeif", gitPagerSection}
+	gitProgramNames    = []string{"clean", "cmd", "command", "driver", gitHelperName, "process", "program", "smudge", "textconv"}
+	gitPlainSections   = []string{"http", "url"}
 	gitPlainPrograms   = []string{"", "/dev/null", ":", "0", "cat", "false", "less", "true"}
+	gitPlainHelpers    = []string{"cache", "osxkeychain", "store"}
+	gitPlainPagers     = regexp.MustCompile(`^(?:` + bareLess + `|` + bareDelta + `)$`)
+)
+
+const (
+	gitPagerSection      = "pager"
+	gitPagerKey          = "core.pager"
+	gitCredentialSection = "credential"
+	gitHelperName        = "helper"
 )
 
 func (r gitRunner) runs(given gitWords) bool {
@@ -52,13 +67,22 @@ func gitOutputs(sub string, given gitWords) []string {
 func gitSettingHold(option gitOption) string {
 	setting := option.value
 	key, value, _ := strings.Cut(strings.TrimLeft(Written(setting), `"'`), "=")
+	key = strings.ToLower(key)
+	section, _, _ := strings.Cut(key, ".")
+	if slices.Contains(gitPlainSections, section) {
+		return ""
+	}
 	if key == "" || Unread(setting) && strings.ContainsAny(key, "$`{") {
 		return HoldOn(HoldGitUnread, setting)
 	}
-	key = strings.ToLower(key)
-	section, _, _ := strings.Cut(key, ".")
 	name := key[strings.LastIndexByte(key, '.')+1:]
-	if !slices.Contains(gitProgramKeys, key) && !slices.Contains(gitProgramSections, section) && !slices.Contains(gitProgramNames, name) || slices.Contains(gitPlainPrograms, value) {
+	if !slices.Contains(gitProgramKeys, key) && !slices.Contains(gitProgramSections, section) && !slices.Contains(gitProgramNames, name) {
+		return ""
+	}
+	pager := key == gitPagerKey || section == gitPagerSection
+	helper := section == gitCredentialSection && name == gitHelperName
+	plain := slices.Contains(gitPlainPrograms, value) || pager && gitPlainPagers.MatchString(value) || helper && slices.Contains(gitPlainHelpers, value)
+	if plain && option.name != gitSettingFromEnv {
 		return ""
 	}
 	return HoldOn(HoldGitProgram, "git "+shown(option.words))
