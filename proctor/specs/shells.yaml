@@ -927,7 +927,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 2; touch built-bg40", "background": true} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e checks.log ]; do sleep 0.1; done", "background": true} } } }
             - { anthropic: { tool_use: { name: shell_watch, input: {"id": "bg1", "watch": true} } } }
             - { anthropic: { text: "Waiting bg40 for ${run.id}." } }
             - { anthropic: { text: "Built bg40 for ${run.id}." } }
@@ -1773,6 +1773,10 @@ scenarios:
 
               [agent]
               max_turns = 3
+
+              [[hooks]]
+              event = "turn_end"
+              command = "touch ended"
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -1784,7 +1788,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 2", "background": true} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e ended ]; do sleep 0.1; done", "background": true} } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "Waiting bg45 for ${run.id}." } }
             - { anthropic: { text: "Summary bg45 for ${run.id}." } }
