@@ -100,7 +100,6 @@ type Config struct {
 	LastEnd               string
 	ContextUsed           int64
 	LastActivity          time.Time
-	StartedOn             string
 	Forked                bool
 	ContextFrom           int
 	ParentCallID          string

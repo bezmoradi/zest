@@ -79,13 +79,6 @@ func (l Loaded) Recovered(e Entry) Entry {
 	return e
 }
 
-func (l Loaded) StartedAt() time.Time {
-	if l.Header.ForkedFrom != "" && len(l.Entries) > 0 {
-		return l.Entries[0].Time
-	}
-	return l.Header.Created
-}
-
 func (l Loaded) LastActivity() time.Time {
 	for _, e := range slices.Backward(l.Entries) {
 		if e.RunID != "" {

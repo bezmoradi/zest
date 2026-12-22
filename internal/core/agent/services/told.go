@@ -53,12 +53,13 @@ func (rn *run) dueUpdate() update {
 }
 
 func (rn *run) dueDate(now time.Time) string {
-	if rn.cfg.StartedOn == "" {
+	startedOn := domain.StartedOn(rn.cfg.System)
+	if startedOn == "" {
 		return ""
 	}
 	today, told := now.Format(time.DateOnly), rn.told().Date
 	onlySummarized := rn.compacted && told != "" && !conversation.DateTold(rn.messages)
-	if today == cmp.Or(told, rn.cfg.StartedOn) && !onlySummarized {
+	if today == cmp.Or(told, startedOn) && !onlySummarized {
 		return ""
 	}
 	return today

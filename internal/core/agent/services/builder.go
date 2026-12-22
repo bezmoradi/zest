@@ -228,7 +228,6 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn,
 		Extensions:            rn.cfg.Extensions,
-		StartedOn:             rn.cfg.StartedOn,
 	}
 	if resumed != nil {
 		cfg.History = resumed.History
