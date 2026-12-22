@@ -45,6 +45,11 @@ if [ "$op" != server ] && [ "$op" != hold ]; then
 	shift
 fi
 case $op in
+server | start*)
+	: "${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}" "${OPENAI_BASE_URL:?OPENAI_BASE_URL is not set}"
+	;;
+esac
+case $op in
 hold)
 	status=0
 	zest "$@" || status=$?
@@ -107,7 +112,7 @@ start-in-home)
 	shift 4
 	mkdir -p "$home"
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	;;
 start-own-folders | start-below-own-home)
 	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
@@ -190,11 +195,11 @@ start-home | start-nokey | start-truecolor)
 	mkdir -p "$home"
 	fresh
 	if [ "$op" = start-nokey ]; then
-		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env -u ANTHROPIC_API_KEY "ZEST_HOME=$home" "$self" hold "$@"
 	elif [ "$op" = start-truecolor ]; then
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env TERM=xterm-256color COLORTERM=truecolor "ZEST_HOME=$home" "$self" hold "$@"
 	else
-		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "OPENAI_BASE_URL=${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}/v1" "$self" hold "$@"
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	fi
 	;;
 type)

@@ -1638,7 +1638,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: openai-home, args: [zest, --print, "Never sent with ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/oa07-${run.id}-${row.key}", OPENAI_BASE_URL: "${row.env}" } }
+        with: { command: openai-home, args: [zest, --print, "Never sent with ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/oa07-${run.id}-${row.key}", TESTED_OPENAI_BASE_URL: "${row.env}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["${row.start}${row.names}", "${row.problem}"] }

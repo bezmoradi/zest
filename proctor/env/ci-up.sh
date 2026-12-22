@@ -163,9 +163,9 @@ if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi
 
-values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
+values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
-	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443" }'
+	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1" }'
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")

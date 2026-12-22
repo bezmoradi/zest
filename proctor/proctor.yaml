@@ -14,13 +14,14 @@ drivers:
   zest:
     official: cli
     policy:
+      defaults: { env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL] }
       commands:
         version:
           program: zest
           args: [version]
           kind: observe
           extra_args: 1
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -30,7 +31,7 @@ drivers:
           args: [--version]
           kind: observe
           extra_args: 1
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -43,7 +44,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -56,7 +57,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -70,7 +71,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -84,7 +85,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -97,7 +98,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -111,7 +112,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -124,7 +125,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -143,7 +144,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
@@ -156,7 +157,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -169,7 +170,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -177,13 +178,12 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-stdin-file:
           program: /bin/sh
-          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "openai-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec zest --print "$@" <"$f"', openai-stdin-file]
+          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "openai-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL; exec zest --print "$@" <"$f"', openai-stdin-file]
           kind: act
           targets: [model]
           extra_args: 22
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret
@@ -197,7 +197,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
@@ -210,7 +210,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
@@ -222,7 +222,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
@@ -235,7 +235,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
@@ -248,7 +248,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -263,7 +263,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -276,7 +276,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 170s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -310,7 +310,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 170s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -324,14 +324,14 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, HTTPS_PROXY, HTTP_PROXY, NO_PROXY]
+          env: [ZEST_RELEASES_URL, HTTPS_PROXY, HTTP_PROXY, NO_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
         print-hostile:
-          program: zest
-          args: [--print]
+          program: /bin/sh
+          args: [-c, 'unset ANTHROPIC_BASE_URL OPENAI_BASE_URL; exec zest --print "$@"', print-hostile]
           kind: act
           targets: [model]
           extra_args: 1
@@ -350,7 +350,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -363,7 +363,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -376,7 +376,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -390,7 +390,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -403,7 +403,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -416,7 +416,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -429,7 +429,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -442,7 +442,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -456,7 +456,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -469,7 +469,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -481,7 +481,7 @@ drivers:
           extra_args: 0
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -494,7 +494,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -519,7 +519,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -541,7 +541,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -555,7 +555,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -571,7 +571,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -587,7 +587,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -603,7 +603,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -631,7 +631,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -655,7 +655,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -681,7 +681,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -707,7 +707,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -735,7 +735,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -762,7 +762,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -789,7 +789,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -838,7 +838,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             HOME: "${instance.dir}/run/home"
             KEYS_DIR: "${instance.dir}/run/zest-home/keys"
@@ -851,7 +851,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             HOME: "${instance.dir}/run/home"
             TZ: America/New_York
@@ -865,7 +865,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -879,7 +879,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -927,7 +927,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [CI, GITHUB_ACTIONS]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -956,7 +956,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [CI, GITHUB_ACTIONS]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -981,7 +981,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1163,7 +1163,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1177,7 +1177,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1191,7 +1191,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1204,7 +1204,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1270,7 +1270,7 @@ drivers:
           extra_args: 5
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1284,7 +1284,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1308,7 +1308,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1333,7 +1333,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1385,7 +1385,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1398,7 +1398,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1423,7 +1423,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, XDG_CONFIG_HOME, XDG_STATE_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1450,7 +1450,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1462,7 +1462,7 @@ drivers:
           program: zest
           args: [--help]
           kind: observe
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1483,7 +1483,7 @@ drivers:
               case $1 in '' | *[!A-Za-z0-9._-]*) echo "cfg: not a home name: $1" >&2; exit 64;; esac;
               ZEST_HOME="$CFG_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               case $2 in
-              config-base) printf 'schema_version = 1\n\n[provider.anthropic]\nbase_url = "%s"\n' "$ANTHROPIC_BASE_URL" >"$ZEST_HOME/config.toml"; unset ANTHROPIC_BASE_URL;;
+              config-base) printf 'schema_version = 1\n\n[provider.anthropic]\nbase_url = "%s"\n' "$ANTHROPIC_BASE_URL" >"$ZEST_HOME/config.toml"; unset ANTHROPIC_BASE_URL; HTTPS_PROXY=http://127.0.0.1:9; export HTTPS_PROXY;;
               config-decoy) printf 'schema_version = 1\n\n[provider.anthropic]\nbase_url = "%s/decoy"\n' "$ANTHROPIC_BASE_URL" >"$ZEST_HOME/config.toml";;
               *) echo "cfg: unknown mode $2" >&2; exit 64;;
               esac;
@@ -1494,7 +1494,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL, NO_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1507,7 +1507,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, XDG_CONFIG_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1541,7 +1541,6 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1568,7 +1567,6 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/hostile"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL]
         hostile-zest:
           program: /bin/sh
           args: [-c, 'case $1 in "" | *[!A-Za-z0-9._-]*) echo "hostile-zest: not a folder name: $1" >&2; exit 64;; esac; cd "$1" && shift && exec zest "$@"', hostile-zest]
@@ -1577,7 +1575,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1602,7 +1600,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1630,7 +1628,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1656,7 +1654,6 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL]
           step_env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1680,7 +1677,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1701,7 +1698,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1722,7 +1719,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1743,7 +1740,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1766,7 +1763,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1791,7 +1788,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1817,7 +1814,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1843,7 +1840,6 @@ drivers:
           extra_args: 7
           dir: "${instance.dir}/run/hostile"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1859,7 +1855,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1875,7 +1871,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1891,7 +1887,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -1922,7 +1918,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -1961,7 +1957,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2019,7 +2015,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2032,7 +2028,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2045,7 +2041,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2069,7 +2065,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2084,7 +2080,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2179,7 +2175,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             HOME: "${instance.dir}/run/home"
             KEYS_DIR: "${instance.dir}/run/zest-home/keys"
@@ -2190,7 +2186,7 @@ drivers:
           args: [-c, 'exec zest "$@" --help', zest-help-for]
           kind: observe
           extra_args: 2
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2201,7 +2197,7 @@ drivers:
           args: [help]
           kind: observe
           extra_args: 2
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2216,7 +2212,7 @@ drivers:
           timeout: 180s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2231,7 +2227,7 @@ drivers:
           extra_args: 7
           dir: "${instance.dir}/run/project"
           timeout: 20s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2279,7 +2275,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2293,7 +2289,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2307,7 +2303,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2335,7 +2331,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2455,7 +2451,7 @@ drivers:
           extra_args: 9
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2468,7 +2464,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2482,7 +2478,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2497,7 +2493,7 @@ drivers:
           timeout: 180s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2514,7 +2510,7 @@ drivers:
           extra_args: 7
           dir: "${instance.dir}/run/project"
           timeout: 20s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2541,7 +2537,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [TERM, NO_COLOR, LC_ALL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2567,7 +2563,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2644,7 +2640,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, GIT_CONFIG_GLOBAL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2677,7 +2673,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, GIT_CONFIG_GLOBAL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2706,7 +2702,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, TERM, TERM_PROGRAM, KITTY_WINDOW_ID, GHOSTTY_RESOURCES_DIR, TMUX]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2734,7 +2730,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, TERM, TERM_PROGRAM, KITTY_WINDOW_ID, GHOSTTY_RESOURCES_DIR, TMUX]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2756,7 +2752,7 @@ drivers:
           extra_args: 5
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2772,7 +2768,7 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2786,7 +2782,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2800,7 +2796,7 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -2808,13 +2804,12 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-jsonl:
           program: /bin/sh
-          args: [-c, 'OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; d=$1; shift; cd "$d" && exec zest-jsonl-check --schema "$0" -- --print --output jsonl "$@"', "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          args: [-c, 'ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL; d=$1; shift; cd "$d" && exec zest-jsonl-check --schema "$0" -- --print --output jsonl "$@"', "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
           kind: act
           targets: [model]
           extra_args: 5
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret
@@ -2822,14 +2817,14 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${OPENAI_BASE_URL-$ANTHROPIC_BASE_URL/v1}"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 170s
-          env: [ANTHROPIC_BASE_URL]
-          step_env: [ZEST_HOME, OPENAI_BASE_URL]
+          env: [NO_PROXY]
+          step_env: [ZEST_HOME, TESTED_OPENAI_BASE_URL]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
@@ -2849,7 +2844,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3043,7 +3038,7 @@ drivers:
           extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3057,7 +3052,7 @@ drivers:
           extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3081,7 +3076,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3096,7 +3091,7 @@ drivers:
           extra_args: 5
           dir: "${instance.dir}/run/hostile"
           timeout: 90s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3122,7 +3117,7 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3136,7 +3131,7 @@ drivers:
           extra_args: 0
           dir: "${instance.dir}/run/project"
           timeout: 30s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3148,7 +3143,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 150s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3160,7 +3155,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, XDG_CONFIG_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3172,7 +3167,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             HOME: "${instance.dir}/run/home"
@@ -3193,7 +3188,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3207,7 +3202,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
@@ -3221,7 +3216,7 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL]
+          env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
@@ -3229,13 +3224,13 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-openai:
           program: /bin/sh
-          args: [-c, 'OPENAI_BASE_URL="$ANTHROPIC_BASE_URL/v1"; export OPENAI_BASE_URL; unset ANTHROPIC_BASE_URL; exec zest --print --autopilot "$1"', otel-openai]
+          args: [-c, 'ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL; exec zest --print --autopilot "$1"', otel-openai]
           kind: act
           targets: [model]
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
@@ -3247,7 +3242,6 @@ drivers:
           kind: observe
           extra_args: 0
           timeout: 10s
-          env: [ANTHROPIC_BASE_URL]
         otel-secrets:
           program: /bin/sh
           args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
@@ -3272,7 +3266,7 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 150s
-          env: [ANTHROPIC_BASE_URL, ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3377,7 +3371,6 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             GITHUB_TOKEN: wx-github-token-dummy
@@ -3405,7 +3398,6 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             GITHUB_TOKEN: wx-github-token-dummy
@@ -3431,7 +3423,6 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3455,7 +3446,6 @@ drivers:
           extra_args: 5
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3477,7 +3467,6 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
