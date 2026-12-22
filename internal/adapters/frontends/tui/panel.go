@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -52,7 +53,7 @@ type Settings interface {
 	SavedReadOnly() (bool, error)
 	SaveReadOnly(on bool) error
 	ConfigKeys() ([]ConfigKey, error)
-	SetKey(key, value string) (string, error)
+	SetKey(ctx context.Context, key, value string) (string, error)
 	UnsetKey(key string) (bool, error)
 	ListEntries(key string) ([]string, error)
 	AddEntry(key, value string) (added, warning string, err error)
@@ -133,16 +134,18 @@ type settingsPanel struct {
 	note    string
 	choices []settingChoice
 	pick    int
-	top     int
-	field   lineField
-	text    bool
-	problem string
-	scope   *scopeQuestion
-	keys    []ConfigKey
-	key     string
-	hooks   bool
-	rules   []ruleEntry
-	ext     *extensionFlow
+
+	stopSaving context.CancelFunc
+	top        int
+	field      lineField
+	text       bool
+	problem    string
+	scope      *scopeQuestion
+	keys       []ConfigKey
+	key        string
+	hooks      bool
+	rules      []ruleEntry
+	ext        *extensionFlow
 }
 
 type scopeQuestion struct {
@@ -472,6 +475,12 @@ func pickOf(choices []settingChoice, value string) int {
 func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	p := m.panel
 	stroke := k.Keystroke()
+	if p.stopSaving != nil {
+		if stroke == "esc" || stroke == "ctrl+c" {
+			p.stopSaving()
+		}
+		return nil
+	}
 	if p.scope != nil {
 		m.scopeKey(stroke)
 		return nil
@@ -480,7 +489,10 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		cmd := m.extensionsKey(k)
 		return tea.Batch(cmd, m.countExtensionData())
 	}
-	if m.advancedKey(stroke) || (ruleKind(p.kind) && m.rulesKey(stroke)) {
+	if cmd, done := m.advancedKey(stroke); done {
+		return cmd
+	}
+	if ruleKind(p.kind) && m.rulesKey(stroke) {
 		return nil
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
@@ -532,8 +544,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.openKey(value)
 		return nil
 	case settingKey:
-		m.saveKey(value)
-		return nil
+		return m.saveKey(value)
 	case settingAutopilot:
 		if m.panel.direct {
 			m.panelDone()

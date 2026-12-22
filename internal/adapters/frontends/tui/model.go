@@ -517,6 +517,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case keySavedMsg:
+		m.onKeySaved(msg)
+		return nil
 	case undoneMsg:
 		return m.onUndone(msg)
 	case forkUndoneMsg:

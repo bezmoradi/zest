@@ -29,9 +29,11 @@ const (
 	gateName       = "zest"
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
-	defaultGrace   = 2 * time.Second
-	killWait       = 500 * time.Millisecond
-	pollInterval   = 20 * time.Millisecond
+
+	maxVersionBytes = 256
+	defaultGrace    = 2 * time.Second
+	killWait        = 500 * time.Millisecond
+	pollInterval    = 20 * time.Millisecond
 )
 
 type Config struct {
@@ -56,6 +58,8 @@ var _ ports.ShellRunner = (*Runner)(nil)
 var (
 	setupOnce sync.Once
 	setupErr  error
+
+	errVersionTooLong = errors.New("the answer is too long for a bash version")
 
 	procMu     sync.Mutex
 	shells     = map[int]struct{}{}
@@ -189,10 +193,24 @@ func (r *Runner) CheckBash(ctx context.Context) error {
 	return err
 }
 
+type versionOutput struct {
+	text    string
+	tooLong bool
+}
+
+func (o *versionOutput) Write(p []byte) (int, error) {
+	if len(o.text)+len(p) > maxVersionBytes {
+		o.tooLong = true
+		return 0, errVersionTooLong
+	}
+	o.text += string(p)
+	return len(p), nil
+}
+
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
-	var out bytes.Buffer
+	var out versionOutput
 	cmd := exec.CommandContext(ctx, path, "-c", versionScript)
 	cmd.Env = []string{}
 	cmd.Stdout = &out
@@ -205,16 +223,22 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 	if ferr := r.finished(cmd.Process.Pid); ferr != nil {
 		return "", errors.Join(fmt.Errorf("get version of shell %s: %w", path, ferr), err)
 	}
+	if out.tooLong {
+		return "", fmt.Errorf("%s isn't bash", path)
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("%s didn't answer within %s when asked for its bash version", path, versionTimeout)
+	}
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("%s didn't answer when asked for its bash version: %w", path, ctx.Err())
+		return "", fmt.Errorf("asking %s for its bash version stopped: %w", path, ctx.Err())
 	}
 	if _, exited := errors.AsType[*exec.ExitError](err); err != nil && !exited {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
-	if err != nil || out.Len() == 0 {
+	if err != nil || out.text == "" {
 		return "", fmt.Errorf("%s isn't bash", path)
 	}
-	return out.String(), nil
+	return out.text, nil
 }
 
 func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.RunResult, error) {
