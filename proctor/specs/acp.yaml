@@ -3715,6 +3715,35 @@ scenarios:
         with:
           route: messages
           answers:
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
+            - {"anthropic": {"text": "Done ${run.id}."}}
+            - {"anthropic": {"text": "First ${run.id}.", "stream": {"pause": "300ms"}}}
             - {"anthropic": {"text": "Done ${run.id}."}}
         expect:
           equal: { $.active: true }
