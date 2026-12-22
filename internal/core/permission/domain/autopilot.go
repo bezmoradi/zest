@@ -70,6 +70,7 @@ var (
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
 	globChars           = "*?["
 	gitDiscards         = []string{"-f", "-p", "--force", "--ours", "--patch", "--pathspec-from-file", "--theirs"}
+	gitPlaces           = []string{"--git-dir", "--work-tree", "--namespace"}
 	gitCreates          = []string{"-b", "-B", "--orphan"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch", "config"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
@@ -413,6 +414,10 @@ func (s Spot) gitHold(args []string, call Call) string {
 		case gitSettingFlag, gitSettingFromEnv:
 			if hold := gitSettingHold(o); hold != "" {
 				return hold
+			}
+		default:
+			if Unread(o.words[0]) && !slices.Contains(gitPlaces, o.name) {
+				return unread(o.words[0])
 			}
 		}
 	}

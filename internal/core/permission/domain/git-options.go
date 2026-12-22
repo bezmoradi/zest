@@ -44,8 +44,12 @@ var (
 func gitOwnOptions(args []string) ([]gitOption, int) {
 	var out []gitOption
 	i := 0
-	for i < len(args) && strings.HasPrefix(args[i], "-") && args[i] != "--" {
-		name, value, attached := strings.Cut(args[i], "=")
+	for i < len(args) && args[i] != "--" {
+		word, ok := optionWord(args[i], gitSyntax{})
+		if !ok {
+			break
+		}
+		name, value, attached := cutValue(args[i], word)
 		width := 1
 		if !attached && slices.Contains(gitOwnValues, name) {
 			value, width = wordAt(args, i+1), 2
@@ -67,11 +71,15 @@ func readGit(sub string, args []string) gitWords {
 			out.operands = append(out.operands, args[i+1:]...)
 			break
 		}
-		if len(word) < 2 || word[0] != '-' {
+		text, ok := optionWord(word, syntax)
+		if !ok {
 			out.operands = append(out.operands, word)
 			continue
 		}
-		found, awaits := syntax.read(word)
+		found, awaits := syntax.read(text)
+		if last := &found[len(found)-1]; Unread(word) {
+			last.value = UnreadWord(last.value)
+		}
 		if awaits {
 			i++
 			last := &found[len(found)-1]
@@ -80,6 +88,32 @@ func readGit(sub string, args []string) gitWords {
 		out.options = append(out.options, found...)
 	}
 	return out
+}
+
+func optionWord(word string, syntax gitSyntax) (string, bool) {
+	text := opening(word)
+	if len(text) < 2 || text[0] != '-' {
+		return "", false
+	}
+	if !Unread(word) {
+		return text, true
+	}
+	name := text
+	if at := strings.IndexAny(text, expansionChars); at >= 0 {
+		name = text[:at]
+	}
+	if strings.HasPrefix(text, "--") {
+		return text, strings.Contains(name, "=")
+	}
+	return text, len(name) > 1 && strings.ContainsAny(name[1:], syntax.values+syntax.attached)
+}
+
+func cutValue(word, text string) (name, value string, attached bool) {
+	name, value, attached = strings.Cut(text, "=")
+	if Unread(word) {
+		value = UnreadWord(value)
+	}
+	return name, value, attached
 }
 
 func (s gitSyntax) read(word string) (found []gitOption, awaits bool) {

@@ -4711,6 +4711,11 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-14; ./bin/git format-patch -so ~/.zz" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-15; ./bin/sed -i\"$NOTHING\" s/a/b/ ~/.zz" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-16; ./bin/dd if=list \"of=/dev/$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; ./bin/git --git-dir=\"$NOTHING/.git\" push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; ./bin/git --exec-path=\"$NOTHING\" status" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; ./bin/git rebase --exec=\"rm -f $NOTHING\" main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; ./bin/git rebase -x\"rm -f $NOTHING\" main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; ./bin/git fetch --upload-pack=\"$NOTHING\"" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout main" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout -b new origin/main" } } }
@@ -4722,6 +4727,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "./bin/git restore -Ss HEAD~1 a.go" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git grep -n -e -Order" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/perl -Mstrict -ne 'print' ~/.zz" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git --git-dir=\"$NOTHING/.git\" status" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git --work-tree=\"$NOTHING\" --git-dir=\"$NOTHING\" log" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git --namespace=\"$NOTHING\" log" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4736,6 +4744,10 @@ scenarios:
               - "git clean deletes untracked files: git clean -fdx -e.env"
               - "it writes to a settings file in your home folder: ~/.zz"
               - "it can wipe a disk: ./bin/dd if=list \"of=/dev/$NOTHING\""
+              - "git push always asks"
+              - "a git word Zest can't read: --exec-path=\"$NOTHING\""
+              - "it runs a command Zest can't read: \"rm -f $NOTHING\""
+              - "git runs a program this command names: git fetch --upload-pack=\"$NOTHING\""
       - id: verdicts
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4759,18 +4771,26 @@ scenarios:
             "$.entries[1].body.messages[2].content[13].is_error": true
             "$.entries[1].body.messages[2].content[14].is_error": true
             "$.entries[1].body.messages[2].content[15].is_error": true
+            "$.entries[1].body.messages[2].content[16].is_error": true
+            "$.entries[1].body.messages[2].content[17].is_error": true
+            "$.entries[1].body.messages[2].content[18].is_error": true
+            "$.entries[1].body.messages[2].content[19].is_error": true
+            "$.entries[1].body.messages[2].content[20].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[16].is_error"
-            - "$.entries[1].body.messages[2].content[17].is_error"
-            - "$.entries[1].body.messages[2].content[18].is_error"
-            - "$.entries[1].body.messages[2].content[19].is_error"
-            - "$.entries[1].body.messages[2].content[20].is_error"
             - "$.entries[1].body.messages[2].content[21].is_error"
             - "$.entries[1].body.messages[2].content[22].is_error"
             - "$.entries[1].body.messages[2].content[23].is_error"
             - "$.entries[1].body.messages[2].content[24].is_error"
             - "$.entries[1].body.messages[2].content[25].is_error"
             - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }
