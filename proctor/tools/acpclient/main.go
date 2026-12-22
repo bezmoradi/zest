@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -24,6 +26,7 @@ const (
 	maxStderrBytes = 256 << 10
 	defaultWithin  = 30 * time.Second
 	exitWithin     = 20 * time.Second
+	filePoll       = 20 * time.Millisecond
 	exitUsage      = 64
 	jsonrpcVersion = "2.0"
 	cancelMethod   = "$/cancel_request"
@@ -48,6 +51,8 @@ type step struct {
 	Close    bool              `json:"close,omitzero"`
 	Signal   string            `json:"signal,omitzero"`
 	Stop     bool              `json:"stop_reading,omitzero"`
+	Exists   string            `json:"exists,omitzero"`
+	Create   string            `json:"create,omitzero"`
 }
 
 type report struct {
@@ -282,6 +287,13 @@ func (c *client) play(s step, rep *report) error {
 	case s.SleepMS > 0:
 		time.Sleep(time.Duration(s.SleepMS) * time.Millisecond)
 		return nil
+	case s.Exists != "":
+		return awaitFile(s.Exists, s.within())
+	case s.Create != "":
+		if err := os.WriteFile(s.Create, nil, 0o600); err != nil {
+			return fmt.Errorf("create: %w", err)
+		}
+		return nil
 	case s.Close:
 		return c.closeStdin()
 	case s.Signal != "":
@@ -293,6 +305,30 @@ func (c *client) play(s step, rep *report) error {
 		return nil
 	}
 	return errors.New("the step does nothing")
+}
+
+func (s step) within() time.Duration {
+	if s.WithinMS > 0 {
+		return time.Duration(s.WithinMS) * time.Millisecond
+	}
+	return defaultWithin
+}
+
+func awaitFile(path string, within time.Duration) error {
+	deadline := time.Now().Add(within)
+	for {
+		_, err := os.Stat(path)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("exists: %w", err)
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("exists: %s didn't appear within %s", filepath.Base(path), within)
+		}
+		time.Sleep(filePoll)
+	}
 }
 
 func keep(s step, msg map[string]any, rep *report) error {
@@ -315,10 +351,7 @@ func (c *client) await(s step, request bool, vars map[string]any) (map[string]an
 		match = s.Answer
 	}
 	match = substituteMap(match, vars)
-	within := defaultWithin
-	if s.WithinMS > 0 {
-		within = time.Duration(s.WithinMS) * time.Millisecond
-	}
+	within := s.within()
 	deadline := time.Now().Add(within)
 	timer := time.AfterFunc(within, func() {
 		c.mu.Lock()

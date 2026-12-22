@@ -771,7 +771,7 @@ scenarios:
           contains: { $.text: ["! stopped starting a new session; still in session "] }
           excludes: { $.text: ["opening the session", "couldn't start"] }
   - id: iui-11-editor-stops-the-download
-    name: "in an editor, $/cancel_request for a session/new that waits for the image under --isolate stops the download, and the request ends as cancelled"
+    name: "in an editor, $/cancel_request for a session/new that waits for the image under --isolate stops the download that has begun, and the request ends as cancelled"
     steps:
       - id: answer
         do: anthropic.respond
@@ -783,7 +783,7 @@ scenarios:
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
-      - id: cancelled
+      - id: played
         do: zest.run
         with:
           command: acp-gone-image
@@ -793,7 +793,8 @@ scenarios:
               {"steps": [
               {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
               {"wait": {"id": 1}},
-              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@project@"}}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "@folder@/a"}}},
+              {"exists": "@folder@/run-a", "within_ms": 20000},
               {"send": {"jsonrpc": "2.0", "method": "$/cancel_request", "params": {"requestId": 2}}},
               {"wait": {"id": 2}, "as": "opened", "within_ms": 10000}
               ]}
@@ -803,6 +804,11 @@ scenarios:
             $.stdout_json.got.opened.error.code: -32800
             $.stdout_json.got.opened.error.message: "Request cancelled: it was stopped before it finished"
           absent: [$.stdout_json.error]
+      - id: nothing-left
+        do: files.read
+        with: { root: hostile, path: "iui11-${run.id}/left" }
+        expect:
+          equal: { $.text: "ended\nremoved\n" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

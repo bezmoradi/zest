@@ -338,13 +338,17 @@ drivers:
               set -eu;
               name=$1; script=$2; shift 2;
               case $name in '' | *[!A-Za-z0-9._-]*) echo "acp-gone-image: not a folder name: $name" >&2; exit 64;; esac;
-              base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/project" "$shim";
+              base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/a" "$name/b" "$shim";
               real=$(command -v docker);
-              printf '%s\n' '#!/bin/sh' "case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while :; do sleep 0.2; done;; esac" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
-              printf '%s\n' "$script" | sed "s|@project@|$base/$name/project|" >"$name/script.json";
+              printf '%s\n' '#!/bin/sh' "d='$base/$name'" 'case "$1 $2 $4" in "image inspect {{.Id}}") exit 1;; "run "*) for a; do if [ "$p" = --workdir ]; then f=$(basename "$a"); fi; p=$a; done; echo $$ >>"$d/run-$f"; while [ ! -e "$d/arrived-$f" ]; do sleep 0.2; done;; esac' "if [ \"\$1\" = rm ]; then sleep 1; '$real' \"\$@\"; c=\$?; echo removed >>\"\$d/removed\"; exit \$c; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' "$script" | sed "s|@folder@|$base/$name|g" >"$name/script.json";
               ZEST_HOME="$base/$name/home"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
-              PATH="$shim:$BIN:$PATH"; export PATH; exec zest-acp-client "$name/script.json" acp --isolate
+              PATH="$shim:$BIN:$PATH"; export PATH;
+              code=0; zest-acp-client "$name/script.json" acp --isolate || code=$?;
+              for p in $(cat "$name"/run-*); do if kill -0 "$p" 2>/dev/null; then echo running; else echo ended; fi; done >"$name/left";
+              if [ -e "$name/removed" ]; then cat "$name/removed" >>"$name/left"; fi;
+              exit "$code"
             - zest-acp-gone-image
           kind: act
           targets: [isolation]
