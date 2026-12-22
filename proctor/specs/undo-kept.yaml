@@ -1626,6 +1626,103 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: kp-16-lock-in-a-folder-with-brackets
+    name: "a lock that a killed Zest left in its snapshot folder doesn't turn /undo off when Zest's own folder has brackets in its name"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/kp16-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 1 for kp16-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "kp16-${run.id}", "100", "60", "kp16-${run.id}", "kp16[1]-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/kp16[1]-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: indexed
+        do: files.read
+        with: { root: state, path: "keys/kp16[1]-${run.id}/snapshots/${sid}/index" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.type: file } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/kp16[1]-${run.id}/snapshots/${sid}/index.lock", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp16-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for kp16-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: after
+        do: zest.run
+        with: { command: tree-text, args: ["kp16-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a = z \nlisted\n" } }
+      - id: type-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp16-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' } }
+      - id: type-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp16-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: a\n"] } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-text, args: ["kp16-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a = a \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
   - id: kp-18-lone-file-in-a-long-list
     name: "a list of more than 200 paths names a file that is alone in its folder, in the plan and in the result"
     steps:

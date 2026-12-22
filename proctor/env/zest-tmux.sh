@@ -103,7 +103,7 @@ start-in-home)
 	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the project folder, not '$3'" ;;
 	esac
 	case $4 in
-	'' | *[!A-Za-z0-9_-]*) fail "a home name is letters, digits, - and _, not '$4'" ;;
+	'' | *[!][A-Za-z0-9_-]*) fail "a home name is letters, digits, -, _, [ and ], not '$4'" ;;
 	esac
 	dir="$PWD/$3"
 	[ -d "$dir" ] || fail "no folder $3"

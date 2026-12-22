@@ -589,9 +589,9 @@ func removeLock(gitDir string) error {
 }
 
 func removePartialPacks(gitDir string) error {
-	packs, err := filepath.Glob(filepath.Join(gitDir, "objects", "pack", "tmp_*"))
+	packs, err := filesIn(filepath.Join(gitDir, "objects", "pack"), func(name string) bool { return strings.HasPrefix(name, "tmp_") })
 	if err != nil {
-		return fmt.Errorf("listing the pack git left when it was stopped: %w", err)
+		return err
 	}
 	var errs []error
 	for _, p := range packs {

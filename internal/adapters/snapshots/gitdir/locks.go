@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -28,8 +29,22 @@ func lockFile(file *os.File, how int) error {
 	}
 }
 
+func filesIn(folder string, wanted func(name string) bool) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("listing the snapshot folder: %w", err)
+	}
+	var found []string
+	for _, e := range entries {
+		if wanted(e.Name()) {
+			found = append(found, filepath.Join(folder, e.Name()))
+		}
+	}
+	return found, nil
+}
+
 func clearStaleLocks(gitDir string) error {
-	locks, err := filepath.Glob(filepath.Join(gitDir, "*.lock"))
+	locks, err := filesIn(gitDir, func(name string) bool { return strings.HasSuffix(name, ".lock") })
 	if err != nil || len(locks) == 0 {
 		return err
 	}
