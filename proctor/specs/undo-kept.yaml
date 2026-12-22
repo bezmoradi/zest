@@ -86,7 +86,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*/undo yes.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
       - id: type-undo-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp01-${run.id}", "/undo yes"] }
@@ -356,7 +356,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*/undo yes.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Leave alone  +a\n.*' } }
       - id: type-undo-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp03-${run.id}", "/undo yes"] }
@@ -1339,7 +1339,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp12-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*/undo yes.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
       - id: type-undo-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp12-${run.id}", "/undo yes"] }
@@ -2053,7 +2053,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*/undo yes.*' } }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
       - id: type-undo-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp19-${run.id}", "/undo yes"] }
