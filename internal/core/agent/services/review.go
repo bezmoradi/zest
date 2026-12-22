@@ -706,7 +706,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
-		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
+		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
 	}
 	for i, f := range findings {
 		id, ok := serious[i]

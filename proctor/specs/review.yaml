@@ -3194,7 +3194,7 @@ scenarios:
         with:
           route: review_merge
           answers:
-            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak rv16", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak\nrv16", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: adjudicator
         do: anthropic.respond
@@ -4157,7 +4157,7 @@ scenarios:
         with:
           route: review_merge
           answers:
-            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak rv28", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "Notes leak\nrv28", severity: High, location: "notes.txt:1", sources: [adversarial], evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: fix
         do: anthropic.respond
