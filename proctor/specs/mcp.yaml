@@ -2232,3 +2232,69 @@ tables:
     rows:
       - ["mcp-43-body", "body", "token-echo", "zest: signing in to s: the token request was answered HTTP 500 Internal Server Error\n"]
       - ["mcp-43-description", "description", "token-refused", "zest: signing in to s: the token request was answered HTTP 400 Bad Request: invalid_grant secret …, code …, verifier …\n"]
+
+  - id: mcp-44-notification-answers
+    name: "a remote server connects and its tool runs whatever 2xx answer it gives a notification, which needs none: 202, 204, or 200 with no body and no Content-Type or with plain text"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp44-${row.key}-${run.id}/fake.log", "--open", "--notified", "${row.kind}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp44-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "after mcp44-${row.key}-${run.id}" } } } } }
+            - { anthropic: { text: "Answered for ${run.id}-${row.key}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp44-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "--autopilot", "Echo for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/mcp44-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered for ${run.id}-${row.key}.\n" }
+          contains: { $.stderr_text: "MCP server s: connected, 5 tools" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[-1].content[0].content": "echo: after mcp44-${row.key}-${run.id}"
+      - id: answered-so
+        do: files.read
+        with: { root: state, path: "mcp44-${row.key}-${run.id}/fake.log" }
+        expect: { contains: { $.text: ["notification notifications/initialized\nnotified: ${row.kind}\n"] } }
+    columns: [case, key, kind]
+    rows:
+      - ["mcp-44-empty", "empty", "empty"]
+      - ["mcp-44-text", "text", "text"]
+      - ["mcp-44-accepted", "accepted", "accepted"]
+      - ["mcp-44-no-content", "nocontent", "no-content"]

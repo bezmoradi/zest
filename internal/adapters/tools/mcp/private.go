@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -124,10 +126,23 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	if kind := resp.Header.Get("Content-Type"); resp.StatusCode == http.StatusOK && req.Method == http.MethodPost && req.URL.String() == sentURL(t.private.address) && !answersMCP(kind) {
-		return nil, errors.Join(&foreignAnswerError{kind: kind}, resp.Body.Close())
+	kind := resp.Header.Get("Content-Type")
+	if !succeeded(resp.StatusCode) || answersMCP(kind) || req.URL.String() != sentURL(t.private.address) {
+		return resp, nil
 	}
-	return resp, nil
+	asked, err := expectsAnswer(req)
+	if err != nil {
+		return nil, errors.Join(err, resp.Body.Close())
+	}
+	if !asked {
+		return resp, nil
+	}
+	mediaType, _, _ := strings.Cut(kind, ";")
+	return nil, errors.Join(&foreignAnswerError{mediaType: t.private.hide(strings.TrimSpace(mediaType))}, resp.Body.Close())
+}
+
+func succeeded(status int) bool {
+	return status >= http.StatusOK && status < http.StatusMultipleChoices
 }
 
 func answersMCP(contentType string) bool {
@@ -135,12 +150,35 @@ func answersMCP(contentType string) bool {
 	return err == nil && (kind == "application/json" || kind == "text/event-stream")
 }
 
+func expectsAnswer(req *http.Request) (bool, error) {
+	if req.Method != http.MethodPost || req.GetBody == nil {
+		return false, nil
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return false, err
+	}
+	sent, err := io.ReadAll(body)
+	if err = errors.Join(err, body.Close()); err != nil {
+		return false, err
+	}
+	msg, err := jsonrpc.DecodeMessage(sent)
+	if err != nil {
+		return false, err
+	}
+	call, ok := msg.(*jsonrpc.Request)
+	return ok && call.IsCall(), nil
+}
+
 type foreignAnswerError struct {
-	kind string
+	mediaType string
 }
 
 func (e *foreignAnswerError) Error() string {
-	return fmt.Sprintf("it answered with %q, not as an MCP server does; check the server's url", e.kind)
+	if e.mediaType == "" {
+		return "it answered without saying what kind of content it sent, not as an MCP server does; check the server's url"
+	}
+	return fmt.Sprintf("it answered with %q, not as an MCP server does; check the server's url", e.mediaType)
 }
 
 func (p *private) note(req *http.Request) error {

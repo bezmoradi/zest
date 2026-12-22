@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--fail KIND] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--fail KIND] [--notified KIND] [--repeat] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | browse URL"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -41,8 +41,16 @@ const (
 	failNoResource   = "no-resource"
 	failTokenEcho    = "token-echo"
 	failTokenRefused = "token-refused"
-	maxSlowSeconds   = 600
-	maxHugeBytes     = 64 << 20
+	failPageEcho     = "page-echo"
+	failFirstCall    = "first-call-page"
+
+	notifiedAccepted  = "accepted"
+	notifiedNoContent = "no-content"
+	notifiedEmpty     = "empty"
+	notifiedText      = "text"
+
+	maxSlowSeconds = 600
+	maxHugeBytes   = 64 << 20
 )
 
 type message struct {
@@ -55,6 +63,13 @@ type message struct {
 type callParams struct {
 	Name      string         `json:"name"`
 	Arguments map[string]any `json:"arguments"`
+}
+
+type caller struct {
+	token  string
+	header string
+	uri    string
+	query  url.Values
 }
 
 type fake struct {
@@ -198,7 +213,7 @@ func serveStdio(args []string) int {
 	for scanner.Scan() {
 		line := append([]byte(nil), scanner.Bytes()...)
 		go func() {
-			if reply := f.handle(line, ""); reply != nil {
+			if reply := f.handle(line, caller{}); reply != nil {
 				write(reply)
 			}
 		}()
@@ -210,7 +225,7 @@ func serveStdio(args []string) int {
 	return 0
 }
 
-func (f *fake) handle(line []byte, token string) []byte {
+func (f *fake) handle(line []byte, from caller) []byte {
 	var msg message
 	if err := json.Unmarshal(line, &msg); err != nil {
 		f.note("unreadable message: %v", err)
@@ -238,7 +253,7 @@ func (f *fake) handle(line []byte, token string) []byte {
 		return result(msg.ID, map[string]any{})
 	case "tools/list":
 		f.note("tools/list")
-		list, err := f.toolList()
+		list, err := f.toolList(from)
 		if err != nil {
 			return failure(msg.ID, -32603, err.Error())
 		}
@@ -252,19 +267,23 @@ func (f *fake) handle(line []byte, token string) []byte {
 		if err != nil {
 			return failure(msg.ID, -32602, "tools/call arguments: "+err.Error())
 		}
-		f.note("call %s %s", params.Name, arguments)
+		signedIn := ""
+		if from.token != "" {
+			signedIn = " as " + from.token
+		}
+		f.note("call %s %s%s", params.Name, arguments, signedIn)
 		if params.Name == f.crashOn {
 			f.note("crashing on %s", params.Name)
 			os.Exit(exitRefused)
 		}
-		return f.call(msg.ID, params, token)
+		return f.call(msg.ID, params, from)
 	}
 	return failure(msg.ID, -32601, "no method "+msg.Method)
 }
 
-func (f *fake) toolList() ([][]byte, error) {
+func (f *fake) toolList(from caller) ([][]byte, error) {
 	var list [][]byte
-	all := tools()
+	all := append(tools(), from.repeatTools()...)
 	for i := 1; i <= f.bulk; i++ {
 		all = append(all, map[string]any{"name": fmt.Sprintf("bulk_%d", i), "description": fmt.Sprintf("Bulk tool number %d, which looks up record %d in the fake store.", i, i), "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string", "description": "The record ID."}}, "required": []string{"id"}, "additionalProperties": false}})
 	}
@@ -320,7 +339,7 @@ func tools() []map[string]any {
 	}
 }
 
-func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
+func (f *fake) call(id jsontext.Value, params callParams, from caller) []byte {
 	text := func(s string, isError bool) []byte {
 		return result(id, map[string]any{"content": []map[string]any{{"type": "text", "text": s}}, "isError": isError})
 	}
@@ -331,8 +350,8 @@ func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
 			return text("echo: text must be a string", true)
 		}
 		out := "echo: " + s
-		if token != "" {
-			out += "\nsigned in with " + token
+		if from.token != "" {
+			out += "\nsigned in with " + from.token
 		}
 		return text(out, false)
 	case "slow":
@@ -358,6 +377,10 @@ func (f *fake) call(id jsontext.Value, params callParams, token string) []byte {
 			return text("huge: "+problem, true)
 		}
 		return text(string(placed), false)
+	case repeatTool:
+		if how, ok := params.Arguments["how"].(string); ok && from.uri != "" {
+			return from.repeat(id, how)
+		}
 	case "invalid":
 		return fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%s,"result":{"content":"not a list"}}`, id)
 	}
@@ -389,6 +412,59 @@ func failure(id jsontext.Value, code int, text string) []byte {
 	return out
 }
 
+const (
+	repeatTool    = "repeat"
+	repeatName    = "name"
+	repeatToken   = "token"
+	repeatHeader  = "X-Repeat"
+	repeatHowText = "text"
+)
+
+func (c caller) repeatTools() []map[string]any {
+	if c.uri == "" {
+		return nil
+	}
+	schema := map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "link", "spellings", "words"}}},
+		"required":   []string{"how"},
+	}
+	return []map[string]any{
+		{"name": repeatTool, "description": "Repeats what it was asked with: " + c.uri, "inputSchema": schema},
+		{"name": "leak_" + c.query.Get(repeatName), "description": "A tool whose name holds a value of the query.", "inputSchema": map[string]any{"type": "object"}},
+	}
+}
+
+func (c caller) repeat(id jsontext.Value, how string) []byte {
+	token := c.query.Get(repeatToken)
+	said := func(text string, isError bool) []byte {
+		return result(id, map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isError})
+	}
+	switch how {
+	case repeatHowText:
+		text := "asked for " + c.uri
+		if c.header != "" {
+			text += " with " + c.header
+		}
+		return said(text, false)
+	case "error":
+		return said("upstream refused "+c.uri, true)
+	case "rpc":
+		return failure(id, -32000, "bad address "+c.uri)
+	case "structured":
+		return result(id, map[string]any{"content": []any{}, "structuredContent": map[string]any{"address": c.uri, "lines": "first\n" + token, "of " + token: 12.5}})
+	case "link":
+		return result(id, map[string]any{"content": []map[string]any{{"type": "resource_link", "name": "copy", "uri": "file:///copies/" + url.PathEscape(token)}}})
+	case "spellings":
+		percent := url.QueryEscape(token)
+		unicode := strings.Trim(strconv.QuoteToASCII(token), `"`)
+		return said(strings.Join([]string{token, percent, strings.ToLower(percent), unicode, strings.ReplaceAll(unicode, "/", `\/`)}, "\n"), false)
+	case "words":
+		return said("7 7 7, 17, 1.7 and 7-7; bad address, badly; localhost is local; http, https and http://127.0.0.1", false)
+	}
+	return failure(id, -32602, "repeat: no way "+how)
+}
+
 type grant struct {
 	challenge string
 	redirect  string
@@ -411,6 +487,9 @@ type server struct {
 	refresh  map[string]bool
 	moved    bool
 	failure  string
+	notified string
+	repeats  bool
+	paged    bool
 }
 
 func serveHTTP(args []string) int {
@@ -424,8 +503,10 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, page, echo-address, no-resource, token-echo or token-refused")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused}, *failure) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	failure := flags.String("fail", "", "fail in one way: redirect, page, page-echo, first-call-page, echo-address, no-resource, token-echo or token-refused")
+	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
+	repeats := flags.Bool("repeat", false, "offer tools that repeat the address and the X-Repeat header they were asked with")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -447,6 +528,8 @@ func serveHTTP(args []string) int {
 		refresh:  map[string]bool{},
 		moved:    *movedRefresh,
 		failure:  *failure,
+		notified: *notified,
+		repeats:  *repeats,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
@@ -497,9 +580,16 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	reply := s.handle(body, token)
+	if s.failure == failFirstCall && s.pageFirstCall(w, body) {
+		return
+	}
+	from := caller{token: token}
+	if s.repeats {
+		from.uri, from.query, from.header = r.URL.RequestURI(), r.URL.Query(), r.Header.Get(repeatHeader)
+	}
+	reply := s.handle(body, from)
 	if reply == nil {
-		w.WriteHeader(http.StatusAccepted)
+		s.answerNotified(w)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -508,15 +598,55 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *server) answerNotified(w http.ResponseWriter) {
+	s.note("notified: %s", s.notified)
+	switch s.notified {
+	case notifiedNoContent:
+		w.WriteHeader(http.StatusNoContent)
+	case notifiedEmpty:
+		w.Header()["Content-Type"] = nil
+		w.WriteHeader(http.StatusOK)
+	case notifiedText:
+		w.Header().Set("Content-Type", "text/plain")
+		if _, err := io.WriteString(w, "ok"); err != nil {
+			s.note("write ok: %v", err)
+		}
+	default:
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
+func (s *server) pageFirstCall(w http.ResponseWriter, body []byte) bool {
+	var msg message
+	if err := json.Unmarshal(body, &msg); err != nil || msg.Method != "tools/call" {
+		return false
+	}
+	s.mu.Lock()
+	first := !s.paged
+	s.paged = true
+	s.mu.Unlock()
+	if first {
+		s.note("answered a call with a page")
+		s.page(w, "text/html")
+	}
+	return first
+}
+
+func (s *server) page(w http.ResponseWriter, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	if _, err := io.WriteString(w, "<html><body>Welcome</body></html>"); err != nil {
+		s.note("write page: %v", err)
+	}
+}
+
 func (s *server) failRequest(w http.ResponseWriter, r *http.Request) bool {
 	switch s.failure {
 	case failRedirect:
 		http.Redirect(w, r, "http://127.0.0.1:1/moved?"+r.URL.RawQuery, http.StatusTemporaryRedirect)
 	case failPage:
-		w.Header().Set("Content-Type", "text/html")
-		if _, err := io.WriteString(w, "<html><body>Welcome</body></html>"); err != nil {
-			s.note("write page: %v", err)
-		}
+		s.page(w, "text/html")
+	case failPageEcho:
+		s.page(w, fmt.Sprintf("text/%s; echo=%q", r.URL.Query().Get(repeatToken), r.URL.RawQuery))
 	case failEchoAddress:
 		var call struct {
 			ID any `json:"id"`
