@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 func Rel(dir, path string) (string, bool) {
@@ -60,16 +61,72 @@ func WithinFold(dir, path string) bool {
 }
 
 func RealPath(path string) (string, bool) {
-	rest := ""
-	for current := filepath.Clean(path); ; {
-		if real, err := filepath.EvalSymlinks(current); err == nil {
-			return filepath.Join(real, rest), true
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", false
-		}
-		rest = filepath.Join(filepath.Base(current), rest)
-		current = parent
+	return NewResolver().RealPath(path)
+}
+
+type reached struct {
+	path   string
+	exists bool
+}
+
+type Resolver struct {
+	mu    sync.Mutex
+	known map[string]reached
+}
+
+func NewResolver() *Resolver {
+	return &Resolver{known: map[string]reached{}}
+}
+
+func (r *Resolver) RealPath(path string) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	path = filepath.Clean(path)
+	top, at := ".", 0
+	if filepath.IsAbs(path) {
+		top, at = string(filepath.Separator), 1
 	}
+	here := r.follow(top, "", top)
+	if !here.exists || path == top {
+		return here.path, here.exists
+	}
+	for {
+		length := strings.IndexByte(path[at:], filepath.Separator)
+		if length < 0 {
+			length = len(path) - at
+		}
+		end := at + length
+		next := r.follow(path[:end], here.path, path[at:end])
+		if !next.exists {
+			return filepath.Join(here.path, path[at:]), true
+		}
+		if end == len(path) {
+			return next.path, true
+		}
+		here, at = next, end+1
+	}
+}
+
+func (r *Resolver) follow(prefix, realParent, name string) reached {
+	if at, ok := r.known[prefix]; ok {
+		return at
+	}
+	at := lookUp(filepath.Join(realParent, name))
+	r.known[prefix] = at
+	return at
+}
+
+func lookUp(path string) reached {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return reached{}
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		return reached{path: path, exists: true}
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return reached{}
+	}
+	return reached{path: real, exists: true}
 }

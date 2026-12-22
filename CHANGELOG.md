@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A very long command, such as one with 100,000 arguments, is checked in seconds; before, Zest followed the links of every known folder again for each of its words, which took about half a minute.
 - When Zest can't delete what a stopped undo snapshot left, `logs/zest.log` names the session and the reason; before, nothing did, since the run it belonged to had already ended.
 - An editor over ACP shows read-only mode's `off` as `it can run commands and edit files, as your approval rules and autopilot allow`; before, it said "under the usual approval rules", which isn't so with autopilot on.
 - The Provider row's refusal of a provider with no API key names steps that work: `run zest config set provider.name openai, then zest key set`, with `zest config unset model.id` between them when `model.id` is the other provider's model, or `set $OPENAI_API_KEY and start Zest again`; before, it said to run `zest key set` once the provider was chosen, which the refusal had just prevented.

@@ -42,7 +42,8 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 	if err != nil {
 		return domain.Classification{Unreadable: true}
 	}
-	out := domain.Classification{Hints: hints(file, sessionRoot), RealPath: contain.RealPath}
+	links := contain.NewResolver()
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath}
 	w := walker{text: command, root: sessionRoot, afterCd: script.AfterCd, folders: slices.Clone(script.Folders)}
 	w.home, w.homeKnown = c.home()
 	w.stmts(file.Stmts, 0, false)
@@ -50,7 +51,7 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 		return domain.Classification{Unreadable: true}
 	}
 	out.Calls, out.Writes, out.Folders = w.calls, w.writes, w.folders
-	if real, ok := contain.RealPath(filepath.Clean(sessionRoot)); ok {
+	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
 	words, shape := simpleWords(command, file)
@@ -178,18 +179,18 @@ func plainLiteral(w *syntax.Word) (string, bool) {
 	return lit.Value, true
 }
 
-func hints(file *syntax.File, root string) []domain.Hint {
+func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hint {
 	found := map[domain.Hint]bool{}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch n := node.(type) {
 		case *syntax.CallExpr:
 			words := wordTexts(n.Args)
-			for _, h := range callHints(words, root) {
+			for _, h := range callHints(links, words, root) {
 				found[h] = true
 			}
 		case *syntax.Redirect:
 			if writesTo(n.Op) {
-				if target, ok := wordText(n.Word); ok && outside(target, root) {
+				if target, ok := wordText(n.Word); ok && outside(links, target, root) {
 					found[domain.HintWritesOutside] = true
 				}
 			}
@@ -288,7 +289,7 @@ func unwrapped(words []string) []string {
 	return words
 }
 
-func callHints(words []string, root string) []domain.Hint {
+func callHints(links *contain.Resolver, words []string, root string) []domain.Hint {
 	words = unwrapped(words)
 	if len(words) == 0 || words[0] == "" {
 		return nil
@@ -307,7 +308,7 @@ func callHints(words []string, root string) []domain.Hint {
 	}
 	if slices.Contains(writeFirst, first) {
 		for _, w := range words[1:] {
-			if w != "" && !strings.HasPrefix(w, "-") && outside(w, root) {
+			if w != "" && !strings.HasPrefix(w, "-") && outside(links, w, root) {
 				out = append(out, domain.HintWritesOutside)
 				break
 			}
@@ -333,7 +334,7 @@ func deletes(first string, words []string) bool {
 	return false
 }
 
-func outside(target, root string) bool {
+func outside(links *contain.Resolver, target, root string) bool {
 	if target == "" {
 		return false
 	}
@@ -345,21 +346,21 @@ func outside(target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !inside(root, clean)
+		return root == "" || !inside(links, root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !inside(root, filepath.Join(root, target))
+	return !inside(links, root, filepath.Join(root, target))
 }
 
-func inside(root, path string) bool {
+func inside(links *contain.Resolver, root, path string) bool {
 	reached := path
-	if real, ok := contain.RealPath(path); ok {
+	if real, ok := links.RealPath(path); ok {
 		reached = real
 	}
 	roots := []string{root}
-	if real, ok := contain.RealPath(root); ok {
+	if real, ok := links.RealPath(root); ok {
 		roots = append(roots, real)
 	}
 	return slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, reached) })

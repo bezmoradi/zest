@@ -159,9 +159,7 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.ReadsFiles() && req.Action.Read.RunsWithoutAsking() && !p.cfg.RootHoldsHome {
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
-	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-		req.Shell = p.cfg.Classifier.Classify(req.Action.Script(), req.SessionRoot)
-	}
+	req.Shell = p.classify(req)
 	if req.Action.Kind == domain.ActionCommand && req.Extension != "" {
 		return p.extensionExec(ctx, req)
 	}
@@ -263,6 +261,19 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 	return ""
 }
 
+func (p *Policy) classify(req domain.ApprovalRequest) domain.Classification {
+	if req.Action.Kind != domain.ActionCommand || p.cfg.Classifier == nil {
+		return domain.Classification{}
+	}
+	return p.cfg.Classifier.Classify(req.Action.Script(), req.SessionRoot)
+}
+
+func (p *Policy) inner(outer domain.Classification, script domain.Script, root string) domain.Classification {
+	c := p.cfg.Classifier.Classify(script, root)
+	c.RealPath = outer.RealPath
+	return c
+}
+
 func (p *Policy) commandHold(c domain.Classification, root string, depth int) string {
 	if c.Unreadable {
 		return domain.HoldUnreadable
@@ -293,7 +304,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 				return domain.HoldNesting
 			}
 			script.AfterCd, script.Folders = call.AfterCd, c.Folders
-			if hold := p.commandHold(p.cfg.Classifier.Classify(script, root), root, depth+1); hold != "" {
+			if hold := p.commandHold(p.inner(c, script, root), root, depth+1); hold != "" {
 				return hold
 			}
 		}
@@ -332,7 +343,7 @@ func (p *Policy) namesOriginal(c domain.Classification, root string, depth int) 
 		}
 		for _, script := range reached.Scripts {
 			script.AfterCd, script.Folders = call.AfterCd, c.Folders
-			if p.namesOriginal(p.cfg.Classifier.Classify(script, root), root, depth+1) {
+			if p.namesOriginal(p.inner(c, script, root), root, depth+1) {
 				return true
 			}
 		}
@@ -499,6 +510,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return cancelled(req.Reason), nil
 	}
 	defer func() { <-p.turn }()
+	req.Shell = p.classify(req)
 	if d, ok := p.allowedMeanwhile(ctx, req); ok {
 		return d, nil
 	}
