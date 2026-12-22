@@ -2771,16 +2771,16 @@ scenarios:
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
 
-  - id: hk-40-failed-hook-stays-out-of-the-output
+  - id: hk-60-failed-hook-stays-out-of-the-output
     name: "in the terminal UI a failed after_tool hook's text is neither counted nor shown as the command's output: a command that prints one line says 1 line, one that prints nothing says no output, and one that fails shows only its own lines; the hook's lines come after, and the model still gets both"
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/hk40-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo formatter failed >&2; exit 1\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/hk60-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo formatter failed >&2; exit 1\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "keys/hk40-${run.id}/config.toml" }
+        with: { root: state, path: "keys/hk60-${run.id}/config.toml" }
         expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo formatter failed >&2; exit 1\"\n" } }
       - id: answer
         do: anthropic.respond
@@ -2801,7 +2801,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "50", "hk40-${run.id}", "--autopilot"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "50", "hk60-${run.id}", "--autopilot"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run

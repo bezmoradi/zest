@@ -612,17 +612,17 @@ scenarios:
             "$.entries[0].body.messages[0].content[2].text": "[image 1: clipboard, 84 B] and [image 2: clipboard-${run.id}.png, 84 B]"
           length: { "$.entries[0].body.messages[0].content": 3 }
 
-  - id: img-010-names-with-other-spaces
+  - id: img-040-names-with-other-spaces
     name: "an image whose name holds a narrow no-break space, as a macOS screenshot's does, becomes a chip when its path is pasted, with its plain spaces escaped or with nothing escaped, and attaches when @path or a written path names it"
     steps:
       - id: fixture
         do: zest.run
-        with: { command: img-fixture, args: [files, "project/img10-${run.id}"] }
+        with: { command: img-fixture, args: [files, "project/img40-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
         save: { dir: $.stdout_text }
       - id: fixture-check
         do: files.read
-        with: { root: project, path: "img10-${run.id}/Shot at 9.41\u202FPM.png" }
+        with: { root: project, path: "img40-${run.id}/Shot at 9.41\u202FPM.png" }
         expect: { equal: { $.exists: true, $.type: file } }
       - id: answer
         do: anthropic.respond
@@ -677,7 +677,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\ncursor-row=› \[image 1: Shot at 9\.41.PM\.png, 84 B\] \[image 2: Shot at 9\.41.PM\.png, 84 B\]\n.*' }
       - id: mention
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", " and @\"img10-${run.id}/Shot at 9.41\u202FPM.png\" too"] }
+        with: { command: tmux, args: [type, "s-${run.id}", " and @\"img40-${run.id}/Shot at 9.41\u202FPM.png\" too"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
@@ -697,3 +697,117 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
           length: { "$.entries[0].body.messages[0].content": 4 }
+
+  - id: img-041-number-starts-again
+    name: "an image attached again after Ctrl+U emptied the input is image 1, not image 2, and one attached beside another is image 2"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/img41-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { dir: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "img41-${run.id}/dot.png" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Seen ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "120", "30"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: drop
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${dir}/dot.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: dot.png"] }
+      - id: empty
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-u] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: emptied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: drop-again
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${dir}/dot.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› [image 1: dot.png"] }
+      - id: space
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " "] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: drop-two
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "${dir}/dot.png"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: two
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\ncursor-row=› \[image 1: dot\.png[^\n]*\] \[image 2: dot\.png[^\n]*\]\n.*' }
+      - id: send
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Seen"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].type": image, "$.entries[0].body.messages[0].content[1].type": image }

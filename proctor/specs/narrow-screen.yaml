@@ -915,3 +915,213 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: nw-13-file-list-keys-drop-whole-parts
+    name: "at 40 columns the line under the @ list drops Esc closes whole and keeps the count and Tab completes"
+    steps:
+      - id: files
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw13-${run.id}/alpha.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: more-files
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw13-${run.id}/beta.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: last-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nw13-${run.id}/gamma.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: files-written
+        do: files.tree
+        with: { root: project, path: "nw13-${run.id}", depth: 1 }
+        expect:
+          length: { $.entries: 3 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "40", "8", "nw13-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: at
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "@"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› @\n▸ alpha\.txt\n(  [a-z.]+\n)?  [12] more files? · Tab completes\n─{40}\n.*' }
+      - id: widen
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "60", "8"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: wide
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Tab completes · Esc closes\n"] }
+
+  - id: nw-14-working-line-wraps-between-words
+    name: "in a window of 22 columns the line that shows a run is at work wraps between words, with Ctrl+C to stop whole, and the input stays under it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 60; echo ${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "20", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Go ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ sleep 60"] }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "22", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: wrapped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} [0-9]+s · Ctrl\+C to\n    stop\n─{22}\n› Ask Zest to do\n─{22}\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: nw-15-hook-lines-wrap
+    name: "at 40 columns a failed hook's command and its result wrap between words under their first row, with nothing cut"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/nw15-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"bash\"]\ncommand = \"echo the formatter failed on two files >&2; exit 1\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/nw15-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["schema_version = 1\n"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "true ${run.id}" } } } }
+            - { anthropic: { text: "Hooked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "40", "40", "nw15-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Hook ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n⚑ hook after_tool: sh -c ''echo the\n  formatter failed on two files >&2;\n  exit 1''\n  ↳ failed: exit code 1 · the formatter\n    failed on two files\n.*Hooked.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

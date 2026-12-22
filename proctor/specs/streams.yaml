@@ -270,7 +270,7 @@ scenarios:
             "$.entries[1].body.messages[0].content[0].text": "Wait through the silence for ${run.id}"
           length: { "$.entries[1].body.messages": 1 }
 
-  - id: st-20-empty-answer
+  - id: st-30-empty-answer
     name: "an answer with no content, and one that is a single empty text block, each show one line saying the model answered with nothing, and the next request leaves the empty answer out"
     steps:
       - id: answer
@@ -383,7 +383,7 @@ scenarios:
             "$.entries[2].body.messages[2].content[0].text": "Third ${run.id}"
           length: { "$.entries[2].body.messages": 3 }
 
-  - id: st-21-empty-answer-printed
+  - id: st-31-empty-answer-printed
     name: "with --print an answer with no content prints nothing on stdout, says in a notice that the model answered with nothing and exits 0"
     steps:
       - id: answer
@@ -420,7 +420,7 @@ scenarios:
             $.count: 1
             $.unmatched: 0
 
-  - id: str-30-blank-text-goes-back
+  - id: st-32-blank-text-goes-back
     name: "an answer goes back exactly as it came, with the thinking and the blank text between its blocks, since a change before a thinking block makes the API refuse it; only a text block with nothing in it, which the API doesn't take, is left out"
     steps:
       - id: answer

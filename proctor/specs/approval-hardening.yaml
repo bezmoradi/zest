@@ -1321,3 +1321,81 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-61-spacing-changes-outside-the-project
+    name: "an edit outside the project, which shows its old and new text in full, marks spacing as a diff does: · and → at the end of a line, and → for each tab of two lines that differ only in spacing"
+    steps:
+      - id: target
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/ah61-${run.id}.mk", "all:\n\techo a\n    four\n\tkeep\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: target-written
+        do: files.read
+        with: { root: hostile, path: "ah61-${run.id}.mk" }
+        expect:
+          equal: { $.type: file, $.text: "all:\n\techo a\n    four\n\tkeep\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "../hostile/ah61-${run.id}.mk", old_text: "all:\n\techo a\n    four\n\tkeep\n", new_text: "all: \n\techo a\n\tfour\t\n\tkeep\n" } } } }
+            - { anthropic: { text: "Never changed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "34"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Space ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n┃ old text:\n┃   all:\n┃       echo a\n┃       four\n┃       keep\n(┃ *\n)?┃ new text:\n┃   all:·\n┃       echo a\n┃   →   four→\n┃       keep\n.*' }
+      - id: deny
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Never changed"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }

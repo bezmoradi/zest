@@ -718,3 +718,57 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: web-14-thinking-around-a-search
+    name: "thinking between two texts of a reply that also searched leaves one answer with a paragraph break where it stood, and the search stays between the texts it came between"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: "Before ${run.id}." }, { thinking: { text: "Hm one.", signature: "sig-one-${run.id}" } }, { block: { type: server_tool_use, id: "srvtoolu_w14_${run.id}", name: web_search, input: { query: "w14 ${run.id}" } } }, { block: { type: web_search_tool_result, tool_use_id: "srvtoolu_w14_${run.id}", content: [] } }, { thinking: { text: "Hm two.", signature: "sig-two-${run.id}" } }, { text: "Found ${run.id}." }, { thinking: { text: "Hm three.", signature: "sig-three-${run.id}" } }, { text: "Then ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Search and think ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ Before ${run.id}\.\n⊙ web search w14 ${run.id} · \$0\.01\n\n◆ Found ${run.id}\.\n\n  Then ${run.id}\.\n\n─.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
