@@ -1001,3 +1001,119 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 7 }
+  - id: ct-17-only-your-own-words-count
+    name: "a resumed session whose command tools have the same command, description and inputs says nothing and runs them under autopilot, also when shell.timeout_seconds changed, which Zest's own part of the description names"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/ct17-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[shell]\ntimeout_seconds = 60\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch dry-${run.id}\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ct17-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "timeout_seconds = 60" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Hello ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "release", "input": {}}}}
+            - {"anthropic": {"text": "Dry ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ct17-${run.id}", "project", "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: changed
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/ct17-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[shell]\ntimeout_seconds = 90\n\n[[tools]]\nname = \"release\"\ndescription = \"Dry run only.\"\ncommand = [\"/bin/sh\", \"-c\", \"touch dry-${run.id}\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: changed-written
+        do: files.read
+        with: { root: state, path: "wx/ct17-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "timeout_seconds = 90" }
+      - id: resumed
+        do: zest.run
+        with: { command: wx-print, args: ["ct17-${run.id}", "project", "--continue", "Release for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Dry ${run.id}." }
+          excludes: { $.stderr_text: "since this session started" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "dry-${run.id}" }
+        expect:
+          equal: { $.exists: true }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[0].body.tools[?@.name=='release'].description": { some: "A command still running after 60 s is stopped" } }
+  - id: ct-18-rebuilt-extension-tool-named
+    name: "a session resumed after an extension was pinned to another build names the extension's tools once, since the model still has their old descriptions"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ct18-${run.id}", "x", "wasm:door-tool-exec", "pin", "grants = [\"exec\"]\ntool = {}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "wx/ct18-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "/door-tool-exec.wasm" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Hello ${run.id}."}}
+            - {"anthropic": {"text": "Same ${run.id}."}}
+            - {"anthropic": {"text": "Went on ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["ct18-${run.id}", "project", "Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: same
+        do: zest.run
+        with: { command: wx-print, args: ["ct18-${run.id}", "project", "--continue", "Go on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Same ${run.id}." }
+          excludes: { $.stderr_text: "since this session started" }
+      - id: repinned
+        do: zest.run
+        with: { command: wx-cfg, args: ["ct18-${run.id}", "x", "wasm:door-tool-exec-1s", "pin", "grants = [\"exec\"]\ntool = {}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: repinned-written
+        do: files.read
+        with: { root: state, path: "wx/ct18-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "/door-tool-exec-1s.wasm" }
+      - id: rebuilt
+        do: zest.run
+        with: { command: wx-print, args: ["ct18-${run.id}", "project", "--continue", "Go on again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: an extension's tool has a new build since this session started: x_x__run. The model still has its old description; a new session gives it the new one\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }

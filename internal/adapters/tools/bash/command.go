@@ -82,6 +82,7 @@ func (c *Command) Spec() conversation.ToolSpec {
 		Name:        c.spec.Name,
 		Description: c.description(),
 		InputSchema: c.schema,
+		Opening:     c.opening(),
 		Runs:        c.template(),
 	}
 }
@@ -97,12 +98,18 @@ func (c *Command) template() string {
 	return execution.CommandLine(args)
 }
 
+const ownWordsStart = "\n\nIt asks for approval as a bash call does"
+
+func (c *Command) opening() string {
+	return strings.TrimSpace(c.spec.Description) + ownWordsStart
+}
+
 func (c *Command) description() string {
-	return fmt.Sprintf("%s\n\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
+	return c.opening() + fmt.Sprintf(", and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
+		byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
 }
 
 func (c *Command) unknownField(key string) error {

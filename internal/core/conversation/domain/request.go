@@ -18,6 +18,8 @@ type ToolSpec struct {
 	ReadOnly    bool
 	Role        ToolRole
 	Runs        string
+	Opening     string
+	Build       string
 }
 
 type ToolRole int

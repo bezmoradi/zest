@@ -231,7 +231,7 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
 		}
-		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native], Runs: t.Runs})
+		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native], Runs: t.Runs, Build: t.Build})
 	}
 	return encodeLine(w)
 }
@@ -297,7 +297,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
 			return domain.Header{}, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
 		}
-		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native, Runs: t.Runs})
+		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native, Runs: t.Runs, Build: t.Build})
 	}
 	return h, nil
 }
