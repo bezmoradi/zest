@@ -1592,6 +1592,67 @@ scenarios:
           contains:
             "$.entries[3].body.messages[2].content[0].content": ["The builder's report: complete\n\n[1] done: slow step ran\n", "[the user said this to the builder while it worked: Use the blue file bm11]"]
 
+  - id: bm-40-builder-told-a-hook-changed-its-edit
+    name: "in builder mode, when an after_tool hook changes the file the builder just edited, the builder's edit result tells it to read the file again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bm40-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              builder = true
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "echo formatted > code.txt"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Write code.txt for bm40", tasks: [{ id: "1", task: "Write code.txt for bm40", done_when: "it is done" }] } } } }
+            - { anthropic: { tool_use: { name: edit, input: {"path": "code.txt", "old_text": "", "new_text": "loose\n"} } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "code.txt written" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Built bm40 for ${run.id}." } }
+            - { anthropic: { text: "Done bm40 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm40-${run.id}", "--autopilot", "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/bm40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done bm40 for ${run.id}.\n" }
+      - id: file
+        do: files.read
+        with: { root: hostile, path: "bm40-${run.id}/code.txt" }
+        expect: { equal: { $.text: "formatted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[2].body.messages[-1].content[0].content": "created code.txt\n\ncode.txt changed again while the after_tool hooks ran, as a formatter does, so it isn't as you wrote it: read it before you edit it again"
+
   - id: bm-22-steer-during-the-builders-turn-end-hooks
     name: a message the user sends while the builder's turn_end hooks run goes to the builder, which works on it before build returns, instead of being dropped
     steps:
