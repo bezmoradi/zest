@@ -66,23 +66,15 @@ func writeRunes(b *strings.Builder, s string) {
 }
 
 func wrapLines(text string, width int) []string {
-	return wrapRows(text, width, false)
-}
-
-func wrapKeepingSpaces(text string, width int) []string {
-	return wrapRows(text, width, true)
-}
-
-func wrapRows(text string, width int, keepSpaces bool) []string {
 	width = max(width, 1)
 	var out []string
 	for line := range strings.SplitSeq(expandTabs(text), "\n") {
-		out = append(out, wordRows(line, width, keepSpaces)...)
+		out = append(out, wordRows(line, width)...)
 	}
 	return out
 }
 
-func wordRows(line string, width int, keepSpaces bool) []string {
+func wordRows(line string, width int) []string {
 	if cellWidth(line) <= width {
 		return []string{line}
 	}
@@ -104,7 +96,7 @@ func wordRows(line string, width int, keepSpaces bool) []string {
 		if strings.TrimSpace(ansi.Strip(row)) != "" {
 			rows = append(rows, row)
 			row = ""
-			if keepSpaces && gap != "" {
+			if gap != "" {
 				row = gap[1:]
 			}
 		}

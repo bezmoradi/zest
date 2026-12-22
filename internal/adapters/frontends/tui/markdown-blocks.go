@@ -123,7 +123,7 @@ func (b *headingBlock) take(string) bool {
 }
 
 func (b *headingBlock) render(th theme, width int) []string {
-	return wrapSpans(inlineSpans(b.text, th.heading, th), width)
+	return wrapRuns(inlineRuns(b.text, th.heading, th), width)
 }
 
 type thematicBreakBlock struct{}
@@ -331,5 +331,5 @@ func (b *paragraphBlock) take(line string) bool {
 }
 
 func (b *paragraphBlock) render(th theme, width int) []string {
-	return wrapSpans(inlineSpans(strings.Join(b.lines, "\n"), th.plain, th), width)
+	return wrapRuns(inlineRuns(strings.Join(b.lines, "\n"), th.plain, th), width)
 }

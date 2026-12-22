@@ -11,21 +11,35 @@ type piece struct {
 	from int
 }
 
-type spanWrapper struct {
-	spans []span
+type run struct {
+	span
+	verbatim bool
+}
+
+type runWrapper struct {
+	runs  []run
 	width int
 	rows  []string
 	row   []piece
 	used  int
+	kept  int
 	word  []piece
 }
 
 func wrapSpans(spans []span, width int) []string {
-	return (&spanWrapper{spans: spans, width: max(width, 1)}).wrap()
+	runs := make([]run, len(spans))
+	for i, s := range spans {
+		runs[i] = run{span: s, verbatim: true}
+	}
+	return wrapRuns(runs, width)
 }
 
-func (w *spanWrapper) wrap() []string {
-	for i, s := range w.spans {
+func wrapRuns(runs []run, width int) []string {
+	return (&runWrapper{runs: runs, width: max(width, 1)}).wrap()
+}
+
+func (w *runWrapper) wrap() []string {
+	for i, s := range w.runs {
 		for j, line := range strings.Split(s.text, "\n") {
 			if j > 0 {
 				w.flushWord()
@@ -39,7 +53,7 @@ func (w *spanWrapper) wrap() []string {
 	return w.rows
 }
 
-func (w *spanWrapper) addLine(line string, from int) {
+func (w *runWrapper) addLine(line string, from int) {
 	for line != "" {
 		cut := strings.IndexByte(line, ' ')
 		if cut == 0 {
@@ -57,19 +71,47 @@ func (w *spanWrapper) addLine(line string, from int) {
 	}
 }
 
-func (w *spanWrapper) addSpaces(spaces string, from int) {
+func (w *runWrapper) addSpaces(spaces string, from int) {
 	if w.used == 0 {
+		w.keep(spaces, from)
 		return
 	}
-	if w.used+len(spaces) > w.width {
-		w.endRow()
+	startsRow := w.used == w.kept
+	w.row = append(w.row, piece{spaces, from})
+	w.used += len(spaces)
+	if startsRow {
+		w.kept = w.used
+	}
+	if w.used > w.width || w.kept == w.width {
+		w.breakRow()
+	}
+}
+
+func (w *runWrapper) breakRow() {
+	last := len(w.row) - 1
+	spaces, from := w.row[last].text, w.row[last].from
+	afterSpace := last > 0 && isBlank(w.row[last-1].text)
+	w.endRow()
+	if !isBlank(spaces) {
+		return
+	}
+	if !afterSpace {
+		spaces = spaces[1:]
+	}
+	w.keep(spaces, from)
+}
+
+func (w *runWrapper) keep(spaces string, from int) {
+	spaces = spaces[:min(len(spaces), w.width-1)]
+	if !w.runs[from].verbatim || spaces == "" {
 		return
 	}
 	w.row = append(w.row, piece{spaces, from})
 	w.used += len(spaces)
+	w.kept = w.used
 }
 
-func (w *spanWrapper) flushWord() {
+func (w *runWrapper) flushWord() {
 	size := 0
 	for _, p := range w.word {
 		size += cellWidth(p.text)
@@ -78,8 +120,8 @@ func (w *spanWrapper) flushWord() {
 		w.word = nil
 		return
 	}
-	if w.used > 0 && w.used+size > w.width && (size <= w.width || !w.wordHasSeparator()) {
-		w.endRow()
+	if w.used > w.kept && w.used+size > w.width && (size <= w.width || !w.wordHasSeparator()) {
+		w.breakRow()
 	}
 	for _, p := range w.word {
 		w.place(p)
@@ -87,7 +129,7 @@ func (w *spanWrapper) flushWord() {
 	w.word = nil
 }
 
-func (w *spanWrapper) place(p piece) {
+func (w *runWrapper) place(p piece) {
 	for p.text != "" {
 		room := w.width - w.used
 		if size := cellWidth(p.text); size <= room {
@@ -96,12 +138,12 @@ func (w *spanWrapper) place(p piece) {
 			return
 		}
 		head := cellTruncate(p.text, room, "")
-		if cut := separatorCut(head); cut != "" || w.used > 0 {
+		if cut := separatorCut(head); cut != "" || w.used > w.kept {
 			head = cut
 		}
 		if head == "" || !strings.HasPrefix(p.text, head) {
-			if w.used > 0 {
-				w.endRow()
+			if w.used > w.kept {
+				w.breakRow()
 				continue
 			}
 			_, n := utf8.DecodeRuneInString(p.text)
@@ -114,7 +156,7 @@ func (w *spanWrapper) place(p piece) {
 	}
 }
 
-func (w *spanWrapper) wordHasSeparator() bool {
+func (w *runWrapper) wordHasSeparator() bool {
 	for _, p := range w.word {
 		if strings.ContainsRune(p.text, filepath.Separator) {
 			return true
@@ -130,7 +172,7 @@ func separatorCut(head string) string {
 	return ""
 }
 
-func (w *spanWrapper) endRow() {
+func (w *runWrapper) endRow() {
 	for len(w.row) > 0 && strings.TrimLeft(w.row[len(w.row)-1].text, " ") == "" {
 		w.row = w.row[:len(w.row)-1]
 	}
@@ -141,9 +183,9 @@ func (w *spanWrapper) endRow() {
 		for ; i < len(w.row) && w.row[i].from == from; i++ {
 			text.WriteString(w.row[i].text)
 		}
-		b.WriteString(w.spans[from].style.Render(text.String()))
+		b.WriteString(w.runs[from].style.Render(text.String()))
 	}
 	w.rows = append(w.rows, b.String())
 	w.row = nil
-	w.used = 0
+	w.used, w.kept = 0, 0
 }

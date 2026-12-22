@@ -8,12 +8,12 @@ import (
 
 const maxSchemeLength = 32
 
-func inlineSpans(text string, style lipgloss.Style, th theme) []span {
-	var out []span
+func inlineRuns(text string, style lipgloss.Style, th theme) []run {
+	var out []run
 	var plain strings.Builder
 	flush := func() {
 		if plain.Len() > 0 {
-			out = append(out, span{plain.String(), style})
+			out = append(out, run{span: span{plain.String(), style}})
 			plain.Reset()
 		}
 	}
@@ -32,7 +32,7 @@ func inlineSpans(text string, style lipgloss.Style, th theme) []span {
 				if th.noColor {
 					content = "`" + content + "`"
 				}
-				out = append(out, span{content, th.code.Inherit(style)})
+				out = append(out, run{span: span{content, th.code.Inherit(style)}, verbatim: true})
 				i += n
 				continue
 			}
@@ -49,14 +49,14 @@ func inlineSpans(text string, style lipgloss.Style, th theme) []span {
 		case '[':
 			if label, url, n, ok := inlineLink(text[i:]); ok {
 				flush()
-				out = append(out, linkSpans(label, url, style, th)...)
+				out = append(out, linkRuns(label, url, style, th)...)
 				i += n
 				continue
 			}
 		case '<':
 			if url, n, ok := autolink(text[i:]); ok {
 				flush()
-				out = append(out, span{url, style})
+				out = append(out, run{span: span{url, style}})
 				i += n
 				continue
 			}
@@ -67,7 +67,7 @@ func inlineSpans(text string, style lipgloss.Style, th theme) []span {
 				if strong {
 					inherited = th.strong.Inherit(style)
 				}
-				out = append(out, inlineSpans(inner, inherited, th)...)
+				out = append(out, inlineRuns(inner, inherited, th)...)
 				i += n
 				continue
 			}
@@ -83,12 +83,12 @@ func inlineSpans(text string, style lipgloss.Style, th theme) []span {
 	return out
 }
 
-func linkSpans(label, url string, style lipgloss.Style, th theme) []span {
+func linkRuns(label, url string, style lipgloss.Style, th theme) []run {
 	if label == "" || label == url {
-		return []span{{url, style}}
+		return []run{{span: span{url, style}}}
 	}
-	out := inlineSpans(label, style, th)
-	return append(out, span{" ", style}, span{"(" + url + ")", th.muted})
+	out := inlineRuns(label, style, th)
+	return append(out, run{span: span{" ", style}}, run{span: span{"(" + url + ")", th.muted}})
 }
 
 func isASCIIPunct(c byte) bool {
