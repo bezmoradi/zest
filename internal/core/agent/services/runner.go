@@ -597,7 +597,7 @@ func providerEnd(err error, perr *conversation.ProviderError, resent, web bool) 
 	if perr != nil && web && perr.CustomEndpoint && perr.Status == badRequest {
 		msg += webGatewayHint
 	}
-	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable()}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
 }
 
 func (rn *run) wait(d time.Duration) bool {

@@ -524,3 +524,48 @@ scenarios:
         expect:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[2].content[0].content": "the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+  - id: eh-08-other-helper-errors-plain
+    name: "a helper that fails for another reason than its model, such as a request the provider refuses, reports that reason alone, without naming explore.model"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/eh08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/eh08-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "eh08-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "explore", "input": {"question": "Where is eh08 ${run.id}?"}}}}
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused eh08 ${run.id}" } } }
+            - {"anthropic": {"text": "Main went on ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: print-home, args: ["Explore for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Main went on ${run.id}.\n" }
+          contains: { $.stderr_text: "refused eh08 ${run.id}" }
+          excludes: { $.stderr_text: "from explore.model" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "refused eh08 ${run.id}" }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": "from explore.model" }

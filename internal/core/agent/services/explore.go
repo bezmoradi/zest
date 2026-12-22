@@ -129,7 +129,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	h.sink.start()
 	started := time.Now()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
-	if end.Reason == domain.EndError && rn.cfg.ExploreModel != "" {
+	if end.ModelNotFound && rn.cfg.ExploreModel != "" {
 		end.Message += fmt.Sprintf("; the helpers' model is %s, from explore.model in the config file", rn.cfg.ExploreModel)
 	}
 	sink := h.sink

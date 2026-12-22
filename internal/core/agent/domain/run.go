@@ -50,6 +50,7 @@ type RunEnd struct {
 	CheckFiles       CheckFiles
 	ExitCode         int
 	Resendable       bool
+	ModelNotFound    bool
 }
 
 func (e RunEnd) CanResend() bool {
