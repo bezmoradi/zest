@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -127,7 +128,7 @@ func SettableKeys(src Sources) []string {
 	var keys []string
 	for _, name := range names {
 		for _, s := range (Config{Provider: name}).Settings() {
-			if slices.Contains(listKeys, s.Key) || slices.Contains(keys, s.Key) {
+			if _, list := listKinds[s.Key]; list || slices.Contains(keys, s.Key) {
 				continue
 			}
 			at := len(keys)
@@ -277,7 +278,7 @@ func unknownKeyError(src Sources, key, command string) error {
 	if command == addCommand || command == removeCommand {
 		keys = ListKeys()
 	}
-	for _, k := range slices.Concat([]string{schemaKey}, listKeys, SettableKeys(src)) {
+	for _, k := range slices.Concat([]string{schemaKey}, slices.Sorted(maps.Keys(listKinds)), SettableKeys(src)) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}
