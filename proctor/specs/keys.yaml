@@ -1223,7 +1223,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }

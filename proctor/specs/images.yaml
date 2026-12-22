@@ -915,7 +915,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: first-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-answered
@@ -1101,7 +1101,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: older-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1131,7 +1131,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: newer-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1345,7 +1345,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1472,7 +1472,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1706,7 +1706,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1912,7 +1912,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: red-text-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1942,7 +1942,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: blue-text-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
