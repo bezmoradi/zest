@@ -1150,7 +1150,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp20-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stuck]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${state}/mcp20-${run.id}/stuck.log"]\nstart_timeout_seconds = 600\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp20-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.stuck]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--goes-on", "until-term", "--log", "${state}/mcp20-${run.id}/stuck.log"]\nstart_timeout_seconds = 600\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -1190,7 +1190,7 @@ scenarios:
         with: { root: state, path: "mcp20-${run.id}/stuck.log" }
         eventually: { within: 10s, every: 200ms }
         expect:
-          matches: { $.text: '(?s)started stdio hang\n(?:stdin closed|stopped by SIGTERM)\n.*' }
+          matches: { $.text: '^started stdio hang\n(?:stdin closed\n(?:still running\n)*)?stopped by SIGTERM\n$' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
