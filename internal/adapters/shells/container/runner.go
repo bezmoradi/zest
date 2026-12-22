@@ -597,7 +597,7 @@ func checkNotRepository(root string) error {
 			return refuse("the session root %s, which commands must not change; start Zest in the project's own folder", gitFolderRelation(root, dir, "the git folder", "a git folder"))
 		}
 		if looksLikeGitDir(dir) {
-			return refuse("the session root %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
+			return refuse("the session root %s git treats as a repository (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
 		}
 		if filepath.Dir(dir) == dir {
 			return nil

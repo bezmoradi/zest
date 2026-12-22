@@ -37,6 +37,9 @@ func (Source) ProjectRoot(_ context.Context, sessionRoot string) (string, error)
 
 func (Source) Read(_ context.Context, loc domain.Location, limit int) (_ domain.Content, err error) {
 	root, err := os.OpenRoot(loc.Base)
+	if errors.Is(err, fs.ErrNotExist) {
+		return domain.Content{}, domain.ErrNotFound
+	}
 	if err != nil {
 		return domain.Content{}, err
 	}
