@@ -43,7 +43,7 @@ func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Cl
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath}
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
 	w := walker{text: command, root: sessionRoot, afterCd: script.AfterCd, folders: slices.Clone(script.Folders)}
 	w.home, w.homeKnown = c.home()
 	w.stmts(file.Stmts, 0, false)

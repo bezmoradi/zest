@@ -1958,3 +1958,373 @@ scenarios:
             - "$.entries[1].body.messages[2].content[32].is_error"
             - "$.entries[1].body.messages[2].content[33].is_error"
             - "$.entries[1].body.messages[2].content[34].is_error"
+
+  - id: al-36-find-running-a-deleter-asks
+    name: "under --autopilot a find that deletes through unlink, shred -u or mv, or behind env, nice, command or sh -c, asks as with rm when it can reach .git, {} stands for the starting folder, and one kept to other files runs"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.pyc", "p\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.swp", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.swo", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.log.1", "l\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/a.a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/b.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/src/keep.txt", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/build/x.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/work/gone.txt", "g\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al36-${run.id}/other/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec unlink {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec shred -u {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec mv {} build ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec env rm {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec nice -n 5 rm -f {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec command rm {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -execdir env -u X unlink {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name HEAD -exec sh -c 'rm -f {}' ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -maxdepth 0 -exec rm -rf {}/.git ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.o' -exec env rm {} ';'" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name gone.txt -exec unlink {} ';'" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al36-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains: { $.stderr_text: ["it deletes the project's .git folder: ."] }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+      - id: head-kept
+        do: files.read
+        with: { root: project, path: "al36-${run.id}/work/.git/HEAD" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: object-gone
+        do: files.read
+        with: { root: project, path: "al36-${run.id}/work/src/a.o" }
+        expect: { equal: { $.exists: false } }
+      - id: file-gone
+        do: files.read
+        with: { root: project, path: "al36-${run.id}/work/gone.txt" }
+        expect: { equal: { $.exists: false } }
+
+  - id: al-37-find-options-before-the-path
+    name: "under --autopilot a deleting find whose path follows find's own options, such as -E, -x or -f, asks when that path leaves the project, as does one that starts at a link with -L or -H, judged by where the link leads; the same options before the project's own folder run"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.pyc", "p\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.swp", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.swo", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.log.1", "l\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/a.a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/b.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/src/keep.txt", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/build/x.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/work/gone.txt", "g\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al37-${run.id}/other/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["link", "project/al37-${run.id}/work/out", "../other"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "find -E ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -x ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -X ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -s ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -d ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -f ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -Exf ../other -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -L out -name '*.o' -exec rm {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find -H out -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -LE out -name '*.o' -exec rm {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -H src -name '*.a' -delete" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al37-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains: { $.stderr_text: ["it deletes a path with ..: ../other", "it deletes outside the project: out"] }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+      - id: other-kept
+        do: files.read
+        with: { root: project, path: "al37-${run.id}/other/a.o" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: object-gone
+        do: files.read
+        with: { root: project, path: "al37-${run.id}/work/src/a.o" }
+        expect: { equal: { $.exists: false } }
+      - id: archive-gone
+        do: files.read
+        with: { root: project, path: "al37-${run.id}/work/src/a.a" }
+        expect: { equal: { $.exists: false } }
+
+  - id: al-38-find-by-extension-runs
+    name: "under --autopilot a deleting find by an extension with a class, a ? or a number after it runs, since no such name is git's or a branch's, and so does one that leaves out ./.git/* or matches an extension by -regex, while a pattern a branch could match still asks"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.pyc", "p\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.swp", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.swo", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.log.1", "l\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/a.a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/b.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/src/keep.txt", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/build/x.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/work/gone.txt", "g\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al38-${run.id}/other/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name 'v1.x*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name 'release-1.*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -not -path './.git/*' -exec rm -rf {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -regex '.*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.py[co]' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.sw[op]' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.log.*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.sw?' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -name '*.[oa]' -not -name 'b.*' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -regex '.*\\.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -type f -not -path './.git/*' -name gone.txt -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find . -not -path './.git/*' -name '*.txt' -delete" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al38-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains: { $.stderr_text: ["it deletes the project's .git folder: ."] }
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+      - id: head-kept
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/.git/HEAD" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: no-src-a-pyc
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/a.pyc" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-a-swp
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/a.swp" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-a-log-1
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/a.log.1" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-a-o
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/a.o" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-a-a
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/a.a" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-b-o
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/b.o" }
+        expect: { equal: { $.exists: false } }
+      - id: no-src-keep-txt
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/src/keep.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: no-gone-txt
+        do: files.read
+        with: { root: project, path: "al38-${run.id}/work/gone.txt" }
+        expect: { equal: { $.exists: false } }

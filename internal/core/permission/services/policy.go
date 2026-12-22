@@ -297,7 +297,7 @@ func (p *Policy) commandHold(c domain.Classification, root string, depth int) st
 	if hold := domain.PipeHold(c.Calls); hold != "" {
 		return hold
 	}
-	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath}
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath, IsFolder: c.IsFolder}
 	for _, call := range c.Calls {
 		reached := domain.Unwrap(call.Words)
 		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {
@@ -345,7 +345,7 @@ func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
 }
 
 func (p *Policy) namesOriginal(c domain.Classification, root string, depth int) bool {
-	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath}
+	spot := domain.Spot{Root: root, RealRoot: c.RealRoot, Places: p.cfg.Places, Folders: c.Folders, RealPath: c.RealPath, IsFolder: c.IsFolder}
 	for _, call := range c.Calls {
 		reached := domain.Unwrap(call.Words)
 		if spot.NamesOriginal(reached.Commands, call) {

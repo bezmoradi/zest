@@ -77,6 +77,7 @@ type Spot struct {
 	Places   Places
 	Folders  []string
 	RealPath func(path string) (string, bool)
+	IsFolder func(path string) bool
 }
 
 func HoldOn(hold, subject string) string {
@@ -175,15 +176,13 @@ func (s Spot) commandHold(name string, words []string, call Call, before [][]str
 	}
 	args := words[1:]
 	switch {
-	case name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args):
+	case deletesOnly(name, args):
 		if fedByXargs(before) {
 			return HoldOn(HoldDeleteInput, shown(words))
 		}
 		return s.deletes(operands(args), call.AfterCd, nil)
 	case name == "find":
-		if findDeletes(args) {
-			return s.deletes(findPaths(args), call.AfterCd, func(start string) bool { return findSparesGit(args, start) })
-		}
+		return s.findHold(args, call)
 	case name == "git":
 		return s.gitHold(args, call)
 	case name == "gh":
@@ -229,43 +228,8 @@ func operands(args []string) []string {
 	return out
 }
 
-func findDeletes(args []string) bool {
-	for i, a := range args {
-		if a == "-delete" || slices.Contains(findRunsCommand, a) && i+1 < len(args) && deletesFiles(args[i+1]) {
-			return true
-		}
-	}
-	return false
-}
-
-func deletesFiles(program string) bool {
-	name := ProgramKey(program)
-	return name == "rm" || name == "rmdir"
-}
-
-func findStarts(args []string) (int, int) {
-	i := 0
-	for i < len(args) && (args[i] == "-H" || args[i] == "-L" || args[i] == "-P" || strings.HasPrefix(args[i], "-O") || args[i] == "-D") {
-		if args[i] == "-D" {
-			i++
-		}
-		i++
-	}
-	first := min(i, len(args))
-	for i = first; i < len(args); i++ {
-		if a := Written(args[i]); strings.HasPrefix(a, "-") || a == "(" || a == "!" {
-			break
-		}
-	}
-	return first, i
-}
-
-func findPaths(args []string) []string {
-	first, end := findStarts(args)
-	if first == end {
-		return []string{"."}
-	}
-	return args[first:end]
+func deletesOnly(name string, args []string) bool {
+	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
 }
 
 func (s Spot) deletes(paths []string, afterCd bool, sparesGit func(start string) bool) string {

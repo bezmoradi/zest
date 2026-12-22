@@ -35,6 +35,7 @@ type Classification struct {
 	Folders    []string
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
+	IsFolder   func(path string) bool
 }
 
 const unreadMark = "\x00"

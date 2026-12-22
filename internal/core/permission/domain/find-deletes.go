@@ -6,6 +6,11 @@ import (
 	"strings"
 )
 
+const (
+	foundPath   = "{}"
+	findOptions = "EHLPXdsx"
+)
+
 type verdict int
 
 const (
@@ -24,11 +29,12 @@ func certainty(sure bool) verdict {
 var (
 	findValueTests = []string{
 		"-amin", "-anewer", "-atime", "-cmin", "-cnewer", "-context", "-ctime", "-flags", "-fls", "-fprint", "-fprint0", "-fstype", "-gid", "-group",
-		"-ilname", "-inum", "-iregex", "-links", "-lname", "-mmin", "-mtime", "-newer", "-perm", "-printf", "-regex", "-samefile", "-size",
+		"-ilname", "-inum", "-iregex", "-links", "-lname", "-mmin", "-mtime", "-newer", "-perm", "-printf", "-samefile", "-size",
 		"-uid", "-used", "-user", "-xattrname", "-xtype", "-Bmin", "-Btime", "-Bnewer",
 	}
 	findSettings   = []string{"-maxdepth", "-mindepth", "-regextype", "-files0-from"}
 	findDepthFirst = []string{"-delete", "-depth", "-d"}
+	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync"}
 
 	gitOwnNames = []string{
 		".git", "HEAD", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "AUTO_MERGE", "MERGE_MSG", "MERGE_MODE", "MERGE_RR",
@@ -46,28 +52,185 @@ var (
 	}
 )
 
-func findSparesGit(args []string, start string) bool {
-	_, end := findStarts(args)
-	expr := args[end:]
-	depthFirst := slices.ContainsFunc(expr, func(a string) bool { return slices.Contains(findDepthFirst, a) })
-	walk := func(at string, isStart bool) findWalk {
-		w := findWalk{words: expr, start: start, at: at, isStart: isStart}
+type findCommand struct {
+	starts     []string
+	expr       []string
+	follows    bool
+	depthFirst bool
+}
+
+func readFind(args []string) findCommand {
+	var f findCommand
+	i := 0
+	for ; i < len(args); i++ {
+		letters, value, ok := findOption(args[i])
+		if !ok {
+			break
+		}
+		f.follows = f.follows || strings.ContainsAny(letters, "HL")
+		f.depthFirst = f.depthFirst || strings.Contains(letters, "d")
+		takesPath := strings.HasSuffix(letters, "f")
+		if value == "" && (takesPath || strings.HasSuffix(letters, "D")) && i+1 < len(args) {
+			i++
+			value = args[i]
+		}
+		if takesPath {
+			f.starts = append(f.starts, value)
+		}
+	}
+	if i < len(args) && args[i] == "--" {
+		i++
+	}
+	for ; i < len(args); i++ {
+		if a := Written(args[i]); strings.HasPrefix(a, "-") || a == "(" || a == "!" {
+			break
+		}
+		f.starts = append(f.starts, args[i])
+	}
+	if len(f.starts) == 0 {
+		f.starts = []string{"."}
+	}
+	f.expr = args[i:]
+	f.depthFirst = f.depthFirst || slices.ContainsFunc(f.expr, func(a string) bool { return slices.Contains(findDepthFirst, a) })
+	return f
+}
+
+func findOption(word string) (letters, value string, ok bool) {
+	rest, dashed := strings.CutPrefix(word, "-")
+	if !dashed || rest == "" {
+		return "", "", false
+	}
+	if rest[0] == 'O' {
+		return "O", rest[1:], true
+	}
+	for i, letter := range rest {
+		switch {
+		case strings.ContainsRune(findOptions, letter):
+			continue
+		case letter == 'D' && i+1 == len(rest), letter == 'f' && (i+1 == len(rest) || strings.ContainsAny(rest[i+1:], "/.")):
+			return rest[:i+1], rest[i+1:], true
+		}
+		return "", "", false
+	}
+	return rest, "", true
+}
+
+func (s Spot) findHold(args []string, call Call) string {
+	f := readFind(args)
+	removals := f.removals()
+	if len(removals) == 0 {
+		return ""
+	}
+	starts := slices.Clone(f.starts)
+	if f.follows {
+		for i, start := range starts {
+			if !Unread(start) && path.Clean(start) != "." {
+				starts[i] = strings.TrimRight(start, "/") + "/"
+			}
+		}
+	}
+	if hold := s.deletes(starts, call.AfterCd, func(start string) bool { return f.sparesGit(start, s.gitIsFolder(start)) }); hold != "" {
+		return hold
+	}
+	for _, r := range removals {
+		for _, target := range r.targets {
+			if target == foundPath || !strings.Contains(target, foundPath) {
+				continue
+			}
+			for _, start := range f.starts {
+				if hold := s.deletes([]string{strings.ReplaceAll(target, foundPath, start)}, call.AfterCd, nil); hold != "" {
+					return hold
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (s Spot) gitIsFolder(start string) bool {
+	if s.IsFolder == nil {
+		return false
+	}
+	if !path.IsAbs(start) {
+		start = path.Join(s.Root, start)
+	}
+	return s.IsFolder(path.Join(start, ".git"))
+}
+
+type removal struct {
+	targets []string
+	folders bool
+}
+
+func (f findCommand) removals() []removal {
+	var out []removal
+	for i, word := range f.expr {
+		if word == "-delete" {
+			out = append(out, removal{})
+		}
+		if slices.Contains(findRunsCommand, word) {
+			if r, removes := removedBy(f.expr[i+1 : execEnd(f.expr, i+1)]); removes {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+func execEnd(words []string, start int) int {
+	end := start
+	for end < len(words) && !execCloses(words, start, end) {
+		end++
+	}
+	return end
+}
+
+func removedBy(words []string) (removal, bool) {
+	reached := Unwrap(words)
+	for _, script := range reached.Scripts {
+		if strings.Contains(script.Text, foundPath) && slices.ContainsFunc(strings.FieldsFunc(script.Text, splitsShellWords), func(word string) bool {
+			return slices.Contains(removers, ProgramKey(word))
+		}) {
+			return removal{folders: true}, true
+		}
+	}
+	for _, command := range reached.Commands {
+		if len(command) == 0 {
+			continue
+		}
+		name, args := ProgramKey(command[0]), command[1:]
+		if deletesOnly(name, args) {
+			recursive := name == "rm" && slices.ContainsFunc(args, func(a string) bool {
+				return a == "--recursive" || shortFlag(a, 'r') || shortFlag(a, 'R')
+			})
+			return removal{targets: operands(args), folders: recursive}, true
+		}
+		if targets := deletedBy(name, args); len(targets) > 0 {
+			return removal{targets: targets, folders: true}, true
+		}
+	}
+	return removal{}, false
+}
+
+func (f findCommand) sparesGit(start string, gitIsFolder bool) bool {
+	walk := func(at string, isStart, isFolder bool) findWalk {
+		w := findWalk{words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
 		w.either(surely)
 		if w.next < len(w.words) {
 			w.deletes = true
 		}
 		return w
 	}
-	if path.Clean(start) != "." && startIsFound(expr) && walk(start, true).deletes {
+	if path.Clean(start) != "." && startIsFound(f.expr) && walk(start, true, true).deletes {
 		return false
 	}
 	for _, folder := range gitFoldersFrom(start) {
 		for _, probe := range gitProbes {
-			w := walk(folder+probe, false)
+			w := walk(folder+probe, false, probe == "" && gitIsFolder)
 			if w.deletes {
 				return false
 			}
-			if probe == "" && w.pruned && !depthFirst {
+			if probe == "" && w.pruned && !f.depthFirst {
 				break
 			}
 		}
@@ -81,13 +244,14 @@ func startIsFound(expr []string) bool {
 }
 
 type findWalk struct {
-	words   []string
-	next    int
-	start   string
-	at      string
-	isStart bool
-	deletes bool
-	pruned  bool
+	words    []string
+	next     int
+	start    string
+	at       string
+	isStart  bool
+	isFolder bool
+	deletes  bool
+	pruned   bool
 }
 
 func (w *findWalk) peek() string {
@@ -143,7 +307,7 @@ func (w *findWalk) one(reach verdict) verdict {
 	case "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename":
 		return w.matches(word, w.value())
 	case "-type":
-		if kinds := w.value(); w.isStart && !Unread(kinds) && !strings.Contains(kinds, "d") {
+		if kinds := w.value(); w.isFolder && !Unread(kinds) && !strings.Contains(kinds, "d") {
 			return never
 		}
 		return maybe
@@ -155,7 +319,12 @@ func (w *findWalk) one(reach verdict) verdict {
 		w.pruned = w.pruned || reach == surely
 		return surely
 	case "-delete":
-		w.deletes = w.deletes || reach != never
+		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder)
+		return maybe
+	case "-regex":
+		if ending, ok := strings.CutPrefix(w.value(), `.*\.`); ok && plainEnding(ending) {
+			return w.matches("-name", "*."+ending)
+		}
 		return maybe
 	}
 	switch {
@@ -167,14 +336,11 @@ func (w *findWalk) one(reach verdict) verdict {
 	case slices.Contains(findValueTests, word) || strings.HasPrefix(word, "-newer"):
 		w.next++
 	case slices.Contains(findRunsCommand, word):
-		if deletesFiles(w.peek()) {
-			w.deletes = w.deletes || reach != never
+		end := execEnd(w.words, w.next)
+		if r, removes := removedBy(w.words[w.next:end]); removes {
+			w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder || r.folders)
 		}
-		first := w.next
-		for w.next < len(w.words) && !execCloses(w.words, first, w.next) {
-			w.next++
-		}
-		w.next++
+		w.next = end + 1
 	}
 	return maybe
 }
@@ -221,6 +387,10 @@ func globMatches(pattern, text string) bool {
 }
 
 func widened(pattern string) string {
+	return replaceClasses(pattern, func(string) string { return "?" })
+}
+
+func replaceClasses(pattern string, with func(class string) string) string {
 	var b strings.Builder
 	for {
 		open := strings.IndexByte(pattern, '[')
@@ -231,14 +401,15 @@ func widened(pattern string) string {
 		if length < 0 {
 			break
 		}
-		b.WriteString(pattern[:open] + "?")
+		b.WriteString(pattern[:open] + with(pattern[open+1:open+2+length]))
 		pattern = pattern[open+2+length+1:]
 	}
 	return b.String() + pattern
 }
 
 func nameInGit(pattern string) bool {
-	pattern = widened(FoldName(pattern))
+	folded := FoldName(pattern)
+	pattern = widened(folded)
 	if slices.ContainsFunc(gitOwnNames, func(name string) bool { return globMatches(pattern, FoldName(name)) }) {
 		return true
 	}
@@ -246,15 +417,29 @@ func nameInGit(pattern string) bool {
 	if strings.Trim(pattern, "0123456789abcdef"+globChars) == "" {
 		return wild || len(pattern) == 2 || len(pattern) >= 38
 	}
-	return wild && mayNameBranch(pattern)
+	return wild && !strings.HasPrefix(pattern, ".") && !strings.Contains(pattern, "~") && !namesExtension(folded)
 }
 
-func mayNameBranch(pattern string) bool {
-	if strings.HasPrefix(pattern, ".") || strings.Contains(pattern, "~") {
-		return false
-	}
-	ending := pattern[strings.LastIndex(pattern, ".")+1:]
-	return ending == pattern || strings.ContainsAny(ending, globChars) || strings.Trim(ending, "0123456789") == ""
+func namesExtension(pattern string) bool {
+	parts := strings.Split(replaceClasses(pattern, func(class string) string {
+		if plainEnding(class) {
+			return class[:1]
+		}
+		return "?"
+	}), ".")
+	return slices.ContainsFunc(parts[1:], func(part string) bool {
+		return !strings.ContainsAny(part, "*[") && strings.Trim(part, "0123456789?") != ""
+	})
+}
+
+func plainEnding(text string) bool {
+	return text != "" && !strings.ContainsFunc(text, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	})
+}
+
+func splitsShellWords(r rune) bool {
+	return strings.ContainsRune(" \t\n/;|&()`\"'", r)
 }
 
 func pathInGit(pattern, start string) bool {
