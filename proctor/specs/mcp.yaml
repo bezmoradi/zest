@@ -3264,6 +3264,63 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 2, $.stdout_text: "" }
 
+  - id: mcp-95-list-stopped-while-a-server-starts
+    name: "one signal while zest mcp list starts a server ends it with code 130, saying that the listing was stopped, and prints no list"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp95-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp95-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.slow]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--signal-parent", "TERM:300"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "", $.stderr_text: "zest: listing the MCP servers was stopped\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp95-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp95-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }
+
+  - id: mcp-96-list-stopped-after-it-printed
+    name: "one signal while zest mcp list stops its servers, before it says what it waits for, ends it with code 130 after the whole list"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp96-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp96-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.quick]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/fake.log", "--leaves-dying", "500", "--signal-parent", "TERM:0"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stderr_text: "" }
+          contains: { $.stdout_text: "quick: connected, 5 tools\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp96-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+        save: { server_log: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp96-${run.id}/fake.log" }
+        expect: { equal: { $.text: "${server_log}" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

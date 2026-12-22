@@ -80,7 +80,7 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 
 | Command | What it does |
 |---|---|
-| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names the model sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off. |
+| `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names the model sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off, and 130 when a signal stops it. |
 | `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` in the server's table it asks for the client secret first, or reads it from stdin. |
 | `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
 
