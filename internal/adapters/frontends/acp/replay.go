@@ -172,6 +172,7 @@ type recordedInput struct {
 	OldText string `json:"old_text"`
 	NewText string `json:"new_text"`
 	Pattern string `json:"pattern"`
+	Name    string `json:"name"`
 }
 
 var recordedTools = map[string]permission.ActionKind{
@@ -185,11 +186,11 @@ func (s *sess) neverRequested(call conversation.ToolCall) permission.Action {
 	unnamed := permission.Action{Tool: call.Name}
 	kind, known := recordedTools[call.Name]
 	var in recordedInput
-	if !known || json.Unmarshal(call.Input, &in) != nil || in.Path == "" && in.Command == "" {
+	if !known || json.Unmarshal(call.Input, &in) != nil || in == (recordedInput{}) {
 		return unnamed
 	}
 	path := in.Path
-	if path != "" && !filepath.IsAbs(path) {
+	if (path != "" || kind == permission.ActionSearch) && !filepath.IsAbs(path) {
 		path = filepath.Join(s.root, path)
 	}
 	return permission.Action{
@@ -198,6 +199,6 @@ func (s *sess) neverRequested(call conversation.ToolCall) permission.Action {
 		Command: in.Command,
 		Edit:    permission.EditChange{Path: path, OldText: in.OldText, NewText: in.NewText},
 		Read:    permission.FileRead{Path: path, Shown: in.Path},
-		Search:  permission.SearchQuery{Pattern: in.Pattern},
+		Search:  permission.SearchQuery{Pattern: in.Pattern, Name: in.Name},
 	}
 }
