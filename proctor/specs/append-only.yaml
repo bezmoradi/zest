@@ -1182,3 +1182,51 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo18-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-19-web-off-after-empty-answer
+    name: "web access turned off right after an answer that held only thinking still takes the web tools away: the request says so and holds the tool_removal message, though that empty answer itself isn't sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Only a thought.", "signature": "sig-1-${run.id}"}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Two ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 3.", "signature": "sig-3-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo19-${run.id}", "First"], "env": {"ZEST_HOME": "${state}/apo19-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "the model answered with nothing"}}
+      - id: off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo19-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: off-written
+        do: files.read
+        with: {"root": "state", "path": "apo19-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo19-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo19-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: third
+        do: zest.run
+        with: {"command": "ext-print", "args": ["apo19-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/apo19-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Three ${run.id}.\n"}}
+      - id: kept
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "change": "$.entries[1].body.messages[2]"}
+      - id: removed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[2].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[2].role": "system", "$.entries[1].body.messages[2].content[0].type": "tool_removal", "$.entries[1].body.messages[2].content[0].tool.name": "web_search", "$.entries[1].body.messages[2].content[1].type": "tool_removal", "$.entries[1].body.messages[2].content[1].tool.name": "web_fetch", "$.entries[2].body.messages[2]": "${change}"}, "contains": {"$.entries[1].body.messages[1].content[0].text": ["<web-access>\nThe user turned web access off", "Second"], "$.entries[1].headers.anthropic-beta[0]": "mid-conversation-tool-changes-2026-07-01"}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "apo19-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}

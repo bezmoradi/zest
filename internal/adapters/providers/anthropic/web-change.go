@@ -46,9 +46,6 @@ func planWeb(req domain.Request) webPlan {
 	messages := view(req.Messages)
 	on, wanted, answered := true, true, false
 	for i, m := range messages {
-		if len(sendable(m).Blocks) == 0 {
-			continue
-		}
 		if m.Role == domain.RoleAssistant {
 			answered = true
 			continue
