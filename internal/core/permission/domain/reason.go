@@ -4,7 +4,7 @@ import "strings"
 
 const (
 	asks                  = "asks: "
-	AsksRepeat            = asks + "it repeats an action whose outcome is unknown after a crash"
+	AsksRepeat            = asks + "it repeats an action whose outcome is unknown"
 	AsksNotPlain          = asks + "not one plain command, which your allowlist can't cover"
 	AsksQuotedWord        = asks + "a quoted word, which your allowlist never matches"
 	AsksPathTrap          = asks + "PATH could run a program from the project in place of the allowlisted one"

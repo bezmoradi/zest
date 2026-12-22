@@ -10,7 +10,7 @@
 | `offset` | integer, optional | the first line to show, counting from 1 |
 | `limit` | integer, optional | how many lines to show |
 
-Input is decoded strictly, like the other tools': an unknown field, a duplicate key, `offset` or `limit` below 1, or an empty `path` is refused before anything is read.
+Input is decoded strictly, like the other tools': an unknown field, a duplicate key, `offset` or `limit` below 1, or an empty `path` is refused before anything is read. A path that is `~` or starts with `~/` is refused, since only a shell reads `~` as the home folder; `./~` is a file or folder really named `~`.
 
 ## What comes back
 

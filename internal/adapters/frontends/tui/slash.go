@@ -21,7 +21,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
-		return clearScreen()
+		return tea.Batch(clearScreen(), m.setHint(hintSameConversation, false))
 	}
 	m.commitUser(line)
 	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {
@@ -84,7 +84,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case "/settings":
 		m.settingsCommand(args)
 	case "/export":
-		m.exportCommand(args)
+		m.exportCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/update":
 		return m.updateCommand(args)
 	case queueCommandName:
@@ -174,6 +174,7 @@ func (m *model) keyRows() [][2]string {
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"@", "List the project's files: Tab fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
@@ -387,7 +388,7 @@ func (m *model) costAndLimit() string {
 	if m.cfg.Settings == nil {
 		return cost
 	}
-	return cost + separator + m.readLimit()
+	return cost + separator + m.limitAndFile()
 }
 
 func (m *model) modelCommand(args []string) {

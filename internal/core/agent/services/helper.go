@@ -54,6 +54,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		ParentCallID:          h.parentCallID,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
 		ChangesClosed:         true,

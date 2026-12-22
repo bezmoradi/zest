@@ -103,7 +103,7 @@ func (m *model) stopShell(id string) {
 		m.commitInfo([]span{{m.sanitize(id + " had already ended: " + stopped.End), m.th.muted}})
 		return
 	}
-	m.commitInfo([]span{{m.sanitize("stopped " + id), m.th.success}})
+	m.commitDone([]span{{m.sanitize("stopped " + id), m.th.plain}})
 }
 
 func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
@@ -162,5 +162,5 @@ func (m *model) pollLine() []string {
 	if m.poll == nil {
 		return nil
 	}
-	return []string{spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(m.poll.label(), m.width-4), m.th.success})}
+	return gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(m.poll.label(), m.width-4), m.th.success)
 }

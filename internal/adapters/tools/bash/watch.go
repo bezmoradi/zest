@@ -121,7 +121,7 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 			continue
 		}
 		if found && shell.Running {
-			w.add(id, domain.ShellNews{Text: w.quietNotice(shell, time.Since(quietSince))})
+			w.add(id, w.quietNotice(shell, time.Since(quietSince)))
 			nudges++
 		}
 	}
@@ -132,7 +132,11 @@ func (w *Watcher) ended(id string) {
 	if !found {
 		return
 	}
-	w.add(id, domain.ShellNews{Text: w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)), Ended: true})
+	w.add(id, domain.ShellNews{
+		ForModel: w.sanitize(fmt.Sprintf("Background shell %s that you watch ended: %s. Its command: %s. Read what it printed with shell_output.", id, shell.End, shell.Command)),
+		ForUser:  w.sanitize(fmt.Sprintf("%s ended: %s · %s", id, shell.End, shell.Command)),
+		Ended:    true,
+	})
 }
 
 func (w *Watcher) drop(id string, stop chan struct{}) {
@@ -143,8 +147,9 @@ func (w *Watcher) drop(id string, stop chan struct{}) {
 	}
 }
 
-func (w *Watcher) quietNotice(shell execution.BackgroundShell, quiet time.Duration) string {
-	return w.sanitize(fmt.Sprintf("Background shell %s that you watch still runs and has printed nothing for %s. Its command: %s. Check it with shell_output, stop it with shell_stop, or stop watching it with shell_watch and watch false, which leaves it running.", shell.ID, domain.FormatElapsed(quiet), shell.Command))
+func (w *Watcher) quietNotice(shell execution.BackgroundShell, quiet time.Duration) domain.ShellNews {
+	forModel := w.sanitize(fmt.Sprintf("Background shell %s that you watch still runs and has printed nothing for %s. Its command: %s. Check it with shell_output, stop it with shell_stop, or stop watching it with shell_watch and watch false, which leaves it running.", shell.ID, domain.FormatElapsed(quiet), shell.Command))
+	return domain.ShellNews{ForModel: forModel, ForUser: w.sanitize(fmt.Sprintf("%s still runs and has printed nothing for %s · %s", shell.ID, domain.FormatElapsed(quiet), shell.Command))}
 }
 
 func (w *Watcher) add(id string, news domain.ShellNews) {

@@ -65,6 +65,18 @@ type Config struct {
 	Secrets        []string
 	Version        string
 	Tracer         contracts.Tracer
+	PerSession     bool
+}
+
+func (c Config) OffFor() string {
+	if c.PerSession {
+		return "for this session"
+	}
+	return "until you start Zest again"
+}
+
+func (c *Client) OffFor() string {
+	return c.cfg.OffFor()
 }
 
 type State struct {
@@ -217,6 +229,8 @@ func startError(ctx context.Context, server Server, err error, stderr *tail, str
 		err = errors.New(straysOnStdout)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
+	case folderMissing(server.Dir):
+		err = fmt.Errorf("it failed to start: its folder %s doesn't exist", server.Dir)
 	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
 		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
 	case server.Command != "" && errors.Is(err, fs.ErrPermission):
@@ -230,6 +244,14 @@ func startError(ctx context.Context, server Server, err error, stderr *tail, str
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
 	}
 	return errors.Join(err, stray.leftover())
+}
+
+func folderMissing(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {

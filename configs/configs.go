@@ -306,6 +306,9 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if name == c.Provider {
 			continue
 		}
+		if err := checkKeySourceKind(path, name, u.Providers[name], src); err != nil {
+			return err
+		}
 		other, err := src.Providers[name](u.Providers[name], src.getenv())
 		if err != nil {
 			return providerError(path, err)
@@ -315,6 +318,9 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		}
 		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
 		c.ProviderKeySources[name] = other.KeySource
+	}
+	if err := checkKeySourceKind(path, c.Provider, u.Providers[c.Provider], src); err != nil {
+		return err
 	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
@@ -341,6 +347,21 @@ func providerError(path string, err error) error {
 		return envErr
 	}
 	return userError(path, "%v", err)
+}
+
+func checkKeySourceKind(path, provider string, table map[string]any, src Sources) error {
+	raw, ok := table["key_source"]
+	if !ok || src.KeySources == nil {
+		return nil
+	}
+	source, isString := raw.(string)
+	switch {
+	case !isString:
+		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources))
+	case source == "":
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), source)
+	}
+	return nil
 }
 
 func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {

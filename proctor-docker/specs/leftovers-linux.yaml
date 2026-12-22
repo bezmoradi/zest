@@ -8,7 +8,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 60 &); while true; do echo beat-${run.id}; sleep 0.2; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 60 &); for i in $(seq 450); do echo beat-${run.id}; sleep 0.2; done", background: true } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "sleep 1" } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "true" } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 1 } } } }

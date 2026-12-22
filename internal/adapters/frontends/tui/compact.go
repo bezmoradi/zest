@@ -48,6 +48,7 @@ func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 		return cmd
 	}
 	m.commitEnd(end)
+	m.resume = ""
 	return cmd
 }
 

@@ -208,3 +208,30 @@ scenarios:
             "$.entries[2].body.messages[4].content[0].content": 'invalid input for edit, so nothing ran: unknown field "old_string"; the fields are path, old_text, new_text'
             "$.entries[3].body.messages[6].content[0].content": 'invalid input for read, so nothing ran: "offset" must be a whole number'
             "$.entries[4].body.messages[8].content[0].content": 'unknown tool "Read", so nothing ran; the tools are bash, edit, read, search, explore, shell_output, shell_stop, shell_watch, notes'
+
+  - id: tl-30-broken-input-in-plain-words
+    name: a call whose input is broken JSON, cut off or names a field twice, or names an unknown field of a tool with one field, is refused in plain words without the JSON reader's own
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: "{bad" } } }
+            - { anthropic: { tool_use: { name: bash, input: "{\"command\": \"ec" } } }
+            - { anthropic: { tool_use: { name: bash, input: "{\"command\": \"true\", \"command\": \"false\"}" } } }
+            - { anthropic: { text: "Refused all for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Send broken input for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Refused all for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["jsontext", "EOF"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "invalid input for bash, so nothing ran: the input isn't valid JSON at byte 2", "$.entries[2].body.messages[4].content[0].content": "invalid input for bash, so nothing ran: the input isn't valid JSON: it ends too early", "$.entries[3].body.messages[6].content[0].content": "invalid input for bash, so nothing ran: the input has the field \"command\" twice" }

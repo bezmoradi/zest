@@ -90,7 +90,7 @@ func isolateExit(err error) int {
 
 func startContainer(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, host *local.Runner, tell func(string) error) (*container.Runner, error) {
 	if _, err := host.Describe(ctx); err != nil {
-		return nil, fmt.Errorf(isolateRefusal, fmt.Errorf("finding the shell that starts the container client: %w", err))
+		return nil, fmt.Errorf(isolateRefusal, unusableShell(err))
 	}
 	guarded, err := isolateGuarded(cfg.Paths)
 	if err != nil {

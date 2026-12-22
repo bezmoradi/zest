@@ -13,17 +13,23 @@ import (
 )
 
 const (
-	glyphRunning   = "•"
-	reviewLabel    = "reviewing"
-	noReviewHere   = "/review isn't available here"
-	reviewKeys     = "Tab to stop one" + separator + "Ctrl+C to stop all"
-	reviewTitle    = "/review of "
-	reviewDoneFmt  = "✓ %d done"
-	reviewPickKeys = "Up/Down to pick" + separator + "s to stop" + separator + "Tab or Esc to go back"
-	hintMergeStop  = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
-	reviewGap      = "  "
-	reviewNameMin  = 14
+	glyphRunning  = "•"
+	reviewLabel   = "reviewing"
+	noReviewHere  = "/review isn't available here"
+	reviewStopAll = "Ctrl+C to stop all"
+	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
+	reviewTitle   = "/review of "
+	reviewDoneFmt = "✓ %d done"
+	hintMergeStop = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
+	reviewGap     = "  "
+	reviewNameMin = 14
 )
+
+var reviewPickKeys = []string{
+	"Up/Down to pick" + separator + "s to stop" + separator + "Tab or Esc to go back",
+	"s to stop" + separator + "Esc to go back",
+	"Esc to go back",
+}
 
 type reviewDoneMsg struct{ end agentdomain.ReviewEnd }
 
@@ -71,6 +77,7 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		}
 	default:
 		m.commitEnd(end.RunEnd)
+		m.resume = ""
 	}
 	next := m.goOn(end.Reason == agentdomain.EndFinished, end.Reason != agentdomain.EndCancelled)
 	m.notifyRunEnd(end.RunEnd)
@@ -150,18 +157,28 @@ func (m *model) reviewLines(frame string) []string {
 	if m.run.stopping {
 		return []string{spans(span{frame + " ", th.warning}, span{"stopping the review", th.warning})}
 	}
-	header := fit(spans(
-		span{frame + " ", th.accent},
-		span{reviewTitle + what + " ", th.plain},
-		span{base, th.muted},
-		span{elapsedSince(started), th.muted},
-		span{separator, th.rule},
-		span{reviewKeys, th.muted},
-	), m.width)
-	if p == nil {
-		return []string{header}
+	lead := cellWidth(frame + " ")
+	elapsed := elapsedSince(started)
+	named := reviewTitle + what + " " + base + elapsed
+	shortWhat := fit(what, m.width-lead-cellWidth(reviewTitle+" "+elapsed))
+	short := []span{{reviewTitle + shortWhat + " ", th.plain}, {elapsed, th.muted}}
+	parts := []span{{reviewTitle + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
+	keys := reviewKeys
+	switch {
+	case cellWidth(named+separator+reviewKeys) <= m.width-lead:
+	case cellWidth(named+separator+reviewStopAll) <= m.width-lead:
+		keys = reviewStopAll
+	default:
+		parts, keys = short, reviewStopAll
 	}
-	return append([]string{header}, m.reviewRows(*p, m.reviewRoom())...)
+	rows := keyRows(append(parts, span{separator, th.rule}, span{keys, th.muted}), th.rule, m.width-lead)
+	indent := strings.Repeat(" ", lead)
+	header := barred(indent, rows)
+	header[0] = th.accent.Render(frame+" ") + strings.TrimPrefix(header[0], indent)
+	if p == nil {
+		return header
+	}
+	return append(header, m.reviewRows(*p, m.reviewRoom())...)
 }
 
 func (m *model) reviewRoom() int {

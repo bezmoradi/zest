@@ -235,8 +235,7 @@ func (rn *run) afterTool(call conversation.ToolCall, prepared domain.PreparedCal
 	in := rn.toolHookInput(domain.HookAfterTool, call, prepared)
 	failed, h := rn.runHooks(in, false, noHookMessage)
 	if len(failed) > 0 {
-		*out = out.WithSavedNote()
-		out.Content += "\n\n" + domain.HookAfterFailed(failed)
+		*out = out.WithSavedNote().Append("\n\n" + domain.HookAfterFailed(failed))
 	}
 	if out.SinceEdit != nil && len(rn.hooksFor(in)) > 0 {
 		if note := out.SinceEdit(); note != "" {

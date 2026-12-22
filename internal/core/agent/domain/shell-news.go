@@ -1,6 +1,7 @@
 package domain
 
 type ShellNews struct {
-	Text  string
-	Ended bool
+	ForModel string
+	ForUser  string
+	Ended    bool
 }

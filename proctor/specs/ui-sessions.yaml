@@ -1579,3 +1579,612 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, "$.entries[0].body.messages[0].content[0].text": "List the files for ${run.id}" }
+
+  - id: uis-21-resume-tells
+    name: "opening a session again shows how many tokens its context holds, on the same line where it fits and below it on a narrow screen"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uis21-${run.id}/notes.txt", "Notes uis21.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "uis21-${run.id}/notes.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { usage: { input_tokens: 123400, output_tokens: 56 }, text: "First answer uis21 ${run.id}." } }
+            - { anthropic: { text: "Second answer uis21 ${run.id}." } }
+            - { anthropic: { text: "Third answer uis21 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "uis21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First uis21 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer uis21 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: quit
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n"] }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "120", "40", "uis21-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: size-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n✓ resumed session [0-9a-f-]+ · model [^\n]* · 123,456 tokens in context\n.*' }
+      - id: quit-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-again-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n"] }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "60", "40", "uis21-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: size-below
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*\n✓ resumed session [^\n]*\n  123,456 tokens in context\n.*' }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second uis21 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Second answer uis21 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Third uis21 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Third answer uis21 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, "$.entries[2].body.messages[4].content[0].text": "Third uis21 ${run.id}" }
+          length: { "$.entries[1].body.messages[2].content": 1 }
+
+  - id: uis-22-clear-and-deleted-file
+    name: "/clear says that the conversation goes on and what starts a new one, and when the session's file is deleted while the session is open, one warning says that it can't be opened again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer uis22 ${run.id}." } }
+            - { anthropic: { text: "Second answer uis22 ${run.id}." } }
+            - { anthropic: { text: "Third answer uis22 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "uis22-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First uis22 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer uis22 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["the conversation goes on; /new starts a new one", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["First answer uis22"] }
+      - id: delete
+        do: zest.run
+        with: { command: fixture, args: [remove, "zest-home/keys/uis22-${run.id}/sessions", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: files.read
+        with: { root: state, path: "keys/uis22-${run.id}/sessions/x.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second uis22 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! this session's file was deleted: it goes on, but it can't be opened again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Third uis22 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: warned-once
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Third answer uis22 ${run.id}."] }
+          matches: { $.stdout_text: '(?s)(?:[^!]*! this session.s file was deleted){1}(?:[^!]|! [^t])*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+
+  - id: uis-20-last-run-interrupted
+    name: "a session whose terminal was closed while the model answered, or whose run was stopped with Ctrl+C before quitting, says when it is opened again that its last run was interrupted and suggests continue, and one whose last run finished says neither"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/uis20-${run.id}/notes.txt", "Notes uis20.\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "uis20-${run.id}/notes.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { delay: 60s, anthropic: { text: "Never read uis20 ${run.id}." } }
+            - { delay: 60s, anthropic: { text: "Never read either uis20 ${run.id}." } }
+            - { anthropic: { text: "Finished uis20 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "uis20-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First uis20 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: closed-and-back
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "uis20-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: says-interrupted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session", "cursor-row=› continue · Tab to use it\n"] }
+          matches: { $.stdout_text: '(?s).*\n! session [0-9a-f-]+: its last run was interrupted before it\n  finished\n.*' }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second uis20 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: stop
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "cursor-row=› continue · Tab to use it\n"] }
+      - id: quit
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n"] }
+      - id: back-after-stop
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "uis20-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: says-interrupted-too
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session", "cursor-row=› continue · Tab to use it\n"] }
+          matches: { $.stdout_text: '(?s).*\n! session [0-9a-f-]+: its last run was interrupted before it\n  finished\n.*' }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Third uis20 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Finished uis20 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: quit-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-again-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n"] }
+      - id: back-after-answer
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "40", "uis20-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: says-nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session", "Finished uis20 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["was interrupted"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: uis-60-deleted-in-the-first-run
+    name: "a new session's file deleted while its first prompt is answered is warned about once the answer is there"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "messages", answers: [{ delay: "5s", anthropic: { text: "First answer uis60 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-home", "s-${run.id}", "120", "40", "uis60-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "First uis60 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: working
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Enter steers"] }
+      - id: delete
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "zest-home/keys/uis60-${run.id}/sessions", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: files.read
+        with: { root: "state", path: "keys/uis60-${run.id}/sessions/x.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: warned
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer uis60 ${run.id}.", "! this session's file was deleted: it goes on, but it can't be opened again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: uis-61-deleted-before-compact
+    name: "in a session opened again whose file is deleted, /compact warns that it can't be opened again, before any prompt is sent"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "messages", answers: [{ anthropic: { text: "First answer uis61 ${run.id}." } }, { anthropic: { model: "claude-opus-5-5", usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: "compaction", input_tokens: 200, output_tokens: 90 }] }, stop_reason: "compaction", content: [{ compaction: { content: "Summary uis61 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-home", "s-${run.id}", "120", "40", "uis61-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "First uis61 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: first-answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer uis61 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: quit
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "C-d"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: quit-done
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\n"] }
+      - id: back
+        do: zest.run
+        with: { command: "tmux", args: ["start-home", "s-${run.id}", "120", "40", "uis61-${run.id}", "--continue"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: back-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: delete
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "zest-home/keys/uis61-${run.id}/sessions", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: files.read
+        with: { root: "state", path: "keys/uis61-${run.id}/sessions/x.jsonl" }
+        expect:
+          equal: { $.exists: false }
+      - id: compact
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/compact"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ conversation compacted", "! this session's file was deleted: it goes on, but it can't be opened again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }

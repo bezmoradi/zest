@@ -70,6 +70,7 @@ type Response struct {
 
 type TextDelta struct {
 	Text    string
+	Apart   bool
 	Discard bool
 	Web     WebCall
 }

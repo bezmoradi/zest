@@ -63,7 +63,7 @@ A `tool_input` holds Zest's own fields, which differ from Claude Code's, so chan
 | `glob` (`Grep`) | `name` (`search`) |
 | `run_in_background` (`Bash`) | `background` (`bash`) |
 
-A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, so refuse a call that has a `path` and no `real_path`.
+A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, such as through a link that leads to itself or a folder it may not enter, so refuse a call that has a `path` and no `real_path`. The part of it that exists has the letter case it has on disk, since macOS opens `Secrets` for `SECRETS` too; `path` has the case the model typed, and so does the name of a file an edit would create. So compare names in a guard without regard to letter case, such as with `jq -r '.action.real_path | ascii_downcase'`.
 
 To guard files, leave `tools` out: `tools = ["bash"]` covers `bash` and an extension's `exec` door alone, and an edit, a command tool or an MCP tool can change the same file.
 
@@ -71,11 +71,18 @@ An `after_tool` hook gets the same input a `before_tool` hook got for the call, 
 
 A process a hook leaves running with `&` is stopped when the hook ends, so start a watcher yourself.
 
-A hook runs with `ZEST_HOOK=1` in its environment. A Zest started with it, such as by a `turn_end` hook that runs `zest --print`, runs none of your hooks and says so, so it can't start itself again and again.
+A hook runs with `ZEST_HOOK` set to its event, such as `ZEST_HOOK=turn_end`, and a Zest started with that variable leaves out the hooks that could start it again and again, and says which:
+
+| `ZEST_HOOK` | Hooks that don't run |
+|---|---|
+| `before_tool` | All of them, your guards too, since each of its own calls would start the guard again. Give such a Zest `--read-only`, or don't start one in a guard |
+| `turn_end`, `after_tool` or any other value | `turn_end` and `after_tool`. Your `before_tool` guards still run, so a `turn_end` hook that runs `zest --print --autopilot` is as guarded as you are |
+
+The variable also reaches the commands such a Zest runs, so a Zest further down leaves out the same hooks. A hook that clears or changes it, such as with `env -u ZEST_HOOK zest --print`, turns the hooks on again, and only the hook's timeout then ends a Zest that keeps starting itself. Under [`--isolate`](#under---isolate) a hook doesn't get the variable.
 
 ## What a hook's result does
 
-A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there says so, which Windows line ends also cause), it ran past its timeout, or a signal ended it.
+A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there, which Windows line ends also cause, or one Zest isn't allowed to run says so), it ran past its timeout, or a signal ended it.
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
@@ -121,7 +128,7 @@ zest: run ended: error: the turn_end hook make check couldn't run: timed out aft
 
 ## Before a hook runs
 
-The start of a session and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
+The start of Zest, each session opened later, such as with `/new`, and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
 
 ## Where you see hook runs
 
@@ -151,4 +158,4 @@ Zest can't know what a check really reads, so these are only the likely files: a
 
 ## Under `--isolate`
 
-With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. The program must exist in the image, not only on your machine.
+With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. It gets no `ZEST_HOOK`, which only a Zest reads, and a Zest in the container could reach no model. The program must exist in the image, not only on your machine.

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -52,6 +54,8 @@ type git struct {
 	gitDir  string
 	root    string
 	environ []string
+
+	foldsCase bool
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {
@@ -80,16 +84,23 @@ func environ(inherited []string, gitDir, root string) []string {
 	)
 }
 
+func projectEnviron(inherited []string) []string {
+	return slices.DeleteFunc(environ(inherited, "", ""), func(kv string) bool {
+		return strings.HasPrefix(kv, "GIT_DIR=") || strings.HasPrefix(kv, "GIT_WORK_TREE=")
+	})
+}
+
 func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	out, _, err := g.output(ctx, stdin, args...)
 	return out, err
 }
 
 func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
-	full := make([]string, 0, 2*len(fixedSettings)+len(args))
+	full := make([]string, 0, 2*len(fixedSettings)+2+len(args))
 	for _, s := range fixedSettings {
 		full = append(full, "-c", s)
 	}
+	full = append(full, "-c", "core.ignoreCase="+strconv.FormatBool(g.foldsCase))
 	full = append(full, args...)
 	cmd := exec.CommandContext(ctx, g.path, full...)
 	cmd.Dir = g.root

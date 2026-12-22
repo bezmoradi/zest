@@ -13,9 +13,13 @@ import (
 )
 
 const (
+	toApprove    = "scroll to the end to approve"
 	repaintPause = 80 * time.Millisecond
-	glyphEdit    = "✎"
-	repeatNote   = "it repeats %s whose outcome is unknown after a crash, so it asks even under autopilot; check its effects first"
+
+	scrollNoteRows = 1
+
+	glyphEdit  = "✎"
+	repeatNote = "it repeats %s whose outcome is unknown, so it asks even under autopilot; check its effects first"
 )
 
 type bodyLine struct {
@@ -63,8 +67,8 @@ func (m *model) promptTitle() string {
 	return title
 }
 
-func (m *model) titleRows() []string {
-	return wrapLines(m.promptTitle(), m.width-2)
+func (m *model) promptTitleRows(bar string, inner int) []string {
+	return barred(bar, wrapSpans([]span{{m.promptTitle(), m.th.warning.Bold(true)}}, inner))
 }
 
 func (m *model) actionTitle() string {
@@ -187,14 +191,18 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 	inner := m.width - 2
 	leadWidth := cellWidth(lead.text)
 	wrap := span{glyphWrap + strings.Repeat(" ", max(leadWidth, 2)-1), m.th.muted}
-	rows := exactRows(expandTabs(text), inner-leadWidth, inner-cellWidth(wrap.text))
+	line := spacedText(text)
+	rows := exactRows(line.text, inner-leadWidth, inner-cellWidth(wrap.text))
 	out := make([]bodyLine, 0, len(rows))
+	start := 0
 	for i, row := range rows {
 		l := lead
 		if i > 0 {
 			l = wrap
 		}
-		out = append(out, bodyLine{lead: l, parts: breakSpaces(row, i > 0, i < len(rows)-1, style, m.th.muted)})
+		marks := line.rowMarks(start, row, i > 0, i < len(rows)-1)
+		start += len(row)
+		out = append(out, bodyLine{lead: l, parts: markedSpans(row, marks, style, m.th.muted)})
 	}
 	return out
 }
@@ -202,7 +210,7 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 func (m *model) addCommand(add func(span, string, lipgloss.Style), command string) {
 	th := m.th
 	lead := span{glyphCommand + " ", th.command.Bold(true)}
-	for line := range strings.SplitSeq(expandTabs(m.reveal(command)), "\n") {
+	for line := range strings.SplitSeq(m.reveal(command), "\n") {
 		add(lead, line, th.command)
 		lead = span{"  ", th.plain}
 	}
@@ -272,17 +280,19 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		return
 	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
+		removed, added := permission.MarkSpacingChanges(strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n"))
+		addText := func(lines []string, style lipgloss.Style) {
+			for _, line := range lines {
+				add(span{"  ", th.plain}, line, style)
+			}
+		}
 		add(none, "old text:", th.muted)
-		for line := range strings.SplitSeq(m.reveal(change.OldText), "\n") {
-			add(span{"  ", th.plain}, line, th.danger)
-		}
+		addText(removed, th.danger)
 		add(none, "new text:", th.muted)
-		for line := range strings.SplitSeq(m.reveal(change.NewText), "\n") {
-			add(span{"  ", th.plain}, line, th.success)
-		}
+		addText(added, th.success)
 		return
 	}
-	for line := range strings.SplitSeq(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n") {
+	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
@@ -315,7 +325,7 @@ func (m *model) promptExtras(bar string, inner int) []string {
 	var lines []string
 	if a.req.Waiting != nil {
 		if n := a.req.Waiting(); n > 0 {
-			lines = append(lines, bar+th.muted.Render(fit(plural(n, "more approval waiting", "more approvals waiting"), inner)))
+			lines = append(lines, barred(bar, wrapSpans([]span{{plural(n, "more approval waiting", "more approvals waiting"), th.muted}}, inner))...)
 		}
 	}
 	if hints := a.req.Shell.Hints; len(hints) > 0 && !a.isEdit() {
@@ -355,7 +365,7 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 			size += cellWidth(p.text)
 		}
 		if len(row) > 0 && used+cellWidth(separator)+size > width {
-			rows = append(rows, fit(spans(row...), width))
+			rows = append(rows, wrapSpans(row, width)...)
 			row, used = nil, 0
 		}
 		if len(row) > 0 {
@@ -365,7 +375,7 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 		row = append(row, g...)
 		used += size
 	}
-	return append(rows, fit(spans(row...), width))
+	return append(rows, wrapSpans(row, width)...)
 }
 
 func barred(bar string, rows []string) []string {
@@ -376,16 +386,19 @@ func barred(bar string, rows []string) []string {
 }
 
 func (m *model) approvalWindow() (visible, total int, tooSmall bool) {
+	inner := m.width - 2
 	total = len(m.approvalBody())
-	room := m.approvalRoom()
-	visible = room - len(m.titleRows()) - len(keyRows(m.promptKeys(), m.th.rule, m.width-2)) - len(m.promptExtras("", m.width-2))
-	if visible < total {
-		visible--
+	seenKeys := len(keyRows(m.promptKeys(true), m.th.rule, inner))
+	unseenKeys := len(keyRows(m.promptKeys(false), m.th.rule, inner))
+	room := m.approvalRoom() - len(m.promptTitleRows("", inner)) - len(m.promptExtras("", inner))
+	if total <= room-seenKeys {
+		return total, total, false
 	}
+	visible = room - max(seenKeys, unseenKeys) - scrollNoteRows
 	if visible < 1 {
 		return 0, total, true
 	}
-	return min(visible, total), total, false
+	return visible, total, false
 }
 
 func (m *model) markApprovalSeen() {
@@ -398,9 +411,7 @@ func (m *model) markApprovalSeen() {
 		return
 	}
 	a.scroll = min(max(a.scroll, 0), total-visible)
-	if a.scroll+visible >= total {
-		a.seenAll = true
-	}
+	a.seenAll = a.seenAll || a.scroll+visible >= total
 }
 
 func (m *model) resetApprovalView() tea.Cmd {
@@ -433,6 +444,7 @@ func (m *model) approvalLines(room int) []string {
 	th := m.th
 	bar := th.warning.Render(approvalRule) + " "
 	inner := m.width - 2
+	title := m.promptTitleRows(bar, inner)
 	visible, total, tooSmall := m.approvalWindow()
 	if tooSmall {
 		way := "press n"
@@ -446,17 +458,14 @@ func (m *model) approvalLines(room int) []string {
 		for _, row := range wrapLines(way+", or make the window taller to see all of it", inner) {
 			rows = append(rows, bar+th.warning.Render(row))
 		}
-		if room > len(rows) {
-			return append([]string{bar + th.warning.Bold(true).Render(fit(m.promptTitle(), inner))}, rows...)
+		if spare := room - len(rows); spare > 0 {
+			return append(title[:min(spare, len(title))], rows...)
 		}
 		return rows[:max(room, 1)]
 	}
-	body := m.approvalBody()
-	var lines []string
-	for _, row := range m.titleRows() {
-		lines = append(lines, bar+th.warning.Bold(true).Render(row))
-	}
-	for _, l := range body[a.scroll : a.scroll+visible] {
+	top := min(a.scroll, total-visible)
+	lines := title
+	for _, l := range m.approvalBody()[top : top+visible] {
 		if a.repaint {
 			lines = append(lines, bar)
 			continue
@@ -464,18 +473,20 @@ func (m *model) approvalLines(room int) []string {
 		lines = append(lines, bar+spans(append([]span{l.lead}, l.parts...)...))
 	}
 	if visible < total {
-		note := fmt.Sprintf("lines %d-%d of %d %s ↑ ↓ PgUp PgDn End scroll", a.scroll+1, a.scroll+visible, total, separator)
+		at := fmt.Sprintf("lines %d-%d of %d", top+1, top+visible, total)
+		keys := at + separator + "↑ ↓ PgUp PgDn End scroll"
+		notes := []string{keys, at + separator + "↑ ↓ to scroll", at}
 		if !a.seenAll {
-			note += separator + "scroll to the end to approve"
+			notes = append([]string{keys + separator + toApprove, at + separator + toApprove}, notes...)
 		}
-		lines = append(lines, bar+th.muted.Render(fit(note, inner)))
+		lines = append(lines, bar+th.muted.Render(firstFitting(notes, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, barred(bar, keyRows(m.promptKeys(), m.th.rule, inner))...)
+	lines = append(lines, barred(bar, keyRows(m.promptKeys(a.seenAll), m.th.rule, inner))...)
 	return lines
 }
 
-func (m *model) promptKeys() []span {
+func (m *model) promptKeys(seenAll bool) []span {
 	a := m.approval
 	th := m.th
 	keyStyle, textStyle := th.strong, th.muted
@@ -508,7 +519,7 @@ func (m *model) promptKeys() []span {
 	if m.offersBatch() {
 		all = key("b", fmt.Sprintf("all %d", calls))
 	}
-	if !a.seenAll {
+	if !seenAll {
 		what := "read the whole command first"
 		if a.isEdit() {
 			what = "read the whole edit first"

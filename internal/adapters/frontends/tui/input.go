@@ -6,15 +6,17 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	hintReturned  = "the run didn't finish, so the queued prompt is back in the input"
+	hintReturned  = "the run didn't finish, so the queued %s back in the input"
 	chipLabelHead = "[pasted text"
 )
 
@@ -42,7 +44,7 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	typed := m.input.Value()
-	if !strings.HasPrefix(typed, "/") || strings.ContainsAny(typed, " \t\n") || typed == m.menuClosed {
+	if !strings.HasPrefix(typed, "/") || strings.ContainsFunc(typed, unicode.IsSpace) || typed == m.menuClosed {
 		return nil
 	}
 	var items []slashCommand
@@ -104,7 +106,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	var lines []string
 	if m.run != nil {
 		room--
-		lines = append(lines, fit(spans(span{"  ", th.plain}, span{"available when the model finishes", th.muted}), m.width))
+		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
 	}
 	room = max(room, 1)
 	keyWidth := 0
@@ -131,7 +133,7 @@ func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
 }
 
 func (m *model) setInput(text string) {
-	m.input.SetValue(text)
+	m.input.SetValue(inputForm.Replace(text))
 	m.input.MoveToEnd()
 }
 
@@ -152,49 +154,65 @@ func (m *model) onHistory(msg historyMsg) {
 		return
 	}
 	loaded := msg.prompts
-	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0] {
+	if n := len(loaded); n > 0 && len(m.history) > 0 && loaded[n-1] == m.history[0].text {
 		loaded = loaded[:n-1]
 	}
-	m.history = append(append([]string{}, loaded...), m.history...)
+	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
+	for _, text := range loaded {
+		past = append(past, pastPrompt{text: text})
+	}
+	m.giveImages(past)
+	m.history = append(past, m.history...)
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
 }
 
 func (m *model) remember(text string) {
+	m.rememberPrompt(pastPrompt{text: text})
+}
+
+func (m *model) rememberPrompt(prompt pastPrompt) {
 	m.histPos = 0
-	m.draft = ""
-	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
+	m.draft = pastPrompt{}
+	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
-	m.history = append(m.history, text)
+	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
+		m.history[last] = prompt
+		return
+	}
+	m.history = append(m.history, prompt)
 	if extra := len(m.history) - m.cfg.PromptHistory; extra > 0 {
 		m.history = slices.Delete(m.history, 0, extra)
 	}
 }
 
-func (m *model) recall(older bool) bool {
+func (m *model) recall(older bool) (tea.Cmd, bool) {
 	pos := m.histPos - 1
 	if older {
 		pos = m.histPos + 1
 	}
 	if pos < 0 || pos > len(m.history) {
-		return false
+		return nil, false
 	}
 	if m.histPos == 0 {
-		m.draft = m.input.Value()
+		m.draft = pastPrompt{text: m.typedText(), chips: m.pastes}
 	}
 	m.histPos = pos
 	if pos == 0 {
-		m.setInput(m.draft)
-		return true
+		m.setInput(m.draft.text)
+		m.pastes = m.draft.chips
+		m.draft = pastPrompt{}
+		return nil, true
 	}
-	m.input.SetValue(m.history[len(m.history)-pos])
+	prompt := m.history[len(m.history)-pos]
+	m.input.SetValue(inputForm.Replace(prompt.text))
 	m.menuClosed = m.input.Value()
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
 	}
-	return true
+	return m.attachRecalled(prompt), true
 }
 
 func (m *model) onFirstRow() bool {
@@ -220,6 +238,7 @@ func (m *model) queuePrompt(shown, text string, att attached) {
 }
 
 func (m *model) takeBack() {
+	m.pastes = nil
 	last := m.queued[len(m.queued)-1]
 	m.queued = m.queued[:len(m.queued)-1]
 	m.setInput(m.restoreQueued(last, ""))
@@ -257,21 +276,16 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 		m.pastes = append(m.pastes, q.att.chips...)
 	}
-	if rest := m.input.Value(); rest != "" {
+	if rest := m.typedText(); rest != "" {
 		texts = append(texts, rest)
+	}
+	back := "prompt is"
+	if len(m.queued) > 1 {
+		back = "prompts are"
 	}
 	m.queued = nil
 	m.setInput(strings.Join(texts, "\n"))
-	return m.setHint(hintReturned, true)
-}
-
-func (m *model) queuedLines() []string {
-	lines := make([]string, 0, len(m.queued))
-	for _, q := range m.queued {
-		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
-		lines = append(lines, fit(spans(span{"  queued: ", m.th.muted}, span{first, m.th.plain}), m.width))
-	}
-	return lines
+	return m.setHint(fmt.Sprintf(hintReturned, back), true)
 }
 
 func unixLineEndings(text string) string {
@@ -283,6 +297,7 @@ func (m *model) paste(text string) bool {
 	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
+	m.input.DeleteSelection()
 	m.prunePastes()
 	count := plural(lines, "line", "lines")
 	label := chipLabelHead + ", " + count + "]"
@@ -295,7 +310,7 @@ func (m *model) paste(text string) bool {
 }
 
 func (m *model) prunePastes() int {
-	shown := m.input.Value() + "\n" + m.draft
+	shown := m.input.Value()
 	kept := m.pastes[:0]
 	dropped := 0
 	for _, p := range m.pastes {
@@ -338,40 +353,137 @@ func (m *model) expandPastes(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func (m *model) deleteChip(backward bool) bool {
+type chipSpot struct {
+	paste, start, end int
+}
+
+func (m *model) inputLine() ([]rune, int) {
 	lines := strings.Split(m.input.Value(), "\n")
-	row, col := m.input.Line(), m.input.Column()
+	row := m.input.Line()
 	if row >= len(lines) {
-		return false
+		return nil, 0
 	}
 	line := []rune(lines[row])
-	col = min(col, len(line))
+	return line, min(m.input.Column(), len(line))
+}
+
+func (m *model) chipAt(line []rune, at int) (chipSpot, bool) {
 	for i, p := range m.pastes {
-		label := []rune(p.label)
-		var at int
-		switch {
-		case backward && col >= len(label) && string(line[col-len(label):col]) == p.label:
-			at = col - len(label)
-		case !backward && col+len(label) <= len(line) && string(line[col:col+len(label)]) == p.label:
-			at = col
-		default:
-			continue
+		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
+			return chipSpot{paste: i, start: start, end: start + size}, true
 		}
-		key := tea.KeyPressMsg{Code: tea.KeyBackspace}
-		if at == col {
-			key = tea.KeyPressMsg{Code: tea.KeyDelete}
-		}
-		for range label {
-			m.input, _ = m.input.Update(key)
-		}
-		m.pastes = append(m.pastes[:i], m.pastes[i+1:]...)
+	}
+	return chipSpot{}, false
+}
+
+func (m *model) deleteUnit(backward bool) bool {
+	if m.input.HasSelection() {
+		return false
+	}
+	line, at := m.inputLine()
+	if backward {
+		at--
+	}
+	if at < 0 || at >= len(line) {
+		return false
+	}
+	if chip, ok := m.chipAt(line, at); ok {
+		m.deleteRunes(chip.start, chip.end-chip.start)
+		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
 		return true
 	}
-	return false
+	start, size, ok := unitAround(line, []rune(tabCell), at)
+	if !ok && backward {
+		start, size, ok = letterAround(string(line), at)
+	}
+	if ok {
+		m.deleteRunes(start, size)
+	}
+	return ok
+}
+
+func (m *model) deleteWord(backward bool) bool {
+	line, cursor := m.inputLine()
+	if m.input.HasSelection() || len(m.pastes) == 0 {
+		return false
+	}
+	step, next := 1, 0
+	if backward {
+		step, next = -1, -1
+	}
+	inside := func(at int) bool { return at+next >= 0 && at+next < len(line) }
+	at := cursor
+	for inside(at) && unicode.IsSpace(line[at+next]) {
+		at += step
+	}
+	if !inside(at) {
+		return false
+	}
+	start, end := min(at, cursor), max(at, cursor)
+	if chip, ok := m.chipAt(line, at+next); ok {
+		m.deleteRunes(min(start, chip.start), max(end, chip.end)-min(start, chip.start))
+		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
+		return true
+	}
+	for inside(at) && !unicode.IsSpace(line[at+next]) {
+		if _, ok := m.chipAt(line, at+next); ok {
+			break
+		}
+		at += step
+	}
+	start, end = min(at, cursor), max(at, cursor)
+	m.deleteRunes(start, end-start)
+	return true
+}
+
+func (m *model) leaveChip(backward bool) {
+	line, at := m.inputLine()
+	chip, ok := m.chipAt(line, at)
+	if !ok || at == chip.start || m.input.HasSelection() {
+		return
+	}
+	if backward {
+		m.input.SetCursorColumn(chip.end)
+		return
+	}
+	m.input.SetCursorColumn(chip.start)
+}
+
+func (m *model) deleteRunes(start, size int) {
+	m.input.SetCursorColumn(start + size)
+	for m.input.Column() > start {
+		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
+}
+
+func unitAround(line, unit []rune, at int) (int, int, bool) {
+	for start := max(at-len(unit)+1, 0); start <= at && start+len(unit) <= len(line); start++ {
+		if slices.Equal(line[start:start+len(unit)], unit) {
+			return start, len(unit), true
+		}
+	}
+	return 0, 0, false
+}
+
+func letterAround(line string, at int) (int, int, bool) {
+	if !strings.ContainsFunc(line, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return at, 1, false
+	}
+	start := 0
+	for line != "" {
+		letter, _ := ansi.FirstGraphemeCluster(line, ansi.GraphemeWidth)
+		size := utf8.RuneCountInString(letter)
+		if at < start+size {
+			return start, size, size > 1
+		}
+		start += size
+		line = line[len(letter):]
+	}
+	return 0, 0, false
 }
 
 func (m *model) inputView() string {
-	view := m.input.View()
+	view := shownForm.Replace(m.input.View())
 	word := m.knownCommand()
 	if word == "" {
 		return view

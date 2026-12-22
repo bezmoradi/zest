@@ -33,6 +33,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if opts.resume != "" && opts.cont {
 		return agentdomain.ExitUsage, usageError{"--resume and --continue can't be used together"}
 	}
+	if _, err := symbolWidthSetting(os.Getenv); err != nil {
+		return agentdomain.ExitUsage, err
+	}
 	resuming := opts.resume != "" || opts.cont
 	cfg, err := loadConfig(opts.config)
 	if err != nil {
@@ -55,7 +58,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	opts.isolateOptions = opts.settle(cfg)
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -106,6 +109,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		defer closeJournalInto(opened.Journal, &code, &err)
 		h := opened.Loaded.Header
+		if err := rootGone(h, sanitizer); err != nil {
+			return agentdomain.ExitError, err
+		}
 		if err := providerRefused(h, cfg.Provider, sanitizer); err != nil {
 			return agentdomain.ExitUsage, err
 		}
@@ -154,7 +160,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	defer tel.finish(ctx)
 	defer func() {
-		if terr := finishTrace(tw, stderr); terr != nil {
+		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
 			err = errors.Join(err, terr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
@@ -259,6 +265,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
 		HiddenKeys:            hiddenKeys(ctx, cfg),
+		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ChecksMustFinish = true
@@ -273,7 +280,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if err != nil {
 			return agentdomain.ExitError, err
 		}
-		carryOn, err := printRecovery(started.Header, started.Recovery, sanitizer, stderr)
+		carryOn, err := printRecovery(opened, started.Recovery, sanitizer, stderr)
 		if err != nil {
 			return agentdomain.ExitError, err
 		}

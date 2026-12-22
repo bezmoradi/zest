@@ -79,7 +79,7 @@ func (m *model) hookLines(run agentdomain.HookRun) func() []string {
 			style = th.warning
 		}
 		lines := gutter(span{glyphHook + " ", th.muted}, "  ", wrapLines(head, m.width-2), th.muted)
-		return append(lines, spans(span{"  " + glyphResult + " ", th.muted}, span{fit(status, m.width-4), style}))
+		return append(lines, gutter(span{"  " + glyphResult + " ", th.muted}, "    ", wrapLines(status, m.width-4), style)...)
 	}
 }
 

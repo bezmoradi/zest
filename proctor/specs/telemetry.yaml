@@ -1024,6 +1024,60 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2 } }
+
+  - id: otel-21-notice-names-each-signal
+    name: an endpoint variable with a query or fragment is refused without showing its value, which can hold a token, as telemetry.endpoint refuses one, and the start's notice names only the signals Zest sends, each with the variable its address came from
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/otel21-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "otel21-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "One ${run.id}." } }, { anthropic: { text: "Two ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: query
+        do: zest.run
+        with: { command: otel-print-off, args: ["Query ${run.id}"], env: { ZEST_HOME: "${state}/otel21-${run.id}", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/in?token=secret-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_ENDPOINT must not have a query or fragment; its value isn't shown, since it may hold a credential\n" }
+          excludes: { $.stderr_text: "secret-${run.id}" }
+      - id: fragment
+        do: zest.run
+        with: { command: otel-print-off, args: ["Fragment ${run.id}"], env: { ZEST_HOME: "${state}/otel21-${run.id}", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://127.0.0.1:9/in#secret-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT must not have a query or fragment; its value isn't shown, since it may hold a credential\n" }
+          excludes: { $.stderr_text: "secret-${run.id}" }
+      - id: traces-alone
+        do: zest.run
+        with: { command: otel-print-off, args: ["Traces ${run.id}"], env: { ZEST_HOME: "${state}/otel21-${run.id}", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://127.0.0.1:9/t" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT in your environment has Zest send its traces to http://127.0.0.1:9/t; OTEL_SDK_DISABLED=true turns that off\n" }
+      - id: two-variables
+        do: zest.run
+        with: { command: otel-print-off, args: ["Both ${run.id}"], env: { ZEST_HOME: "${state}/otel21-${run.id}", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://127.0.0.1:9/t", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/all" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT in your environment has Zest send its traces to http://127.0.0.1:9/t, and OTEL_EXPORTER_OTLP_ENDPOINT its metrics to http://127.0.0.1:9/all/v1/metrics; OTEL_SDK_DISABLED=true turns that off\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2 } }
+
   - id: otel-31-collector-refuses-key
     name: "a collector that answers 401 gets a notice with that status and the setting and the variable that carry its key"
     steps:
@@ -1064,6 +1118,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
   - id: otel-32-collector-forbids-key
     name: "a collector that answers 403 gets a notice with that status and the setting and the variable that carry its key"
     steps:
@@ -1104,6 +1159,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
   - id: otel-33-collector-busy
     name: "a collector that answers 503 gets a notice that it was too busy or not ready, with the statuses that mean so"
     steps:
@@ -1144,6 +1200,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
   - id: otel-34-grpc-port
     name: "an endpoint that doesn't answer over HTTP, such as a collector's gRPC port, gets a notice that names the gRPC and the HTTP port"
     steps:

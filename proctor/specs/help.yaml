@@ -35,6 +35,41 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: "Usage:\n  zest config check" }
+      - id: config-add
+        do: zest.run
+        with: { command: help-for, args: [config, add] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config add" }
+      - id: config-remove
+        do: zest.run
+        with: { command: help-for, args: [config, remove] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config remove" }
+      - id: config-get
+        do: zest.run
+        with: { command: help-for, args: [config, get] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config get" }
+      - id: config-unset
+        do: zest.run
+        with: { command: help-for, args: [config, unset] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config unset" }
+      - id: config-path
+        do: zest.run
+        with: { command: help-for, args: [config, path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config path" }
       - id: config-set
         do: zest.run
         with: { command: help-for, args: [config, set] }

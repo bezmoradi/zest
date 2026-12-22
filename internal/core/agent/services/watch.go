@@ -63,7 +63,7 @@ func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
 	notices := make([]string, 0, len(news))
 	ended := false
 	for _, n := range news {
-		notices = append(notices, n.Text)
+		notices = append(notices, n.ForModel)
 		ended = ended || n.Ended
 	}
 	if ended {
@@ -74,8 +74,8 @@ func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))
-	for _, text := range notices {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+	for _, n := range news {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: n.ForUser}); err != nil {
 			return outputError(err), false
 		}
 	}

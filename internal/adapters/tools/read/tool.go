@@ -163,6 +163,9 @@ func decode(raw []byte) (permission.FileRead, error) {
 	case in.Limit != nil && *in.Limit < 1:
 		return permission.FileRead{}, errors.New(`"limit" must be at least 1`)
 	}
+	if err := toolinput.CheckPath(*in.Path); err != nil {
+		return permission.FileRead{}, err
+	}
 	read := permission.FileRead{Path: *in.Path}
 	if in.Offset != nil {
 		read.Offset = *in.Offset

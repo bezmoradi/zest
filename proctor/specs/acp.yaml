@@ -2702,7 +2702,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/a32-${run.id}/signal.txt; exit 0' TERM; : > ${state}/a32-${run.id}/trapped; printf 'secret-a32-${run.id}'; sleep 60 & wait", background: true } } } }
-            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e ${state}/a32-${run.id}/trapped ]; do sleep 0.1; done; echo trapped-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e ${state}/a32-${run.id}/trapped ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; echo trapped-${run.id}" } } } }
             - { anthropic: { text: "Started for ${run.id}." } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1 } } } }
             - { anthropic: { text: "Read for ${run.id}." } }
@@ -3491,6 +3491,55 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: acp-70-thinking-between-texts
+    name: "over ACP an answer with thinking between two texts holds a paragraph break where the thinking stood, as the finished answer does everywhere else"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a70-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: Before. }, { thinking: { text: Hm., signature: "sig-${run.id}" } }, { text: After }, { text: "wards for ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/a70-${run.id}/script.json", "{\"steps\": [{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}}, {\"wait\": {\"id\": 1}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}}, {\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}}, {\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Think between ${run.id}\"}]}}}, {\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}]}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a70-${run.id}/script.json" }
+        expect:
+          contains: { $.text: "Think between ${run.id}" }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a70-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a70-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
+          contains: { "$.stdout_json.messages[?@.params.update.sessionUpdate=='agent_message_chunk'].params.update.content.text": { some: ["\n\nAfter"] } }
+          length: { $.stdout_json.unparsed: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
   - id: acp-45-replay-order-and-names
     name: "a replayed prompt with an image keeps its text before the image, and a replayed edit that was refused before approval keeps its title, kind and file, as they were live"
     steps:
@@ -3572,6 +3621,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
   - id: acp-46-link-shown-in-its-own-block
     name: "the permission text for a read through a symbolic link shows the path it leads to in a code block that starts on its own line, so the reason after it isn't swallowed by the block"
     steps:
@@ -3646,6 +3696,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
   - id: acp-47-undo-and-waiting-said
     name: "a prompt that is a command of Zest's terminal session only, such as /undo, sends nothing to the model and gets a notice that names where it works, and a prompt sent while a run is active gets a notice that it waits"
     steps:
@@ -3696,6 +3747,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
   - id: acp-81-every-waiting-prompt-told
     name: "of two prompts sent one right after the other, the second always gets the notice that it waits, and a prompt sent as soon as the session is idle never does"
     steps:
@@ -3742,6 +3794,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 30 }
+
   - id: acp-82-replayed-search-named
     name: "a replayed search that was refused before approval keeps its kind and its pattern, also when it named no folder"
     steps:
@@ -3807,6 +3860,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
+
   - id: acp-83-resume-command-that-works
     name: "when an editor session doesn't run where the config file's shell.runner says, the notice that a prompt is a command of the terminal session prints the resume command with the --isolate flag it needs"
     steps:
