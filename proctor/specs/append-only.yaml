@@ -3768,3 +3768,85 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-4-7"}, "length": {"$.entries[0].body.messages": 2}, "any": {"$.entries[0].body.tools": {"name": "web_search"}}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
+
+  - id: apo-54-refused-header-keeps-compaction-on
+    name: "when an endpoint refuses the beta headers after web access was switched off, and also without the one for compaction, automatic compaction stays on for the next request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/apo54-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo54-${run.id}/sessions/20260102-100000-0000aa54.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa54\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo54-${run.id}/sessions/20260102-100000-0000aa54.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/apo54-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/apo54-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[web]\nenabled = false\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo54-${run.id}", "250", "50", "apo54-${run.id}", "apo54-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo54-${run.id}", "Second"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo54-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["invalid beta flag", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: third
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo54-${run.id}", "Third"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo54-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: third-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.context_management.edits[0].type": "compact_20260112"}, "contains": {"$.entries[0].headers.anthropic-beta[0]": ["compact-2026-01-12", "inline-tools-2026-09-15"], "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[1].headers.anthropic-beta[0]": "compact-2026-01-12"}}

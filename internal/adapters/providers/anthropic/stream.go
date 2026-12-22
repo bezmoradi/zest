@@ -30,17 +30,21 @@ type attemptResult struct {
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
 	vs := readView(req.Messages)
-	auto := !a.compactionOff.Load() && (!a.autoOff || vs.holds)
+	withoutIt := a.compactionOff.Load()
+	auto := !withoutIt && (!a.autoOff || vs.holds)
 	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
-		a.compactionOff.Store(true)
-		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint rejected compaction", "status", pe.Status)
-		a.logger.Warn(ctx, "the API endpoint rejected compaction; sending the request again without it", "status", pe.Status, "request_id", pe.RequestID)
+		withoutIt = true
+		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint refused a request that allows compaction", "status", pe.Status)
+		a.logger.Warn(ctx, "the API endpoint refused a request that allows compaction; sending it again without", "status", pe.Status, "request_id", pe.RequestID)
 		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
+		if err == nil {
+			a.compactionOff.Store(true)
+		}
 	}
 	if err != nil {
-		if errors.As(err, &pe) && pe.DoesNotFit() && a.compactionOff.Load() {
+		if errors.As(err, &pe) && pe.DoesNotFit() && withoutIt {
 			pe.Message += "; " + rejectedDetail
 		}
 		return domain.Response{}, err
