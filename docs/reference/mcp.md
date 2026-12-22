@@ -129,7 +129,19 @@ A program server gets no such values from Zest, so its text stays as it is, what
 zest mcp login <server>
 ```
 
-signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere; it gets the environment a command gets, without the API key variables and `ZEST_*`), waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine. The sign-in names the server by its `url` without the query, so a key in the query doesn't go to the sign-in's own addresses, unless the server's metadata names it with the query. When a request for that metadata fails, so that Zest can't tell which it is, the sign-in stops and says so. When a server sends Zest on to another host, such as for that metadata, the request there carries no `Referer`, which would hold the address Zest came from, its query included.
+signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere; it gets the environment a command gets, without the API key variables and `ZEST_*`), waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine. The sign-in names the server by its `url` without the query, so a key in the query doesn't go to the sign-in's own addresses, unless the server's metadata names it with the query. When a server sends Zest on to another host, such as for that metadata, the request there carries no `Referer`, which would hold the address Zest came from, its query included.
+
+Zest finds out how to name the server and where to sign in from metadata at the addresses the MCP specification lists, one after the other. What a request for it is answered with decides what happens next, the same for every `url` and each of these addresses:
+
+| Answer | What Zest does |
+|---|---|
+| No answer (the connection fails), 408, 429, 502, 503 or 504 | Zest starts the sign-in over once. When a request fails so again, the sign-in stops, names the address and the reason, and says to try again: the metadata may be there, and going on could sign in for the wrong server. |
+| A redirect Zest doesn't follow, such as one from `https` to `http` | The same, without saying to try again. |
+| 500 | Zest asks once more. A second 500 counts as no metadata there, since some servers answer 500 for every path they don't know. |
+| Any other error, such as 401, 403 or 404 | No metadata there: Zest goes on to the next address. The specification has clients try the addresses in order, and [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728#section-3.2) gives an error answer no meaning of its own; metadata is there to be read before signing in, and a server that guards every path answers 401 or 403 also where it has none. |
+| 200 without usable metadata, such as a web page or metadata that names something else | For the server's own metadata, Zest goes on to the next address. For the sign-in's, the sign-in stops and gives the reason. |
+
+With no metadata at any of them, Zest names the server by its `url` without the query and looks for the sign-in at the server's own root.
 
 `zest mcp login` checks that it can use the token file before anything else, so a damaged one stops it before the browser opens.
 

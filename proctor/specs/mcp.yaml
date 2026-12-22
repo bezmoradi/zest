@@ -4349,3 +4349,98 @@ tables:
       - [mcp-79-damaged, damaged, "{not json", "600", "is damaged"]
       - [mcp-79-other-version, version, '{"schema_version": 99, "servers": {}}', "600", "has schema_version 99; this Zest reads only 1"]
       - [mcp-79-readable, readable, '{"schema_version": 1, "servers": {}}', "644", "can be read or changed by other users (mode 0644)"]
+
+  - id: mcp-81-metadata-stops-the-sign-in
+    name: "zest mcp login stops, says which request failed and why, and signs in to nothing when any request for the sign-in's metadata gets no answer or 408, 429, 502, 503 or 504, whether the server's url has a query or not"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp81-${row.key}-${run.id}/fake.log", "--bare-challenge", "--metadata", "${row.metadata}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, base: { from: $.stdout_text, capture: 'listening on (http://[^/\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp81-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}${row.query}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp81-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "", $.stderr_text: "zest: signing in to s: couldn't tell ${row.problem}; try again\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp81-${row.key}-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["answered ${row.failed}\n"] }
+          excludes: { $.text: ["registered", "authorized fake"] }
+    columns: [case, key, query, metadata, failed, problem]
+    rows:
+      - [mcp-81-path, path, "", "path:503,root:origin", "path metadata with 503", "how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp was answered HTTP 503 Service Unavailable"]
+      - [mcp-81-path-timeout, path-timeout, "", "path:408,root:origin", "path metadata with 408", "how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp was answered HTTP 408 Request Timeout"]
+      - [mcp-81-path-many, path-many, "", "path:429,root:origin", "path metadata with 429", "how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp was answered HTTP 429 Too Many Requests"]
+      - [mcp-81-dropped, dropped, "", "path:drop,root:origin", "path metadata with drop", "how to name the server in the sign-in: the request to ${base}/.well-known/oauth-protected-resource/mcp failed: EOF"]
+      - [mcp-81-without-query, without-query, "?team=blue", "path-query:404,path:503,root:origin", "path metadata with 503", "how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource/mcp was answered HTTP 503 Service Unavailable"]
+      - [mcp-81-root, root, "?team=blue", "path-query:404,path:404,root:504", "root metadata with 504", "how to name the server in the sign-in: its metadata at ${base}/.well-known/oauth-protected-resource was answered HTTP 504 Gateway Timeout"]
+      - [mcp-81-sign-in, sign-in, "", "sign-in:429", "sign-in metadata with 429", "where to sign in: the metadata at ${base}/.well-known/oauth-authorization-server was answered HTTP 429 Too Many Requests"]
+      - [mcp-81-openid, openid, "", "sign-in:404,openid:502", "openid metadata with 502", "where to sign in: the metadata at ${base}/.well-known/openid-configuration was answered HTTP 502 Bad Gateway"]
+
+  - id: mcp-82-no-metadata-there
+    name: "zest mcp login looks further when an address has no metadata, which 401, 403, 404 and a 500 it gets twice all mean, so it signs in to a server that answers 500 for every path it doesn't know"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp82-${row.key}-${run.id}/fake.log", "--bare-challenge", "--resource-query=${row.queried}", "--metadata", "${row.metadata}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp82-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}${row.query}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp82-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp82-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp82-${row.key}-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["authorized fake-client-1 for ${row.named}\n", "token access-1 by authorization_code for ${row.named}\n"] }
+          matches: { $.text: "(?s).*${row.asked}.*" }
+    columns: [case, key, query, queried, metadata, named, asked]
+    rows:
+      - [mcp-82-all-500, all-500, "", "false", "path:500,root:500,sign-in:500,openid:500", "/mcp", "answered path metadata with 500\\nanswered path metadata with 500\\nanswered root metadata with 500\\nanswered root metadata with 500\\nanswered sign-in metadata with 500\\nanswered sign-in metadata with 500\\nanswered openid metadata with 500\\nanswered openid metadata with 500\\n"]
+      - [mcp-82-query-500, query-500, "?team=blue", "false", "path-query:500,root-query:500,path:500,root:500", "/mcp", "answered path-query metadata with 500\\nanswered path-query metadata with 500\\nanswered root-query metadata with 500\\nanswered root-query metadata with 500\\nanswered path metadata with 500\\nanswered path metadata with 500\\nanswered root metadata with 500\\nanswered root metadata with 500\\n"]
+      - [mcp-82-once-500, once-500, "?team=blue", "true", "path-query:500-once", "/mcp?team=blue", "answered path-query metadata with 500-once\\ndescribed as /mcp\\?team=blue\\n"]
+      - [mcp-82-refused, refused, "?team=blue", "false", "path-query:401,path:403,root:origin", "", "answered path-query metadata with 401\\nanswered path metadata with 403\\nanswered root metadata with origin\\n"]

@@ -108,6 +108,9 @@ func plain(err error, private *private) string {
 	if foreign, ok := errors.AsType[*foreignAnswerError](err); ok {
 		return foreign.Error()
 	}
+	if failed, ok := errors.AsType[*metadataFailure](err); ok {
+		return failed.describe(private)
+	}
 	if unsigned, ok := errors.AsType[*unsignedError](err); ok {
 		return plain(unsigned.err, private)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/oauth2"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -19,70 +20,108 @@ import (
 const resourceMetadataPath = "/.well-known/oauth-protected-resource"
 
 type signInHandler struct {
-	*auth.AuthorizationCodeHandler
-	client *http.Client
+	library *auth.AuthorizationCodeHandler
+	client  *http.Client
 }
 
-var _ auth.OAuthHandler = signInHandler{}
+var _ auth.OAuthHandler = (*signInHandler)(nil)
 
-func (h signInHandler) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
-	if req.URL.RawQuery == "" && !req.URL.ForceQuery {
-		return h.AuthorizationCodeHandler.Authorize(ctx, req, resp)
+func (h *signInHandler) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
+	return h.library.TokenSource(ctx)
+}
+
+func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
+	challenges, err := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
+	if err != nil {
+		return errors.Join(fmt.Errorf("reading how the server asks for a sign-in: %w", err), resp.Body.Close())
 	}
-	answers := &metadataAnswers{byAddress: map[string]metadataAnswer{}}
+	answers := &metadataAnswers{purpose: namingServer, byAddress: map[string]metadataAnswer{}}
 	ctx = context.WithValue(ctx, metadataKey{}, answers)
-	found, err := h.findResource(ctx, answers, req.URL, resp.Header)
+	found, err := h.findResource(ctx, metadataHint(challenges), *req.URL)
 	if err != nil {
 		return errors.Join(err, resp.Body.Close())
 	}
 	req = req.Clone(ctx)
 	req.URL = &found.server
-	if found.hint != "" {
+	if found.hinted {
 		described := *resp
 		described.Header = resp.Header.Clone()
 		described.Header["Www-Authenticate"] = append([]string{found.challenge()}, resp.Header.Values("WWW-Authenticate")...)
 		resp = &described
 	}
-	return h.AuthorizationCodeHandler.Authorize(ctx, req, resp)
-}
-
-type namedResource struct {
-	server url.URL
-	hint   string
-}
-
-func (r namedResource) challenge() string {
-	return `Bearer resource_metadata="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(r.hint) + `"`
-}
-
-func (h signInHandler) findResource(ctx context.Context, answers *metadataAnswers, address *url.URL, header http.Header) (namedResource, error) {
-	challenges, err := oauthex.ParseWWWAuthenticate(header.Values("WWW-Authenticate"))
-	if err != nil {
-		return namedResource{}, fmt.Errorf("reading how the server asks for a sign-in: %w", err)
+	answers.purpose = findingSignIn
+	if err := h.library.Authorize(ctx, req, resp); err != nil {
+		if answers.failed != nil {
+			return answers.failed
+		}
+		return err
 	}
-	bare := *address
-	bare.RawQuery, bare.ForceQuery = "", false
-	wellKnown := withPath(*address, resourceMetadataPath+"/"+strings.TrimLeft(address.Path, "/"))
-	for _, place := range []string{metadataHint(challenges), wellKnown.String()} {
-		for _, server := range []url.URL{*address, bare} {
-			named, err := h.names(ctx, answers, place, server)
-			if err != nil {
-				return namedResource{}, err
-			}
-			if named {
-				return namedResource{server: server, hint: place}, nil
-			}
+	return nil
+}
+
+type resourcePlace struct {
+	metadata string
+	server   url.URL
+	resource url.URL
+	hinted   bool
+}
+
+func (p resourcePlace) challenge() string {
+	return `Bearer resource_metadata="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(p.metadata) + `"`
+}
+
+func resourcePlaces(hint string, address, bare url.URL) []resourcePlace {
+	var places []resourcePlace
+	for _, metadata := range []string{hint, pathMetadata(address)} {
+		if metadata != "" {
+			places = append(places,
+				resourcePlace{metadata: metadata, server: address, resource: address, hinted: true},
+				resourcePlace{metadata: metadata, server: bare, resource: bare, hinted: true})
 		}
 	}
-	root := withPath(*address, resourceMetadataPath)
-	named, err := h.names(ctx, answers, root.String(), withPath(*address, ""))
-	if err != nil {
-		return namedResource{}, err
+	return append(places,
+		resourcePlace{metadata: rootMetadata(address), server: address, resource: withPath(address, "")},
+		resourcePlace{metadata: pathMetadata(bare), server: bare, resource: bare},
+		resourcePlace{metadata: rootMetadata(bare), server: bare, resource: withPath(bare, "")})
+}
+
+func (h *signInHandler) findResource(ctx context.Context, hint string, address url.URL) (resourcePlace, error) {
+	bare := address
+	bare.RawQuery, bare.ForceQuery = "", false
+	for _, place := range resourcePlaces(hint, address, bare) {
+		found, err := h.describes(ctx, place)
+		if err != nil {
+			return resourcePlace{}, err
+		}
+		if found {
+			return place, nil
+		}
 	}
-	if named {
-		return namedResource{server: *address}, nil
+	return resourcePlace{server: bare, resource: bare}, nil
+}
+
+func (h *signInHandler) describes(ctx context.Context, place resourcePlace) (bool, error) {
+	_, err := oauthex.GetProtectedResourceMetadata(ctx, place.metadata, place.resource.String(), h.client)
+	if err == nil {
+		return true, nil
 	}
-	return namedResource{server: bare}, nil
+	if failed, ok := errors.AsType[*metadataFailure](err); ok {
+		return false, failed
+	}
+	if failed, ok := errors.AsType[*url.Error](err); ok {
+		return false, fmt.Errorf("asking how to name the server in the sign-in: %w", failed)
+	}
+	return false, nil
+}
+
+func pathMetadata(address url.URL) string {
+	address = withPath(address, resourceMetadataPath+"/"+strings.TrimLeft(address.Path, "/"))
+	return address.String()
+}
+
+func rootMetadata(address url.URL) string {
+	address = withPath(address, resourceMetadataPath)
+	return address.String()
 }
 
 func withPath(address url.URL, path string) url.URL {
@@ -104,33 +143,56 @@ func metadataHint(challenges []oauthex.Challenge) string {
 	return first
 }
 
-func (h signInHandler) names(ctx context.Context, answers *metadataAnswers, place string, server url.URL) (bool, error) {
-	if place == "" {
-		return false, nil
+func mayAnswerLater(status int) bool {
+	switch status {
+	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
 	}
-	answers.lastStatus = 0
-	_, err := oauthex.GetProtectedResourceMetadata(ctx, place, server.String(), h.client)
-	if err == nil {
-		return true, nil
-	}
-	if failed, ok := errors.AsType[*url.Error](err); ok {
-		return false, fmt.Errorf("asking how to name the server in the sign-in: %w", failed)
-	}
-	if status := answers.lastStatus; mayAnswerLater(status) {
-		return false, fmt.Errorf("couldn't tell how to name the server in the sign-in: its metadata at %s was answered HTTP %d %s; try again", conversation.ShownURL(place), status, http.StatusText(status))
-	}
-	return false, nil
+	return false
 }
 
-func mayAnswerLater(status int) bool {
-	return status >= http.StatusInternalServerError || status == http.StatusTooManyRequests || status == http.StatusRequestTimeout
+type metadataPurpose struct {
+	unknown string
+	owner   string
+}
+
+var (
+	namingServer  = metadataPurpose{unknown: "how to name the server in the sign-in", owner: "its"}
+	findingSignIn = metadataPurpose{unknown: "where to sign in", owner: "the"}
+)
+
+type metadataFailure struct {
+	purpose metadataPurpose
+	address string
+	status  int
+	err     error
+}
+
+func (e *metadataFailure) Error() string {
+	if e.err != nil {
+		return fmt.Sprintf("couldn't tell %s: %v; try again", e.purpose.unknown, e.err)
+	}
+	return fmt.Sprintf("couldn't tell %s: %s metadata at %s was answered HTTP %d %s; try again", e.purpose.unknown, e.purpose.owner, conversation.ShownURL(e.address), e.status, http.StatusText(e.status))
+}
+
+func (e *metadataFailure) Unwrap() error {
+	return e.err
+}
+
+func (e *metadataFailure) describe(private *private) string {
+	if e.err == nil {
+		return private.hideAll(e.Error())
+	}
+	problem := requestProblem(&url.Error{Op: http.MethodGet, URL: e.address, Err: e.err}, private)
+	return fmt.Sprintf("couldn't tell %s: %s; try again", e.purpose.unknown, problem)
 }
 
 type metadataKey struct{}
 
 type metadataAnswers struct {
-	byAddress  map[string]metadataAnswer
-	lastStatus int
+	purpose   metadataPurpose
+	byAddress map[string]metadataAnswer
+	failed    *metadataFailure
 }
 
 type metadataAnswer struct {
@@ -150,11 +212,11 @@ func (a metadataAnswer) response(req *http.Request) *http.Response {
 	}
 }
 
-type askOnceTransport struct {
+type metadataTransport struct {
 	base http.RoundTripper
 }
 
-func (t askOnceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+func (t metadataTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	answers, signingIn := req.Context().Value(metadataKey{}).(*metadataAnswers)
 	if !signingIn || req.Method != http.MethodGet {
 		return t.base.RoundTrip(req)
@@ -162,17 +224,34 @@ func (t askOnceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	address := req.URL.String()
 	answer, known := answers.byAddress[address]
 	if !known {
-		resp, err := t.base.RoundTrip(req)
-		if err != nil {
+		var err error
+		answer, err = t.ask(req)
+		if err == nil && answer.status == http.StatusInternalServerError {
+			answer, err = t.ask(req)
+		}
+		if err != nil && req.Context().Err() != nil {
 			return nil, err
 		}
-		body, err := io.ReadAll(resp.Body)
-		if err = errors.Join(err, resp.Body.Close()); err != nil {
-			return nil, err
+		if err != nil || mayAnswerLater(answer.status) {
+			answers.failed = &metadataFailure{purpose: answers.purpose, address: address, status: answer.status, err: err}
+			return nil, answers.failed
 		}
-		answer = metadataAnswer{status: resp.StatusCode, header: resp.Header, body: body}
+		if answer.status >= http.StatusInternalServerError {
+			answer.status = http.StatusNotFound
+		}
 		answers.byAddress[address] = answer
 	}
-	answers.lastStatus = answer.status
 	return answer.response(req), nil
+}
+
+func (t metadataTransport) ask(req *http.Request) (metadataAnswer, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil {
+		return metadataAnswer{}, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err = errors.Join(err, resp.Body.Close()); err != nil {
+		return metadataAnswer{}, err
+	}
+	return metadataAnswer{status: resp.StatusCode, header: resp.Header, body: body}, nil
 }
