@@ -3897,7 +3897,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2}\n\n    Restore  +p\.txt, r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +p\.txt, r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u35-${run.id}", "/undo yes"] }

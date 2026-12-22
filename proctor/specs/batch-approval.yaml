@@ -1224,7 +1224,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch ba13-${run.id}-one.*more than this window''s 24: scroll up to read all of it before you answer\).*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*touch ba13-${run.id}-one.*more than this window''s 24: scroll up to read\r\nall of it before you answer\).*Allow\? \[y\]es once.*' }
       - id: batch-key
         do: zest.stdin
         on: tty
@@ -1235,7 +1235,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Zest needs your approval for 2 calls in this reply.*touch ba13-${run.id}-two.*more than this window''s 24: scroll up to read all of it before you answer\)\s*Allow all 2\?.*' }
+          matches: { $.stdout_text: '(?s).*Zest needs your approval for 2 calls in this reply.*touch ba13-${run.id}-two.*more than this window''s 24: scroll up to read\r\nall of it before you answer\)\s*Allow all 2\?.*' }
       - id: deny
         do: zest.stdin
         on: tty
