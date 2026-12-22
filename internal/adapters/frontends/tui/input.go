@@ -336,29 +336,44 @@ func (m *model) expandPastes(text string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-func (m *model) deleteChip(backward bool) bool {
-	if m.input.HasSelection() {
-		return false
-	}
+type chipSpot struct {
+	paste, start, end int
+}
+
+func (m *model) inputLine() ([]rune, int) {
 	lines := strings.Split(m.input.Value(), "\n")
 	row := m.input.Line()
 	if row >= len(lines) {
-		return false
+		return nil, 0
 	}
 	line := []rune(lines[row])
-	at := min(m.input.Column(), len(line))
+	return line, min(m.input.Column(), len(line))
+}
+
+func (m *model) chipAt(line []rune, at int) (chipSpot, bool) {
+	for i, p := range m.pastes {
+		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
+			return chipSpot{paste: i, start: start, end: start + size}, true
+		}
+	}
+	return chipSpot{}, false
+}
+
+func (m *model) deleteUnit(backward bool) bool {
+	if m.input.HasSelection() {
+		return false
+	}
+	line, at := m.inputLine()
 	if backward {
 		at--
 	}
 	if at < 0 || at >= len(line) {
 		return false
 	}
-	for i, p := range m.pastes {
-		if start, size, ok := unitAround(line, []rune(p.label), at); ok {
-			m.deleteRunes(start, size)
-			m.pastes = slices.Delete(m.pastes, i, i+1)
-			return true
-		}
+	if chip, ok := m.chipAt(line, at); ok {
+		m.deleteRunes(chip.start, chip.end-chip.start)
+		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
+		return true
 	}
 	start, size, ok := unitAround(line, []rune(tabCell), at)
 	if !ok && backward {
@@ -368,6 +383,53 @@ func (m *model) deleteChip(backward bool) bool {
 		m.deleteRunes(start, size)
 	}
 	return ok
+}
+
+func (m *model) deleteWord(backward bool) bool {
+	line, cursor := m.inputLine()
+	if m.input.HasSelection() || len(m.pastes) == 0 {
+		return false
+	}
+	step, next := 1, 0
+	if backward {
+		step, next = -1, -1
+	}
+	inside := func(at int) bool { return at+next >= 0 && at+next < len(line) }
+	at := cursor
+	for inside(at) && unicode.IsSpace(line[at+next]) {
+		at += step
+	}
+	if !inside(at) {
+		return false
+	}
+	start, end := min(at, cursor), max(at, cursor)
+	if chip, ok := m.chipAt(line, at+next); ok {
+		m.deleteRunes(min(start, chip.start), max(end, chip.end)-min(start, chip.start))
+		m.pastes = slices.Delete(m.pastes, chip.paste, chip.paste+1)
+		return true
+	}
+	for inside(at) && !unicode.IsSpace(line[at+next]) {
+		if _, ok := m.chipAt(line, at+next); ok {
+			break
+		}
+		at += step
+	}
+	start, end = min(at, cursor), max(at, cursor)
+	m.deleteRunes(start, end-start)
+	return true
+}
+
+func (m *model) leaveChip(backward bool) {
+	line, at := m.inputLine()
+	chip, ok := m.chipAt(line, at)
+	if !ok || at == chip.start || m.input.HasSelection() {
+		return
+	}
+	if backward {
+		m.input.SetCursorColumn(chip.end)
+		return
+	}
+	m.input.SetCursorColumn(chip.start)
 }
 
 func (m *model) deleteRunes(start, size int) {

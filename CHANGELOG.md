@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Ctrl+W, Alt+Backspace and Alt+D take a chip as one word, and Ctrl+U and Ctrl+K with the cursor inside a chip take all of it; before, they left part of its label, and the pasted text or the image wasn't sent.
 - With messages waiting during a run in a short window, opening the `/` list no longer pushes the line with the time and `Ctrl+C to stop` off the screen: fewer of the waiting messages show instead.
 - A tab where a long line of a command or an edit wraps shows as one `→`, in an approval, the session and the Ctrl+O view; before, it showed as spaces, `····`, or as `→···`.
 - A short paste that holds an en quad or an em quad (U+2000, U+2001) reaches the model with it; before, each became a plain space.

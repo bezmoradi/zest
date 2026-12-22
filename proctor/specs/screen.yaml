@@ -4006,6 +4006,181 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: scr-115-word-keys-take-a-chip-whole
+    name: "the keys that delete a word take a chip as one word, whole, and stop beside it when it touches other text, and Ctrl+U and Ctrl+K with the cursor inside a chip take all of it: no key leaves part of its label"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: before
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", abc] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-1
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: after
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", def] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› abc[pasted text, 5 lines]def\n"] }
+      - id: ctrl-w
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-w] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: word-beside-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› abc[pasted text, 5 lines]\n"] }
+      - id: ctrl-w-chip
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-w] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-as-word
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› abc\n"] }
+      - id: gap
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", " "] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-2
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: spaces
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "  "] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: alt-backspace
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", M-BSpace] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-before-spaces
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› abc\n"] }
+      - id: chip-3
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: tail
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", tail] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: alt-d
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Home, M-d] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: word-before-chip
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=›  [pasted text, 5 lines]tail\n"] }
+      - id: alt-d-chip
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", M-d] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: chip-forward
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› tail\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", End, C-u] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: chip-4
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: inside-ctrl-u
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Left, Left, Left, C-u] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ctrl-u-inside
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: chip-5
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: inside-ctrl-k
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Left, Left, Left, C-k] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ctrl-k-inside
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder by its path, from ~ when it is under the home folder, shortened to … and the last three folders when the path has more than four parts, the same inside a git project, a .git file included, as outside one

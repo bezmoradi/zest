@@ -124,7 +124,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 			return m.quit(agentdomain.ExitSuccess)
 		}
-		if m.deleteChip(false) {
+		if m.deleteUnit(false) {
 			return nil
 		}
 	case "enter":
@@ -163,13 +163,25 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 	case "backspace", "shift+backspace", "ctrl+h":
-		if m.deleteChip(true) {
+		if m.deleteUnit(true) {
 			return nil
 		}
 	case "delete":
-		if m.deleteChip(false) {
+		if m.deleteUnit(false) {
 			return nil
 		}
+	case "ctrl+w", "alt+backspace", "ctrl+backspace":
+		if m.deleteWord(true) {
+			return nil
+		}
+	case "alt+delete", "alt+d", "ctrl+delete":
+		if m.deleteWord(false) {
+			return nil
+		}
+	case "ctrl+u":
+		m.leaveChip(true)
+	case "ctrl+k":
+		m.leaveChip(false)
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
