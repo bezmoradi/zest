@@ -88,6 +88,7 @@ type UndoPlan struct {
 	InRepository    []string
 	RepositoryMoved bool
 	RepositoryErr   error
+	RepositoryTook  time.Duration
 	CommitsUnknown  bool
 
 	OtherSessions    []string

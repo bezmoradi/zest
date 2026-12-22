@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -136,8 +137,13 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoable) (*undoWork, error) {
 	var repository string
 	var repositoryErr error
+	var repositoryTook time.Duration
 	var wg sync.WaitGroup
-	wg.Go(func() { repository, repositoryErr = r.Repository(ctx) })
+	wg.Go(func() {
+		started := time.Now()
+		repository, repositoryErr = r.Repository(ctx)
+		repositoryTook = time.Since(started)
+	})
 	snap, err := r.take(ctx, g)
 	wg.Wait()
 	if err != nil {
@@ -208,7 +214,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
-	w.plan.RepositoryErr = repositoryErr
+	w.plan.RepositoryErr, w.plan.RepositoryTook = repositoryErr, repositoryTook
 	w.plan.CommitsUnknown = repositoryErr != nil || target.Repository == domain.RepositoryUnknown
 	w.plan.RepositoryMoved = !w.plan.CommitsUnknown && repository != target.Repository
 	return w, nil

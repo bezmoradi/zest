@@ -76,10 +76,9 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 		if err != nil {
 			return session.UndoPlan{}, nil, err
 		}
-		started := time.Now()
 		plan, err := r.deps.Snapshots.Plan(ctx, target)
 		if plan.RepositoryErr != nil && r.deps.Tracer != nil {
-			r.deps.Tracer.Trace("snapshot", repositoryUnread(started, plan.RepositoryErr)...)
+			r.deps.Tracer.Trace("snapshot", repositoryUnread(plan.RepositoryTook, plan.RepositoryErr)...)
 		}
 		if err != nil {
 			return plan, running, fmt.Errorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run /undo again; the tasks before it can't be undone until then", target.Named(), err)
@@ -92,8 +91,8 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 	}
 }
 
-func repositoryUnread(started time.Time, err error) []any {
-	return []any{"of", "the repository's HEAD and index", "ok", false, "duration_ms", since(started), "error", err.Error()}
+func repositoryUnread(took time.Duration, err error) []any {
+	return []any{"of", "the repository's HEAD and index", "ok", false, "duration_ms", took.Milliseconds(), "error", err.Error()}
 }
 
 func (r *Runner) markUnchanged(id string) {
@@ -463,7 +462,7 @@ func (rn *run) takeBefore() string {
 		started := time.Now()
 		repository, err := rn.deps.Snapshots.Repository(rn.ctx)
 		if err != nil {
-			rn.trace("snapshot", repositoryUnread(started, err)...)
+			rn.trace("snapshot", repositoryUnread(time.Since(started), err)...)
 			repository = session.RepositoryUnknown
 		}
 		rn.task.repository = repository
