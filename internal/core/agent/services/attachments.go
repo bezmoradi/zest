@@ -67,20 +67,31 @@ func (a *Attachments) InPrompt(prompt string) ([]conversation.Prepared, error) {
 }
 
 func (a *Attachments) Dropped(text string) ([]conversation.Prepared, error) {
-	paths, ok := domain.DroppedPaths(text)
-	if !ok {
-		return nil, nil
-	}
-	found, err := a.readAll(paths)
-	if err != nil || len(found) != len(paths) {
+	paths, found, err := a.readDropped(text)
+	if err != nil {
 		return nil, err
 	}
-	for i, path := range paths {
-		if a.savedClipboard(path) {
+	for i := range found {
+		if a.savedClipboard(paths[i]) {
 			found[i].Image.Name = clipboardName
 		}
 	}
 	return found, nil
+}
+
+func (a *Attachments) readDropped(text string) ([]string, []conversation.Prepared, error) {
+	if paths, ok := domain.DroppedPaths(text); ok {
+		found, err := a.readAll(paths)
+		if err != nil || len(found) == len(paths) {
+			return paths, found, err
+		}
+	}
+	path, ok := domain.DroppedPath(text)
+	if !ok {
+		return nil, nil, nil
+	}
+	found, err := a.readAll([]string{path})
+	return []string{path}, found, err
 }
 
 func (a *Attachments) savedClipboard(path string) bool {
