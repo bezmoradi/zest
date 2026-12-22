@@ -28,8 +28,8 @@ func (m *model) addExtensionCall(add func(span, string, lipgloss.Style), action 
 	if doors := action.Extension.OpenDoors(); len(doors) > 0 {
 		add(span{"doors ", m.th.muted}, m.reveal(permission.DoorNames(doors)), m.th.plain)
 	}
-	for line := range strings.SplitSeq(m.reveal(action.Extension.Input), "\n") {
-		add(span{"  ", m.th.plain}, line, m.th.plain)
+	for line := range strings.SplitSeq(m.revealExact(action.Extension.Input), "\n") {
+		add(span{"  ", m.th.plain}, permission.MarkTabs(line), m.th.plain)
 	}
 }
 
@@ -51,8 +51,8 @@ func (m *model) commitMCPCall(callID string, call permission.MCPCall) {
 
 func (m *model) addMCPCall(add func(span, string, lipgloss.Style), call permission.MCPCall) {
 	add(span{glyphMCP + " ", m.th.command.Bold(true)}, m.reveal(call.Server)+separator+m.reveal(call.Tool), m.th.command)
-	for line := range strings.SplitSeq(m.reveal(call.Arguments), "\n") {
-		add(span{"  ", m.th.plain}, line, m.th.plain)
+	for line := range strings.SplitSeq(m.revealExact(call.Arguments), "\n") {
+		add(span{"  ", m.th.plain}, permission.MarkTabs(line), m.th.plain)
 	}
 }
 

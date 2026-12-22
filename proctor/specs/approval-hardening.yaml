@@ -1227,7 +1227,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n┃ Run this command\?\n┃ ▶ cat > ah46-${run.id}\.out <<EOF\n┃     two···\n┃       tab→\n┃   EOF\n┃   true·\n.*' }
+          matches: { $.stdout_text: '(?s).*\n┃ Run this command\?\n┃ ▶ cat > ah46-${run.id}\.out <<EOF\n┃     two···\n┃   →   tab→\n┃   EOF\n┃   true·\n.*' }
       - id: allow-command
         do: zest.run
         wait: 1s
@@ -1239,7 +1239,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n▶ cat > ah46-${run.id}\.out <<EOF\n    two···\n      tab→\n  EOF\n  true·\n.*Spacing done ${run.id}\..*' }
+          matches: { $.stdout_text: '(?s).*\n▶ cat > ah46-${run.id}\.out <<EOF\n    two···\n  →   tab→\n  EOF\n  true·\n.*Spacing done ${run.id}\..*' }
       - id: ran
         do: files.read
         with: { root: project, path: "ah46-${run.id}.out" }
@@ -1458,7 +1458,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*  command \(3 lines\):\r?\n    printf ''a··\r?\n    \s*b→\r?\n    '' # ${run.id}··\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*  command \(3 lines\):\r?\n    printf ''a··\r?\n    →\s+b→\r?\n    '' # ${run.id}··\r?\n.*Allow\? \[y\]es once.*' }
       - id: no-command
         do: zest.stdin
         on: tty
@@ -1490,3 +1490,145 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: ah-63-every-tab-of-a-command
+    name: "a tab anywhere in a command shows as → in the terminal UI's approval and in the line kept after it, so it never looks like spaces"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'a\tb' # ${run.id}\nprintf 'a   b' # ${run.id}" } } } }
+            - { anthropic: { text: "Tabs told apart ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "ah63-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Tabs ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ printf 'a→  b' # ${run.id}\n┃   printf 'a   b' # ${run.id}\n"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ printf 'a→  b' # ${run.id}\n  printf 'a   b' # ${run.id}\n", "Tabs told apart ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ah-64-marks-without-color
+    name: "without color, with --print on a terminal and in the terminal UI under NO_COLOR, a · or → that a command holds itself shows as its escape, since only color tells it from Zest's mark for a space or a tab, and an edit's lines do the same"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo end· ${run.id}·\necho real→\necho space \necho t\tb" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "ah64-${run.id}.txt", old_text: "", new_text: "dot·\nblank \narrow→\n" } } } }
+            - { anthropic: { text: "Marks told apart ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo end· ${run.id}·\necho real→\necho space \necho t\tb" } } } }
+            - { anthropic: { text: "Marks under NO_COLOR ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-start, args: ["Marks ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: command
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*  command \(4 lines\):\r?\n    echo end\\u00b7 ${run.id}\\u00b7\r?\n    echo real\\u2192\r?\n    echo space·\r?\n    echo t→\s+b\r?\n.*Allow\? \[y\]es once.*' }
+      - id: no-command
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: edit
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*    \+?dot\\u00b7\r?\n    \+?blank·\r?\n    \+?arrow\\u2192\r?\n.*Allow\? \[y\]es once.*' }
+      - id: no-edit
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: printed
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Marks told apart ${run.id}\..*' }
+      - id: nocolor
+        do: zest.start
+        as: ui
+        with: { command: ui-nocolor, args: ["Marks again ${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ui-command
+        do: zest.output
+        on: ui
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo end\\u00b7 ${run.id}\\u00b7.*echo real\\u2192.*echo space·.*echo t→.*' }
+      - id: ui-deny
+        do: zest.stdin
+        on: ui
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.bytes: 1 } }
+      - id: ui-kept
+        do: zest.output
+        on: ui
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Marks under NO_COLOR ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }

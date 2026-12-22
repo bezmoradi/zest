@@ -37,7 +37,7 @@ func MarkDiffSpacing(lines []string) []string {
 		marked := onlySpacingDiffers(removed, added)
 		for j := start; j < i; j++ {
 			if marked[lines[j][1:]] {
-				out[j] = markTabs(lines[j])
+				out[j] = MarkTabs(lines[j])
 			}
 		}
 		if i == start {
@@ -46,6 +46,14 @@ func MarkDiffSpacing(lines []string) []string {
 		}
 	}
 	return out
+}
+
+func MarkTabs(line string) string {
+	return strings.ReplaceAll(line, "\t", string(MarkedTab))
+}
+
+func EscapeMarks(text string) string {
+	return strings.NewReplacer(SpaceMark, `\u00b7`, TabMark, `\u2192`).Replace(text)
 }
 
 func SpacingShown(line string) string {
@@ -84,14 +92,10 @@ func markLines(lines []string, marked map[string]bool) []string {
 	out := slices.Clone(lines)
 	for i, line := range lines {
 		if marked[line] {
-			out[i] = markTabs(line)
+			out[i] = MarkTabs(line)
 		}
 	}
 	return out
-}
-
-func markTabs(line string) string {
-	return strings.ReplaceAll(line, "\t", string(MarkedTab))
 }
 
 func isChange(line string) bool {

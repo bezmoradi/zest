@@ -433,12 +433,12 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 		return b.String()
 	}
 	if change.Location == domain.LocationOutside || change.Diff == "" {
-		removed, added := domain.MarkSpacingChanges(strings.Split(p.exact(change.OldText), "\n"), strings.Split(p.exact(change.NewText), "\n"))
+		removed, added := domain.MarkSpacingChanges(strings.Split(p.exactText(change.OldText), "\n"), strings.Split(p.exactText(change.NewText), "\n"))
 		p.lines(&b, "old text", removed)
 		p.lines(&b, "new text", added)
 		return b.String()
 	}
-	p.lines(&b, "diff", domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(p.sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")))
+	p.lines(&b, "diff", domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(domain.EscapeMarks(p.sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n")))
 	return b.String()
 }
 
@@ -484,7 +484,7 @@ func (p *Prompter) describeSearch(a domain.Action) string {
 }
 
 func (p *Prompter) block(b *strings.Builder, label, text string) {
-	p.lines(b, label, strings.Split(p.exact(text), "\n"))
+	p.lines(b, label, strings.Split(domain.MarkTabs(p.exactText(text)), "\n"))
 }
 
 func (p *Prompter) lines(b *strings.Builder, label string, lines []string) {
@@ -495,7 +495,7 @@ func (p *Prompter) lines(b *strings.Builder, label string, lines []string) {
 	}
 	for i := 0; i < len(lines); {
 		blank := i
-		for blank < len(lines) && strings.TrimSpace(lines[blank]) == "" {
+		for blank < len(lines) && strings.Trim(lines[blank], domain.Blanks+string(domain.MarkedTab)) == "" {
 			blank++
 		}
 		if run := blank - i; run >= minBlankRun {
@@ -510,6 +510,10 @@ func (p *Prompter) lines(b *strings.Builder, label string, lines []string) {
 
 func (p *Prompter) exact(text string) string {
 	return p.sanitizer.Reveal(text)
+}
+
+func (p *Prompter) exactText(text string) string {
+	return domain.EscapeMarks(p.exact(text))
 }
 
 func (p *Prompter) line(text string) string {

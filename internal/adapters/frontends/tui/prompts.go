@@ -214,8 +214,8 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 func (m *model) addCommand(add func(span, string, lipgloss.Style), command string) {
 	th := m.th
 	lead := span{glyphCommand + " ", th.command.Bold(true)}
-	for line := range strings.SplitSeq(m.reveal(command), "\n") {
-		add(lead, line, th.command)
+	for line := range strings.SplitSeq(m.revealExact(command), "\n") {
+		add(lead, permission.MarkTabs(line), th.command)
 		lead = span{"  ", th.plain}
 	}
 }
@@ -284,7 +284,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		return
 	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
-		removed, added := permission.MarkSpacingChanges(strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n"))
+		removed, added := permission.MarkSpacingChanges(strings.Split(m.revealExact(change.OldText), "\n"), strings.Split(m.revealExact(change.NewText), "\n"))
 		addText := func(lines []string, style lipgloss.Style) {
 			for _, line := range lines {
 				add(span{"  ", th.plain}, line, style)
@@ -296,7 +296,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		addText(added, th.success)
 		return
 	}
-	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
+	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.escapeMarks(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n")) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):

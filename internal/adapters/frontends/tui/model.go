@@ -160,6 +160,7 @@ type model struct {
 	dark            bool
 	convert         func(color.Color) color.Color
 	unstyled        bool
+	colorless       bool
 	theme           Theme
 	th              theme
 
@@ -397,6 +398,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		profile := msg.Profile
 		m.convert = profile.Convert
 		m.unstyled = profile.String() == "NoTTY"
+		m.colorless = m.unstyled || profile.String() == "Ascii"
 		m.haveProfile = true
 		m.restyle()
 		return m.checkReady()
