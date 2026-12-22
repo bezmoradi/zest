@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- The `forked` record a `/fork` writes has the time of the fork; before, it had the year 1.
 - A command that never started, such as one in a folder that is gone, isn't counted in `ran without asking`.
 - Up brings back a prompt's images with it, also after you open the session again, and says when an image isn't attached; before, only the image's label came back.
 - A prompt typed while `/compact` or `/review` runs shows as queued, a stopped `/compact` no longer suggests `continue`, and `/compact` right after `/compact` says there is nothing to compact instead of paying for a summary of the summary.

@@ -586,10 +586,11 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 	if err != nil {
 		return tui.Session{}, err
 	}
-	id := agentservices.NewSessionID(time.Now())
+	now := time.Now()
+	id := agentservices.NewSessionID(now)
 	h := loaded.Header
-	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, time.Now(), from, at
-	entries := session.ForkEntries(loaded.Entries, at, notice)
+	h.SessionID, h.Created, h.ForkedFrom, h.ForkedAtSeq = id, now, from, at
+	entries := session.ForkEntries(loaded.Entries, at, notice, now.UTC())
 	opened, err := s.lifecycle.Fork(h, entries)
 	if err != nil {
 		return tui.Session{}, fmt.Errorf("starting the forked session: %w", err)

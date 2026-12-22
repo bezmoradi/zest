@@ -38,7 +38,7 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 	return out
 }
 
-func ForkEntries(entries []Entry, at int64, undone string) []Entry {
+func ForkEntries(entries []Entry, at int64, undone string, forkedAt time.Time) []Entry {
 	var out []Entry
 	runs := map[string]bool{}
 	pending, later := "", ""
@@ -67,5 +67,5 @@ func ForkEntries(entries []Entry, at int64, undone string) []Entry {
 		}
 		out = append(out, e)
 	}
-	return append(out, Entry{Type: RecordForked, Text: JoinNotices(JoinNotices(pending, later), undone)})
+	return append(out, Entry{Type: RecordForked, Time: forkedAt, Text: JoinNotices(JoinNotices(pending, later), undone)})
 }
