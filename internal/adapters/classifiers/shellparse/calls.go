@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	homeVariable = "HOME"
-	anyOpenFile  = "{"
-	standardIn   = "0"
-	bytesPerStep = 8
-	trapsPerStep = 32
+	homeVariable  = "HOME"
+	anyOpenFile   = "{"
+	standardIn    = "0"
+	bytesPerStep  = 8
+	trapsPerStep  = 32
+	takersPerStep = 32
 
 	echoFlags     = "neE"
 	maxShownInput = 4096
@@ -74,7 +75,7 @@ type walker struct {
 
 	values    *domain.Values
 	learned   bool
-	nameRefs  map[string][]string
+	takers    map[string][]string
 	functions *domain.Definitions
 	aliases   *domain.Definitions
 	unused    map[*syntax.FuncDecl]bool
@@ -90,7 +91,7 @@ type walker struct {
 
 func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
 	return &walker{
-		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), nameRefs: map[string][]string{},
+		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{},
 		keepsTraps: script.KeepsTraps, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
@@ -153,20 +154,32 @@ func (w *walker) learn(name string, origin domain.Origin) {
 	if known := w.values.Of(name); origin.Kind > known.Kind {
 		w.values.Hold(name, origin)
 		w.learned = true
-		for _, other := range w.nameRefs[name] {
+		for _, other := range w.takers[name] {
 			w.learn(other, origin)
 		}
 	}
 }
 
 func (w *walker) refers(name, target string) {
-	if slices.Contains(w.nameRefs[name], target) {
-		return
-	}
-	w.nameRefs[name] = append(w.nameRefs[name], target)
-	w.nameRefs[target] = append(w.nameRefs[target], name)
+	w.takes(name, target)
+	w.takes(target, name)
 	w.learn(name, w.values.Of(target))
 	w.learn(target, w.values.Of(name))
+}
+
+func (w *walker) takes(name, from string) {
+	if w.effort.Spend(1+len(w.takers[from])/takersPerStep) && !slices.Contains(w.takers[from], name) {
+		w.takers[from] = append(w.takers[from], name)
+	}
+}
+
+func (w *walker) takesValues(name string, value syntax.Node) {
+	syntax.Walk(value, func(n syntax.Node) bool {
+		if p, ok := n.(*syntax.ParamExp); ok && p.Param != nil && !p.Excl {
+			w.takes(name, valueName(p.Param.Value))
+		}
+		return w.effort.Spend(1)
+	})
 }
 
 func (w *walker) parse(text string) *syntax.File {
@@ -581,6 +594,7 @@ func (w *walker) assign(a *syntax.Assign) {
 		w.keepTraps(true)
 	}
 	if !a.Naked {
+		w.takesValues(a.Name.Value, a)
 		w.learn(a.Name.Value, w.origin(a))
 	}
 }
