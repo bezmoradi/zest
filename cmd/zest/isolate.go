@@ -173,5 +173,5 @@ func promptOS(iso isolateOptions) string {
 	if !iso.isolate {
 		return runtime.GOOS
 	}
-	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user"
+	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user; never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
 }

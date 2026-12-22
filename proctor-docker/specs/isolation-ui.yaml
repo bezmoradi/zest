@@ -135,6 +135,37 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.system[0].text": "every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user" }
+  - id: iui-20-no-package-installs-told
+    name: "under --isolate the model is told not to install or reinstall packages, why, and to name a missing one to the user, and Zest itself still blocks no such command"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "npm() { echo npm-$1-${run.id}; }; npm install" } } } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-isolate, args: ["Install the packages for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.records[?@.type=='decision'].source": isolated
+            "$.stdout_json.records[?@.type=='action_result'].exit_code": 0
+          contains: { "$.stdout_json.records[?@.type=='action_result'].output": "npm-install-${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
+
   - id: iui-04-full-notice-after-isolated-start
     name: "a first start under --isolate shows the short safety notice, and the first start without it still shows the full one, which says that commands reach anything your account can; each comes once"
     steps:

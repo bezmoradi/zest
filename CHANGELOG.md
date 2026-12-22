@@ -304,6 +304,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/allowlist-defaults` lists its entries in plain words, `ls (any arguments)`, `pwd` and `git status --porcelain`, offers only those the allowlist lacks, and says so without asking when it has all three ([commands.md](docs/reference/commands.md)).
 - `/help` and the other panels draw command, key and other row names in their color in regular weight instead of bold; headings and marks stay bold ([commands.md](docs/reference/commands.md)).
 - A panel's closing note, such as the one under `/hooks`, `/undo` or `/context`, follows its last row without a blank line between them.
+- Under `--isolate`, the model is told not to install or reinstall packages and to name a missing one to you instead: the download can't work there, and `npm ci` deleted the packages your project already had. No command is blocked. [isolation.md](docs/reference/isolation.md#installing-packages) says why.
 
 ## 0.4.0 (2026-12-18)
 

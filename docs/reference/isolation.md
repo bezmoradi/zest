@@ -100,6 +100,16 @@ image = "golang:1.27.5-bookworm"
 
 The image needs `bash`. Alpine-based images don't have it unless you add it.
 
+### Installing packages
+
+Install packages yourself, outside the container. Zest tells the model never to install or reinstall any under `--isolate`, and to name a missing one to you instead, for three reasons:
+
+- The download fails, since commands have no network, often only after a minute of retries.
+- A clean install, such as `npm ci`, deletes the packages the project already has before it downloads the new ones, so it leaves the project broken on your machine too. [`/undo`](commands.md#undo) doesn't bring back a folder git ignores, such as `node_modules`.
+- Packages with compiled parts belong to one operating system: those installed on a Mac can't run in the Linux container (`Exec format error`), and those installed in the container can't run on a Mac.
+
+This is an instruction to the model, not a block: an install command still runs without asking when the model sends one. To refuse them, put them on [the deny list](config.md#the-deny-list), such as `{ prefix = ["npm", "ci"] }`, which holds under `--isolate` too. For packages the container needs, use an image that holds them.
+
 ### Using your project's own image
 
 Commands have no network, so `go mod download`, `npm install` and `pip install` fail inside the container unless the image or the project already holds the dependencies. Build an image that holds your toolchain and dependencies, then point Zest at it:
