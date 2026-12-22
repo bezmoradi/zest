@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -359,7 +360,7 @@ func (b *Background) KillAll() error {
 		if ended {
 			continue
 		}
-		if err := signalGroup(s.pgid, syscall.SIGKILL); err != nil {
+		if err := procgroup.Kill(s.pgid); err != nil {
 			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
 		}
 	}

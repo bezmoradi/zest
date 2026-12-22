@@ -19,6 +19,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -170,23 +171,29 @@ type group struct {
 }
 
 func (g *group) stopLeftovers() error {
-	err := syscall.Kill(-g.pgid, syscall.SIGTERM)
-	deadline := time.Now().Add(leftoverGrace)
-	for !errors.Is(err, syscall.ESRCH) && time.Now().Before(deadline) {
-		time.Sleep(leftoverPoll)
-		err = syscall.Kill(-g.pgid, 0)
+	if err := procgroup.Terminate(g.pgid); err != nil {
+		return g.stopError(err)
 	}
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
+	for deadline := time.Now().Add(leftoverGrace); time.Now().Before(deadline); time.Sleep(leftoverPoll) {
+		alive, err := procgroup.Alive(g.pgid)
+		if err != nil {
+			return g.stopError(err)
+		}
+		if !alive {
+			return nil
+		}
 	}
 	return g.kill()
 }
 
 func (g *group) kill() error {
-	err := syscall.Kill(-g.pgid, syscall.SIGKILL)
-	if err == nil || errors.Is(err, syscall.ESRCH) {
-		return nil
+	if err := procgroup.Kill(g.pgid); err != nil {
+		return g.stopError(err)
 	}
+	return nil
+}
+
+func (g *group) stopError(err error) error {
 	return fmt.Errorf("stopping what the server left running in process group %d: %w", g.pgid, err)
 }
 

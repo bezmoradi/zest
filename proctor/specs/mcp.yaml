@@ -2503,6 +2503,80 @@ scenarios:
         with: { root: state, path: "mcp73-${run.id}/fake.log" }
         expect: { equal: { $.text: "${log}" } }
 
+  - id: mcp-82-ended-but-not-collected-process-is-no-failure
+    name: "two signals while a process of an MCP server's group has ended but isn't collected yet exit with code 130 and say only interrupted, not that something couldn't be stopped"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp82-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp82-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.dying]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/fake.log", "--leaves-dying", "600", "--signal-parent", "TERM:100,INT:100"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*zest: interrupted\n$' }
+          excludes: { $.stderr_text: "couldn't stop everything" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: both-sent
+        do: files.read
+        with: { root: state, path: "mcp82-${run.id}/fake.log" }
+        eventually: { within: 5s, every: 100ms }
+        expect: { contains: { $.text: ["sent the parent terminated", "sent the parent interrupt", "collected the ended process"] } }
+
+  - id: mcp-83-group-that-stays-is-reported
+    name: "a process of an MCP server's group that is still there half a second after a forced exit killed it is reported, with exit code 130"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp83-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp83-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.dying]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/fake.log", "--leaves-dying", "6000", "--signal-parent", "TERM:100,INT:100"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Use the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "Answered ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: couldn't stop everything: stopping what the server left running in process group " }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp83-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

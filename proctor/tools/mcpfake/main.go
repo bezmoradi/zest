@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--token-life SECONDS] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | dying GROUP MILLISECONDS | unread-stderr PROGRAM [ARGUMENT...]"
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
 	exitUsage      = 64
@@ -39,6 +39,7 @@ const (
 	maxHugeBytes   = 64 << 20
 	goOnFor        = 30 * time.Second
 	goOnEvery      = 200 * time.Millisecond
+	dyingReady     = "ready\n"
 )
 
 type message struct {
@@ -60,7 +61,8 @@ type fake struct {
 	bulk     int
 	bulkBad  int
 	goesOn   bool
-	signals  []timedSignal
+	signals  string
+	dying    int
 	mu       sync.Mutex
 }
 
@@ -81,6 +83,12 @@ func run(args []string) int {
 		return serveGRPC(args[1:])
 	case "browse":
 		return browse(args[1:])
+	case "dying":
+		return leaveDying(args[1:])
+	case "dying-hold":
+		return holdDying(args[1:])
+	case "unread-stderr":
+		return unreadStderr(args[1:])
 	}
 	return usageError()
 }
@@ -123,14 +131,14 @@ func serveStdio(args []string) int {
 	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
 	goesOn := flags.String("goes-on", "", "keep running up to 30 seconds after its standard input closes, noting that it does: until-term stops at SIGTERM, until-killed ignores it")
 	signals := flags.String("signal-parent", "", "send the parent these signals, each after its wait, such as INT:400,INT:400: with --start hang once it hangs, else once its standard input closed")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 {
+	dying := flags.Int("leaves-dying", 0, "once its standard input closed, leave a process in its process group that has ended but isn't collected for this many milliseconds, and let the helper that holds it send the signals of --signal-parent")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 || *dying < 0 {
 		return usageError()
 	}
-	timed, err := parseSignals(*signals)
-	if err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
+	if _, err := parseSignals(*signals); err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: timed}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
 	switch {
 	case *goesOn == "until-killed":
 		signal.Ignore(syscall.SIGTERM)
@@ -170,7 +178,7 @@ func serveStdio(args []string) int {
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
 		return exitRefused
 	case "hang":
-		go f.signalParent()
+		go f.signalParent(os.Getppid())
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
@@ -221,7 +229,14 @@ func serveStdio(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 	}
 	f.note("stdin closed")
-	go f.signalParent()
+	if f.dying > 0 {
+		if err := startDying(syscall.Getpgrp(), f.dying, strconv.Itoa(os.Getppid()), f.signals, f.logPath); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	go f.signalParent(os.Getppid())
 	f.goOn()
 	return 0
 }
@@ -249,11 +264,16 @@ func parseSignals(list string) ([]timedSignal, error) {
 	return out, nil
 }
 
-func (f *fake) signalParent() {
-	parent := os.Getppid()
-	for _, s := range f.signals {
+func (f *fake) signalParent(parent int) {
+	timed, err := parseSignals(f.signals)
+	if err != nil {
+		f.note("signal the parent: %v", err)
+		return
+	}
+	server := os.Getppid() == parent
+	for _, s := range timed {
 		time.Sleep(s.wait)
-		if os.Getppid() != parent {
+		if server && os.Getppid() != parent || syscall.Kill(parent, 0) != nil {
 			f.note("the parent is gone")
 			return
 		}
@@ -263,6 +283,139 @@ func (f *fake) signalParent() {
 		}
 		f.note("sent the parent %s", s.signal)
 	}
+}
+
+func leaveDying(args []string) int {
+	if len(args) != 2 {
+		return usageError()
+	}
+	group, groupErr := strconv.Atoi(args[0])
+	hold, holdErr := strconv.Atoi(args[1])
+	if groupErr != nil || holdErr != nil || group < 2 || hold < 1 {
+		return usageError()
+	}
+	if err := startDying(group, hold, "0", "", ""); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func startDying(group, hold int, parent, signals, logPath string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find this program: %w", err)
+	}
+	holder := exec.Command(self, "dying-hold", strconv.Itoa(group), strconv.Itoa(hold), parent, signals, logPath)
+	holder.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	out, err := holder.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("open the holder's output: %w", err)
+	}
+	if err := holder.Start(); err != nil {
+		return fmt.Errorf("start the holder: %w", err)
+	}
+	said, err := io.ReadAll(out)
+	if err != nil {
+		return fmt.Errorf("read the holder's output: %w", err)
+	}
+	if string(said) != dyingReady {
+		return fmt.Errorf("the holder said %q", said)
+	}
+	return nil
+}
+
+func holdDying(args []string) int {
+	if len(args) != 5 {
+		return usageError()
+	}
+	group, groupErr := strconv.Atoi(args[0])
+	hold, holdErr := strconv.Atoi(args[1])
+	parent, parentErr := strconv.Atoi(args[2])
+	if groupErr != nil || holdErr != nil || parentErr != nil {
+		return usageError()
+	}
+	child := exec.Command("/bin/sh", "-c", "exit 0")
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
+	ends, err := child.StdoutPipe()
+	if err != nil {
+		return 1
+	}
+	if err := child.Start(); err != nil {
+		return 1
+	}
+	if _, err := io.Copy(io.Discard, ends); err != nil {
+		return 1
+	}
+	release := time.Now().Add(time.Duration(hold) * time.Millisecond)
+	if _, err := io.WriteString(os.Stdout, dyingReady); err != nil {
+		return 1
+	}
+	if err := os.Stdout.Close(); err != nil {
+		return 1
+	}
+	f := &fake{logPath: args[4], signals: args[3]}
+	if parent > 1 {
+		f.signalParent(parent)
+	}
+	time.Sleep(time.Until(release))
+	if err := child.Wait(); err != nil {
+		return 1
+	}
+	f.note("collected the ended process")
+	return 0
+}
+
+func unreadStderr(args []string) int {
+	if len(args) == 0 {
+		return usageError()
+	}
+	program, err := exec.LookPath(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	var ends [2]int
+	if err := syscall.Pipe(ends[:]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: make a pipe: %v\n", err)
+		return 1
+	}
+	if err := fillPipe(ends[1]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	if err := syscall.Close(int(os.Stderr.Fd())); err != nil {
+		return 1
+	}
+	if stderr, err := syscall.Dup(ends[1]); err != nil || stderr != int(os.Stderr.Fd()) {
+		return 1
+	}
+	if err := syscall.Close(ends[1]); err != nil {
+		return 1
+	}
+	if err := syscall.Exec(program, args, os.Environ()); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func fillPipe(end int) error {
+	if err := syscall.SetNonblock(end, true); err != nil {
+		return fmt.Errorf("make the pipe non-blocking: %w", err)
+	}
+	for size := 4096; size > 0; {
+		_, err := syscall.Write(end, bytes.Repeat([]byte("x"), size))
+		switch {
+		case errors.Is(err, syscall.EAGAIN):
+			size /= 2
+		case err != nil:
+			return fmt.Errorf("fill the pipe: %w", err)
+		}
+	}
+	if err := syscall.SetNonblock(end, false); err != nil {
+		return fmt.Errorf("make the pipe blocking: %w", err)
+	}
+	return nil
 }
 
 func (f *fake) stopOnTerm() {
