@@ -493,10 +493,31 @@ func (s Spot) gitHold(args []string, call Call) string {
 }
 
 func neverBranch(operand string) bool {
-	if Unread(operand) {
-		return false
+	text := opening(operand)
+	if text != "" && strings.IndexByte("./:", text[0]) >= 0 || strings.HasSuffix(strings.TrimRight(text, `"'`), "/") {
+		return true
 	}
-	return strings.HasPrefix(operand, ".") || strings.HasPrefix(operand, ":") || strings.HasPrefix(operand, "/") || strings.HasSuffix(operand, "/") || strings.ContainsAny(operand, globChars)
+	if !Unread(operand) {
+		return strings.ContainsAny(text, globChars)
+	}
+	return slices.ContainsFunc(literalEnds(text), func(end string) bool { return strings.ContainsAny(end, globChars) || BraceExpands(end) })
+}
+
+func literalEnds(text string) []string {
+	text = strings.TrimRight(text, `"'`)
+	first := strings.IndexAny(text, "$`\"'\\")
+	if first < 0 {
+		return []string{text}
+	}
+	last := strings.LastIndexAny(text, "$`\"'\\()<>")
+	end := text[last+1:]
+	if text[last] == '$' && end != "" {
+		end = end[1:]
+	}
+	if inside, after, closed := strings.Cut(end, "}"); closed && !strings.Contains(inside, "{") {
+		end = after
+	}
+	return []string{text[:first], end}
 }
 
 func (s Spot) gitConfigHold(args []string, subject string, call Call) string {

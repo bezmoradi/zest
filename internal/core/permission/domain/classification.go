@@ -144,6 +144,15 @@ func opening(word string) string {
 	}
 }
 
+func BraceExpands(text string) bool {
+	open := strings.IndexByte(text, '{')
+	if open < 0 {
+		return false
+	}
+	inner := text[open:]
+	return strings.Contains(inner, "}") && (strings.Contains(inner, ",") || strings.Contains(inner, ".."))
+}
+
 func Spelled(word string) string {
 	written := Written(word)
 	if !Unread(word) || len(written) < 2 || written[0] != '"' || written[len(written)-1] != '"' {

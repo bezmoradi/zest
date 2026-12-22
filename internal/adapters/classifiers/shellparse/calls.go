@@ -998,7 +998,7 @@ func (w *walker) expanded(word *syntax.Word) string {
 	for i, part := range word.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			if braceExpands(p.Value) {
+			if domain.BraceExpands(p.Value) {
 				return w.unread(word)
 			}
 			text := unescape(p.Value, false)
@@ -1088,15 +1088,6 @@ func shellName(name string) bool {
 
 func (w *walker) homeParam(p *syntax.ParamExp) bool {
 	return w.homeKnown && plainParam(w.written(p), homeVariable)
-}
-
-func braceExpands(lit string) bool {
-	open := strings.IndexByte(lit, '{')
-	if open < 0 {
-		return false
-	}
-	inner := lit[open:]
-	return strings.Contains(inner, "}") && (strings.Contains(inner, ",") || strings.Contains(inner, ".."))
 }
 
 func (w *walker) unread(word *syntax.Word) string {

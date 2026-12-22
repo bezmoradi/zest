@@ -4724,6 +4724,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-19; ./bin/git rebase --exec=\"rm -f $NOTHING\" main" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-20; ./bin/git rebase -x\"rm -f $NOTHING\" main" } } }
                   - { tool_use: { name: bash, input: { command: "touch asked-21; ./bin/git fetch --upload-pack=\"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; ./bin/git checkout ./$NOTHING" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; ./bin/git checkout ../\"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-24; ./bin/git checkout \"$NOTHING\"/*.go" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-25; ./bin/git checkout src/{a,b}.go" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout main" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git checkout -b new origin/main" } } }
@@ -4738,6 +4742,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "./bin/git --git-dir=\"$NOTHING/.git\" status" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git --work-tree=\"$NOTHING\" --git-dir=\"$NOTHING\" log" } } }
                   - { tool_use: { name: bash, input: { command: "./bin/git --namespace=\"$NOTHING\" log" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git checkout \"feature/$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git checkout \"$(echo 'v*')\"" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4756,6 +4762,8 @@ scenarios:
               - "a git word Zest can't read: --exec-path=\"$NOTHING\""
               - "it runs a command Zest can't read: \"rm -f $NOTHING\""
               - "git runs a program this command names: git fetch --upload-pack=\"$NOTHING\""
+              - "it throws away uncommitted git changes: git checkout ./$NOTHING"
+              - "it throws away uncommitted git changes: git checkout src/{a,b}.go"
       - id: verdicts
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4784,11 +4792,11 @@ scenarios:
             "$.entries[1].body.messages[2].content[18].is_error": true
             "$.entries[1].body.messages[2].content[19].is_error": true
             "$.entries[1].body.messages[2].content[20].is_error": true
+            "$.entries[1].body.messages[2].content[21].is_error": true
+            "$.entries[1].body.messages[2].content[22].is_error": true
+            "$.entries[1].body.messages[2].content[23].is_error": true
+            "$.entries[1].body.messages[2].content[24].is_error": true
           absent:
-            - "$.entries[1].body.messages[2].content[21].is_error"
-            - "$.entries[1].body.messages[2].content[22].is_error"
-            - "$.entries[1].body.messages[2].content[23].is_error"
-            - "$.entries[1].body.messages[2].content[24].is_error"
             - "$.entries[1].body.messages[2].content[25].is_error"
             - "$.entries[1].body.messages[2].content[26].is_error"
             - "$.entries[1].body.messages[2].content[27].is_error"
@@ -4799,6 +4807,12 @@ scenarios:
             - "$.entries[1].body.messages[2].content[32].is_error"
             - "$.entries[1].body.messages[2].content[33].is_error"
             - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+            - "$.entries[1].body.messages[2].content[40].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }
