@@ -1,6 +1,9 @@
 # Changelog
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `make check` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
+
+## Unreleased
+
 - A project's git configuration can no longer start a program before you approve anything: when Zest reads the repository's `HEAD` and index beside a snapshot, git fetches nothing, so a missing object and a remote with its own `core.sshCommand` start nothing, and a snapshot no longer runs `git status` inside a repository nested in the project, whose clean filter then ran. A repository in which git doesn't answer delays a task by 5 seconds once, instead of holding it for good.
 - On a disk that takes `readme.md` and `Readme.md` for one name, as macOS does, `/undo yes` and `/fork <n> undo` leave a file alone that you edited after the task renamed it, or its folder, only in letter case, or that you made again in another letter case after the task deleted it; before, they overwrote it with the old content though the plan listed it under Leave alone. `/undo` beside a running background command compares names the same way.
 - `/undo` of a rename that changes only letter case no longer deletes the file when no name in the project's top folder has a letter with a case, such as `2024/` or a Japanese name.
@@ -16,9 +19,6 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In a project too big for `/undo`, `zest --print` and editors over ACP no longer list the project's files a second time to find the largest, which only the terminal UI names.
 - `/undo` never deletes a git repository inside the project: one a task cloned or made, one you cloned while it ran, and a clone whose `.git` `--isolate` moved aside are in no plan. Before, `/undo yes` deleted such a moved clone with its history, and one `git clone` in the project blocked `/undo` for every task before it.
 - `/undo`'s plan names another Zest session that ran a task in the same folder meanwhile, since what it changed is listed and goes back too.
-
-## Unreleased
-
 - `/undo` takes back a folder that a task moved or deleted and then replaced by a link, inside the project or out of it, such as `mv docs real && ln -s real docs`; before, `/undo yes` deleted the link and the moved files and brought nothing back, or no `/undo` worked from then on.
 - When Zest can't work out what an undo changes, `/undo` names the task and the reason and says what to do; before, it showed only git's or the system's error.
 - `/undo` works in a project that holds a nested git repository beside a file git can't read or a repository without a commit; before, it was off for the whole session.
