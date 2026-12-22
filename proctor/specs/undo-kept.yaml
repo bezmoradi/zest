@@ -1626,3 +1626,90 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: kp-18-lone-file-in-a-long-list
+    name: "a list of more than 200 paths names a file that is alone in its folder, in the plan and in the result"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["files", "project/kp18-${run.id}/p", "201"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/kp18-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: zest.run
+        with: { command: tree-sum, args: ["kp18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "202 files, 0 of them temporary, sum " } }
+        save: { whole: { from: $.stdout_text, capture: '^([^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm -r p k"} } } }
+            - { anthropic: { text: "Done 1 for kp18-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "kp18-${run.id}", "100", "60", "kp18-${run.id}", "kp18-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp18-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for kp18-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: type-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp18-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +k, p/\* \(201 paths\)\n.*' } }
+      - id: type-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "kp18-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "kp18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["kp18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k, p/* (201 paths)\n"] } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-sum, args: ["kp18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "${whole}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

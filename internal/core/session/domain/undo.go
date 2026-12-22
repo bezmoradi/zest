@@ -293,11 +293,12 @@ func Shorten(names []string) []string {
 		depth = max(depth, strings.Count(name, folderEnd))
 	}
 	for ; ; depth-- {
-		counts := map[string]int{}
+		counts, first := map[string]int{}, map[string]string{}
 		var order []string
 		for _, name := range names {
 			folder := folderAt(name, depth)
 			if counts[folder]++; counts[folder] == 1 {
+				first[folder] = name
 				order = append(order, folder)
 			}
 		}
@@ -306,6 +307,10 @@ func Shorten(names []string) []string {
 		}
 		short := make([]string, 0, len(order))
 		for _, folder := range order {
+			if counts[folder] == 1 {
+				short = append(short, first[folder])
+				continue
+			}
 			short = append(short, fmt.Sprintf("%s* (%d paths)", folder, counts[folder]))
 		}
 		return short
