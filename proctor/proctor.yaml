@@ -2376,12 +2376,19 @@ drivers:
               printf 'copied for %s' "$3" >"$d/run"
               put "$d/clipboard.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
               ;;
+              clip-hold)
+              printf 'held for %s' "$3" >"$d/hold"
+              ;;
+              clip-release)
+              rm "$d/hold"
+              ;;
               clip-bin)
               mkdir -p "$d"
-              rm -f "$d/clipboard.png"
+              rm -f "$d/clipboard.png" "$d/hold"
               printf 'fakes for %s' "$3" >"$d/run"
               { printf '%s\n' '#!/bin/sh'; cat <<'FAKE'; } >"$d/osascript"
               f="$(dirname "$0")/clipboard.png"
+              while [ -e "$(dirname "$0")/hold" ]; do sleep 0.1; done
               if [ ! -f "$f" ]; then
               	echo "0:30: execution error: Can't make some data into the expected type. (-1700)" >&2
               	exit 1
@@ -2398,6 +2405,7 @@ drivers:
               	echo 'text/plain;charset=utf-8'
               	;;
               *" image/png "*)
+              	while [ -e "$(dirname "$0")/hold" ]; do sleep 0.1; done
               	[ -f "$f" ] || { echo "No suitable type of content copied" >&2; exit 1; }
               	cat "$f"
               	;;

@@ -87,7 +87,6 @@ type pendingApproval struct {
 	choose    chan<- session.RecoveryChoice
 	quiet     time.Time
 	viewed    time.Time
-	pasteTail bool
 	held      *tea.KeyPressMsg
 	heldDoes  string
 	stray     string
@@ -348,7 +347,9 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.input.Value()
 	cmd := m.update(msg)
+	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
 	return m, tea.Batch(cmd, m.flush())
@@ -405,25 +406,15 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	case tea.KeyPressMsg:
-		defer m.noteEdit(m.input.Value())
 		return m.onKey(msg)
 	case tea.PasteMsg:
 		if m.quitting {
 			return nil
 		}
-		defer m.noteEdit(m.input.Value())
-		if a := m.approval; a != nil && !a.texting {
-			a.quiet = time.Now()
-			a.pasteTail = a.held == nil
-			if a.held == nil {
-				return nil
-			}
-			typed := a.held.Text
-			a.held = nil
-			flushed := m.takeText(typed)
-			return tea.Batch(flushed, m.takePaste(msg))
+		if m.approval != nil {
+			return m.pasteAtPrompt(msg)
 		}
-		if m.approval == nil && m.panel != nil {
+		if m.panel != nil {
 			if m.panel.editing && m.panel.text {
 				m.panel.field.insert(msg.Content)
 				m.limitEdited()
@@ -432,9 +423,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return m.takePaste(msg)
 	case clipboardMsg:
-		defer m.noteEdit(m.input.Value())
-		m.onClipboard(msg)
-		return nil
+		return m.onClipboard(msg)
 	case eventMsg:
 		if m.quitting {
 			return nil

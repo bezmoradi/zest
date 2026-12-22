@@ -369,8 +369,6 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if time.Since(a.quiet) < keyGuard {
 		a.quiet = time.Now()
 		switch {
-		case a.pasteTail:
-			return nil
 		case printable(k) && m.input.Value() == "" && a.stray == "":
 			a.stray = k.Text
 			return nil
@@ -379,7 +377,6 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	a.pasteTail = false
 	if stroke == "enter" && time.Since(a.viewed) < keyGuard {
 		a.viewed = time.Now()
 		return nil

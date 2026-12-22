@@ -3,9 +3,12 @@ package tui
 import (
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -239,9 +242,46 @@ func (m *model) takeText(text string) tea.Cmd {
 	return cmd
 }
 
+func (m *model) textAtPrompt() tea.Cmd {
+	a := m.approval
+	if a == nil || a.texting {
+		return nil
+	}
+	typed := ""
+	if a.held != nil {
+		typed = a.held.Text
+		a.held = nil
+	}
+	return m.takeText(typed)
+}
+
+func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {
+	if m.pasteAnswer(msg.Content) {
+		return nil
+	}
+	texted := m.textAtPrompt()
+	pasted := m.takePaste(msg)
+	if m.input.Value() == "" {
+		m.backToAnswers()
+	}
+	m.markApprovalSeen()
+	return tea.Batch(texted, pasted)
+}
+
+func (m *model) pasteAnswer(text string) bool {
+	a := m.approval
+	if !a.takesWords() || a.texting || time.Since(a.quiet) < keyGuard || strings.ContainsFunc(text, unicode.IsControl) || len(a.typed)+len(text) > agentdomain.MaxDoorAnswerBytes {
+		return false
+	}
+	a.typed += text
+	a.viewed = time.Now()
+	m.markApprovalSeen()
+	return true
+}
+
 func (m *model) withdrawPrompt() {
 	unread := m.approval.stray
-	if held := m.approval.held; held != nil {
+	if held := m.approval.held; held != nil && !m.approval.scrollsBy(held.Keystroke()) {
 		unread += held.Text
 	}
 	m.closeApproval()
@@ -304,17 +344,26 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	return cmd
 }
 
+func (m *model) lastLine(width int) string {
+	text := strings.TrimSpace(m.input.Value())
+	above := strings.LastIndex(text, "\n")
+	line := m.prose(text[above+1:])
+	if above >= 0 {
+		line = ellipsis + line
+	}
+	if over := cellWidth(line) - width; over > 0 {
+		line = cellTruncateLeft(line, over+1, ellipsis)
+	}
+	return line
+}
+
 func (m *model) textRows(inner int) []string {
 	a := m.approval
 	th := m.th
 	var rows []string
 	if a.texting || a.draft {
-		value := m.input.Value()
-		last := m.prose(value[strings.LastIndex(value, "\n")+1:])
 		const lead = "your text: "
-		if over := cellWidth(lead) + cellWidth(last) - inner; over > 0 {
-			last = cellTruncateLeft(last, over+1, ellipsis)
-		}
+		last := m.lastLine(inner - cellWidth(lead))
 		rows = append(rows, fit(spans(span{lead, th.muted}, span{last, th.plain}), inner))
 	}
 	if a.sent {
