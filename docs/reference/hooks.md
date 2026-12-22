@@ -82,7 +82,7 @@ The variable also reaches the commands such a Zest runs, so a Zest further down 
 
 ## What a hook's result does
 
-A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there says so, which Windows line ends also cause), it ran past its timeout, or a signal ended it.
+A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there, which Windows line ends also cause, or one Zest isn't allowed to run says so), it ran past its timeout, or a signal ended it.
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|

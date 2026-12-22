@@ -2832,7 +2832,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "guarded", "$.entries[2].body.messages[4].content[0].content": "guarded", "$.entries[3].body.messages[6].content[0].content": "guarded", "$.entries[4].body.messages[8].content[0].content": "open-${run.id}" }
 
   - id: hk-41-why-a-hook-cannot-start
-    name: a before_tool hook whose program has no execute bit, and one whose first line ends in a Windows line end, still block the call, and each says what is wrong instead of only that it couldn't start; a program without the execute bit and one that is missing are named at the start too, and by zest config check
+    name: a before_tool hook whose program has no execute bit, and one whose first line ends in a Windows line end, still block the call, and each says what is wrong instead of only that it couldn't start, as does one whose interpreter has no execute bit; a program without the execute bit and one that is missing are named at the start too, and by zest config check
     steps:
       - id: state
         do: zest.run
@@ -2841,7 +2841,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/hk41-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"./noexec.sh\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"read\"]\ncommand = [\"./crlf.sh\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"search\"]\ncommand = [\"/nonexistent-hk41/hook\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/hk41-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"bash\"]\ncommand = [\"./noexec.sh\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"read\"]\ncommand = [\"./crlf.sh\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"search\"]\ncommand = [\"/nonexistent-hk41/hook\"]\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"edit\"]\ncommand = [\"./badinterp.sh\"]\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -2859,6 +2859,14 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["mode", "hostile/hk41-${run.id}/crlf.sh", "755"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: badinterp
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/hk41-${run.id}/badinterp.sh", "#!./noexec.sh\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: badinterp-mode
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/hk41-${run.id}/badinterp.sh", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: there
         do: files.read
         with: { root: hostile, path: "hk41-${run.id}/crlf.sh" }
@@ -2866,7 +2874,7 @@ scenarios:
       - id: answers
         do: anthropic.respond
         as: answers
-        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "touch ran-hk41" } } } }, { anthropic: { tool_use: { name: "read", input: { path: "noexec.sh" } } } }, { anthropic: { text: "Done ${run.id}." } }] }
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "touch ran-hk41" } } } }, { anthropic: { tool_use: { name: "read", input: { path: "noexec.sh" } } } }, { anthropic: { tool_use: { name: "edit", input: { path: "new.txt", old_text: "", new_text: "x" } } } }, { anthropic: { text: "Done ${run.id}." } }] }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -2874,11 +2882,11 @@ scenarios:
         with: { command: ext-print, args: ["hk41-${run.id}", "--autopilot", "Run ${run.id}"], env: { ZEST_HOME: "${state}/hk41-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: ["zest: hooks entry 1 (before_tool) can't run: its program ", "noexec.sh isn't executable: chmod +x makes it so, so it blocks every call it covers\n", "zest: hooks entry 3 (before_tool) can't run: its program /nonexistent-hk41/hook wasn't found, so it blocks every call it covers\n", "couldn't run: its program isn't executable: chmod +x ./noexec.sh makes it so\n", "couldn't run: its program's first line names an interpreter that doesn't exist, which Windows line ends also cause\n"] }
+          contains: { $.stderr_text: ["zest: hooks entry 1 (before_tool) can't run: its program ", "noexec.sh isn't executable: chmod +x makes it so, so it blocks every call it covers\n", "zest: hooks entry 3 (before_tool) can't run: its program /nonexistent-hk41/hook wasn't found, so it blocks every call it covers\n", "couldn't run: its program isn't executable: chmod +x ./noexec.sh makes it so\n", "couldn't run: its program's first line names an interpreter that doesn't exist, which Windows line ends also cause\n", "couldn't run: its program's first line names an interpreter Zest isn't allowed to run\n"] }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 3 } }
+        expect: { equal: { $.count: 4 } }
       - id: check
         do: zest.run
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/hk41-${run.id}" } }

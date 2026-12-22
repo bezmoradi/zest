@@ -22,6 +22,8 @@ func StartReason(err error, program string) string {
 	switch {
 	case errors.Is(err, ErrProgramNotFound):
 		return "its program wasn't found"
+	case strings.Contains(text, "bad interpreter: Permission denied"):
+		return "its program's first line names an interpreter Zest isn't allowed to run"
 	case strings.Contains(text, "bad interpreter"), strings.Contains(text, "required file not found"):
 		return "its program's first line names an interpreter that doesn't exist, which Windows line ends also cause"
 	case strings.Contains(text, "Is a directory"), strings.Contains(text, "is a directory"):
