@@ -3437,6 +3437,49 @@ scenarios:
         with: { root: state, path: "mcp72-${run.id}/fake.log" }
         expect: { contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] } }
 
+  - id: mcp-73-no-referer-for-another-host
+    name: "when the server's metadata is at another host, which a redirect names, zest mcp login asks there without a Referer, which would hold the query of the server's address and the key in it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp73-${run.id}/fake.log", "--fail", "moved-metadata", "--bare-challenge"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, base: { from: $.stdout_text, capture: 'listening on (http://[^/\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp73-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=query-secret-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp73-${run.id}", HTTP_PROXY: "${base}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "signed in to s" }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: ["list"], env: { ZEST_HOME: "${state}/mcp73-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "s: connected, 5 tools" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp73-${run.id}/fake.log" }
+        expect:
+          contains: { $.text: ["failed with moved-metadata\n", "asked 203.0.113.7 for the metadata with Referer \"\"\n", "authorized fake-client-1 for /mcp\n"] }
+          excludes: { $.text: "query-secret" }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

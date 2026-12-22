@@ -31,6 +31,7 @@ var secretFields = []string{"client_secret", "code", "code_verifier", "refresh_t
 type private struct {
 	sanitizer contracts.Sanitizer
 	address   string
+	origin    string
 	shown     []string
 	mu        sync.Mutex
 	values    []sentValue
@@ -46,7 +47,8 @@ func newPrivate(server Server, sanitizer contracts.Sanitizer) *private {
 		return p
 	}
 	base := strings.TrimRight(conversation.ShownURL(server.URL), "?#"+hiddenMark)
-	for _, part := range []string{base, u.Scheme + "://" + u.Host, u.Host, u.Hostname(), "http://", "https://"} {
+	p.origin = originOf(u)
+	for _, part := range []string{base, p.origin, u.Host, u.Hostname(), "http://", "https://"} {
 		if part != "" {
 			p.shown = append(p.shown, part)
 		}
@@ -64,6 +66,10 @@ func newPrivate(server Server, sanitizer contracts.Sanitizer) *private {
 		}
 	}
 	return p
+}
+
+func originOf(address *url.URL) string {
+	return address.Scheme + "://" + address.Host
 }
 
 func unescaped(text string) []string {
@@ -214,6 +220,10 @@ type notingTransport struct {
 }
 
 func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Header.Get("Referer") != "" && originOf(req.URL) != t.private.origin {
+		req = req.Clone(req.Context())
+		req.Header.Del("Referer")
+	}
 	if err := t.private.note(req); err != nil {
 		return nil, err
 	}

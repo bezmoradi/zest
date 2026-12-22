@@ -34,6 +34,8 @@ const (
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
 	decoyPath      = "/decoy-metadata"
+	movedPath      = "/moved-metadata"
+	movedHost      = "203.0.113.7"
 	issuerPath     = "/.well-known/oauth-authorization-server"
 
 	failRedirect     = "redirect"
@@ -52,6 +54,7 @@ const (
 	failBusyMetadata = "busy-metadata"
 	failBusyOnce     = "busy-once"
 	failDecoy        = "decoy-challenge"
+	failMoved        = "moved-metadata"
 
 	notifiedAccepted  = "accepted"
 	notifiedNoContent = "no-content"
@@ -573,12 +576,12 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query) or renewal-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) or renewal-refused")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -611,6 +614,7 @@ func serveHTTP(args []string) int {
 		mux.HandleFunc("GET "+resourcePath, s.resource)
 	}
 	mux.HandleFunc("GET "+decoyPath, s.decoy)
+	mux.HandleFunc("GET "+movedPath, s.movedMetadata)
 	mux.HandleFunc("GET "+issuerPath, s.issuer)
 	if *clientID == "" {
 		mux.HandleFunc("POST /register", s.register)
@@ -834,7 +838,12 @@ func (s *server) hintPath() string {
 	return resourcePath
 }
 
-func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
+func (s *server) resource(w http.ResponseWriter, r *http.Request) {
+	if s.failure == failMoved {
+		s.note("failed with %s", s.failure)
+		http.Redirect(w, r, "http://"+movedHost+movedPath, http.StatusFound)
+		return
+	}
 	s.mu.Lock()
 	busy := s.failure == failBusyMetadata || s.failure == failBusyOnce && !s.described
 	s.described = true
@@ -844,6 +853,15 @@ func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "busy", http.StatusServiceUnavailable)
 		return
 	}
+	s.describe(w)
+}
+
+func (s *server) movedMetadata(w http.ResponseWriter, r *http.Request) {
+	s.note("asked %s for the metadata with Referer %q", r.Host, r.Header.Get("Referer"))
+	s.describe(w)
+}
+
+func (s *server) describe(w http.ResponseWriter) {
 	s.note("described as %s", mcpPath+s.resourceQuery())
 	s.json(w, http.StatusOK, map[string]any{"resource": s.resourceName(), "authorization_servers": []string{s.base}})
 }

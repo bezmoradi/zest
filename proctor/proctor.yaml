@@ -2866,7 +2866,7 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 90s
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, HTTP_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
