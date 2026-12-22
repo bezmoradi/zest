@@ -229,7 +229,8 @@ type model struct {
 	resumedImages []pastPrompt
 	lastImage     int
 	histPos       int
-	draft         pastPrompt
+	drafts        []draft
+	runs          int
 	recalled      string
 
 	queued      []queuedPrompt
@@ -678,6 +679,7 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
 	m.resume = ""
+	m.runs++
 	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
 	run := func() tea.Msg {

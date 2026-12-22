@@ -35,6 +35,12 @@ type pastedText struct {
 	number int
 }
 
+type draft struct {
+	text  string
+	chips []pastedText
+	run   int
+}
+
 type historyMsg struct {
 	prompts []session.PastPrompt
 	err     error
@@ -201,11 +207,40 @@ func (m *model) emptyInput() {
 	m.histPos = 0
 }
 
+func (m *model) putDraftAway() {
+	text := m.typedText()
+	if text == "" {
+		return
+	}
+	d := draft{text: text, chips: m.pastes}
+	if m.run != nil {
+		d.run = m.runs
+	}
+	m.drafts = append(m.drafts, d)
+}
+
 func (m *model) backToDraft() {
-	m.histPos = 0
-	m.setInput(m.draft.text)
-	m.pastes = m.draft.chips
-	m.draft = pastPrompt{}
+	m.emptyInput()
+	last := len(m.drafts) - 1
+	if last < 0 {
+		return
+	}
+	m.setInput(m.drafts[last].text)
+	m.pastes = m.drafts[last].chips
+	m.drafts = slices.Delete(m.drafts, last, last+1)
+}
+
+func (m *model) draftsOfRun() []draft {
+	var of, others []draft
+	for _, d := range m.drafts {
+		if d.run == m.runs {
+			of = append(of, d)
+		} else {
+			others = append(others, d)
+		}
+	}
+	m.drafts = others
+	return of
 }
 
 func (m *model) showsPastPrompt() bool {
@@ -217,19 +252,18 @@ func (m *model) recall(older bool) (tea.Cmd, bool) {
 	if older {
 		pos = m.histPos + 1
 	}
-	empty := m.input.Value() == ""
-	if !older && m.histPos == 0 && empty && m.draft.text != "" {
+	if !older && m.histPos == 0 && m.input.Value() == "" && len(m.drafts) > 0 {
 		pos = 0
 	}
 	if pos < 0 || pos > len(m.history) {
 		return nil, false
 	}
-	if m.histPos == 0 && (!empty || m.draft.text == "") {
-		m.draft = pastPrompt{text: m.typedText(), chips: m.pastes}
-	}
 	if pos == 0 {
 		m.backToDraft()
 		return nil, true
+	}
+	if m.histPos == 0 {
+		m.putDraftAway()
 	}
 	m.histPos = pos
 	prompt := m.history[len(m.history)-pos]
@@ -309,17 +343,19 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		m.emptyInput()
 	}
 	m.histPos = 0
-	draft := m.draft
-	m.draft = pastPrompt{}
-	m.pastes = append(m.pastes, draft.chips...)
-	texts := make([]string, 0, len(m.queued)+2)
+	drafts := m.draftsOfRun()
+	for _, d := range drafts {
+		m.attachChips(d.chips)
+	}
+	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
 	for _, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 	}
-	for _, typed := range []string{draft.text, m.typedText()} {
-		if typed != "" {
-			texts = append(texts, typed)
-		}
+	for _, d := range drafts {
+		texts = append(texts, d.text)
+	}
+	if typed := m.typedText(); typed != "" {
+		texts = append(texts, typed)
 	}
 	back := "prompt is"
 	if len(m.queued) > 1 {
@@ -373,10 +409,10 @@ func releaseMemory() tea.Msg {
 }
 
 func (m *model) chipTaken(label string) bool {
-	if strings.Contains(m.input.Value(), label) {
+	if strings.Contains(m.input.Value(), label) || hasLabel(m.pastes, label) {
 		return true
 	}
-	return slices.ContainsFunc(slices.Concat(m.pastes, m.draft.chips), func(p pastedText) bool { return p.label == label })
+	return slices.ContainsFunc(m.drafts, func(d draft) bool { return hasLabel(d.chips, label) })
 }
 
 func (m *model) expandPastes(text string) string {

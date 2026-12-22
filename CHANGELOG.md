@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A stopped run that gives back a queued prompt, a draft and an older prompt with the same image sends that image once.
+- What you were typing no longer replaces an earlier text you left the same way: Down brings back the newest first. A stopped run gives back only what you typed during it; before, a much older draft could come back with the queued prompt and be sent with it.
 - An API key in the name of a file or folder is hidden in every notice about the undo snapshots too, such as the one that names what they leave out.
 - An API key in a web search or page read is hidden on the screen, on stderr, in JSON Lines and in an editor; before, only a discarded reply's record hid it.
 - The input shows its end and the cursor when a long text comes back to it, as with Up on a queued prompt or Down to a draft of more than 8 lines, and when the window gets narrower; before, the cursor stood below the input until the next key.

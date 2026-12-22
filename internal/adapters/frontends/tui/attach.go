@@ -90,7 +90,10 @@ func (m *model) insertImages(found []conversation.Prepared) {
 }
 
 func (m *model) nextImageNumber(text string) int {
-	last := max(m.lastImage, highestNumber(m.pastes), highestNumber(m.draft.chips), highestLabel(text), highestLabel(m.draft.text))
+	last := max(m.lastImage, highestNumber(m.pastes), highestLabel(text))
+	for _, d := range m.drafts {
+		last = max(last, highestNumber(d.chips), highestLabel(d.text))
+	}
 	for _, q := range m.queued {
 		last = max(last, q.att.last)
 	}
@@ -126,7 +129,7 @@ func (m *model) collect(text string) (attached, bool) {
 	var a attached
 	m.prunePastes()
 	for _, p := range m.pastes {
-		if p.image != nil && strings.Contains(text, p.label) {
+		if p.image != nil && strings.Contains(text, p.label) && !hasLabel(a.chips, p.label) {
 			a.chips = append(a.chips, p)
 		}
 	}

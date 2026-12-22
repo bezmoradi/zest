@@ -179,5 +179,9 @@ func (m *model) attachChips(chips []pastedText) {
 }
 
 func (m *model) attachedAs(label string) bool {
-	return slices.ContainsFunc(m.pastes, func(p pastedText) bool { return p.label == label })
+	return hasLabel(m.pastes, label)
+}
+
+func hasLabel(chips []pastedText, label string) bool {
+	return slices.ContainsFunc(chips, func(p pastedText) bool { return p.label == label })
 }
