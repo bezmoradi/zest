@@ -68,6 +68,7 @@ func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
 		}
 	default:
 		m.commitEnd(end.RunEnd)
+		m.resume = ""
 	}
 	next := m.afterRun(end.Reason == agentdomain.EndFinished)
 	m.notifyRunEnd(end.RunEnd)

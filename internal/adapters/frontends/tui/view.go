@@ -357,7 +357,10 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	if c.commands {
 		hint := commandsHint
 		if m.run != nil {
-			hint = runKeysHint
+			hint = queueKeysHint
+		}
+		if m.steerable() {
+			hint = steerKeysHint
 		}
 		items = append(items, span{hint, th.muted})
 	}

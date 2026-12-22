@@ -117,7 +117,7 @@ func (r *Runner) CanCompact() error {
 	if len(r.messages) == 0 {
 		return ErrNothingToCompact
 	}
-	if r.resendBlocks {
+	if r.resendBlocks && len(r.messages) == 1 && r.messages[0].Text() == "" {
 		return errCompactedAlready
 	}
 	if callsPending(r.messages) {

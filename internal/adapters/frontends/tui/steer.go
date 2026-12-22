@@ -6,12 +6,13 @@ import (
 )
 
 const (
-	runKeysHint = "Enter steers · /queue queues"
-	steeredNote = "  sent to the model mid-run"
+	steerKeysHint = "Enter steers · /queue queues"
+	queueKeysHint = "Enter queues"
+	steeredNote   = "  sent to the model mid-run"
 )
 
 func (m *model) steer(text, full string, att attached) bool {
-	if m.session.Runner == nil || m.run.label != unlabeledRun || len(att.images) > 0 || !m.session.Runner.Steer(full) {
+	if m.session.Runner == nil || !m.steerable() || len(att.images) > 0 || !m.session.Runner.Steer(full) {
 		return false
 	}
 	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att})
@@ -20,6 +21,10 @@ func (m *model) steer(text, full string, att attached) bool {
 	m.pastes = nil
 	m.clearHint()
 	return true
+}
+
+func (m *model) steerable() bool {
+	return m.run != nil && m.run.label == unlabeledRun
 }
 
 func (m *model) onSteered(text string) {
