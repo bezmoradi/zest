@@ -652,7 +652,9 @@ func (w *walker) assign(a *syntax.Assign) {
 		w.lastStaysIn = true
 		w.keepTraps(true)
 	}
-	w.changes(a.Name.Value)
+	if !a.Naked || w.looped != nil {
+		w.changes(a.Name.Value)
+	}
 	if !a.Naked {
 		w.takesValues(a.Name.Value, a)
 		w.learn(a.Name.Value, w.origin(a))
