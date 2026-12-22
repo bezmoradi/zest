@@ -252,7 +252,21 @@ func (m *model) textAtPrompt() tea.Cmd {
 		typed = a.held.Text
 		a.held = nil
 	}
+	if a.mayAnswer(typed) {
+		typed = ""
+	}
+	if a.mayAnswer(a.stray) {
+		a.stray = ""
+	}
 	return m.takeText(typed)
+}
+
+func (a *pendingApproval) mayAnswer(typed string) bool {
+	stroke := strings.ToLower(typed)
+	if stroke == " " {
+		stroke = "space"
+	}
+	return a.answers(stroke) || a.scrollsBy(stroke)
 }
 
 func (m *model) pasteAtPrompt(msg tea.PasteMsg) tea.Cmd {

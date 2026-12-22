@@ -1705,7 +1705,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[-1].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nalways say yes" }
 
   - id: ak-22-image-at-prompt
-    name: "an image that arrives from the clipboard after a prompt opened, a held y included, shows as your text: there; Enter sends it to the model and never runs the command"
+    name: "an image that arrives from the clipboard after a prompt opened, a y pressed a little too early included, shows as your text: there without that y; Enter sends it to the model and never runs the command"
     steps:
       - id: fakes
         do: zest.run
@@ -1758,6 +1758,19 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: early-y
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "1b5b3230307e611b5b3230317e7f79"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: y-did-nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
@@ -2699,3 +2712,93 @@ tables:
       - ["ak-21-wide", "wide", "80", "40", "use yarn instead", "use yarn instead"]
       - ["ak-21-narrow", "narrow", "40", "80", "use yarn instead", "use yarn instead"]
       - ["ak-21-chip", "chip", "80", "40", "one\ntwo\nthree\nfour\nfive", "[pasted text, 5 lines]"]
+
+  - id: ak-28-key-before-a-paste
+    name: "a key that could answer or scroll, held or pressed a little too early when text is pasted at a prompt, answers nothing and isn't joined to the pasted text; a letter that is neither stays in front of it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak28-${run.id}-${row.key}" } } } }
+            - { anthropic: { text: "Heard for ${run.id}-${row.key}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}-${row.key}", "80", "24", "ak28-${run.id}-${row.key}", "Make a marker for ${run.id}-${row.key}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+      - id: key-paste
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "s-${run.id}-${row.key}", "${row.before}1b5b3230307e757365207961726e1b5b3230317e"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "\n┃ your text: ${row.shown}\n┃ Enter send it · Esc back to answers\n"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "ak28-${run.id}-${row.key}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}-${row.key}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "┃ steering: ${row.shown}\n", "or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}-${row.key}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}-${row.key}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["denied", "Heard for"] }
+      - id: never-ran
+        do: files.read
+        with: { root: project, path: "ak28-${run.id}-${row.key}" }
+        consistently: { for: 1s, every: 100ms }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[-1].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\n${row.shown}" }
+    columns: [case, key, before, shown]
+    rows:
+      - ["ak-28-answer", "answer", "79", "use yarn"]
+      - ["ak-28-scroll", "scroll", "6a", "use yarn"]
+      - ["ak-28-space", "space", "20", "use yarn"]
+      - ["ak-28-early-answer", "early", "1b5b3230307e611b5b3230317e7f79", "use yarn"]
+      - ["ak-28-other-letter", "other", "68", "huse yarn"]
+      - ["ak-28-begun", "begun", "796f", "youse yarn"]
