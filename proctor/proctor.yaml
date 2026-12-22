@@ -1367,6 +1367,7 @@ drivers:
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
               forget-commands) for f in "$p"/*.jsonl; do grep -q ',"runs":"' "$f" || { echo "fixture: $f records no tool's command" >&2; exit 2; };
               sed 's/,"runs":"[^"]*"//g' "$f" >"$f.new"; cat "$f.new" >"$f"; rm "$f.new"; ! grep -q '"runs"' "$f"; done;;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;

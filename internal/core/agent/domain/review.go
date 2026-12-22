@@ -158,7 +158,7 @@ func (c ReviewChange) Holds() string {
 
 const maxLeftOutNamed = 10
 
-func (c ReviewChange) LeftOut() string {
+func (c ReviewChange) LeftOut(show func(string) string) string {
 	var groups []string
 	for _, g := range []struct {
 		paths     []string
@@ -173,7 +173,7 @@ func (c ReviewChange) LeftOut() string {
 		}
 		named := make([]string, 0, maxLeftOutNamed)
 		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
-			named = append(named, oneLine(path))
+			named = append(named, show(path))
 		}
 		list := strings.Join(named, ", ")
 		if more := len(g.paths) - len(named); more > 0 {

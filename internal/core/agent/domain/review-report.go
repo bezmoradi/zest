@@ -207,7 +207,7 @@ func (r ReviewReport) Counts() (fixNow, decision, wontFix int) {
 	return len(g[GroupFixNow]), len(g[GroupDecision]), len(g[GroupWontFix])
 }
 
-func (r ReviewReport) Text() string {
+func (r ReviewReport) Text(show func(string) string) string {
 	var s strings.Builder
 	s.WriteString("# Review report\n")
 	for _, line := range r.Change.Opening(r.Now) {
@@ -216,7 +216,7 @@ func (r ReviewReport) Text() string {
 	if r.Change.Head != "" {
 		fmt.Fprintf(&s, "\nHEAD pointed at %s when the review started.\n", r.Change.Head)
 	}
-	if left := r.Change.LeftOut(); left != "" {
+	if left := r.Change.LeftOut(show); left != "" {
 		fmt.Fprintf(&s, "\nLeft out of the diff the reviewers got: %s.\n", left)
 	}
 	if r.Focus != "" {
@@ -255,12 +255,12 @@ func (r ReviewReport) Text() string {
 			}
 			fmt.Fprintf(&s, "\n## %s\n\n", strings.ToUpper(g[:1])+g[1:])
 			for _, it := range items {
-				r.writeItem(&s, it)
+				r.writeItem(&s, it, show)
 			}
 		}
 	}
 	s.WriteString("\n")
-	s.WriteString(r.movedLine())
+	s.WriteString(r.movedLine(show))
 	fixNow, decision, wontFix := r.Counts()
 	if example := fixExample(fixNow + decision + wontFix + unmerged); example != "" {
 		s.WriteString("\nZest fixes nothing by itself: ask for the fixes you want by number, such as " + example + ".\n")
@@ -271,7 +271,7 @@ func (r ReviewReport) Text() string {
 	return s.String()
 }
 
-func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
+func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(string) string) {
 	if it.risk != nil {
 		fmt.Fprintf(s, "%d. Open risk: %s (from %s)\n", it.n, oneLine(it.risk.Title), strings.Join(it.risk.Sources, ", "))
 		if it.risk.Check != "" {
@@ -280,7 +280,7 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
 		return
 	}
 	f := it.finding
-	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), oneLine(f.Location)+r.nowhere(it.index), strings.Join(f.Sources, ", "))
+	fmt.Fprintf(s, "%d. %s: %s (%s; from %s)\n", it.n, f.Severity, oneLine(f.Title), show(strings.TrimSpace(f.Location))+r.nowhere(it.index), strings.Join(f.Sources, ", "))
 	if f.Serious() {
 		a, ok := r.Judged[it.index]
 		switch {
@@ -306,18 +306,23 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered) {
 	}
 }
 
-func (r ReviewReport) movedLine() string {
+func (r ReviewReport) movedLine(show func(string) string) string {
+	names := make([]string, 0, len(r.Changed))
+	for _, path := range r.Changed {
+		names = append(names, show(path))
+	}
+	changed := strings.Join(names, ", ")
 	switch {
 	case r.HeadUnchecked != "" && len(r.Changed) > 0:
-		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s), and these files changed: %s.\n", r.HeadUnchecked, strings.Join(r.Changed, ", "))
+		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s), and these files changed: %s.\n", r.HeadUnchecked, changed)
 	case r.HeadUnchecked != "":
 		return fmt.Sprintf("Zest couldn't check whether HEAD moved during the review (%s); the change's files stayed as they were.\n", r.HeadUnchecked)
 	case r.HeadMoved != "" && len(r.Changed) > 0:
-		return fmt.Sprintf("During the review, %s, and these files changed: %s.\n", r.HeadMoved, strings.Join(r.Changed, ", "))
+		return fmt.Sprintf("During the review, %s, and these files changed: %s.\n", r.HeadMoved, changed)
 	case r.HeadMoved != "":
 		return fmt.Sprintf("During the review, %s.\n", r.HeadMoved)
 	case len(r.Changed) > 0:
-		return fmt.Sprintf("These files changed during the review, so a finding may describe an older version: %s.\n", strings.Join(r.Changed, ", "))
+		return fmt.Sprintf("These files changed during the review, so a finding may describe an older version: %s.\n", changed)
 	}
 	return "HEAD and the change's files stayed as they were during the review.\n"
 }

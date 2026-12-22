@@ -7289,6 +7289,116 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "aaaaaaaa"] }
+  - id: rv-79-odd-file-names-escaped
+    name: "a file name with an escape sequence, a line break or two spaces in a row stands in the left-out notice of /review and in the saved report with its control characters as visible escapes and its spaces kept"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv79-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv79-${run.id}", "base"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: zest.run
+        with: { command: git-repo, args: ["rename", "rv79-${run.id}", "main"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-4
+        do: zest.run
+        with: { command: git-repo, args: ["branch", "rv79-${run.id}", "feature"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv79-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"rv79 ${run.id}\") }\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: escape
+        do: zest.run
+        with: { command: fixture, args: ["write-escaped", "project/rv79-${run.id}/\\033[31mred.env", "secret-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: spaces
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv79-${run.id}/my  secret.env", "secret-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: line-break
+        do: zest.run
+        with: { command: fixture, args: ["write-escaped", "project/rv79-${run.id}/two\\nlines.env", "secret-of-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-8
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "rv79-${run.id}", "all-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: spaces-there
+        do: files.read
+        with: { root: project, path: "rv79-${run.id}/my  secret.env" }
+        expect:
+          equal: { $.exists: true }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect:
+          present: [$.last_seq]
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: step-13
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv79-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-14
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: step-15
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-16
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-17
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "! left out of the diff the reviewers get: 3 files whose names look secret (\\u001b[31mred.env, my  secret.env, two\\u000alines.env).\n"] }
+        save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: report
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: ["# Review report\n", "\nLeft out of the diff the reviewers got: 3 files whose names look secret (\\u001b[31mred.env, my  secret.env, two\\u000alines.env).\n"] }
+          excludes: { $.text: ["\u001b"] }
+      - id: adversarial
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "rv79 ${run.id}" }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
