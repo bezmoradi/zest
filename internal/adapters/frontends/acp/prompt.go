@@ -39,30 +39,31 @@ const (
 	resumeAdvice   = "To use it, close this session in the editor and run %s in a terminal."
 	startAdvice    = "To use it, run zest in this folder in a terminal; this session has no message yet, so there is nothing to resume."
 	anyAdvice      = "To use it, run zest in this folder in a terminal; this session can stay open."
+	configAdvice   = anyAdvice + " A change applies here once the editor starts zest acp again."
 	optionAdvice   = "Here it is one of the session's options in the editor."
 	listAdvice     = "Here the saved sessions are in the editor's session list, if it has one."
 	screenAdvice   = "It changes only the terminal's screen, so it has nothing to do here."
 )
 
 var commandAdvice = map[string]string{
-	"allowlist-defaults": anyAdvice,
+	"allowlist-defaults": configAdvice,
 	"autopilot":          optionAdvice,
 	"clear":              screenAdvice,
 	"effort":             optionAdvice,
 	"exit":               "To end this session, close it in the editor.",
-	"extensions":         anyAdvice,
+	"extensions":         configAdvice,
 	"help":               "The commands that work here are /compact, /retry, /review and the skills that start with a slash.",
 	"hooks":              anyAdvice,
 	"model":              optionAdvice,
 	"new":                "To start a new session, start one in the editor.",
-	"permissions":        anyAdvice,
+	"permissions":        configAdvice,
 	"queue":              "Here a message sent during a run waits until the run ends, so send it without /queue.",
 	"read-only":          "Here it is set when the editor starts zest acp, with --read-only.",
 	"reload":             "Here Zest reads config.toml when the editor starts zest acp, so start it again after a change.",
 	"resume":             listAdvice,
 	"sessions":           listAdvice,
-	"settings":           anyAdvice,
-	"shells":             "The background shells of this session end with it, so ask the model to list or stop them.",
+	"settings":           configAdvice,
+	"shells":             "The background shells of this session end with it, so ask the model about them.",
 	"theme":              screenAdvice,
 	"update":             "To use it, run zest update in a terminal.",
 	"verbosity":          screenAdvice,

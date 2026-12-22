@@ -4049,7 +4049,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 3 }
 
   - id: acp-97-terminal-commands-after-a-file
-    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /new, /model and /help name what the editor has instead, /settings needs no resumed session and /clear nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
+    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /new, /model and /help name what the editor has instead, /settings, /permissions, /allowlist-defaults and /extensions need no resumed session and say when a change applies in the editor, /hooks only shows and says nothing of a change, /shells sends you to the model and /clear needs nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
     steps:
       - id: state
         do: zest.run
@@ -4124,9 +4124,29 @@ scenarios:
               {"wait": {"id": 10}, "as": "sent_clear"},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_settings", "as": "idle_clear"},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_settings", "as": "note_clear"},
+              {"send": {"jsonrpc": "2.0", "id": 30, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/permissions"}]}}},
+              {"wait": {"id": 30}, "as": "sent_permissions"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_clear", "as": "idle_permissions"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_clear", "as": "note_permissions"},
+              {"send": {"jsonrpc": "2.0", "id": 31, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/allowlist-defaults"}]}}},
+              {"wait": {"id": 31}, "as": "sent_allowlist_defaults"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_permissions", "as": "idle_allowlist_defaults"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_permissions", "as": "note_allowlist_defaults"},
+              {"send": {"jsonrpc": "2.0", "id": 32, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/extensions"}]}}},
+              {"wait": {"id": 32}, "as": "sent_extensions"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_allowlist_defaults", "as": "idle_extensions"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_allowlist_defaults", "as": "note_extensions"},
+              {"send": {"jsonrpc": "2.0", "id": 33, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/hooks"}]}}},
+              {"wait": {"id": 33}, "as": "sent_hooks"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_extensions", "as": "idle_hooks"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_extensions", "as": "note_hooks"},
+              {"send": {"jsonrpc": "2.0", "id": 34, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/shells"}]}}},
+              {"wait": {"id": 34}, "as": "sent_shells"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_hooks", "as": "idle_shells"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_hooks", "as": "note_shells"},
               {"send": {"jsonrpc": "2.0", "id": 11, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "Tell me about /undo for ${run.id}"}]}}},
               {"wait": {"id": 11}, "as": "sent_word"},
-              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_clear", "as": "idle_word"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_shells", "as": "idle_word"},
               {"send": {"jsonrpc": "2.0", "id": 20, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "/compact"}]}}},
               {"wait": {"id": 20}, "as": "refused"},
               {"send": {"jsonrpc": "2.0", "id": 21, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "/a97-look at ${run.id}"}]}}},
@@ -4155,10 +4175,15 @@ scenarios:
             $.stdout_json.got.note_new.params.update.title: "/new is a command of Zest's terminal session, so nothing was sent to the model. To start a new session, start one in the editor."
             $.stdout_json.got.note_model.params.update.title: "/model is a command of Zest's terminal session, so nothing was sent to the model. Here it is one of the session's options in the editor."
             $.stdout_json.got.note_help.params.update.title: "/help is a command of Zest's terminal session, so nothing was sent to the model. The commands that work here are /compact, /retry, /review and the skills that start with a slash."
-            $.stdout_json.got.note_settings.params.update.title: "/settings is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open."
+            $.stdout_json.got.note_settings.params.update.title: "/settings is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
             $.stdout_json.got.note_clear.params.update.title: "/clear is a command of Zest's terminal session, so nothing was sent to the model. It changes only the terminal's screen, so it has nothing to do here."
+            $.stdout_json.got.note_permissions.params.update.title: "/permissions is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
+            $.stdout_json.got.note_allowlist_defaults.params.update.title: "/allowlist-defaults is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
+            $.stdout_json.got.note_extensions.params.update.title: "/extensions is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
+            $.stdout_json.got.note_hooks.params.update.title: "/hooks is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open."
+            $.stdout_json.got.note_shells.params.update.title: "/shells is a command of Zest's terminal session, so nothing was sent to the model. The background shells of this session end with it, so ask the model about them."
           count:
-            $.stdout_json.messages: { where: { params.update.severity: warning }, is: 8 }
+            $.stdout_json.messages: { where: { params.update.severity: warning }, is: 13 }
           absent: [$.stdout_json.error]
       - id: requests
         do: anthropic.received
