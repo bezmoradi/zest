@@ -1254,6 +1254,11 @@ scenarios:
   - id: fork-08-fork-mark-whole-at-80-columns
     name: on an 80-column window /sessions and the /resume picker show a forked session's whole fork of mark, the parent's ID and its closing parenthesis, not cut with …
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1266,10 +1271,13 @@ scenarios:
         save: { mark: $.last_seq }
       - id: earlier
         do: zest.run
-        with: { command: print-auto-sh-at, args: ["fork07-${run.id}", "First fork07 ${run.id}"] }
+        with: { command: print-at-home, args: ["fork07-${run.id}", "First fork07 ${run.id}"], env: { ZEST_HOME: "${state}/keys/fork07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "zest-exit=0" }
+          equal: { $.exit_code: 0, $.stdout_text: "First answer fork07 ${run.id}.\n" }
+      - id: saved
+        do: files.tree
+        with: { root: state, path: "keys/fork07-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jsonl|lock)' } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1282,7 +1290,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "fork07-${run.id}", --continue] }
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "80", "30", "fork07-${run.id}", "fork07-${run.id}", --continue] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resumed
         do: zest.run

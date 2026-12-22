@@ -3395,7 +3395,7 @@ scenarios:
       - id: mark
         do: anthropic.received
         with: { where: { $.route: messages } }
-        expect: { equal: { $.unmatched: 0 } }
+        expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: script
         do: zest.run
@@ -3431,7 +3431,7 @@ scenarios:
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 0 } }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
 
   - id: acp-44-refused-call-named
     name: "a call refused before approval, such as a read of a missing file, is a tool call like any other: pending with its title, kind and file, then failed with the reason"
