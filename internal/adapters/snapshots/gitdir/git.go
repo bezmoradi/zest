@@ -127,7 +127,7 @@ func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []b
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), ctx.Err())
+			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), context.Cause(ctx))
 		}
 		return nil, stderr.String(), &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
 	}

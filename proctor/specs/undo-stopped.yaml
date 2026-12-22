@@ -300,3 +300,166 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: ks-13-ignore-file-is-a-pipe
+    name: "when a named pipe stands where git expects an ignore file, /undo names the pipe and says what to do, and works once it is gone"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks13-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks13-${run.id}/d/m", "m\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for ks13-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks13-${run.id}", "100", "60", "ks13-${run.id}", "ks13-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks13-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for ks13-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["fifo", "project/ks13-${run.id}/d/.gitignore", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks13-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*d/\.gitignore\s+is\s+a\s+named\s+pipe.*' } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/ks13-${run.id}/d/.gitignore", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-next-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks13-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-next-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: next-planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks13-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k\n"] } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-text, args: ["ks13-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d/m = m \n./k = k \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: ks-14-ignore-file-is-a-pipe-from-the-start
+    name: "when a named pipe stands where git expects an ignore file before the session's first task, the task still runs and Zest names the pipe"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks14-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["fifo", "project/ks14-${run.id}/d/.gitignore", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for ks14-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks14-${run.id}", "100", "60", "ks14-${run.id}", "ks14-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks14-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks14-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for ks14-${run.id}."] }, matches: { $.stdout_text: '(?s).*d/\.gitignore\s+is\s+a\s+named\s+pipe.*' } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/ks14-${run.id}/d/.gitignore", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: task-tree
+        do: zest.run
+        with: { command: tree-text, args: ["ks14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./k = z \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

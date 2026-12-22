@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A damaged record of a session's last snapshot no longer turns snapshots and `/undo` off for the session.
 - The plan of an `/undo` that only sets modes back no longer says that files are moved.
 - `/undo` no longer changes the mode of a file outside the project that shares its content with one inside through a hard link.
+- A named pipe called `.gitignore`, which makes git wait for ever, is named in the message when a snapshot or `/undo` stops because of it; before, a session's first snapshot could hang on it.
 - Files in a folder that you made read-only since the task are under Leave alone in `/undo`'s plan; before, it offered them and then failed on them.
 - A file name or a path longer than a row in the terminal UI's result lines breaks where the row is full; before, it took one row for each character.
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.

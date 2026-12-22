@@ -232,6 +232,8 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	if r.off != nil {
 		return "", r.off
 	}
+	ctx, done := r.stopAtIgnorePipe(ctx)
+	defer done()
 	g, err := r.open(ctx)
 	if err != nil {
 		return "", err

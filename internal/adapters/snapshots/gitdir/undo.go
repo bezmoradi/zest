@@ -184,6 +184,8 @@ func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPla
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout+timeFor(r.written))
 	defer cancel()
+	ctx, done := r.stopAtIgnorePipe(ctx)
+	defer done()
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoPlan{}, err
@@ -592,6 +594,8 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, 
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
 	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout+timeFor(2*files+r.written))
 	defer cancel()
+	ctx, done := r.stopAtIgnorePipe(ctx)
+	defer done()
 	g, err := r.open(ctx)
 	if err != nil {
 		return domain.UndoRecord{}, err
