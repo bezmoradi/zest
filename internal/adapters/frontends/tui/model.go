@@ -433,7 +433,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return flushed
 		}
 		var cmd tea.Cmd
-		msg.Content = keepTabs(msg.Content)
+		msg.Content = inputForm.Replace(msg.Content)
 		m.input, cmd = m.input.Update(msg)
 		return tea.Batch(flushed, cmd)
 	case clipboardMsg:

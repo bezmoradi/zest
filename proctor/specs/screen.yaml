@@ -3818,6 +3818,93 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "1\n2\n3\n4\n${run.id} a\nb\nc\nd\ne\n${run.id}" }
 
+  - id: scr-111-pasted-wide-spaces-stay
+    name: "a short paste that holds an en quad or an em quad reaches the model with both, beside a tab that stays a tab, also when the prompt is brought back with Up"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ${run.id}." } }
+            - { anthropic: { text: "Second answer ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste, "s-${run.id}", "one two three\tfour ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› one two three    four ${run.id}\n"] }
+      - id: send
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ First answer"] }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› one two three    four ${run.id}\n"] }
+      - id: send-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Second answer"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "one two three\tfour ${run.id}", "$.entries[1].body.messages[2].content[0].text": "one two three\tfour ${run.id}" }
+
 tables:
   - id: scr-016-status-folder
     name: the status line names the folder by its path, from ~ when it is under the home folder, shortened to … and the last three folders when the path has more than four parts, the same inside a git project, a .git file included, as outside one

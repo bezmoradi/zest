@@ -133,7 +133,7 @@ func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
 }
 
 func (m *model) setInput(text string) {
-	m.input.SetValue(keepTabs(text))
+	m.input.SetValue(inputForm.Replace(text))
 	m.input.MoveToEnd()
 }
 
@@ -164,7 +164,6 @@ func (m *model) onHistory(msg historyMsg) {
 }
 
 func (m *model) remember(text string) {
-	text = typedText(text)
 	m.histPos = 0
 	m.draft = ""
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(text) == "" || (len(m.history) > 0 && m.history[len(m.history)-1] == text) {
@@ -185,14 +184,14 @@ func (m *model) recall(older bool) bool {
 		return false
 	}
 	if m.histPos == 0 {
-		m.draft = m.input.Value()
+		m.draft = m.typedText()
 	}
 	m.histPos = pos
 	if pos == 0 {
 		m.setInput(m.draft)
 		return true
 	}
-	m.input.SetValue(keepTabs(m.history[len(m.history)-pos]))
+	m.input.SetValue(inputForm.Replace(m.history[len(m.history)-pos]))
 	m.menuClosed = m.input.Value()
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -260,7 +259,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n")))
 		m.pastes = append(m.pastes, q.att.chips...)
 	}
-	if rest := m.input.Value(); rest != "" {
+	if rest := m.typedText(); rest != "" {
 		texts = append(texts, rest)
 	}
 	back := "prompt is"
@@ -327,7 +326,6 @@ func (m *model) chipTaken(label string) bool {
 }
 
 func (m *model) expandPastes(text string) string {
-	text = typedText(text)
 	if len(m.pastes) == 0 {
 		return text
 	}
@@ -406,7 +404,7 @@ func letterAround(line string, at int) (int, int, bool) {
 }
 
 func (m *model) inputView() string {
-	view := plainSpaces.Replace(m.input.View())
+	view := shownForm.Replace(m.input.View())
 	word := m.knownCommand()
 	if word == "" {
 		return view

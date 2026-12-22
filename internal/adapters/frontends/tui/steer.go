@@ -59,7 +59,7 @@ func (m *model) waitingLines(room int) []string {
 		} else {
 			label, q = "  queued: ", m.queued[i-len(m.steering)]
 		}
-		first, _, _ := strings.Cut(m.prose(typedText(q.shown)), "\n")
+		first, _, _ := strings.Cut(m.prose(q.shown), "\n")
 		lines = append(lines, fit(spans(span{label, m.th.muted}, span{first, m.th.plain}), m.width))
 	}
 	if shown < total {

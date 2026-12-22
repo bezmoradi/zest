@@ -291,7 +291,7 @@ func (m *model) commitHeader() {
 }
 
 func (m *model) commitUser(text string) {
-	text = strings.TrimRightFunc(typedText(text), unicode.IsSpace)
+	text = strings.TrimRightFunc(text, unicode.IsSpace)
 	clean := m.prose(text)
 	m.commit(func() string {
 		lines := wrapLines(clean, m.width-2)

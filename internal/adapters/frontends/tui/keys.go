@@ -57,7 +57,7 @@ func (m *model) flushTyped() tea.Cmd {
 	text := string(m.typed)
 	m.typed = m.typed[:0]
 	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(tea.PasteMsg{Content: text})
+	m.input, cmd = m.input.Update(tea.PasteMsg{Content: inputForm.Replace(text)})
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
@@ -254,7 +254,7 @@ func commandLine(line string) bool {
 }
 
 func (m *model) submit(queue bool) tea.Cmd {
-	text := m.input.Value()
+	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
 			return m.showQueueUsage()

@@ -9,7 +9,7 @@ import (
 const (
 	queueCommandName = "/queue"
 	queueUsage       = "usage: /queue <message>"
-	inputBlanks      = " \t\n" + tabHead + tabRest
+	inputBlanks      = " \t\n"
 )
 
 func queueMessage(text string) (string, bool) {

@@ -3,17 +3,19 @@ package tui
 import "strings"
 
 const (
-	tabHead = "\u2001"
-	tabRest = "\u2000"
-	tabCell = tabHead + tabRest + tabRest + tabRest
+	tabHead    = "\u2001"
+	tabRest    = "\u2000"
+	tabCell    = tabHead + tabRest + tabRest + tabRest
+	pastedHead = "\ufdd1"
+	pastedRest = "\ufdd0"
 )
 
-var plainSpaces = strings.NewReplacer(tabHead, " ", tabRest, " ")
+var (
+	inputForm = strings.NewReplacer("\t", tabCell, tabHead, pastedHead, tabRest, pastedRest)
+	typedForm = strings.NewReplacer(tabCell, "\t", tabHead, " ", tabRest, " ", pastedHead, tabHead, pastedRest, tabRest)
+	shownForm = strings.NewReplacer(tabHead, " ", tabRest, " ", pastedHead, " ", pastedRest, " ")
+)
 
-func keepTabs(text string) string {
-	return strings.ReplaceAll(text, "\t", tabCell)
-}
-
-func typedText(text string) string {
-	return plainSpaces.Replace(strings.ReplaceAll(text, tabCell, "\t"))
+func (m *model) typedText() string {
+	return typedForm.Replace(m.input.Value())
 }

@@ -123,8 +123,7 @@ func (m *model) fileKey(stroke string, items []string) bool {
 		m.at.sel = (m.at.sel + 1) % len(items)
 	case "tab":
 		token, _ := m.atToken()
-		value := m.input.Value()
-		m.setInput(strings.TrimSuffix(value, token) + agentdomain.Mention(items[m.at.sel]) + " ")
+		m.setInput(strings.TrimSuffix(m.typedText(), token) + agentdomain.Mention(items[m.at.sel]) + " ")
 	case "esc":
 		m.at.closed = m.input.Value()
 	default:
