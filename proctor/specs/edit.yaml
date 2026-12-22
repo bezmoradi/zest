@@ -1349,6 +1349,72 @@ scenarios:
             "$.entries[4].body.messages[8].content[0].content": "created ~/e28-${run.id}.txt"
             "$.entries[5].body.messages[10].content[0].content": "created ~e28-${run.id}.txt"
 
+  - id: edt-29-plain-write-errors
+    name: "an edit in a folder that can't be written, and one of a file that can't be read, say so in plain words, with no system call and no temporary file's name"
+    steps:
+      - id: write-shut-keeptxt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/e29-${run.id}/shut/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-nopermtxt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/e29-${run.id}/noperm.txt", "secret\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shut-folder
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e29-${run.id}/shut", "0500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shut-file
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e29-${run.id}/noperm.txt", "0000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "e29-${run.id}/shut/new.txt", "old_text": "", "new_text": "new\n"} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "e29-${run.id}/noperm.txt", "old_text": "secret", "new_text": "new"} } }
+            - { anthropic: { text: "Tried both for e29 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Edit both for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried both for e29 ${run.id}.\n" }
+      - id: not-created
+        do: files.read
+        with: { root: project, path: "e29-${run.id}/shut/new.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "e29-${run.id}/shut/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: /[^\n]*/e29-${run.id}/shut/new\.txt can.t be written: your account has no permission to write in its folder'
+            "$.entries[2].body.messages[4].content[0].content": 'edit failed, nothing written: /[^\n]*/e29-${run.id}/noperm\.txt can.t be read: permission denied'
+    cleanup:
+      - id: open-folder
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e29-${run.id}/shut", "0700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-open
+        do: files.read
+        with: { root: project, path: "e29-${run.id}/shut" }
+        eventually: { within: 5s, every: 200ms }
+        expect: { equal: { $.mode: "0700" } }
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why

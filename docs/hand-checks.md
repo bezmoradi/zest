@@ -905,6 +905,13 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 - Steps: in a scratch folder with 250,000 small files, start the terminal UI with a simulated model that asks for a `search` of a text no file holds, approve it, and press Ctrl+C about 5 seconds into the search.
 - Expected: the search stops at once and its result line reads `↳ cancelled`, as a stopped `bash` call's does, without `couldn't search` or a second `cancelled`.
 
+### HC-289: An edit on a full disk says the disk is full
+
+A full disk needs a volume of its own, which a Proctor run can't make on every system.
+
+- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Detach the volume afterwards.
+- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
