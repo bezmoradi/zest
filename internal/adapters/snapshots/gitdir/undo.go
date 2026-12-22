@@ -230,8 +230,10 @@ func (w *undoWork) compareFolders(p *project) error {
 		if err != nil {
 			return err
 		}
-		if key := w.git.key(above); above != "" && (!w.listed[key] || w.since[key]) {
-			w.since[w.git.key(name)] = true
+		if above != "" {
+			if key := w.git.key(above); !w.listed[key] || w.since[key] {
+				w.since[w.git.key(name)] = true
+			}
 			continue
 		}
 		if back, err := w.reappeared(p, name); err != nil {

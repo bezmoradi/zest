@@ -319,12 +319,14 @@ func (k *folderKeeper) respell(names []string) error {
 	for _, name := range names {
 		parent := rootFolder
 		for folder := range foldersAbove(name) {
-			if folder == rootFolder || seen[folder] {
-				parent = folder
-				continue
+			if folder != rootFolder && !seen[folder] {
+				seen[folder] = true
+				errs = append(errs, k.respellFolder(parent, folder))
 			}
-			seen[folder] = true
-			errs = append(errs, k.respellFolder(parent, folder))
+			if state, err := k.look(folder); err != nil || state.kind != folderReal {
+				errs = append(errs, err)
+				break
+			}
 			parent = folder
 		}
 	}
