@@ -516,7 +516,7 @@ func (rn *run) turns() domain.RunEnd {
 }
 
 func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
-	if err := rn.record(assistantRecord(resp, "")); err != nil {
+	if err := rn.record(keptRecord(resp)); err != nil {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
@@ -559,8 +559,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 }
 
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
-	resp = domain.HideKeysInReply(resp, rn.cfg.HiddenKeys)
-	err := rn.record(assistantRecord(resp, reason))
+	err := rn.record(rn.discardedRecord(resp, reason))
 	rn.measure(resp.Usage, false)
 	rn.measuredLen = len(rn.messages)
 	rn.emitText(conversation.TextDelta{Discard: true})

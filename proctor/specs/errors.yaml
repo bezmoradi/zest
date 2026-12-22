@@ -909,3 +909,291 @@ scenarios:
         with: { after: "${mark}", where: { $.route: responses } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: err-46-key-in-a-failed-compaction
+    name: "a /compact answered with ordinary text that repeats the API key is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/err46-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa46\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "No summary ${run.id}, but proctor-dummy-key-not-a-secret."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "err46-${run.id}", "250", "50", "err46-${run.id}", "err46-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err46-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "err46-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "err46-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err46-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction came back without a summary", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl"}
+        expect: {"contains": {"$.text": ["\"type\":\"compaction\"", "No summary ${run.id}, but [Zest's API key, hidden]."]}, "excludes": {"$.text": "proctor-dummy-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-47-key-in-a-failed-openai-compaction
+    name: "with OpenAI, a /compact cut off at the output limit whose partial summary repeats the API key is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/err47-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa47\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"gpt-6.2-sol\", \"provider\": \"openai\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: own-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/openai-api-key", "proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: own-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err47-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.incomplete\ndata: {\"type\": \"response.incomplete\", \"response\": {\"status\": \"incomplete\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Partial ${run.id} with proctor-dummy-key-not-a-secret\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 10, \"output_tokens\": 2, \"total_tokens\": 12}, \"incomplete_details\": {\"reason\": \"max_output_tokens\"}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "err47-${run.id}", "250", "50", "err47-${run.id}", "err47-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "err47-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "err47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction came back without a summary", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl"}
+        expect: {"contains": {"$.text": ["\"type\":\"compaction\"", "Partial ${run.id} with [Zest's API key, hidden]"]}, "excludes": {"$.text": "proctor-dummy-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-48-other-key-in-a-refusal
+    name: "a refusal whose explanation repeats the other provider's key, which is in Zest's own key file, shows it hidden in the error, and the session file holds no key in the reply, its reason or the run's end"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err48-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err48-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err48-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e48\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"I saw proctor-other-key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null, \"stop_details\": {\"type\": \"refusal\", \"category\": \"cyber\", \"explanation\": \"It repeats proctor-other-key-not-a-secret for ${run.id}.\"}}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err48-${run.id}", "Refuse"], "env": {"ZEST_HOME": "${state}/keys/err48-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}, "contains": {"$.stderr_text": "It repeats [Zest's API key, hidden] for ${run.id}."}, "excludes": {"$.stderr_text": "proctor-other-key-not-a-secret"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err48-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err48-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["I saw [Zest's API key, hidden].", "\"detail\":\"", "It repeats [Zest's API key, hidden] for ${run.id}."]}, "excludes": {"$.text": "proctor-other-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-49-known-keys-in-an-api-error
+    name: "an API error whose text repeats the key Zest sent and the other provider's key shows both hidden on stderr, in the session file and in the log's lines about the retries"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err49-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err49-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}, {"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}, {"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err49-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err49-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"}, "excludes": {"$.stderr_text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err49-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: log
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/logs/zest.log"}
+        expect: {"contains": {"$.text": ["retrying the model request", "busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: err-50-key-escaped-or-split
+    name: "a discarded reply that holds the API key with a JSON escape in it, or split over two text blocks, is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e50\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"redacted_thinking\", \"data\": \"escaped ${run.id} proctor\\u002ddummy-key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"text_delta\", \"text\": \"No.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e50\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"split ${run.id} proctor-dummy-\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"text_delta\", \"text\": \"key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Goes on ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: escaped
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "Escape"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+      - id: split
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "--continue", "Split"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+      - id: on
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "--continue", "Go on"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Goes on ${run.id}.\n"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err50-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err50-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["escaped ${run.id} [Zest's API key, hidden].", "split ${run.id} [Zest's API key, hidden]."]}, "excludes": {"$.text": ["dummy-key-not-a-secret", "key-not-a-secret."]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}

@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -11,6 +14,7 @@ const (
 	keyInSkillNotice  = "hid the API key in the skill's text: neither the model nor the session gets it"
 
 	proseKeyMinBytes = 16
+	jsonBackslash    = `\\`
 )
 
 type Prompt struct {
@@ -21,7 +25,11 @@ type Prompt struct {
 }
 
 func HideKeysInProse(text string, keys []string) string {
-	return HideKeys(text, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes }))
+	return HideKeys(text, keysInProse(keys))
+}
+
+func keysInProse(keys []string) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes })
 }
 
 type hiddenError struct {
@@ -40,26 +48,70 @@ func HideKeysInError(err error, keys []string) error {
 	return hiddenError{text: HideKeysInProse(err.Error(), keys), err: err}
 }
 
+func HideKeysInStop(s conversation.StopReason, keys []string) conversation.StopReason {
+	s.Raw, s.Detail = HideKeysInProse(s.Raw, keys), HideKeysInProse(s.Detail, keys)
+	return s
+}
+
 func HideKeysInReply(r conversation.Response, keys []string) conversation.Response {
-	hide := func(data []byte) []byte {
-		if len(data) == 0 {
-			return data
-		}
-		return []byte(HideKeysInProse(string(data), keys))
-	}
+	r.Stop = HideKeysInStop(r.Stop, keys)
 	r.Message.Blocks = slices.Clone(r.Message.Blocks)
 	for i := range r.Message.Blocks {
 		b := &r.Message.Blocks[i]
 		b.Text = HideKeysInProse(b.Text, keys)
-		b.ToolCall.Input = hide(b.ToolCall.Input)
-		b.Provider.Raw = hide(b.Provider.Raw)
+		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
+		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
 	}
+	r.Message.Blocks = hideSplitKeys(r.Message.Blocks, keys)
 	r.Web = slices.Clone(r.Web)
 	for i := range r.Web {
 		w := &r.Web[i]
 		w.Target, w.Error = HideKeysInProse(w.Target, keys), HideKeysInProse(w.Error, keys)
 	}
 	return r
+}
+
+func hideKeysInJSON(data []byte, keys []string) []byte {
+	if len(data) == 0 {
+		return data
+	}
+	text := string(data)
+	for _, key := range keysInProse(keys) {
+		text = jsonSpellings(key).ReplaceAllStringFunc(text, func(found string) string {
+			if found == jsonBackslash {
+				return found
+			}
+			return HiddenKey
+		})
+	}
+	return []byte(text)
+}
+
+func jsonSpellings(key string) *regexp.Regexp {
+	var pattern strings.Builder
+	pattern.WriteString(regexp.QuoteMeta(jsonBackslash))
+	pattern.WriteString("|")
+	for _, r := range key {
+		fmt.Fprintf(&pattern, `(?:%s|\\u(?i:%04x)`, regexp.QuoteMeta(string(r)), r)
+		if r == '/' {
+			pattern.WriteString(`|\\/`)
+		}
+		pattern.WriteString(")")
+	}
+	return regexp.MustCompile(pattern.String())
+}
+
+func hideSplitKeys(blocks []conversation.Block, keys []string) []conversation.Block {
+	var joined strings.Builder
+	for _, b := range blocks {
+		joined.WriteString(b.Text)
+	}
+	hidden := HideKeysInProse(joined.String(), keys)
+	if hidden == joined.String() {
+		return blocks
+	}
+	others := slices.DeleteFunc(blocks, func(b conversation.Block) bool { return b.Kind == conversation.BlockText })
+	return append([]conversation.Block{{Kind: conversation.BlockText, Text: hidden}}, others...)
 }
 
 func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {

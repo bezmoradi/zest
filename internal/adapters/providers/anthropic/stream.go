@@ -106,6 +106,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolsChanged = toolsChanged
+		r.err.Message, r.err.RequestID = a.hideKeys(ctx, r.err.Message), a.hideKeys(ctx, r.err.RequestID)
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"

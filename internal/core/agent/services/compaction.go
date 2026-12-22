@@ -242,7 +242,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		return outputError(err)
 	}
 	if resp.Stop.Kind != conversation.StopCompacted {
-		if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+		if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 			return journalEnd(err)
 		}
 		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: onDemandFailedMessage(resp.Stop)}
@@ -282,7 +282,7 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		return outputError(err), false
 	}
 	if resp.Stop.Kind != conversation.StopCompacted {
-		if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+		if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 			return journalEnd(err), false
 		}
 		return rn.autoCompactNotice(autoOnDemandFailedMessage(resp.Stop))
@@ -348,7 +348,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 	if isProvider {
 		resp.Usage, resp.RequestID = perr.Usage, perr.RequestID
 	}
-	if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+	if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 		return journalEnd(err), false
 	}
 	if resp.Usage != (conversation.Usage{}) {
@@ -360,7 +360,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 }
 
 func (rn *run) startFromSummary(resp conversation.Response, leftOut int) error {
-	kept := compactionRecord(resp, "")
+	kept := asCompaction(keptRecord(resp))
 	kept.Assistant.LeftOut = leftOut
 	if err := rn.record(kept); err != nil {
 		return err
@@ -372,8 +372,7 @@ func (rn *run) startFromSummary(resp conversation.Response, leftOut int) error {
 	return nil
 }
 
-func compactionRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
-	e := assistantRecord(resp, reason)
+func asCompaction(e session.Entry) session.Entry {
 	e.Type = session.RecordCompaction
 	return e
 }

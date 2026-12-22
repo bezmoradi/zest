@@ -253,15 +253,20 @@ var helperOps = map[permission.HelperOp]string{
 	permission.HelperClose:    session.HelperClose,
 }
 
-func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e.Assistant.Kept, e.Assistant.Discard = false, reason
+	return e
+}
+
+func keptRecord(resp conversation.Response) session.Entry {
 	return session.Entry{
 		Type: session.RecordAssistantMessage,
 		Assistant: session.Assistant{
 			Message: resp.Message,
 			Stop:    resp.Stop,
 			Usage:   resp.Usage,
-			Kept:    reason == "",
-			Discard: reason,
+			Kept:    true,
 			Web:     resp.Web,
 		},
 	}
