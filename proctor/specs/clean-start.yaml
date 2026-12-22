@@ -197,6 +197,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "First clean answer for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Second clean answer for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -278,7 +279,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 3
+            $.count: 4
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit

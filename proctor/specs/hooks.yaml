@@ -4201,7 +4201,7 @@ scenarios:
       - id: answers
         do: anthropic.respond
         as: answers
-        with: { route: messages, answers: [{ anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }, { anthropic: { text: "Outer ${run.id}." } }, { anthropic: { text: "Inner ${run.id}." } }] }
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }, { anthropic: { text: "Outer ${run.id}." } }, { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }, { anthropic: { text: "Inner ${run.id}." } }] }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
@@ -4221,7 +4221,7 @@ scenarios:
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 3 } }
+        expect: { equal: { $.count: 4 } }
 
   - id: hk-44-decision-printed-as-json
     name: a before_tool hook that prints a deny decision as Claude Code reads it and exits 0 lets the call go on, and Zest warns that only the exit code counts
