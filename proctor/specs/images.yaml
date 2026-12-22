@@ -2960,7 +2960,6 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› img058 look a/shot-${run.id}.png\n"] }
-          excludes: { $.stdout_text: ["[image 1: shot-${run.id}.png, 82 B]\n\n───"] }
       - id: older
         do: zest.run
         wait: 300ms

@@ -253,10 +253,19 @@ func firstLine(s string) string {
 	return line
 }
 
-var ErrUndoNotSaved = errors.New("files went back, but the undo wasn't saved, so the model won't know of it")
+type UndoNotSavedError struct {
+	Finished bool
+	Err      error
+}
+
+func (e *UndoNotSavedError) Error() string {
+	return "files went back, but the undo wasn't saved, so the model won't know of it: " + e.Err.Error()
+}
+
+func (e *UndoNotSavedError) Unwrap() error { return e.Err }
 
 func UndoState(err error) string {
-	if errors.Is(err, ErrUndoNotSaved) {
+	if unsaved, ok := errors.AsType[*UndoNotSavedError](err); ok && unsaved.Finished {
 		return ""
 	}
 	return " didn't finish"

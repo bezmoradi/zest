@@ -197,10 +197,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
-		if err == nil && rec.Finished() {
-			return rec, fmt.Errorf("%w: %w", session.ErrUndoNotSaved, r.unsaved(jerr))
-		}
-		return rec, errors.Join(err, fmt.Errorf("%s: %w", session.ErrUndoNotSaved.Error(), r.unsaved(jerr)))
+		return rec, errors.Join(err, &session.UndoNotSavedError{Finished: err == nil && rec.Finished(), Err: r.unsaved(jerr)})
 	}
 	r.mu.Lock()
 	if i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID }); rec.Finished() && i >= 0 {
