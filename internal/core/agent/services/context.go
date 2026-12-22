@@ -14,7 +14,9 @@ func (rn *run) startAt(m conversation.Message) {
 	rn.messages = []conversation.Message{m}
 	rn.measuredLen = 1
 	rn.compacted = true
-	rn.told, rn.dropThinking = domain.ToolMode{}, false
+	rn.restateMode = rn.told != domain.ToolMode{}
+	rn.dropThinking = false
+	rn.resendBlocks, rn.notesNudged = true, false
 }
 
 func (rn *run) measure(u conversation.Usage, kept bool) {

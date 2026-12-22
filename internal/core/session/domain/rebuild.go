@@ -42,6 +42,7 @@ type Resumed struct {
 	Policy                       *Policy
 	Undone                       bool
 	Mode                         string
+	RestateMode                  bool
 	DropThinking                 bool
 	System                       string
 	Tools                        []conversation.ToolSpec
@@ -80,6 +81,12 @@ func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
 	z := r.FromZest[i]
 	z.Limit = e.End.Limit
 	r.FromZest[i] = z
+}
+
+func (r *Resumed) compacted() {
+	r.NoUserMessageSinceCompaction = true
+	r.RestateMode = r.Mode != "" && r.Mode != ModeNormal
+	r.DropThinking = false
 }
 
 func (r *Resumed) measure(a Assistant) {
@@ -184,7 +191,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			sent.Web = e.Web
 			r.History = append(r.History, sent)
 			if e.Mode != "" {
-				r.Mode = e.Mode
+				r.Mode, r.RestateMode = e.Mode, false
 			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
@@ -197,10 +204,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
 				r.ContextFrom, r.Context = len(r.History), 0
-				r.Mode, r.DropThinking = "", false
+				r.compacted()
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
-				r.NoUserMessageSinceCompaction = true
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
@@ -222,8 +228,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {
-				r.NoUserMessageSinceCompaction = true
-				r.Mode, r.DropThinking = "", false
+				r.compacted()
 			}
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)

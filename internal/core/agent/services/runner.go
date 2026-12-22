@@ -77,6 +77,7 @@ type Config struct {
 	Web                   bool
 	WebDeclared           bool
 	Told                  domain.ToolMode
+	RestateMode           bool
 	DropThinking          bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
@@ -165,6 +166,8 @@ type Runner struct {
 	builderOn        bool
 	recordedBuilder  bool
 	told             domain.ToolMode
+	restateMode      bool
+	webTold          bool
 	dropThinking     bool
 	builder          *builder
 	activeBuilder    *builder
@@ -233,6 +236,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
 		told:             cfg.Told,
+		restateMode:      cfg.RestateMode,
+		webTold:          conversation.WebNow(cfg.History, cfg.WebDeclared),
 		dropThinking:     cfg.DropThinking,
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
@@ -523,7 +528,6 @@ func (rn *run) emitKept(resp conversation.Response) error {
 		return rn.textErr
 	}
 	if resp.Usage.Compactions > 0 {
-		rn.resendBlocks, rn.notesNudged = true, false
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
 			return err
 		}

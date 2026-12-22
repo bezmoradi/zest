@@ -213,6 +213,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Web:                   settings.Web,
 		WebDeclared:           webAtStart(sess, settings.Web),
 		Told:                  modeNamed(sess.State.Mode),
+		RestateMode:           sess.State.RestateMode,
 		DropThinking:          sess.State.DropThinking,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,

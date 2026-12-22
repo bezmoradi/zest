@@ -248,7 +248,6 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	rn.contextUsed = 0
 	rn.lastEnd, rn.lastResendable = "", false
 	rn.mu.Unlock()
-	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
 			return outputError(err)
@@ -290,7 +289,6 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 	rn.mu.Lock()
 	rn.contextUsed = 0
 	rn.mu.Unlock()
-	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
 			return end, false

@@ -31,12 +31,12 @@ func modeNamed(name string) domain.ToolMode {
 func (rn *run) dueUpdate() update {
 	var u update
 	var texts []string
-	if mode := rn.mode().InForce(); mode != rn.told {
+	if mode := rn.mode().InForce(); mode != rn.told || rn.restateMode {
 		texts = append(texts, rn.modeText(mode))
 		u.mode = modeName(mode)
 	}
 	web := rn.cfg.Web
-	if web != conversation.WebNow(rn.messages, rn.cfg.WebDeclared) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, web) {
+	if (web != rn.webTold || web != rn.webNow()) && conversation.WebCanChange(rn.messages, rn.cfg.WebDeclared, web) {
 		texts = append(texts, session.WebBlock(domain.WebSwitched(web)))
 		u.web = conversation.SwitchWeb(web)
 	}
@@ -44,9 +44,13 @@ func (rn *run) dueUpdate() update {
 	return u
 }
 
+func (rn *run) webNow() bool {
+	return conversation.WebNow(rn.messages, rn.cfg.WebDeclared)
+}
+
 func (rn *run) modeText(mode domain.ToolMode) string {
 	allowed := rn.allowedTools(rn.tools, mode)
-	if len(rn.messages) == 0 || rn.resendBlocks {
+	if len(rn.messages) == 0 || mode == rn.told {
 		if mode.ReadOnly {
 			return session.ReadOnlyBlock(domain.ReadOnlyFromStart(allowed))
 		}
@@ -75,8 +79,9 @@ func (rn *run) appendSaved(u update, text string, images []conversation.Image) {
 	sent.Web = u.web
 	rn.messages = append(rn.messages, sent)
 	if u.mode != "" {
-		rn.told = modeNamed(u.mode)
+		rn.told, rn.restateMode = modeNamed(u.mode), false
 	}
+	rn.webTold = rn.webNow()
 }
 
 func (rn *run) dropRefusedThinking(err error) (bool, error) {
