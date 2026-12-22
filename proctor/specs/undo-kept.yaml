@@ -279,7 +279,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 }, contains: { "$.entries[4].body.messages[0].content[0].text": ["this conversation was forked from another session", "Turn 3 for ${run.id}"] }, excludes: { "$.entries[4].body.messages[0].content[0].text": ["kept", "snapshots/"] } }
   - id: kp-03-other-copy-left-alone
     name: "/undo yes never removes a moved-in file on the strength of another copy that is left alone in the end"
     steps:
@@ -1384,7 +1384,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
   - id: kp-13-killed-undo-finishes
-    name: "after Zest is killed in a large /undo, the next start clears its temporary files, and the next /undo brings back the rest"
+    name: "after Zest is killed in a large /undo, no temporary file is in the project soon after the next start, and the next /undo brings back the rest"
     steps:
       - id: set-1
         do: zest.run
@@ -1475,6 +1475,11 @@ scenarios:
         with: { command: tmux-screen, args: ["kp13-${run.id}"] }
         eventually: { within: 90s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: none-temporary
+        do: zest.run
+        with: { command: temporary, args: ["kp13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0 temporary\n" } }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "kp13-${run.id}", "/undo"] }
