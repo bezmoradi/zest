@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `zest update` and `/update` name the file they replaced, such as `Updated /Users/you/.local/bin/zest from v0.4.0 to v0.5.0; …`, so with two copies on your `PATH` you see which one changed.
 - The [uninstall guide](docs/guides/install.md#uninstall) says how to delete a key in the system keychain and how to find commands a crashed session left running.
 - `zest --print` with a prompt and piped input says on stderr how much it added, such as `zest: added 45 bytes from stdin to the prompt`; before, a `while read` loop that ran it ended after one file, with the rest of the list in the first prompt and nothing said.
 - A session you open again says when its last run was interrupted, by a crash, a closed terminal or Ctrl+C, and the input suggests `continue`; it shows how many tokens the conversation holds, and when it was last used over an hour ago, your first prompt tells the model today's date and that files may have changed.

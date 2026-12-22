@@ -30,7 +30,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches:
-            $.stdout_text: 'Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n'
+            $.stdout_text: 'Updated /[^\n]+/update/u01-${run.id}/zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n'
             $.stderr_text: 'using the release source https?://[^ ]+/repos/bezmoradi/zest/releases/latest \(from ZEST_RELEASES_URL\)\ndownloading Zest v999\.0\.0\n'
       - id: downloaded
         do: github.received
@@ -116,7 +116,7 @@ scenarios:
         with: { command: update, args: ["u02-${run.id}", writable] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: 'Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n' }
+          matches: { $.stdout_text: 'Updated /[^\n]+/update/u02-${run.id}/real/zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\.\n' }
       - id: downloaded
         do: github.received
         with: { after: "${mark}" }
@@ -414,7 +414,7 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Updated Zest from v[0-9]+\.[0-9]+\.[0-9]+[-0-9A-Za-z.]* to v999\.0\.0; the new version runs from the next start\..*' }
+          matches: { $.stdout_text: "(?s).*✓ (?:\\x1b\\[[0-9;]*m)*Updated(?:\\s|\\x1b\\[[0-9;]*[mK])+/[^ ]*/zest(?:\\s|\\x1b\\[[0-9;]*[mK])+from(?:\\s|\\x1b\\[[0-9;]*[mK])+v[^ ]+(?:\\s|\\x1b\\[[0-9;]*[mK])+to(?:\\s|\\x1b\\[[0-9;]*[mK])+v999\\.0\\.0;(?:\\s|\\x1b\\[[0-9;]*[mK])+the(?:\\s|\\x1b\\[[0-9;]*[mK])+new(?:\\s|\\x1b\\[[0-9;]*[mK])+version(?:\\s|\\x1b\\[[0-9;]*[mK])+runs(?:\\s|\\x1b\\[[0-9;]*[mK])+from(?:\\s|\\x1b\\[[0-9;]*[mK])+the(?:\\s|\\x1b\\[[0-9;]*[mK])+next(?:\\s|\\x1b\\[[0-9;]*[mK])+start\\..*" }
           excludes: { $.stdout_text: [unknown command] }
       - id: replaced
         do: zest.run
@@ -615,7 +615,7 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: "(?s).*✓ .*Updated Zest from v[^ ]+ to v999\\.0\\.0; the new version runs from the next start\\..*" }
+          matches: { $.stdout_text: "(?s).*✓ (?:\\x1b\\[[0-9;]*m)*Updated(?:\\s|\\x1b\\[[0-9;]*[mK])+/[^ ]*/zest(?:\\s|\\x1b\\[[0-9;]*[mK])+from(?:\\s|\\x1b\\[[0-9;]*[mK])+v[^ ]+(?:\\s|\\x1b\\[[0-9;]*[mK])+to(?:\\s|\\x1b\\[[0-9;]*[mK])+v999\\.0\\.0;(?:\\s|\\x1b\\[[0-9;]*[mK])+the(?:\\s|\\x1b\\[[0-9;]*[mK])+new(?:\\s|\\x1b\\[[0-9;]*[mK])+version(?:\\s|\\x1b\\[[0-9;]*[mK])+runs(?:\\s|\\x1b\\[[0-9;]*[mK])+from(?:\\s|\\x1b\\[[0-9;]*[mK])+the(?:\\s|\\x1b\\[[0-9;]*[mK])+next(?:\\s|\\x1b\\[[0-9;]*[mK])+start\\..*" }
       - id: downloads
         do: github.received
         with: { after: "${mark}" }
@@ -926,7 +926,7 @@ scenarios:
             "$.entries[3].body.messages[-1].content[0].text": "Third ${run.id}"
 
   - id: upd-18-first-on-path-replaced
-    name: with two zest files on PATH, zest update replaces the one that runs, the first, and leaves the second as it was
+    name: with two zest files on PATH, zest update replaces the one that runs, the first, names it by its path, and leaves the second as it was
     steps:
       - id: newer
         do: github.respond
@@ -956,7 +956,7 @@ scenarios:
         with: { command: update-on-path, args: ["u18a-${run.id}", "u18b-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "to v999.0.0; the new version runs from the next start." }
+          matches: { $.stdout_text: 'Updated /[^\n]+/update/u18a-${run.id}/zest from v[^ \n]+ to v999\.0\.0; the new version runs from the next start\.\n' }
       - id: downloaded
         do: github.received
         with: { after: "${mark}" }

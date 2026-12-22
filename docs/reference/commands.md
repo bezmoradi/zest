@@ -149,7 +149,7 @@ Zest reads the API key from the provider's own key file in the config folder, `a
 
 ## `zest update`
 
-Asks GitHub for the latest release and, when it is newer than the running Zest, downloads the archive for this machine and the release's `SHA256SUMS`, checks the archive as the install script does, and replaces the `zest` that runs in place. It prints `Updated Zest from vX to vY; the new version runs from the next start.`, or `Zest vX is up to date (the latest release is vY).`, and exits 0. Any failure leaves the old `zest` unchanged and exits 1; when the folder that holds `zest` isn't writable, it prints the install command instead. With `CI` or `GITHUB_ACTIONS` set it refuses with exit code 2. [`zest update`](release.md#zest-update) has the details.
+Asks GitHub for the latest release and, when it is newer than the running Zest, downloads the archive for this machine and the release's `SHA256SUMS`, checks the archive as the install script does, and replaces the `zest` that runs in place. It prints `Updated <path> from vX to vY; the new version runs from the next start.`, where `<path>` is the file it replaced, so with two copies on your `PATH` you see which one changed, or `Zest vX is up to date (the latest release is vY).`, and exits 0. Any failure leaves the old `zest` unchanged and exits 1; when the folder that holds `zest` isn't writable, it prints the install command instead. With `CI` or `GITHUB_ACTIONS` set it refuses with exit code 2. [`zest update`](release.md#zest-update) has the details.
 
 ## `zest version`
 
