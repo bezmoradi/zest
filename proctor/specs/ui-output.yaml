@@ -134,7 +134,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 3.*5 earlier lines.*F6-${run.id}.*F7-${run.id}.*F8-${run.id}.*F9-${run.id}.*F10-${run.id}.*-tail-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*The command failed for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 3[^…]*5 earlier lines.*F6-${run.id}.*F7-${run.id}.*F8-${run.id}.*F9-${run.id}.*F10-${run.id}.*-tail-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*The command failed for ${run.id}.*' }
           excludes: { $.stdout_text: ["F1-${run.id}", "F2-${run.id}", "F3-${run.id}", "F4-${run.id}", "F5-${run.id}", "\e]52;", "T1VU\a-tail", "T1VU-tail", 'T1VU\u0007-tail', "more line"] }
       - id: model-got-output
         do: anthropic.received
