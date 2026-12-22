@@ -66,11 +66,15 @@ func (r *Resumed) addFromZest(e Entry, tries map[string]int, summaries map[strin
 	case RecordLimitSummary:
 		summaries[e.RunID] = len(r.History)
 	}
+	r.markFromZest(z)
+	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
+}
+
+func (r *Resumed) markFromZest(z ZestMessage) {
 	if r.FromZest == nil {
 		r.FromZest = map[int]ZestMessage{}
 	}
 	r.FromZest[len(r.History)] = z
-	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
 }
 
 func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
@@ -183,6 +187,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 		case RecordUserMessage:
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
+			}
+			if e.FromZest {
+				r.markFromZest(ZestMessage{Type: e.Type})
 			}
 			if e.Typed != "" {
 				if r.Typed == nil {

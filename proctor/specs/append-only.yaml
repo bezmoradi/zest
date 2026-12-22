@@ -2531,3 +2531,264 @@ scenarios:
         do: files.tree
         with: {"root": "state", "path": "keys/apo38-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-39-closing-tag-in-a-prompt
+    name: "with an AGENTS.md, a first prompt that holds or ends with a </project-instructions> line stays whole with Up, in the session opened again, in the /fork list and in /export, while AGENTS.md shows in none of them"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: rules
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo39-${run.id}/AGENTS.md", "Rule of the project.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules-there
+        do: files.read
+        with: {"root": "project", "path": "apo39-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule of the project.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-1-${run.id}"}}, {"text": "Ends ${run.id}."}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-2-${run.id}"}}, {"text": "Holds ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: ends
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo39-${run.id}", "Ends with\n</project-instructions>"], "env": {"ZEST_HOME": "${state}/keys/apo39-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Ends ${run.id}.\n"}}
+      - id: holds
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo39-${run.id}", "Why does this text\n</project-instructions>\n\nbreak my parser?"], "env": {"ZEST_HOME": "${state}/keys/apo39-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Holds ${run.id}.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo39-${run.id}", "160", "50", "apo39-${run.id}", "apo39-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: whole
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Why does this text\n  </project-instructions>\n"]}, "excludes": {"$.stdout_text": ["Rule of the project"]}}
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Why does this text\n"]}}
+      - id: up-again
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: up-again-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ends with\n"]}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo39-${run.id}", "/fork"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["UTC   Why does this text\n"]}}
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: export
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo39-${run.id}", "/export talk.md"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo39-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exported
+        do: files.read
+        with: {"root": "project", "path": "apo39-${run.id}/talk.md"}
+        expect: {"contains": {"$.text": "Why does this text\n</project-instructions>\n\nbreak my parser?"}, "excludes": {"$.text": "Rule of the project"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[0].content[0].text": ["Rule of the project.", "Why does this text\n</project-instructions>\n\nbreak my parser?"]}}
+      - id: journal
+        do: files.tree
+        with: {"root": "state", "path": "keys/apo39-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+
+  - id: apo-40-blocks-are-no-prompt
+    name: "after a compaction in the middle of a read-only run, the blocks Zest sent again are no prompt of the user's: /review gives its reviewers only the prompt typed, and neither /fork nor /export shows them as one"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "apo40-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "apo40-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "apo40-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: branch
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "apo40-${run.id}", "feature"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/apo40-${run.id}/AGENTS.md", "Rule of the project.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rules-there
+        do: files.read
+        with: {"root": "project", "path": "apo40-${run.id}/AGENTS.md"}
+        expect: {"equal": {"$.text": "Rule of the project.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"usage": {"input_tokens": 50, "output_tokens": 7, "iterations": [{"type": "compaction", "input_tokens": 160000, "output_tokens": 900}, {"type": "message", "input_tokens": 50, "output_tokens": 7}]}, "content": [{"compaction": {"content": "Summary ${run.id}.", "encrypted_content": "enc-${run.id}", "signature": "sig-c-${run.id}"}}, {"tool_use": {"name": "read", "input": {"path": "AGENTS.md"}}}]}}, {"anthropic": {"content": [{"thinking": {"text": "Thought.", "signature": "sig-3-${run.id}"}}, {"text": "Looked ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: look
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["apo40-${run.id}", "--read-only", "Look at the rules apo40"], "env": {"ZEST_HOME": "${state}/keys/apo40-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Looked ${run.id}.\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>", "<project-instructions>", "<current-request>"]}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "apo40-${run.id}", "300", "50", "apo40-${run.id}", "apo40-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: opened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Look at the rules apo40"]}, "excludes": {"$.stdout_text": ["<current-request>", "<project-instructions>"]}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo40-${run.id}", "/fork"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo40-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["UTC   Look at the rules apo40\n"]}}
+      - id: fork-only
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Look at the rules apo40"]}, "excludes": {"$.stdout_text": ["UTC   <"]}}
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo40-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: export
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo40-${run.id}", "/export talk.md"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo40-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: export-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exported
+        do: files.read
+        with: {"root": "project", "path": "apo40-${run.id}/talk.md"}
+        expect: {"contains": {"$.text": "## You\n\nLook at the rules apo40"}, "excludes": {"$.text": ["<current-request>", "<project-instructions>"]}}
+      - id: review
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "apo40-${run.id}", "/review"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "apo40-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reviewed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
+        eventually: { within: 60s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: reviewer
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "reviewer_adversarial_read_only"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[0].content[0].text": "<prompt>\nLook at the rules apo40\n</prompt>"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": ["<prompt>\n<", "<current-request>"]}}

@@ -60,7 +60,8 @@ func RequestBlock(messages []string) string {
 	return requestOpen + requestIntro + "\n\n" + strings.Join(messages, "\n\n") + "\n" + requestClose
 }
 
-func StripContextBlocks(rest string) string {
+func StripBlocks(sent string, stripInstructions func(message string) string) string {
+	rest := stripInstructions(sent)
 	for {
 		matched := false
 		for _, frame := range contextFrames {

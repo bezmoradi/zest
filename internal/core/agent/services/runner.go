@@ -368,7 +368,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		return end
 	}
 	rn.compactAt = 0
-	sent, typed := prompt.Text, rn.typedToRecord(prompt)
+	sent, typed := prompt.Text, prompt.Typed
 	update := rn.dueUpdate()
 	var notes []string
 	for _, note := range []string{rn.reopenedNote(), rn.undoNotice(), update.text, rn.reviewNote()} {
@@ -386,6 +386,9 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
 	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
+	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
+		typed = prompt.Text
+	}
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Mode: update.mode, Web: update.web}); err != nil {
 		return journalEnd(err)
 	}
@@ -398,13 +401,6 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	return rn.turns()
-}
-
-func (rn *run) typedToRecord(prompt domain.Prompt) string {
-	if prompt.Typed != "" || rn.cfg.ParentCallID != "" || session.StripContextBlocks(rn.deps.TypedText(prompt.Text)) == prompt.Text {
-		return prompt.Typed
-	}
-	return prompt.Text
 }
 
 func (rn *run) reopenedNote() string {

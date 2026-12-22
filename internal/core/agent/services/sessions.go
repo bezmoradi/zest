@@ -275,7 +275,7 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 		}
 		text, ok := state.Typed[i]
 		if !ok {
-			text = typedText(msg.Text())
+			text = session.StripBlocks(msg.Text(), typedText)
 		}
 		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)

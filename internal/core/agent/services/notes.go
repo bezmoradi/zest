@@ -65,7 +65,7 @@ func (rn *run) settleNudge(sent bool) error {
 		rn.notesNudged = false
 		return nil
 	}
-	return rn.record(session.Entry{Type: session.RecordUserMessage, Text: session.NotesNudge})
+	return rn.record(session.Entry{Type: session.RecordUserMessage, Text: session.NotesNudge, FromZest: true})
 }
 
 func afterToolResults(messages []conversation.Message) bool {

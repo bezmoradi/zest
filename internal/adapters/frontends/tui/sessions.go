@@ -444,7 +444,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 }
 
 func typedText(sent string) string {
-	return session.StripContextBlocks(instructions.StripBlocks(sent))
+	return session.StripBlocks(sent, instructions.StripBlocks)
 }
 
 func zestText(z session.ZestMessage) (pastText, bool) {

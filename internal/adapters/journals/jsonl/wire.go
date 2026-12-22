@@ -48,6 +48,7 @@ type wireEntry struct {
 	Text        *string        `json:"text,omitzero"`
 	Typed       string         `json:"typed,omitzero"`
 	Note        string         `json:"note,omitzero"`
+	FromZest    bool           `json:"from_zest,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`

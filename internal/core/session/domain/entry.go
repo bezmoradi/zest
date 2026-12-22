@@ -86,6 +86,7 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
+	FromZest     bool
 	Mode         conversation.Mode
 	Web          conversation.WebSwitch
 	Images       []conversation.Image
@@ -474,8 +475,11 @@ func (r Result) ToolResult(callID string) conversation.ToolResult {
 }
 
 func (e Entry) Prompt(stripInstructions func(message string) string) string {
-	if e.Typed != "" {
+	switch {
+	case e.FromZest:
+		return ""
+	case e.Typed != "":
 		return e.Typed
 	}
-	return StripContextBlocks(stripInstructions(e.Text))
+	return StripBlocks(e.Text, stripInstructions)
 }

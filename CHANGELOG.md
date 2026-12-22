@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- In a project with an `AGENTS.md`, a first prompt that holds a `</project-instructions>` line stays whole in the session opened again, with Up, in `/fork`, `/export` and an editor's title; before, everything up to that line was missing there.
+- After a compaction in the middle of a run, `/review` gives its reviewers only the prompts you typed, and `/fork` and `/export` show only those; before, a session opened again gave the reviewers the text Zest had sent again, `AGENTS.md` included, as a prompt of yours, and could show it as one.
 - Builder mode turned off while read-only mode is on is said once read-only mode is off too; before, the model was never told, and the earlier message about builder mode still counted.
 - A `/compact` or automatic compaction works when the API refuses the conversation's earlier thinking and the conversation is also too long to summarize whole; before, the shortened try sent that thinking again, failed, and the error said to start a new session.
 - When `/compact` or an automatic compaction leaves out the newest messages because they don't fit, and one of them said that read-only mode, builder mode or web access was switched, the next message says it again, also after the session is opened again; before, the model went on by the summary, such as refusing to change files after read-only mode was turned off.

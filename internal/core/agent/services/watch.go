@@ -49,7 +49,7 @@ func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
 		notices[i] = n.ForModel
 	}
 	block := session.NoticeBlock(notices)
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block, FromZest: true}); err != nil {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))

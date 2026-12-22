@@ -53,7 +53,7 @@ func (m *model) forgetSentImages() {
 
 func (m *model) keepResumedImages(s Session) {
 	for i, msg := range s.History {
-		if msg.Role != conversation.RoleUser {
+		if _, ok := s.FromZest[i]; ok || msg.Role != conversation.RoleUser {
 			continue
 		}
 		text, ok := s.Typed[i]
