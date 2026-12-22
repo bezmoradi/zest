@@ -167,6 +167,7 @@ func unexpectedClose(err error) bool {
 
 func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	state := State{Server: server}
+	ctx, renewing := withRenewal(ctx)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
 	private := newPrivate(server, c.cfg.Sanitizer)
@@ -186,11 +187,11 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 			if cerr := (conn{session: session, cmd: cmd}).close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
 			}
-			return conn{}, State{Server: server, Err: startError(start, server, private, err, stderr)}
+			return conn{}, State{Server: server, Err: startError(start, server, private, renewing, err, stderr)}
 		}
 	}
 	if err != nil {
-		state.Err = startError(start, server, private, err, stderr)
+		state.Err = startError(start, server, private, renewing, err, stderr)
 		if cmd != nil && cmd.Process != nil {
 			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
 		}
@@ -199,13 +200,16 @@ func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
 	return conn{session: session, cmd: cmd}, state
 }
 
-func startError(ctx context.Context, server Server, private *private, err error, stderr *tail) error {
+func startError(ctx context.Context, server Server, private *private, renewing *renewal, err error, stderr *tail) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
+		if renewing.stopped() {
+			err = fmt.Errorf("%w: its sign-in couldn't be renewed by then", err)
+		}
 	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
 		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
 	case server.Command != "" && errors.Is(err, fs.ErrPermission):
@@ -224,10 +228,6 @@ func startError(ctx context.Context, server Server, private *private, err error,
 func (c *Client) transport(server Server, private *private) (sdk.Transport, *tail, *exec.Cmd, error) {
 	stderr := &tail{}
 	if server.URL != "" {
-		handler, err := c.signIn(server, private)
-		if err != nil {
-			return nil, stderr, nil, err
-		}
 		client, err := c.clientFor(server, private)
 		if err != nil {
 			return nil, stderr, nil, err
@@ -235,7 +235,7 @@ func (c *Client) transport(server Server, private *private) (sdk.Transport, *tai
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           client,
-			OAuthHandler:         handler,
+			OAuthHandler:         &storedSignIn{server: server.Name, editor: server.Editor},
 			DisableStandaloneSSE: true,
 		}, stderr, nil, nil
 	}

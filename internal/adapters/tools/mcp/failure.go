@@ -28,6 +28,9 @@ func requestFailure(err error, address string) (*url.Error, bool) {
 	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
 		return nil, false
 	}
+	if _, unsent := errors.AsType[*unsignedError](err); unsent {
+		return nil, false
+	}
 	post, ok := errors.AsType[*url.Error](err)
 	if !ok || address == "" || post.URL != sentURL(address) {
 		return nil, false
@@ -104,6 +107,9 @@ func plain(err error, private *private) string {
 	}
 	if foreign, ok := errors.AsType[*foreignAnswerError](err); ok {
 		return foreign.Error()
+	}
+	if unsigned, ok := errors.AsType[*unsignedError](err); ok {
+		return plain(unsigned.err, private)
 	}
 	post, sent := errors.AsType[*url.Error](err)
 	if sent && strings.HasPrefix(post.Err.Error(), redirectRefused) {

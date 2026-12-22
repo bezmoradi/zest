@@ -37,13 +37,12 @@ func (e *SignInError) Unwrap() error {
 type storedSignIn struct {
 	server string
 	editor bool
-	source oauth2.TokenSource
 }
 
 var _ auth.OAuthHandler = (*storedSignIn)(nil)
 
 func (s *storedSignIn) TokenSource(context.Context) (oauth2.TokenSource, error) {
-	return s.source, nil
+	return nil, nil
 }
 
 func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.Response) error {
@@ -56,34 +55,38 @@ func (s *storedSignIn) Authorize(_ context.Context, _ *http.Request, resp *http.
 }
 
 type savedSource struct {
-	mu      sync.Mutex
+	turn    chan struct{}
 	server  string
 	url     string
-	ctx     context.Context
+	client  *http.Client
 	tokens  *TokenFile
 	current *oauth2.Token
 	private *private
 }
 
-func (s *savedSource) Token() (*oauth2.Token, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *savedSource) token(ctx context.Context) (*oauth2.Token, error) {
+	select {
+	case s.turn <- struct{}{}:
+		defer func() { <-s.turn }()
+	case <-ctx.Done():
+		return nil, fmt.Errorf("waiting to renew the sign-in of server %s: %w", s.server, ctx.Err())
+	}
 	if s.current.Valid() {
 		return s.current, nil
 	}
 	var renewErr error
-	tok, err := s.tokens.Renew(s.server, s.url, func(stored Credentials) *oauth2.Token {
+	tok, err := s.tokens.Renew(ctx, s.server, s.url, func(stored Credentials) *oauth2.Token {
 		if stored.Token.Valid() {
 			return stored.Token
 		}
-		fresh, err := stored.renewed(s.ctx)
+		fresh, err := stored.renewed(context.WithValue(ctx, oauth2.HTTPClient, s.client))
 		renewErr = err
 		return fresh
 	})
-	if renewErr != nil {
+	if renewErr != nil && ctx.Err() == nil {
 		return nil, renewalError(s.server, renewErr, s.private)
 	}
-	if err != nil {
+	if err = errors.Join(renewErr, err); err != nil {
 		return nil, fmt.Errorf("renewing the sign-in of server %s: %w", s.server, err)
 	}
 	s.private.addToken(tok)
@@ -114,7 +117,7 @@ func (s *newSignIn) Token() (*oauth2.Token, error) {
 	tok := s.current.Token
 	s.private.addToken(tok)
 	if tok.AccessToken != s.saved {
-		if err := s.tokens.Save(s.server, s.current); err != nil {
+		if err := s.tokens.Save(s.ctx, s.server, s.current); err != nil {
 			return nil, fmt.Errorf("saving the sign-in of server %s: %w", s.server, err)
 		}
 		s.saved = tok.AccessToken
@@ -126,29 +129,28 @@ func renewalError(server string, err error, private *private) error {
 	return &SignInError{Server: server, Err: fmt.Errorf("its sign-in expired and couldn't be renewed: %w", plainError{err: err, private: private})}
 }
 
-func (c *Client) signIn(server Server, private *private) (auth.OAuthHandler, error) {
-	handler := &storedSignIn{server: server.Name, editor: server.Editor}
+func (c *Client) savedSignIn(server Server, private *private) (*savedSource, error) {
 	if server.Editor {
-		return handler, nil
+		return nil, nil
 	}
 	creds, ok, err := c.cfg.Tokens.Load(server.Name, server.URL)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		return handler, nil
+		return nil, nil
 	}
 	private.addToken(creds.Token)
 	private.add(credential, creds.ClientSecret)
-	handler.source = &savedSource{
+	return &savedSource{
+		turn:    make(chan struct{}, 1),
 		server:  server.Name,
 		url:     server.URL,
-		ctx:     context.WithValue(context.Background(), oauth2.HTTPClient, renewalClient(notingTransport{base: c.http.Transport, private: private})),
+		client:  renewalClient(notingTransport{base: c.http.Transport, private: private}),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
 		private: private,
-	}
-	return handler, nil
+	}, nil
 }
 
 type limitedTransport struct {
@@ -186,15 +188,22 @@ func newHTTPClient() *http.Client {
 }
 
 func (c *Client) clientFor(server Server, private *private) (*http.Client, error) {
-	noted := notingTransport{base: c.http.Transport, private: private}
-	if len(server.Headers) == 0 {
-		return &http.Client{Transport: noted}, nil
-	}
-	origin, err := url.Parse(server.URL)
+	saved, err := c.savedSignIn(server, private)
 	if err != nil {
-		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
+		return nil, err
 	}
-	return &http.Client{Transport: headerTransport{base: noted, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}}, nil
+	var transport http.RoundTripper = notingTransport{base: c.http.Transport, private: private}
+	if len(server.Headers) > 0 {
+		origin, err := url.Parse(server.URL)
+		if err != nil {
+			return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
+		}
+		transport = headerTransport{base: transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}
+	}
+	if saved != nil {
+		transport = signedInTransport{base: transport, origin: private.origin, saved: saved}
+	}
+	return &http.Client{Transport: transport}, nil
 }
 
 type headerTransport struct {

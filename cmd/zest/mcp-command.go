@@ -57,7 +57,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 		Short: "Forget the saved sign-in of a remote MCP server",
 		Args:  exactArgs(1, "zest mcp logout takes the name of one remote server"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return logoutMCP(args[0], stdout, exitCode, load)
+			return logoutMCP(cmd.Context(), args[0], stdout, exitCode, load)
 		},
 	})
 	return cmd
@@ -251,7 +251,7 @@ func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sani
 	return nil
 }
 
-func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) error {
+func logoutMCP(ctx context.Context, name string, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -261,7 +261,7 @@ func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) 
 		return err
 	}
 	tokens := mcp.NewTokenFile(cfg.Paths.Config)
-	removed, err := tokens.Remove(name)
+	removed, err := tokens.Remove(ctx, name)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

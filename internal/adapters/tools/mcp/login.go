@@ -123,12 +123,12 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 				return nil, fmt.Errorf("waiting for the browser's answer: %w", ctx.Err())
 			}
 		},
-		NewTokenSource: func(ctx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
+		NewTokenSource: func(sourceCtx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			saved = &newSignIn{
 				server: cfg.Server.Name,
-				ctx:    ctx,
+				ctx:    context.WithValue(ctx, oauth2.HTTPClient, sourceCtx.Value(oauth2.HTTPClient)),
 				tokens: cfg.Tokens,
 				current: Credentials{
 					URL:          cfg.Server.URL,
