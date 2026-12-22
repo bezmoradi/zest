@@ -210,6 +210,25 @@ keys)
 	[ $# -ge 1 ] || fail "usage: keys SESSION KEY..."
 	t send-keys -t "$pane" -- "$@"
 	;;
+keys-once-recorded)
+	[ $# -ge 3 ] || fail "usage: keys-once-recorded SESSION FOLDER TYPE KEY..."
+	case $1 in
+	'' | *[!A-Za-z0-9_-]*) fail "a folder name is letters, digits, - and _, not '$1'" ;;
+	esac
+	case $2 in
+	'' | *[!a-z_]*) fail "a record type is lowercase letters and _, not '$2'" ;;
+	esac
+	sessions="${ZEST_HOME:?ZEST_HOME is not set}/keys/$1/sessions"
+	record="\"type\":\"$2\""
+	shift 2
+	tries=0
+	until grep -qs -- "$record" "$sessions"/*.jsonl; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 750 ] || fail "no $record in $sessions within 15 s"
+		sleep 0.02
+	done
+	t send-keys -t "$pane" -- "$@"
+	;;
 repeat)
 	[ $# -eq 2 ] || fail "usage: repeat SESSION COUNT KEY"
 	number "$1" count
@@ -332,6 +351,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

@@ -304,12 +304,12 @@ func (p *Policy) alwaysAsksWhy(s domain.Survey) string {
 
 func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 	switch {
+	case s.Exhausted:
+		return domain.HoldExhausted
 	case s.Unreadable:
 		return domain.HoldUnreadable
 	case s.TooDeep:
 		return domain.HoldNesting
-	case s.Exhausted:
-		return domain.HoldExhausted
 	case s.Original:
 		return domain.HoldReadOriginal
 	}
