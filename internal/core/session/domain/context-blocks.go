@@ -23,6 +23,10 @@ func NoticeBlock(texts []string) string {
 	return noticeOpen + strings.Join(texts, "\n\n") + "\n" + noticeClose
 }
 
+func IsNotice(text string) bool {
+	return strings.HasPrefix(text, noticeOpen)
+}
+
 func NotesBlock(text string, resent bool) string {
 	if strings.TrimSpace(text) == "" {
 		return ""

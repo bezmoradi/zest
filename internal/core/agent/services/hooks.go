@@ -168,6 +168,9 @@ func (rn *run) noteCheckHook(hook domain.Hook) {
 }
 
 func (rn *run) turnEnd() (domain.RunEnd, bool) {
+	if !rn.worked.Load() {
+		return domain.RunEnd{Reason: domain.EndFinished}, false
+	}
 	rn.unfinishedChecks = nil
 	failed, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
 		if rn.sentBack == domain.MaxHookSendBacks {

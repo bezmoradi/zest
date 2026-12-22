@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -95,6 +96,7 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
 	Builder               bool
@@ -167,6 +169,7 @@ type Runner struct {
 	parent           *Runner
 	changedTools     *changedTools
 	lent             *domain.Budget
+	worked           atomic.Bool
 }
 
 var (
@@ -191,7 +194,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 			used += f.Bytes
 		}
 	}
-	return &Runner{
+	r := &Runner{
 		entered:          entered,
 		sentFolders:      slices.Clone(cfg.SentInstructions),
 		instructionBytes: used,
@@ -226,6 +229,8 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
 	}
+	r.worked.Store(cfg.Worked)
+	return r
 }
 
 func sharedBudget(cfg Config) *domain.Budget {
@@ -372,6 +377,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.resendBlocks, rn.resendNotes = false, false
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
+	rn.worked.Store(false)
 	return rn.turns()
 }
 
@@ -657,6 +663,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		return
 	}
 	if d.Web.Kind != 0 {
+		rn.worked.Store(true)
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
 		return
 	}

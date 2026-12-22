@@ -391,6 +391,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if err := record(session.Entry{Type: session.RecordToolStarted, CallID: call.ID}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 	}
+	rn.worked.Store(true)
 	return &admittedCall{id: call.ID, call: call, tool: tool, prepared: prepared, decision: decision, background: changes && prepared.Action.Background && rn.task != nil && rn.task.before != ""}, domain.Outcome{}, nil
 }
 

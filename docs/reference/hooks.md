@@ -1,8 +1,8 @@
 # Hooks
 
-A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has three moments, or events: `turn_end`, when the model finishes a reply without asking for a tool, `before_tool`, when a tool call is prepared and before its approval is decided, and `after_tool`, when a tool call has run, such as a formatter after an edit. A hook can send the model back to work, block a tool call or add to a call's result; it can never allow anything without asking, change a call's input or undo a call. [`/undo`](commands.md#undo) takes back what any hook changes in the project together with the rest of its task, the run for one prompt.
+A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has three moments, or events: `turn_end`, when the model finishes a reply without asking for a tool, after a run that [did something](#when-turn_end-hooks-run), `before_tool`, when a tool call is prepared and before its approval is decided, and `after_tool`, when a tool call has run, such as a formatter after an edit. A hook can send the model back to work, block a tool call or add to a call's result; it can never allow anything without asking, change a call's input or undo a call. [`/undo`](commands.md#undo) takes back what any hook changes in the project together with the rest of its task, the run for one prompt.
 
-Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking, so a passing check can hide a weakened test; when the run ends, Zest names the files a `turn_end` hook may depend on that the model changed ([below](#when-the-model-changed-what-a-check-reads)). Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
+Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook runs and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking, so a passing check can hide a weakened test; when the run ends, Zest names the files a `turn_end` hook may depend on that the model changed ([below](#when-the-model-changed-what-a-check-reads)). Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
 
 ## Setting a hook
 
@@ -91,6 +91,16 @@ Unlike Claude Code, where only exit code 2 blocks, every non-zero exit code coun
 
 Zest sends the model back at most 3 times for one user message. When a `turn_end` hook fails a fourth time, the run stops with reason `error` and exit code 1, and the message says which hook still failed.
 
+### When `turn_end` hooks run
+
+`turn_end` hooks run when the model finishes its reply and the run did something: a command ran, a file was edited or a tool was used, one that only reads and the provider's own [web search](web.md) included. After a run that only answered, such as one for a question, there is nothing to check, so none runs, and nothing on screen or in the journal names one. A call that never ran, such as one you denied or a `before_tool` hook blocked, doesn't count.
+
+- A turn that a [watched background shell](background-shells.md) starts counts as one that did something, since the shell's command did, even when the model only answers.
+- `/retry` goes on with the run that stopped, so what that run did still counts, also after you resumed the session.
+- In [builder mode](builder.md), the builder's run and the main model's run each go by what they did themselves; the main model's `build` call is a tool call.
+
+They don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
+
 ### A check that didn't finish
 
 A `turn_end` hook that couldn't run says nothing about the work. In the session and in an editor you read the warning, and the run ends as finished. A script that calls `zest --print` reads the exit code, so there the run stops with reason `error` and exit code 1, as after a hook that failed a fourth time, and the message names each hook that couldn't run. The model's answer is still printed. Only the last time the hooks ran counts: when another hook sent the model back to work and every hook ran after that, the run ends as they say.
@@ -98,8 +108,6 @@ A `turn_end` hook that couldn't run says nothing about the work. In the session 
 ```text
 zest: run ended: error: the turn_end hook make check couldn't run: timed out after 60 s, so the run fails: a check that didn't finish hasn't passed
 ```
-
-`turn_end` hooks don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
 
 ## Before a hook runs
 

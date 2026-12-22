@@ -895,6 +895,59 @@ scenarios:
         with: { root: project, path: "bg18-${run.id}-first" }
         expect: { equal: { $.exists: false } }
 
+  - id: bg-40-watched-end-is-checked
+    name: "a turn that a watched command's end starts runs the turn_end hooks even when the model only answers, since that command's work ended after the hooks of the first run"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bg40-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [[hooks]]
+              event = "turn_end"
+              command = "echo ran >> checks.log"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bg40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 2; touch built-bg40", "background": true} } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: {"id": "bg1", "watch": true} } } }
+            - { anthropic: { text: "Waiting bg40 for ${run.id}." } }
+            - { anthropic: { text: "Built bg40 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bg40-${run.id}", "--autopilot", "Build for ${run.id}"], env: { ZEST_HOME: "${state}/bg40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Waiting bg40 for ${run.id}.\nBuilt bg40 for ${run.id}.\n" }
+      - id: two-checks
+        do: files.read
+        with: { root: hostile, path: "bg40-${run.id}/checks.log" }
+        expect: { equal: { $.text: "ran\nran\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
   - id: bg-12-unwatch
     name: shell_watch with watch false stops watching and leaves the shell running, so the model isn't woken and the shell is stopped only when the session ends
     steps:

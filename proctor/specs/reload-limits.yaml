@@ -150,6 +150,7 @@ scenarios:
           route: messages
           answers:
             - { anthropic: { text: "Old session answer for ${run.id}" } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "New session answer for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -257,7 +258,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal:
-            $.count: 2
+            $.count: 3
             $.unmatched: 0
             "$.entries[1].body.tools[4].name": rl07_tool
           length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 12 }

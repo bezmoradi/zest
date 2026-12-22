@@ -44,6 +44,7 @@ func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
 }
 
 func (rn *run) deliver(notices []string) (domain.RunEnd, bool) {
+	rn.worked.Store(true)
 	block := session.NoticeBlock(notices)
 	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block}); err != nil {
 		return journalEnd(err), false

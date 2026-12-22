@@ -41,6 +41,7 @@ type Resumed struct {
 	BuilderUndo                  string
 	Policy                       *Policy
 	Undone                       bool
+	Worked                       bool
 }
 
 const contextLimitReason = "context_limit"
@@ -131,6 +132,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	undo := newTaskLog()
 	var builder []Entry
 	restartedAt := 0
+	promptRun := ""
 	closeTurn := func(e Entry) error {
 		if open == nil {
 			return nil
@@ -176,6 +178,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.Typed[len(r.History)] = e.Typed
 			}
 			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
+			switch {
+			case IsNotice(e.Text):
+				r.Worked = true
+			case e.RunID != promptRun:
+				r.Worked, promptRun = false, e.RunID
+			}
 			r.PendingReview = ""
 			r.PendingUndo = ""
 			r.LastEnd = ""
@@ -204,6 +212,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				continue
 			}
 			if len(e.Assistant.Web) > 0 {
+				r.Worked = true
 				if r.Web == nil {
 					r.Web = map[int][]conversation.WebCall{}
 				}
@@ -247,6 +256,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			undo.started(e, actions)
+			if e.Type == RecordToolStarted {
+				r.Worked = true
+			}
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
 			}
