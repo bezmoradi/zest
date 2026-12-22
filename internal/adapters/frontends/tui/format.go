@@ -197,8 +197,8 @@ func exactRowsWhole(text string, first, rest int) []string {
 	width := max(first, 1)
 	var rows []string
 	for cellWidth(text) > width {
-		head := cellTruncate(text, width, "")
-		if head == "" || !strings.HasPrefix(text, head) {
+		head := sharedStart(text, cellTruncate(text, width, ""))
+		if head == "" {
 			_, size := utf8.DecodeRuneInString(text)
 			head = text[:size]
 		}
@@ -207,6 +207,15 @@ func exactRowsWhole(text string, first, rest int) []string {
 		width = max(rest, 1)
 	}
 	return append(rows, text)
+}
+
+func sharedStart(a, b string) string {
+	for i := range min(len(a), len(b)) {
+		if a[i] != b[i] {
+			return a[:i]
+		}
+	}
+	return a[:min(len(a), len(b))]
 }
 
 func breakSpaces(row string, continued, broken bool, style, mark lipgloss.Style) []span {
