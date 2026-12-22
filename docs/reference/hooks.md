@@ -102,7 +102,7 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 
 ## Before a hook runs
 
-The start of a session and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
+The start of Zest, each session opened later, such as with `/new`, and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
 
 ## Where you see hook runs
 

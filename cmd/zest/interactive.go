@@ -399,6 +399,7 @@ type uiSessions struct {
 
 	mu               sync.Mutex
 	first            *sessionports.Opened
+	hooksChecked     bool
 	policy           *services.Policy
 	shells           map[string]shell
 	retired          []shell
@@ -465,6 +466,17 @@ func (s *uiSessions) extensionsFor(ctx context.Context, cfg configs.Config, root
 	return fresh, nil
 }
 
+func (s *uiSessions) warnAboutHooks(cfg configs.Config, root string, isolated bool) error {
+	s.mu.Lock()
+	warned := s.hooksChecked
+	s.hooksChecked = true
+	s.mu.Unlock()
+	if !warned {
+		return nil
+	}
+	return emitNotices(s.sink, hookNotices(cfg, root, isolated))
+}
+
 func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace, error) {
 	if err := ownFoldersRefused(s.cfg.Paths, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
@@ -479,6 +491,9 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	}
 	registry, err := newTools(ctx, cfg, root, sh, s.sanitizer, &s.savedOutput, extensions)
 	if err != nil {
+		return agentports.Workspace{}, err
+	}
+	if err := s.warnAboutHooks(cfg, root, sh.isolated); err != nil {
 		return agentports.Workspace{}, err
 	}
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
