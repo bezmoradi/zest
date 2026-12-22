@@ -203,13 +203,16 @@ func probeName(folder, name string) caseRule {
 		return caseUnknown
 	}
 	same, err := os.Lstat(filepath.Join(folder, other))
-	switch {
-	case err == nil && os.SameFile(info, same):
+	if err == nil && os.SameFile(info, same) {
 		return caseFolded
-	case err == nil || errors.Is(err, fs.ErrNotExist):
-		return caseKept
 	}
-	return caseUnknown
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return caseUnknown
+	}
+	if still, err := os.Lstat(filepath.Join(folder, name)); err != nil || !os.SameFile(info, still) {
+		return caseUnknown
+	}
+	return caseKept
 }
 
 func (r *Repo) decideCase(ctx context.Context, g *git) error {
