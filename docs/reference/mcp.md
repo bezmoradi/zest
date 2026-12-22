@@ -100,12 +100,23 @@ The model gets the tool's text, an image or audio as a short placeholder (Zest d
 
 A remote server gets two kinds of value from Zest, and may repeat them in what it sends back. Zest puts `…` in place of a value it hides.
 
-- **Credentials** are hidden everywhere, so they reach neither the screen nor the model, the session file, an export, the [telemetry](telemetry.md), an extension or the [trace](trace.md). They are the sign-in's access and refresh tokens, the client secret, a sign-in's code and verifier, and the values of parameters in the server's `url` and of headers an [editor](acp.md) sends whose name says cookie, key, token, secret, auth, authorization, authentication or password, in any letter case, such as `api_key`, `accessToken` or `X-Auth-Token`, but not `author` or `max_tokens`. Each value of a `Cookie` counts by itself, and so do the values in an `Authorization` header such as `Token token=…`, and the password of a `Basic` one, or its user name when the password is empty.
-- **Every other value** in the `url` or a header, such as `?env=local`, `?project_ref=…` or `?tools=…`, is hidden only in errors, in results the server marks as errors and in the trace. The server's normal results and its tools' names, descriptions and input schemas keep it, since the model may need it.
+- **Credentials** are hidden everywhere, so they reach neither the screen nor the model, the session file, an export, the [telemetry](telemetry.md), an extension or the [trace](trace.md).
+- **Every other value** in the `url` or in a header an [editor](acp.md) sends, such as `?env=local`, `?project_ref=…` or `?tools=…`, is hidden only in errors, in results the server marks as errors and in the trace's record of the server's messages. The server's normal results and its tools' names, descriptions and input schemas keep it, since the model may need it, and so does the trace's record of a request to the model that holds such a result.
+
+What makes a value a credential:
+
+| Where it stands | It is a credential when |
+|---|---|
+| A sign-in | always: the access and refresh tokens, the client secret, the sign-in's code and verifier. The client ID is public. |
+| A parameter of the `url`, or a header | the last word of its name is `cookie`, `key`, `apikey`, `token`, `secret`, `password`, `passwd`, `pwd`, `passphrase`, `auth`, `authorization`, `authentication`, `jwt`, `bearer`, `credential`, `sig` or `signature`, or the plural of one except `tokens`, or its whole name is `code`. Words end at `-`, `_`, `.` and before a capital that follows a small letter, and letter case doesn't matter: `api_key`, `accessToken`, `X-Auth-Token` and `API_KEYS` count, `author`, `max_tokens`, `authType` and `country_code` don't. |
+| A part of such a header | it is a value of a `Cookie`; it follows the scheme of an `Authorization` header, or `Bearer`, `Basic`, `Token` or `ApiKey` in another one; it is a value in a list such as `Token token=…`; or it is the password of a `Basic` header, or the user name when the password is empty or ordinary by the next row. |
+| Any of these | never when it has 1 to 3 characters, counted without percent escapes, or is `true`, `false`, `none`, `null`, `oauth`, `oauth2`, `bearer` or `basic` in any letter case: such a value is ordinary, so `?auth=oauth` hides no `oauth` in a normal result. |
+
+The name decides, so `sort_key` and `project_key` count as credentials, and a key under a name that doesn't say so, such as `?k=…`, doesn't.
 
 How they are found:
 
-- **Length.** A credential is hidden wherever it stands, also inside a longer word and however short it is, so `?auth=1` hides every `1`: leave such a parameter out if the server doesn't need it. Any other value is hidden where it stands as a word or number of its own: `?env=local` hides `local` but not `localhost` or `local_time`, and `?v=1` hides `1` but not `1.5`.
+- **Length.** A credential is hidden wherever it stands, also inside a longer word: `?token=dark` hides the start of `darkness`. Any other value is hidden where it stands as a word or number of its own: `?env=local` hides `local` but not `localhost` or `local_time`, and `?v=1` hides `1` but not `1.5`.
 - **Spelling.** A value is found as Zest sends it, percent-encoded in capitals or small letters, and with JSON's escapes, such as `\/` and `\u00e9`, and an escape sequence inside it doesn't keep it from being found. A server that changes it in another way, such as with HTML's `&amp;`, `\x26`, JSON inside JSON or base64, or that splits it over two blocks of a result, gets it past Zest.
 - **The address.** Errors show the server's own scheme, host and path in full, and `…` for its query, also when a value of the query is a word of them. A key in the path is shown.
 - **Names.** A tool whose name holds a credential is left out, with a notice.

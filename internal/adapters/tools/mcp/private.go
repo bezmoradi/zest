@@ -7,8 +7,8 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/textproto"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,10 +25,7 @@ const (
 	maxSentFormBytes = 1 << 20
 )
 
-var (
-	secretFields   = []string{"client_secret", "code", "code_verifier", "refresh_token"}
-	credentialName = regexp.MustCompile(`(?i:cookie|key|token|secret|password|auth(?:orization|entication)?)(?:[^a-z]|$)`)
-)
+var secretFields = []string{"client_secret", "code", "code_verifier", "refresh_token"}
 
 type private struct {
 	sanitizer contracts.Sanitizer
@@ -53,19 +50,16 @@ func newPrivate(server Server, sanitizer contracts.Sanitizer) *private {
 			p.shown = append(p.shown, part)
 		}
 	}
-	for _, part := range []string{u.RawQuery, u.EscapedFragment()} {
-		p.add(ordinary, unescaped(part)...)
-		for pair := range strings.SplitSeq(part, "&") {
-			name, value, named := strings.Cut(pair, "=")
-			if !named {
-				p.add(ordinary, unescaped(name)...)
-				continue
-			}
-			kind := ordinary
-			if slices.ContainsFunc(unescaped(name), credentialName.MatchString) {
-				kind = credential
-			}
-			p.add(kind, unescaped(value)...)
+	p.add(ordinary, unescaped(u.RawQuery)...)
+	for pair := range strings.SplitSeq(u.RawQuery, "&") {
+		name, value, named := strings.Cut(pair, "=")
+		switch {
+		case !named:
+			p.add(ordinary, unescaped(name)...)
+		case slices.ContainsFunc(unescaped(name), namesCredential):
+			p.addEscaped(value)
+		default:
+			p.add(ordinary, unescaped(value)...)
 		}
 	}
 	return p
@@ -79,23 +73,39 @@ func unescaped(text string) []string {
 }
 
 func (p *private) addHeader(name, value string) {
-	if !credentialName.MatchString(name) {
+	value = textproto.TrimString(value)
+	if !namesCredential(name) {
 		p.add(ordinary, value)
 		return
 	}
 	p.add(credential, value)
-	switch _, credentials, _ := strings.Cut(value, " "); http.CanonicalHeaderKey(name) {
-	case "Cookie":
-		p.add(credential, pairValues(value, ";")...)
-	case "Authorization", "Proxy-Authorization":
-		p.add(credential, credentials)
-		p.add(credential, pairValues(credentials, ",")...)
-		basic := http.Request{Header: http.Header{"Authorization": {value}}}
-		user, password, ok := basic.BasicAuth()
-		if ok && password == "" {
-			password = user
+	if http.CanonicalHeaderKey(name) == "Cookie" {
+		for _, cookie := range pairValues(value, ";") {
+			p.addEscaped(cookie)
 		}
-		p.add(credential, unescaped(password)...)
+		return
+	}
+	credentials, ok := schemeCredentials(name, value)
+	if !ok {
+		return
+	}
+	p.add(credential, credentials)
+	p.add(credential, pairValues(credentials, ",")...)
+	if user, password, ok := basicPair(value); ok {
+		p.add(credential, password)
+		if ordinaryValue(password) {
+			p.add(credential, user)
+		}
+	}
+}
+
+func (p *private) addTokenRequest(authorization string) {
+	p.add(credential, authorization)
+	if credentials, ok := schemeCredentials("Authorization", authorization); ok {
+		p.add(credential, credentials)
+	}
+	if _, password, ok := basicPair(authorization); ok {
+		p.addEscaped(password)
 	}
 }
 
@@ -116,11 +126,23 @@ func (p *private) addToken(token *oauth2.Token) {
 	}
 }
 
+func (p *private) addEscaped(text string) {
+	forms := unescaped(text)
+	kind := credential
+	if ordinaryValue(forms[len(forms)-1]) {
+		kind = ordinary
+	}
+	p.add(kind, forms...)
+}
+
 func (p *private) add(kind valueKind, texts ...string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, text := range texts {
 		v := sentValue{text: text, kind: kind}
+		if ordinaryValue(text) {
+			v.kind = ordinary
+		}
 		if strings.TrimSpace(text) != "" && !slices.Contains(p.values, v) {
 			p.values = append(p.values, v)
 		}
@@ -225,9 +247,14 @@ func (e *foreignAnswerError) Error() string {
 }
 
 func (p *private) note(req *http.Request) error {
-	p.addHeader("Authorization", req.Header.Get("Authorization"))
+	authorization := req.Header.Get("Authorization")
 	kind, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
-	if err != nil || kind != formContentType || req.GetBody == nil {
+	if err != nil || kind != formContentType {
+		p.addHeader("Authorization", authorization)
+		return nil
+	}
+	p.addTokenRequest(authorization)
+	if req.GetBody == nil {
 		return nil
 	}
 	body, err := req.GetBody()
