@@ -477,11 +477,10 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "stash":
-		switch ops := given.operands; {
-		case len(ops) == 0:
-		case added(ops[0]):
-			return unread(ops[0])
-		case ops[0] == "drop" || ops[0] == "clear":
+		switch first := wordAt(rest, 0); {
+		case added(first):
+			return unread(first)
+		case first == "drop" || first == "clear":
 			return HoldOn(HoldGitStash, subject)
 		}
 	case "branch":

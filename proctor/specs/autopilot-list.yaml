@@ -4785,6 +4785,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "./bin/git submodule foreach \"./bin/git config --get submodule.\\$name.branch || echo main\"" } } }
                   - { tool_use: { name: bash, input: { command: "printf 'main\\ndev\\n' | xargs -I{} ./bin/git checkout {}" } } }
                   - { tool_use: { name: bash, input: { command: "printf 'main\\ndev\\n' | xargs -n1 ./bin/git checkout" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/git stash -m drop" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -4867,6 +4868,7 @@ scenarios:
             - "$.entries[1].body.messages[2].content[51].is_error"
             - "$.entries[1].body.messages[2].content[52].is_error"
             - "$.entries[1].body.messages[2].content[53].is_error"
+            - "$.entries[1].body.messages[2].content[54].is_error"
       - id: home-kept
         do: files.read
         with: { root: project, path: "al62-${run.id}/home/keep/a" }
