@@ -28,11 +28,13 @@ const (
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
 	webSearchMicroUSD     = 10_000
+	webSearchItem         = "web_search_call"
 )
 
 type streamEvent struct {
 	Type     string       `json:"type"`
 	Delta    string       `json:"delta"`
+	Item     outputItem   `json:"item"`
 	Response *apiResponse `json:"response"`
 	Message  string       `json:"message"`
 	Code     string       `json:"code"`
@@ -91,6 +93,7 @@ type assembled struct {
 	result     *apiResponse
 	deltaBytes int64
 	forwarded  bool
+	webSent    map[string]bool
 }
 
 type attemptResult struct {
@@ -186,11 +189,20 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
 	for _, call := range resp.Web {
-		if onText != nil {
-			onText(domain.TextDelta{Web: call})
-		}
+		asm.forwardWeb(call, onText)
 	}
 	return attemptResult{resp: resp}
+}
+
+func (s *assembled) forwardWeb(call domain.WebCall, onText domain.OnText) {
+	if onText == nil || s.webSent[call.ID] {
+		return
+	}
+	if s.webSent == nil {
+		s.webSent = map[string]bool{}
+	}
+	s.webSent[call.ID] = true
+	onText(domain.TextDelta{Web: call})
 }
 
 type activityReader struct {
@@ -221,6 +233,13 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if onText != nil && event.Delta != "" {
 			s.forwarded = true
 			onText(domain.TextDelta{Text: event.Delta})
+		}
+	case "response.output_item.done":
+		if event.Item.Type != webSearchItem {
+			break
+		}
+		if call, ok := webCall(event.Item); ok {
+			s.forwardWeb(call, onText)
 		}
 	case "response.function_call_arguments.delta", "response.refusal.delta":
 		s.deltaBytes += int64(len(event.Delta))
@@ -279,7 +298,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 		switch item.Type {
 		case "reasoning":
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-		case "web_search_call":
+		case webSearchItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
 			if call, ok := webCall(item); ok {
 				web = append(web, call)

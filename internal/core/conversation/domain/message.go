@@ -70,11 +70,27 @@ func (m Message) ToolCalls() []ToolCall {
 }
 
 func (m Message) Text() string {
-	var parts []string
-	for _, b := range m.Blocks {
-		if b.Kind == BlockText {
-			parts = append(parts, b.Text)
+	var b strings.Builder
+	apart := false
+	for _, block := range m.Blocks {
+		if block.Kind != BlockText {
+			apart = true
+			continue
 		}
+		if block.Text == "" {
+			continue
+		}
+		if apart && b.Len() > 0 {
+			b.WriteString(paragraphBreak(b.String(), block.Text))
+		}
+		b.WriteString(block.Text)
+		apart = false
 	}
-	return strings.Join(parts, "")
+	return b.String()
+}
+
+func paragraphBreak(before, after string) string {
+	ends := len(before) - len(strings.TrimRight(before, "\n"))
+	starts := len(after) - len(strings.TrimLeft(after, "\n"))
+	return strings.Repeat("\n", max(len("\n\n")-ends-starts, 0))
 }

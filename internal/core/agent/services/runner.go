@@ -493,7 +493,11 @@ func (rn *run) emitKept(resp conversation.Response) error {
 			return err
 		}
 	}
-	if text := resp.Message.Text(); text != "" {
+	text := resp.Message.Text()
+	if resp.Stop.Kind == conversation.StopFinished && strings.TrimSpace(text) == "" {
+		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: emptyAnswerNotice})
+	}
+	if text != "" {
 		return rn.emit(domain.Event{Kind: domain.EventAssistantText, Text: text})
 	}
 	return nil

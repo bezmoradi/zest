@@ -1614,6 +1614,58 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: oa-29-empty-answer
+    name: "an OpenAI answer that holds only reasoning says in a notice that the model answered with nothing, and the next request leaves it out, reasoning included"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/oa29-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/oa29-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "reasoning", "id": "rs_oa29", "summary": [], "encrypted_content": "oa29-secret"}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Second answer ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "First ${run.id}"], env: { ZEST_HOME: "${state}/keys/oa29-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "zest: the model answered with nothing; send another prompt to go on\n" }
+      - id: second
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", --continue, "Second ${run.id}"], env: { ZEST_HOME: "${state}/keys/oa29-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[?@.type=='assistant_text'].text": "Second answer ${run.id}." } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.input[1].content": "First ${run.id}", "$.entries[1].body.input[2].content": "Second ${run.id}" }
+          length: { "$.entries[1].body.input": 3 }
+          excludes: { "$.entries[1].body.input": oa29-secret }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message

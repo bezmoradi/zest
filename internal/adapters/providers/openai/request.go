@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -214,7 +215,20 @@ func imagePart(img domain.Image) contentPart {
 	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
 }
 
+func saysNothing(m domain.Message) bool {
+	return !slices.ContainsFunc(m.Blocks, func(b domain.Block) bool {
+		if b.Kind != domain.BlockOpaque {
+			return b.Kind != domain.BlockText || strings.TrimSpace(b.Text) != ""
+		}
+		var item outputItem
+		return json.Unmarshal(b.Provider.Raw, &item) != nil || item.Type != "reasoning" && item.Type != "message"
+	})
+}
+
 func appendAssistant(out []any, m domain.Message) []any {
+	if saysNothing(m) {
+		return out
+	}
 	for _, b := range m.Blocks {
 		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
