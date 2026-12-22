@@ -1323,3 +1323,59 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: al-30-protected-read-only-edit-names-both
+    name: with autopilot off, an edit of a file that is both on a protected path and without write permission asks naming both reasons, a workflow file and a secret-looking file alike, and with nobody to answer leaves each file as it was
+    steps:
+      - id: workflow
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/.github/workflows/al30-${run.id}.yml", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-workflow
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/.github/workflows/al30-${run.id}.yml", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al30-${run.id}.pem", "locked\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock-secret
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al30-${run.id}.pem", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: ".github/workflows/al30-${run.id}.yml", old_text: "locked", new_text: "opened" } } } }
+            - { anthropic: { text: "Workflow edit for ${run.id}." } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "al30-${run.id}.pem", old_text: "locked", new_text: "opened" } } } }
+            - { anthropic: { text: "Secret edit for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: plain-workflow
+        do: zest.run
+        with: { command: print, args: ["Edit the workflow for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Workflow edit for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a protected path; a read-only file, which the edit replaces anyway; approval is unavailable" }
+      - id: plain-secret
+        do: zest.run
+        with: { command: print, args: ["Edit the secret for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Secret edit for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a protected path; a read-only file, which the edit replaces anyway; approval is unavailable" }
+      - id: kept-workflow
+        do: files.read
+        with: { root: project, path: ".github/workflows/al30-${run.id}.yml" }
+        expect: { equal: { $.text: "locked\n" } }
+      - id: kept-secret
+        do: files.read
+        with: { root: project, path: "al30-${run.id}.pem" }
+        expect: { equal: { $.text: "locked\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }

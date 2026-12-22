@@ -3,21 +3,22 @@ package domain
 import "strings"
 
 const (
-	asks                = "asks: "
-	AsksRepeat          = asks + "it repeats an action whose outcome is unknown after a crash"
-	AsksNotPlain        = asks + "not one plain command, which your allowlist can't cover"
-	AsksQuotedWord      = asks + "a quoted word, which your allowlist never matches"
-	AsksPathTrap        = asks + "PATH could run a program from the project in place of the allowlisted one"
-	AsksNotAllowlisted  = asks + "not on your allowlist"
-	AsksOutside         = asks + "outside the project"
-	AsksHardLink        = asks + readHardLinkWhere
-	AsksProtected       = asks + "a protected path"
-	AsksSecret          = asks + "a secret-looking file"
-	AsksReadOnly        = asks + readOnlyFile
-	AsksOutsideReadOnly = AsksOutside + "; " + readOnlyFile
-	AsksHomeRoot        = asks + "the session root is your home folder or holds it"
-	AsksAutopilotOff    = asks + "autopilot is off"
-	AsksReviewer        = autopilotAsks + "a /review reviewer's calls always ask"
+	asks                  = "asks: "
+	AsksRepeat            = asks + "it repeats an action whose outcome is unknown after a crash"
+	AsksNotPlain          = asks + "not one plain command, which your allowlist can't cover"
+	AsksQuotedWord        = asks + "a quoted word, which your allowlist never matches"
+	AsksPathTrap          = asks + "PATH could run a program from the project in place of the allowlisted one"
+	AsksNotAllowlisted    = asks + "not on your allowlist"
+	AsksOutside           = asks + "outside the project"
+	AsksHardLink          = asks + readHardLinkWhere
+	AsksProtected         = asks + "a protected path"
+	AsksSecret            = asks + "a secret-looking file"
+	AsksReadOnly          = asks + readOnlyFile
+	AsksOutsideReadOnly   = AsksOutside + "; " + readOnlyFile
+	AsksProtectedReadOnly = AsksProtected + "; " + readOnlyFile
+	AsksHomeRoot          = asks + "the session root is your home folder or holds it"
+	AsksAutopilotOff      = asks + "autopilot is off"
+	AsksReviewer          = autopilotAsks + "a /review reviewer's calls always ask"
 )
 
 func AsksBecause(why string) string {

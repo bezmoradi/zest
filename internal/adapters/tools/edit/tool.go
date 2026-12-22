@@ -133,6 +133,9 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		change.Target = resolved
 	}
 	if unread {
+		if change.ReadOnly, err = readOnlyFile(loc.Path); err != nil {
+			return domain.PreparedCall{}, t.refused(change, fmt.Sprintf("couldn't check whether %s is read-only: %v", path, err))
+		}
 		call.Action = permission.Action{Kind: permission.ActionEdit, Tool: Name, Edit: change}
 		return call, nil
 	}
