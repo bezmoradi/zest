@@ -82,7 +82,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		a.held = nil
 		switch before := held.Keystroke(); {
 		case before == "space" && !a.scrollsBy(before), before != stroke && before != "space", before == stroke && !a.repeats(stroke):
-			return m.takeText(held.Text + k.Text)
+			return m.takeTyped(held.Text + k.Text)
 		case before == stroke && !a.scrollsBy(stroke):
 			repeated = m.promptAction(stroke)
 		}
@@ -90,7 +90,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	pause := letterPause
 	switch {
 	case utf8.RuneCountInString(k.Text) > 1:
-		return m.takeText(k.Text)
+		return m.takeTyped(k.Text)
 	case a.scrollsBy(stroke):
 		m.scrollKey(stroke)
 	case !a.answers(stroke):
@@ -226,6 +226,14 @@ func (m *model) answerHeld() tea.Cmd {
 		return nil
 	}
 	return m.promptAction(stroke)
+}
+
+func (m *model) takeTyped(text string) tea.Cmd {
+	if a := m.approval; strings.TrimSpace(m.input.Value()+a.stray+text) == "" {
+		a.stray = ""
+		return nil
+	}
+	return m.takeText(text)
 }
 
 func (m *model) takeText(text string) tea.Cmd {

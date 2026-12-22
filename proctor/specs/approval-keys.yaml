@@ -2514,6 +2514,145 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: ak-32-quick-spaces
+    name: "two quick spaces right after a pasted text at a prompt was deleted open no empty text there: the prompt keeps its answers, and no spaces stay behind in the input"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak32-${run.id}" } } } }
+            - { anthropic: { text: "Made for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "ak32-${run.id}", "Make a marker for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+      - id: paste
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "1b5b3230307e2020611b5b3230317e"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["your text: a\n", "Enter send it"] }
+      - id: delete
+        do: zest.run
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "7f2020"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers-again
+        do: zest.run
+        wait: 1s
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: input-empty
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made for", "cursor-row=› Ask Zest to do something\n"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ak32-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ak-33-quick-spaces-at-a-question
+    name: "two quick spaces at an extension's question with choices open no empty text there: the question keeps its answers, a number chooses, and no spaces stay behind in the input"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "user {\"op\":\"ask\",\"question\":\"Which workspace for ${run.id}?\",\"choices\":[\"staging\",\"production\"]}\n" } } } }
+            - { anthropic: { text: "Asked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ak33-${run.id}", x, "wasm:door-tool-user", pin, "grants = [\"user\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "ak33-${run.id}", "--config=../zest-home/wx/ak33-${run.id}/config.toml", "Ask for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Which workspace for ${run.id}?", "1-2 choose"] }
+      - id: spaces
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "s-${run.id}", "2020"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-asks
+        do: zest.run
+        wait: 1s
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Which workspace for ${run.id}?", "1-2 choose"] }
+          excludes: { $.stdout_text: ["your text:"] }
+      - id: choose
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: input-empty
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["→ production", "Asked ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
 tables:
   - id: ak-04-sentences
     name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"

@@ -373,7 +373,7 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			a.stray = k.Text
 			return nil
 		case printable(k):
-			return m.takeText(k.Text)
+			return m.takeTyped(k.Text)
 		}
 		return nil
 	}
