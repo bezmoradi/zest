@@ -142,7 +142,7 @@ func requestProblem(post *url.Error, private *private) string {
 		return "nothing is listening at " + shown
 	case unreachable(post):
 		if dns, isDNS := errors.AsType[*net.DNSError](post); isDNS {
-			return fmt.Sprintf("the host %s wasn't found", dns.Name)
+			return fmt.Sprintf("the host %s wasn't found", private.hideAll(dns.Name))
 		}
 		return "Zest couldn't connect to " + shown
 	}

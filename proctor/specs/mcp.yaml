@@ -2827,6 +2827,40 @@ scenarios:
         with: { root: state, path: "mcp58-${run.id}/fake.log" }
         expect: { contains: { $.text: ["token access-2 by refresh_token"] } }
 
+  - id: mcp-59-unknown-host-hidden
+    name: "when a server's sign-in names a token address whose host isn't found and holds a credential of the server's address, the error shows … for it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp59-${run.id}/fake.log", "--fail", "token-host", "--resource-query"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp59-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=hostsecret${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, s], env: { ZEST_HOME: "${state}/mcp59-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stderr_text: "zest: signing in to s: the host ….invalid wasn't found\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp59-${run.id}/fake.log" }
+        expect: { contains: { $.text: ["authorized fake-client-1"] } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says
