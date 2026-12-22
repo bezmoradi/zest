@@ -70,7 +70,9 @@ type walker struct {
 	visited   map[visit]departure
 	printed   map[printing]domain.Origin
 	bodies    map[visit]domain.Origin
+	readers   map[*syntax.CmdSubst]bool
 	expanding map[string]bool
+	reading   map[string]bool
 }
 
 func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
@@ -88,13 +90,13 @@ func (w *walker) pass(file *syntax.File) {
 	w.text, w.homeKnown, w.place, w.depth, w.lastStaysIn = w.script.Text, w.homeSet, w.script.Place, w.script.Depth, w.script.LastStaysIn
 	w.calls, w.writes, w.aliases = nil, nil, map[string]string{}
 	w.functions = w.script.Functions
-	w.visited, w.expanding = map[visit]departure{}, map[string]bool{}
+	w.visited, w.expanding, w.reading = map[visit]departure{}, map[string]bool{}, map[string]bool{}
 	w.forgetOutput()
 	w.apart(func() { w.stmts(file.Stmts, w.script.Stdin) })
 }
 
 func (w *walker) forgetOutput() {
-	w.printed, w.bodies = map[printing]domain.Origin{}, map[visit]domain.Origin{}
+	w.printed, w.bodies, w.readers = map[printing]domain.Origin{}, map[visit]domain.Origin{}, map[*syntax.CmdSubst]bool{}
 }
 
 func (w *walker) apart(read func()) {
@@ -275,7 +277,7 @@ func (w *walker) origin(node syntax.Node) domain.Origin {
 		}
 		switch x := n.(type) {
 		case *syntax.CmdSubst:
-			out = out.Or(w.output(x, x.Stmts, func() bool { return !w.printsFile(x) }))
+			out = out.Or(w.output(x, x.Stmts, func() bool { return w.anyReads(x.Stmts) }))
 			return false
 		case *syntax.ProcSubst:
 			out = out.Or(w.output(x, x.Stmts, func() bool { return false }))
@@ -322,20 +324,6 @@ func (w *walker) output(node syntax.Node, list []*syntax.Stmt, readsInput func()
 
 func (w *walker) input() domain.Origin {
 	return w.current.stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
-}
-
-func (w *walker) printsFile(c *syntax.CmdSubst) bool {
-	if len(c.Stmts) != 1 || len(c.Stmts[0].Redirs) > 0 {
-		return false
-	}
-	call, ok := c.Stmts[0].Cmd.(*syntax.CallExpr)
-	if !ok {
-		return false
-	}
-	words := w.words(call)
-	return len(words) > 1 && words[0] == "cat" && !slices.ContainsFunc(words[1:], func(a string) bool {
-		return strings.HasPrefix(a, "-") || strings.HasPrefix(a, "/dev/")
-	})
 }
 
 func (w *walker) valueOf(p *syntax.ParamExp) domain.Origin {

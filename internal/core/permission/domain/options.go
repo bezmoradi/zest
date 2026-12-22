@@ -133,6 +133,10 @@ func (o options) arguments(words []string) arguments {
 	return out
 }
 
+func (a arguments) has(kind option) bool {
+	return slices.ContainsFunc(a.options, func(g given) bool { return g.kind == kind })
+}
+
 func (a arguments) last(kind option) string {
 	for _, g := range slices.Backward(a.options) {
 		if g.kind == kind {
