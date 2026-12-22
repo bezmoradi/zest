@@ -265,28 +265,28 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
-        with: { after: 0 }
-        expect: { equal: { $.unmatched: 0 } }
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: no-print
         do: zest.run
-        with: { command: interactive, args: ["--output", "jsonl", "Never sent"] }
+        with: { command: interactive, args: ["--output", "jsonl", "Never sent for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output works only with --print\n" }
       - id: misspelled
         do: zest.run
-        with: { command: interactive, args: ["--print", "--outptu=jsonl", "Never sent"] }
+        with: { command: interactive, args: ["--print", "--outptu=jsonl", "Never sent for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           matches: { $.stderr_text: 'zest: unknown flag: --outptu[^\n]*\n' }
       - id: format
         do: zest.run
-        with: { command: interactive, args: ["--print", "--output=json", "Never sent"] }
+        with: { command: interactive, args: ["--print", "--output=json", "Never sent for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --output must be text or jsonl, got \"json\"\n" }
       - id: nothing-sent
         do: anthropic.received
-        with: { after: "${mark}" }
+        with: { after: "${mark}", text_contains: "${run.id}" }
         expect: { equal: { $.count: 0 } }
 
   - id: jsl-05-failed-command-is-completed

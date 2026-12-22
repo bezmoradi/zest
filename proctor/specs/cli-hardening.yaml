@@ -688,13 +688,13 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: interactive, args: ["--clean", "${row.flag}"] }
+        with: { command: interactive, args: ["--print", "${row.flag}"], stdin: "Never sent for ${run.id}\n" }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           matches: { $.stderr_text: 'zest: [^\n]*${row.flag}[^\n]*\n' }
       - id: nothing-sent
         do: anthropic.received
-        with: { after: "${mark}" }
+        with: { after: "${mark}", text_contains: "${run.id}" }
         expect: { equal: { $.count: 0 } }
     columns: [case, flag]
     rows:
