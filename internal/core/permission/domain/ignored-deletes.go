@@ -232,7 +232,7 @@ func (s Spot) syncedHold(args []string, call Call) string {
 			return !spared, spared
 		}
 	}
-	if hold := s.onlyRepositories().ignoredHold(taken, call, inside); hold != "" || emptied == "" || onOtherMachine(emptied) {
+	if hold := s.onlyRepositories().ignoredHold(taken, call, inside); hold != "" || emptied == "" {
 		return hold
 	}
 	return s.ignoredHold([]string{emptied}, call, inside)

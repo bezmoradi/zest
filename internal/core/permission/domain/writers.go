@@ -160,7 +160,7 @@ func synced(args []string) (taken []string, emptied string) {
 	if given.has(optSources) {
 		taken = sources
 	}
-	if given.has(optExtras) && folder != "" {
+	if given.has(optExtras) && folder != "" && !onOtherMachine(folder) {
 		emptied = folder
 		if !Unread(folder) && !entersFolder(folder) {
 			emptied += "/"
@@ -174,8 +174,20 @@ func syncPreviews(args []string) bool {
 }
 
 func onOtherMachine(place string) bool {
-	host, _, _ := strings.Cut(opening(place), "/")
-	return strings.Contains(host, ":")
+	named := place
+	if Unread(place) {
+		named = inputQuotes.Replace(variable.ReplaceAllStringFunc(Written(place), hostInVariable))
+	}
+	host, _, _ := strings.Cut(named, "/")
+	name, _, remote := strings.Cut(host, ":")
+	return remote && !strings.ContainsAny(name, "`(){}")
+}
+
+func hostInVariable(read string) string {
+	if strings.ContainsAny(read, ":/") {
+		return read
+	}
+	return "host"
 }
 
 func excludedFromSync(args []string) []string {
