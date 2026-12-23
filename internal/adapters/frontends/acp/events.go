@@ -20,6 +20,7 @@ const (
 	statusFailed     = "failed"
 	statusCancelled  = "cancelled"
 	microUSD         = 1e6
+	brokenMark       = "\n\n(interrupted)"
 )
 
 var _ agentports.EventSink = (*sess)(nil)
@@ -40,7 +41,7 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 			s.notice("info", "started the skill "+ev.Skill)
 		}
 	case agentdomain.EventTextDelta:
-		s.delta(ev.Text, ev.Discard)
+		s.delta(ev)
 	case agentdomain.EventAssistantText:
 		s.assistantText(ev.Text)
 	case agentdomain.EventActionRequested, agentdomain.EventActionRefused:
@@ -78,9 +79,13 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 	return nil
 }
 
-func (s *sess) delta(text string, discard bool) {
+func (s *sess) delta(ev agentdomain.Event) {
+	if ev.Broken {
+		s.keepBroken()
+		return
+	}
 	s.mu.Lock()
-	if discard {
+	if ev.Discard {
 		id, streamed := s.message, s.streamed
 		s.message, s.stream, s.streamed = "", nil, false
 		s.mu.Unlock()
@@ -93,7 +98,7 @@ func (s *sess) delta(text string, discard bool) {
 		s.message = "agent-" + strconv.Itoa(s.responses+1)
 		s.stream = s.a.cfg.Sanitizer.NewStream()
 	}
-	clean := s.stream.Write([]byte(text))
+	clean := s.stream.Write([]byte(ev.Text))
 	id := s.message
 	if clean != "" {
 		s.streamed = true
@@ -101,6 +106,16 @@ func (s *sess) delta(text string, discard bool) {
 	s.mu.Unlock()
 	if clean != "" {
 		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: clean}})
+	}
+}
+
+func (s *sess) keepBroken() {
+	s.mu.Lock()
+	id, stream, streamed := s.message, s.stream, s.streamed
+	s.message, s.stream, s.streamed = "", nil, false
+	s.mu.Unlock()
+	if streamed {
+		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: stream.Flush() + brokenMark}})
 	}
 }
 
