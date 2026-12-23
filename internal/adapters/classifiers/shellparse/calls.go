@@ -104,6 +104,7 @@ type walker struct {
 
 	temps     map[string]tempSetting
 	spoiled   map[string]bool
+	filled    map[string]bool
 	certain   string
 	onSuccess string
 	links     bool
@@ -120,7 +121,7 @@ type walker struct {
 func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
 	return &walker{
 		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
-		temps: map[string]tempSetting{}, spoiled: map[string]bool{},
+		temps: map[string]tempSetting{}, spoiled: map[string]bool{}, filled: map[string]bool{},
 		keepsTraps: script.KeepsTraps, globs: script.Globs, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
@@ -867,6 +868,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 	if domain.MakesLinks(own) && !w.links {
 		w.links, w.learned = true, true
 	}
+	w.fills(words)
 	values := w.values
 	if len(c.Assigns) > 0 {
 		if !w.runsShellText(own[0]) {

@@ -135,3 +135,62 @@ func (s Spot) tempHold(temp TempFile, call Call) (string, bool) {
 	}
 	return s.deletes(temp.Paths, call, nil), true
 }
+
+type Move struct {
+	Into string
+	From []string
+}
+
+func Moves(effort *Effort, words []string) []Move {
+	var out []Move
+	for _, command := range Reach(effort, Call{Words: words}).Commands {
+		name, args := ProgramKey(command.Words[0]), command.Words[1:]
+		if name != "mv" && name != "rsync" {
+			continue
+		}
+		given := writerReadings[name][0].joinedArguments(args)
+		into, from := given.destination()
+		if into == "" || name == "rsync" && !given.has(optSources) {
+			continue
+		}
+		if command.Args.Kind != InputNone {
+			from = append(slices.Clone(from), AddedWord(foundPath))
+		}
+		if command.Found && ProgramKey(words[0]) == "find" && slices.Contains(from, foundPath) {
+			from = append(slices.DeleteFunc(slices.Clone(from), func(source string) bool { return source == foundPath }), readFind(words[1:]).starts...)
+		}
+		out = append(out, Move{Into: into, From: from})
+	}
+	return out
+}
+
+func NamesVariable(word, name string) bool {
+	if !Unread(word) {
+		return false
+	}
+	_, rest, found := strings.Cut(Written(word), "$")
+	for ; found; _, rest, found = strings.Cut(rest, "$") {
+		after, named := strings.CutPrefix(strings.TrimPrefix(rest, "{"), name)
+		if named && (after == "" || !isNameRune(rune(after[0]))) {
+			return true
+		}
+	}
+	return false
+}
+
+func BelowVariable(word string) (name string, ok bool) {
+	rest, found := strings.CutPrefix(inputQuotes.Replace(Written(word)), "$")
+	if !found || !Unread(word) {
+		return "", false
+	}
+	if inside, braced := strings.CutPrefix(rest, "{"); braced {
+		name, rest, ok = strings.Cut(inside, "}")
+	} else {
+		at := strings.IndexFunc(rest, func(r rune) bool { return !isNameRune(r) })
+		if at < 0 {
+			at = len(rest)
+		}
+		name, rest, ok = rest[:at], rest[at:], true
+	}
+	return name, ok && (rest == "" || rest[0] == '/') && !climbs(rest)
+}

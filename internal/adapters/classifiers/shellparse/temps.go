@@ -111,8 +111,37 @@ func (w *walker) ownTemp(word *syntax.Word) (domain.TempFile, bool) {
 	return file, ok && (!w.links || !file.Deep())
 }
 
+func (w *walker) fills(words []string) {
+	if len(w.temps) == 0 {
+		return
+	}
+	for _, move := range domain.Moves(w.effort, words) {
+		for _, name := range slices.Sorted(maps.Keys(w.temps)) {
+			if w.filled[name] || !w.leadsInto(move.Into, name, map[string]bool{}) {
+				continue
+			}
+			if slices.ContainsFunc(move.From, func(source string) bool { return !w.alreadyTemp(source, name) }) {
+				w.filled[name], w.learned = true, true
+			}
+		}
+	}
+}
+
+func (w *walker) leadsInto(place, name string, seen map[string]bool) bool {
+	if seen[name] || !w.effort.Spend(1+len(place)/bytesPerStep) {
+		return false
+	}
+	seen[name] = true
+	return domain.NamesVariable(place, name) || slices.ContainsFunc(w.takers[name], func(taker string) bool { return w.leadsInto(place, taker, seen) })
+}
+
+func (w *walker) alreadyTemp(source, name string) bool {
+	from, ok := domain.BelowVariable(source)
+	return ok && (from == name || w.isTemp(from))
+}
+
 func (w *walker) isTemp(name string) bool {
-	if !strings.Contains(w.certain, marked(name)) || w.spoiled[name] || w.spoiled[anyVariable] {
+	if !strings.Contains(w.certain, marked(name)) || w.filled[name] || w.spoiled[name] || w.spoiled[anyVariable] {
 		return false
 	}
 	return !w.values.Changes(domain.TempPlaces...)
