@@ -30,6 +30,7 @@ type wrapper struct {
 	options
 
 	assigns  bool
+	dash     bool
 	operands int
 	verb     string
 }
@@ -74,6 +75,7 @@ var (
 				optSplit:  {"split-string"},
 			}),
 			assigns: true,
+			dash:    true,
 		},
 		"arch": {
 			long: table(map[option][]string{
@@ -426,6 +428,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	if awaitsVerb {
 		return false
+	}
+	if w.dash && wordAt(words, i) == "-" {
+		i++
 	}
 	if w.assigns {
 		call.Values = call.Values.Over()
