@@ -6763,6 +6763,43 @@ scenarios:
               - '"server":"gone","line":"refused [Zest''s API key, hidden] at the door"'
               - "Echoes with [Zest's API key, hidden] on it."
 
+  - id: mcp-152-last-words-in-a-trace
+    name: "a --trace file holds what a local server wrote last on its standard error also when no line feed ends it, as with a server that stopped in the middle of a line"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp152-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.gone]\ncommand = "/bin/sh"\nargs = ["-c", "echo first line >&2; printf broke-off-here >&2; exit 3"]\n\n[mcp.servers.fake]\ncommand = "/bin/sh"\nargs = ["-c", "zest-mcp-fake stdio; printf ended-without-one >&2"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Traced ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Trace the last words for ${run.id}"], env: { ZEST_HOME: "${state}/mcp152-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "mcp152-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          contains:
+            $.text:
+              - '"server":"gone","line":"first line"'
+              - '"server":"gone","line":"broke-off-here"'
+              - '"server":"fake","line":"ended-without-one"'
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

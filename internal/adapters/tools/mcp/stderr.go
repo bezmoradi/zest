@@ -56,6 +56,15 @@ func (w *stderrWatch) lastLine() string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
+func (w *stderrWatch) end() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.hidden.Flush()
+	if w.lines != nil {
+		w.lines.end()
+	}
+}
+
 type stderrLines struct {
 	server  string
 	tracer  contracts.Tracer
@@ -78,6 +87,13 @@ func (s *stderrLines) add(p []byte) {
 		s.partial = s.partial[i+1:]
 	}
 	if s.capped || len(s.partial) > stderrTailBytes {
+		s.line(s.partial)
+		s.partial = nil
+	}
+}
+
+func (s *stderrLines) end() {
+	if len(s.partial) > 0 {
 		s.line(s.partial)
 		s.partial = nil
 	}

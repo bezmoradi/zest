@@ -217,7 +217,10 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	var started *group
 	if server.Command != "" {
 		transport = &watchedTransport{inner: transport, stray: stray, started: func(closeConn func() error) *group {
-			started = newGroup(cmd.Process, closeConn)
+			started = newGroup(cmd.Process, func() error {
+				defer stderr.end()
+				return closeConn()
+			})
 			started.register(func() Watch { return c.cfg.Started(position, server.Name, started.kill) })
 			release = context.AfterFunc(start, func() {
 				started.watch.Stopping()
