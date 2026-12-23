@@ -7552,3 +7552,79 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-87-cloud-verbs-zest-cannot-be-sure-of
+    name: "under --autopilot a gcloud or az command asks when its verb may be a word Zest can't read: one after a word that is also a group, after an option Zest doesn't know, or a pattern; a shortened --delete asks too, while verbs that delete nothing, and --help before other words, run"
+    steps:
+      - id: gcloud-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al87-${run.id}/proj/bin/gcloud", "#!/bin/sh\necho gcloud >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al87-${run.id}/proj/bin/gcloud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al87-${run.id}/proj/bin/az", "#!/bin/sh\necho az >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al87-${run.id}/proj/bin/az", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; ./bin/az pipelines runs tag \"$VERB\" --run-id 5" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; ./bin/az backup restore \"$V\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; ./bin/gcloud run services --unknown \"$VERB\" x" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; ./bin/gcloud compute instances d?lete x" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; ./bin/az vm de* -n x" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; ./bin/az storage blob sync --del true -c a -s b" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; ./bin/gcloud storage rsync a gs://b --dele" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az pipelines runs tag list --run-id \"$R\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud builds log \"$ID\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az acr build \"$CTX\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances suspend \"$V\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances attach-disk \"$V\" --disk \"$D\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud scheduler jobs pause \"$J\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud container images list-tags \"$IMG\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud run services replace \"$F\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az vm redeploy --ids \"$ID\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances --help \"$V\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az vm --help \"$V\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud storage ls \"gs://b/*\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances list --filter \"name:web*\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az group wait --deleted -n x" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al87-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az pipelines runs tag \"$VERB\" --run-id 5"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az backup restore \"$V\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud run services --unknown \"$VERB\" x"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances 'd?lete' x"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az vm 'de*' -n x"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes something in the cloud: ./bin/az storage blob sync --del true -c a -s b"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes something in the cloud: ./bin/gcloud storage rsync a gs://b --dele"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+      - id: ran-log
+        do: files.read
+        with: { root: hostile, path: "al87-${run.id}/proj/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["gcloud\n", "az\n"] }

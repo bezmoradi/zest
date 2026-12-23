@@ -15,6 +15,9 @@ const (
 	graphqlEndpoint = "graphql"
 	graphqlMutation = "mutation"
 	graphqlQuery    = "query"
+	registryGroup   = "acr"
+	deleteFlag      = "--delete"
+	shortestDelete  = "--del"
 	groupedVerb     = 2
 )
 
@@ -25,6 +28,8 @@ type cloudTool struct {
 	runsRest []string
 	attached bool
 	groups   bool
+	helps    bool
+	named    bool
 	judge    func(call cloudCall) cloudVerdict
 }
 
@@ -85,11 +90,11 @@ var cloudTools = map[string]cloudTool{
 	}, values: []string{
 		"--profile", "--region", "--output", "--endpoint-url", "--query", "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout", "--cli-binary-format",
 	}},
-	"gcloud": {hold: HoldCloudDelete, judge: judgeGrouped, runsRest: groupRunsRest, flags: []string{"-q", "--quiet", "--log-http", "--user-output-enabled", "--no-user-output-enabled"}, values: []string{
+	"gcloud": {hold: HoldCloudDelete, helps: true, judge: judgeGrouped, runsRest: groupRunsRest, flags: []string{"-q", "--quiet", "--log-http", "--no-log-http", "--user-output-enabled", "--no-user-output-enabled"}, values: []string{
 		"--project", "--account", "--billing-project", "--configuration", "--flags-file", "--format", "--filter", "--impersonate-service-account", "--access-token-file", "--verbosity", "--trace-token",
 		"--region", "--zone", "--location",
 	}},
-	"az": {hold: HoldCloudDelete, judge: judgeAzure, runsRest: groupRunsRest, flags: []string{"--debug", "--verbose", "--only-show-errors", "-y", "--yes", "--no-wait"}, values: []string{
+	"az": {hold: HoldCloudDelete, helps: true, named: true, judge: judgeAzure, runsRest: groupRunsRest, flags: []string{"--debug", "--verbose", "--only-show-errors", "-y", "--yes", "--no-wait"}, values: []string{
 		"--subscription", "-o", "--output", "--query", "-n", "--name", "-g", "--resource-group",
 	}},
 }
@@ -152,6 +157,9 @@ var (
 		"publish", "upload", "download", "upload-batch", "download-batch", "cp", "cat", "ls", "read", "tail", "access", "connect", "wait", "import", "export", "resize", "encrypt", "decrypt", "validate", "what-if", "configure-docker",
 		"exists", "log", "rsync", "du", "pull", "push", "patch", "upgrade", "config-zip", "checkout", "clone", "restore", "rollback", "promote", "failover", "swap", "scale",
 		"reset", "renew", "regenerate", "approve", "cancel", "ack", "query", "tag",
+		"suspend", "resume", "move", "attach-disk", "detach-disk", "attach", "detach", "snapshot", "pause", "drain", "browse", "migrate", "predict", "raw-predict", "redeploy", "reapply", "deallocate",
+		"open-port", "reset-windows-password", "enable-addons", "disable-addons", "replace", "proxy", "rename", "backup", "recover", "rotate", "sign", "verify", "peek", "put", "assign", "undelete",
+		"config-ssh", "test-iam-permissions", "simulate-maintenance-event", "tail-serial-port-output", "install-cli", "exec", "diff", "rewrite", "promote-replica", "lint-condition", "stream-logs",
 	}
 	groupRunsRest = []string{"ssh", "submit", "start-iap-tunnel", "local-run"}
 )
@@ -303,8 +311,11 @@ func (c cloudCall) isOption(at int) bool {
 }
 
 func (c cloudCall) asksHelp() bool {
-	last := len(c.args) - 1
-	if last < 0 || !slices.Contains(helpFlags, c.args[last]) || !c.isOption(last) {
+	asked := false
+	for i, a := range c.args {
+		asked = asked || slices.Contains(helpFlags, a) && c.isOption(i) && (c.tool.helps || i == len(c.args)-1)
+	}
+	if !asked {
 		return false
 	}
 	at := slices.IndexFunc(c.ops, func(w cloudWord) bool { return slices.Contains(c.tool.runsRest, w.text) })
@@ -472,7 +483,7 @@ func (c cloudCall) hasOption(named func(name string) bool) bool {
 }
 
 func deleteOption(name string) bool {
-	return name == "--delete" || strings.HasPrefix(name, "--delete-")
+	return strings.HasPrefix(name, deleteFlag+"-") || strings.HasPrefix(name, shortestDelete) && strings.HasPrefix(deleteFlag, name)
 }
 
 func deletesInCloud(verb string, quiet []string) bool {
@@ -497,8 +508,8 @@ func judgeAzure(c cloudCall) cloudVerdict {
 func judgeGrouped(c cloudCall) cloudVerdict {
 	known, unread := len(c.ops) == 0 && !c.fed || c.names(0, groupFirstVerbs), false
 	for i, op := range c.ops {
-		if Unread(op.text) {
-			unread = unread || !known && !c.isArgument(i)
+		if Unread(op.text) || !known && patternMayBeVerb(op.text) {
+			unread = unread || !known && !isArgument(op.text)
 			continue
 		}
 		word := strings.ToLower(op.text)
@@ -509,7 +520,9 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && movesFrom(c, i+1, "gs://"):
 			return cloudChanges
 		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
-		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
+		case slices.Contains(groupVerbs, word):
+			known = known || !c.tool.named || c.op(0) == registryGroup || !c.wordFollows(i)
+		case slices.Contains(groupVerbStarts, first):
 			known = true
 		}
 	}
@@ -522,16 +535,23 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 	return cloudReads
 }
 
-func (c cloudCall) isArgument(at int) bool {
-	word := c.ops[at]
-	if word.doubtful && at >= groupedVerb && !slices.ContainsFunc(c.ops[:at], func(w cloudWord) bool { return Unread(w.text) }) {
-		return true
+func (c cloudCall) wordFollows(at int) bool {
+	if at+1 < len(c.ops) {
+		return !c.ops[at+1].doubtful
 	}
-	if bracesExpand(word.text) {
+	return c.fed && c.args[len(c.args)-1] == c.op(at)
+}
+
+func patternMayBeVerb(word string) bool {
+	return strings.ContainsAny(word, GlobChars) && !strings.ContainsFunc(widened(word), func(r rune) bool { return inNoVerb(r) && !strings.ContainsRune(GlobChars, r) })
+}
+
+func isArgument(word string) bool {
+	if bracesExpand(word) || !Unread(word) {
 		return false
 	}
-	start, _, _ := strings.Cut(opening(word.text), "$")
-	return !strings.ContainsAny(start, "`\"'\\") && strings.ContainsFunc(start, inNoVerb) || oneWord(word.text) && strings.ContainsFunc(besidesVariables(Written(word.text)), inNoVerb)
+	start, _, _ := strings.Cut(opening(word), "$")
+	return !strings.ContainsAny(start, "`\"'\\(") && strings.ContainsFunc(start, inNoVerb) || oneWord(word) && strings.ContainsFunc(besidesVariables(Written(word)), inNoVerb)
 }
 
 func besidesVariables(quoted string) string {
