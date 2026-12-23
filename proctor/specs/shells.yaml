@@ -640,7 +640,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/bg05-${run.id}/signal.txt; exit 0' TERM; sleep 60 & wait # bg05-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > bg05-${run.id}.stopped; exit 0' TERM; sleep 60 & wait # bg05-${run.id}", background: true } } } }
             - { anthropic: { text: "Started it for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -720,7 +720,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
       - id: stopped
         do: files.read
-        with: { root: state, path: "bg05-${run.id}/signal.txt" }
+        with: { root: project, path: "bg05-${run.id}.stopped" }
         eventually: { within: 5s, every: 200ms }
         expect: { equal: { $.exists: true, $.text: "term-ended\n" } }
       - id: requests

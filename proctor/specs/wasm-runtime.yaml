@@ -409,7 +409,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-185-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>\n" }
+          contains: { $.stderr_text: "zest: extension t: output_filter names the tool toolbox, which no filter source covers: a call through the toolbox is filtered under the MCP tool's own name, <server>__<tool>. To start without it, run zest extension off t, or start once with --clean\n" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Say hello for ${run.id}" } }
