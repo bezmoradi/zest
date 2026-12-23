@@ -596,6 +596,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A file that disappears while Zest takes a snapshot, such as a build's temporary file or one of another Zest in the same folder, no longer makes the snapshot fail, which kept the task from being undone: Zest reads the project again.
 - On a Mac without Apple's developer tools, Zest says that git isn't installed, and how to install it, instead of git's own `xcrun: error`; it never opens Apple's install window.
 - `/undo` that runs out of time says how long it waited and to run `/undo` again, instead of `context deadline exceeded`; nothing is lost, and the task stays undoable.
+- `/undo` names another Zest session that undid a task of its own while the task ran also when that session did nothing after it.
+- A damaged session file stands in `/undo`'s plan only when it changed since the task began, and then with the command that deletes the session; before, one damaged file added a warning to every `/undo` in the folder for good.
 - An `/undo` after a killed one finishes also when you closed the folder that holds the killed one's kept files, or put a link in its place: it keeps its files in a new folder. Before, it failed on every file.
 - `/undo` puts a file back at the first try when the task left a folder above it open to enter but not to read, such as after `chmod 311`; before, a file two levels below stayed changed until the next `/undo`.
 - After a kill in the middle of a note in a stopped undo's record, the result of `/undo` no longer names the same file again each time.

@@ -19,11 +19,11 @@ func (s *Sessions) RanDuring(own domain.Header, from, to time.Time) ([]string, e
 		if sum.ID == own.SessionID || sum.Root != own.Root || sum.Created.After(to) {
 			continue
 		}
-		if sum.Unreadable != "" {
-			unknown = append(unknown, fmt.Errorf("session %s: %s", sum.ID, sum.Unreadable))
+		if sum.LastActivity.Before(from) && sum.LastUndo.Before(from) {
 			continue
 		}
-		if sum.LastActivity.Before(from) {
+		if sum.Unreadable != "" {
+			unknown = append(unknown, fmt.Errorf("session %s: %s; if you don't need it, zest sessions rm %s deletes it", sum.ID, sum.Unreadable, sum.ID))
 			continue
 		}
 		loaded, err := s.cfg.Store.Peek(sum.ID)

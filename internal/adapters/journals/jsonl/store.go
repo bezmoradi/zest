@@ -399,7 +399,8 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		return sum
 	}
 	defer closeSummarized(f, &sum)
-	sum.LastActivity = info.ModTime().UTC()
+	changed := info.ModTime().UTC()
+	sum.LastActivity = changed
 	r := bufio.NewReader(f)
 	var loaded domain.Loaded
 	headerLine, complete, err := readLine(r)
@@ -460,7 +461,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	for {
 		line, start, err := lastCompleteLine(f, end, headerEnd)
 		if err != nil {
-			sum.Unreadable = err.Error()
+			sum.LastActivity, sum.Unreadable = changed, err.Error()
 			return sum
 		}
 		if line == nil {
@@ -468,8 +469,11 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		}
 		e, err := decode(line)
 		if err != nil {
-			sum.Unreadable = fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err).Error()
+			sum.LastActivity, sum.Unreadable = changed, fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err).Error()
 			return sum
+		}
+		if e.Type == domain.RecordUndo && sum.LastUndo.IsZero() {
+			sum.LastUndo = e.Time
 		}
 		if e.RunID != "" {
 			sum.LastActivity = e.Time
