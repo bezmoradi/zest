@@ -106,6 +106,14 @@ func (m *model) followsWaiting(k tea.KeyPressMsg) bool {
 	return types && len(m.waiting.keys) > 0 && m.arrived.Sub(m.waiting.last()) < burstGap
 }
 
+func (m *model) addsToBurst(k tea.KeyPressMsg) bool {
+	_, types := burstText(k)
+	if m.approval == nil && m.pictures != 0 {
+		return false
+	}
+	return m.followsWaiting(k) || types && len(m.waiting.keys) == 0 && m.typing() && m.inBurst()
+}
+
 func (m *model) waitWith(k tea.KeyPressMsg) tea.Cmd {
 	m.waiting.keys = append(m.waiting.keys, keyAt{key: k, at: m.arrived})
 	scrolled := m.scrollWaiting()
@@ -207,9 +215,13 @@ func (m *model) takeWaiting(count int) (string, time.Time) {
 	return unixLineEndings(text.String()), at
 }
 
+func (m *model) inputEmpty() bool {
+	return m.input.LineCount() == 1 && m.input.Length() == 0
+}
+
 func (m *model) typeWaiting() tea.Cmd {
 	text, at := m.takeWaiting(len(m.waiting.keys))
-	if m.input.Value() == "" && len(m.typed) == 0 {
+	if m.inputEmpty() && len(m.typed) == 0 {
 		text = strings.TrimLeft(text, "\n")
 	}
 	return m.typeBurst(text, at)

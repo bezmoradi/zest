@@ -386,10 +386,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.typedInput.took(typed.seq)
 	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && !m.quitting {
-		switch {
-		case m.approval != nil && m.followsWaiting(k):
-			return m, m.waitWith(k)
-		case m.pictures == 0 && len(m.waiting.keys) == 0 && m.typeable(k):
+		if m.addsToBurst(k) {
+			if cmd, done := m.gatherKey(k); done {
+				return m, cmd
+			}
+		}
+		if m.pictures == 0 && len(m.waiting.keys) == 0 && m.typeable(k) {
 			return m, m.bufferTyped(k.Text)
 		}
 	}
