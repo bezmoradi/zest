@@ -2144,6 +2144,54 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.model": claude-haiku-4-5 }
 
+  - id: err-73-too-little-credit
+    name: "a 400 that says the credit balance is too low is a billing error that says what to do, blames neither the web tools nor the endpoint, and is sent once"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, headers: { request-id: "req-err73-${run.id}" }, json: { type: error, error: { type: invalid_request_error, message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Ask without credit ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "billing (HTTP 400): the credit balance of the account behind this API key is too low, so nothing was answered; add credits in the Claude Console, under Plans & Billing [request-id req-err73-${run.id}]\n" }
+          excludes: { $.stderr_text: ["web tools", "web.enabled", "invalid request"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: err-74-spend-limit-through-another-endpoint
+    name: "a 400 that says a spend limit is reached doesn't blame the web tools, on an endpoint other than Anthropic's either"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "You have reached your specified API usage limits: the workspace spend limit err74." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Ask past the spend limit ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "spend limit (HTTP 400): " }
+          excludes: { $.stderr_text: ["web tools", "web.enabled"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

@@ -698,7 +698,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		msg += rn.cfg.WaysOn.RefusedImage
 	case maybeToolChange(perr):
 		msg += rn.toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
-	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
+	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest:
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}

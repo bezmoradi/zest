@@ -130,6 +130,9 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
 	}
+	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), creditTooLow) {
+		pe.Kind, pe.Message = domain.ErrorBilling, addCredits
+	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit
 		retry = false
