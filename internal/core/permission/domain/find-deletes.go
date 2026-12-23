@@ -139,13 +139,13 @@ func (s Spot) findHold(call Call) string {
 	removals := f.removals()
 	switch {
 	case f.fromFile && len(f.runs) > 0 && len(removals) == 0:
-		return HoldOn(HoldUnreadCommand, shown(call.Words))
+		return HoldOn(HoldUnreadCommand, call.shown(call.Words))
 	case len(removals) == 0:
 		return ""
 	case f.fromFile, call.Args.Kind != InputNone:
-		return HoldOn(HoldDeleteInput, shown(call.Words))
+		return HoldOn(HoldDeleteInput, call.shown(call.Words))
 	case f.links:
-		return HoldOn(HoldDeleteLinks, shown(call.Words))
+		return HoldOn(HoldDeleteLinks, call.shown(call.Words))
 	}
 	starts := f.entered()
 	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(s.Effort, start, s.gitIsFolder(start)) }); hold != "" {

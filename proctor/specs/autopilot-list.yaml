@@ -7597,8 +7597,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az pipelines runs tag \"$VERB\" --run-id 5"]
             "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az backup restore \"$V\""]
             "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud run services --unknown \"$VERB\" x"]
-            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances 'd?lete' x"]
-            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az vm 'de*' -n x"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances d?lete x"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az vm de* -n x"]
             "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes something in the cloud: ./bin/az storage blob sync --del true -c a -s b"]
             "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes something in the cloud: ./bin/gcloud storage rsync a gs://b --dele"]
       - id: ran

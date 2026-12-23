@@ -137,6 +137,18 @@ func shown(words []string) string {
 	return strings.Join(out, " ")
 }
 
+func (c Call) shown(words []string) string {
+	out := make([]string, len(words))
+	for i, word := range words {
+		written, pattern := c.Patterns[word]
+		if !pattern {
+			written = shellWord(word)
+		}
+		out[i] = written
+	}
+	return strings.Join(out, " ")
+}
+
 func shellWord(w string) string {
 	if Unread(w) || PlainWord(w) {
 		return Written(w)
@@ -226,10 +238,10 @@ func (s Spot) commandHold(name string, call Call) string {
 	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
 		return call.script(call.ownText()...).Hold()
 	case fed && call.Open:
-		return HoldOn(HoldUnreadCommand, shown(words))
+		return HoldOn(HoldUnreadCommand, call.shown(words))
 	case deletesOnly(name, args):
 		if fed {
-			return HoldOn(HoldDeleteInput, shown(words))
+			return HoldOn(HoldDeleteInput, call.shown(words))
 		}
 		if hold := s.deletes(operands(args), call, nil); hold != "" {
 			return hold
@@ -249,16 +261,16 @@ func (s Spot) commandHold(name string, call Call) string {
 	case publishers[name] != nil:
 		return publishHold(name, call)
 	case strings.HasPrefix(name, "mkfs"):
-		return HoldOn(HoldDisk, shown(words))
+		return HoldOn(HoldDisk, call.shown(words))
 	case name == "dd":
 		if hold := s.writesHold(ddTargets(args), call); hold != "" {
 			return hold
 		}
-		return ddHold(words)
+		return ddHold(call)
 	case slices.Contains(fileWriters, name):
 		deleted, deletes := deletedBy(name, args)
 		if fed && deletes {
-			return HoldOn(HoldDeleteInput, shown(words))
+			return HoldOn(HoldDeleteInput, call.shown(words))
 		}
 		if hold := s.deletes(deleted, call, nil); hold != "" {
 			return hold
@@ -275,13 +287,13 @@ func (s Spot) commandHold(name string, call Call) string {
 			return ""
 		}
 		if Unread(run.script) || openFile(run.script) || slices.Contains(foreignShells, name) && (run.command || len(run.texts) > 0) {
-			return HoldOn(HoldUnreadCommand, shown(words))
+			return HoldOn(HoldUnreadCommand, call.shown(words))
 		}
 		if (call.Stdin.Kind != InputNone || fed) && run.readsInput() {
 			if namesUnclearly(run.script) {
-				return HoldOn(HoldUnreadCommand, shown(words))
+				return HoldOn(HoldUnreadCommand, call.shown(words))
 			}
-			return HoldOn(HoldStdinScript, shown(words))
+			return HoldOn(HoldStdinScript, call.shown(words))
 		}
 	}
 	return ""
@@ -486,7 +498,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 	}
 	unread := func(word string) string {
 		if added(word) && addsWords {
-			return HoldOn(HoldGitUnread, shown(call.Wrapper))
+			return HoldOn(HoldGitUnread, call.shown(call.Wrapper))
 		}
 		return HoldOn(HoldGitUnread, word)
 	}
@@ -512,7 +524,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 	if Unread(sub) {
 		return unread(sub)
 	}
-	subject := "git " + shown(written[min(at, len(written)):])
+	subject := "git " + call.shown(written[min(at, len(written)):])
 	if slices.Contains(gitReadsWords, sub) {
 		if at := slices.IndexFunc(rest, func(a string) bool {
 			return Unread(a) && (!added(a) || strings.HasPrefix(Written(a), "-"))
@@ -701,9 +713,9 @@ func releaseHold(call Call) string {
 	at := slices.Index(ops, "release") + 1
 	switch {
 	case call.feeds(ops), at > 0 && call.feeds(ops[at:]):
-		return HoldOn(HoldUnreadCommand, shown(call.Words))
+		return HoldOn(HoldUnreadCommand, call.shown(call.Words))
 	case at > 0 && slices.Contains(ops[at:], "create"):
-		return HoldOn(HoldPublish, shown(call.Words))
+		return HoldOn(HoldPublish, call.shown(call.Words))
 	}
 	return ""
 }
@@ -712,22 +724,22 @@ func publishHold(name string, call Call) string {
 	words := call.Words
 	ops := operands(words[1:])
 	if call.feeds(ops) || len(ops) > 0 && Unread(ops[0]) {
-		return HoldOn(HoldUnreadCommand, shown(words))
+		return HoldOn(HoldUnreadCommand, call.shown(words))
 	}
 	if slices.ContainsFunc(ops, func(a string) bool { return slices.Contains(publishers[name], a) }) {
-		return HoldOn(HoldPublish, shown(words))
+		return HoldOn(HoldPublish, call.shown(words))
 	}
 	return ""
 }
 
-func ddHold(words []string) string {
-	for _, a := range words[1:] {
+func ddHold(call Call) string {
+	for _, a := range call.Words[1:] {
 		value, ok := strings.CutPrefix(opening(a), "of=")
 		if !ok {
 			continue
 		}
 		if Unread(a) || strings.HasPrefix(value, "/dev/") && !slices.Contains(quietDevices, value) {
-			return HoldOn(HoldDisk, shown(words))
+			return HoldOn(HoldDisk, call.shown(call.Words))
 		}
 	}
 	return ""

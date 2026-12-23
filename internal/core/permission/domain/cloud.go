@@ -184,12 +184,12 @@ func cloudHold(name string, call Call) string {
 			return ""
 		}
 	case cloudChanges:
-		return HoldOn(tool.hold, shown(call.Words))
+		return HoldOn(tool.hold, call.shown(call.Words))
 	case cloudAddsOn:
-		return HoldOn(HoldAddOn, shown(call.Words))
+		return HoldOn(HoldAddOn, call.shown(call.Words))
 	case cloudUnclear:
 	}
-	return HoldOn(HoldUnreadCommand, shown(call.Words))
+	return HoldOn(HoldUnreadCommand, call.shown(call.Words))
 }
 
 func readCloud(tool cloudTool, call Call) cloudCall {

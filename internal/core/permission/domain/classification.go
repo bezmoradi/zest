@@ -48,6 +48,7 @@ type Call struct {
 	Context
 
 	Words      []string
+	Patterns   map[string]string
 	Downloaded []string
 	Files      []string
 	Scripts    []string

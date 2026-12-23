@@ -756,7 +756,11 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 	words := w.words(c)
 	origins := make([]domain.Origin, len(words))
 	var downloaded, files, scripts []string
+	patterns := map[string]string{}
 	for i, arg := range c.Args {
+		if holdsPattern(arg) {
+			patterns[words[i]] = w.written(arg)
+		}
 		origins[i] = w.origin(arg)
 		if origins[i].Kind == domain.InputDownload {
 			downloaded = append(downloaded, words[i])
@@ -787,6 +791,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		KeepsTraps:  w.keepsTraps,
 		Globs:       w.globs,
 		Words:       words,
+		Patterns:    patterns,
 		Downloaded:  downloaded,
 		Files:       files,
 		Scripts:     scripts,
@@ -1145,6 +1150,13 @@ func (w *walker) value(word *syntax.Word) string {
 		return domain.AddedWord(text)
 	}
 	return text
+}
+
+func holdsPattern(word *syntax.Word) bool {
+	return slices.ContainsFunc(word.Parts, func(part syntax.WordPart) bool {
+		lit, ok := part.(*syntax.Lit)
+		return ok && strings.ContainsAny(lit.Value, domain.GlobChars)
+	})
 }
 
 func expandsBraces(word *syntax.Word) bool {
