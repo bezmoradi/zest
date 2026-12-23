@@ -1029,7 +1029,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Ask Zest to do something\n.*\n! session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}: the command "printf .new\\n. > keep\.txt[^"]*":\s+outcome\s+unknown;\s+it\s+may\s+have\s+run;\s+files\s+changed\s+since\s+its\s+task\s+started:\s+keep\.txt,\s+made\.txt\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› continue · Tab to use it\n.*\n! session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}: the command "printf .new\\n. > keep\.txt[^"]*":\s+outcome\s+unknown;\s+it\s+may\s+have\s+run;\s+files\s+changed\s+since\s+its\s+task\s+started:\s+keep\.txt,\s+made\.txt\n.*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u9b-${run.id}", "/undo"] }

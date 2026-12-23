@@ -908,7 +908,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "pad=$(printf %060d 0); for i in $(seq 1 300); do : > \"made-$i-$pad\"; done" } } } }, { anthropic: { text: "Made sh40 ${run.id}." } }] }
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "printf '%028000d\\n' 0; pad=$(printf %060d 0); for i in $(seq 1 300); do : > \"made-$i-$pad\"; done" } } } }, { anthropic: { text: "Made sh40 ${run.id}." } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
