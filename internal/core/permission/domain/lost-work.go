@@ -29,7 +29,8 @@ func (s Spot) lostBy(call Call) string {
 	case deletesOnly(name, args):
 		return s.removedHold(operands(args), removesFolders(name, args), call)
 	case name == "find":
-		return s.findHold(call)
+		f := readFind(args)
+		return s.findDeletesHold(f, s.startedBy(f.expr), call)
 	case name == "rsync":
 		return s.syncedHold(args, call)
 	}
