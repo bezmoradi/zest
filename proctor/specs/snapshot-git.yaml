@@ -1532,3 +1532,110 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["mode", "project/sgit15-${run.id}/x", "755"] }
         expect: { equal: { $.exit_code: 0 } }
+  - id: sgit-17-nested-repository-that-never-answers
+    name: "a repository in the project whose settings include a pipe nobody writes to no longer holds up the session's first snapshot for ever: Zest leaves that repository out and says so, the task runs, and /undo yes takes it back"
+    steps:
+      - id: write-one-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg17-${run.id}/one.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg17-${run.id}/n/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-objects-keep
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg17-${run.id}/n/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-refs-keep
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg17-${run.id}/n/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sg17-${run.id}/n/.git/config", "[core]\n\trepositoryformatversion = 0\n[include]\n\tpath = pipe\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pipe
+        do: zest.run
+        with: { command: fixture, args: ["fifo", "project/sg17-${run.id}/n/.git/pipe", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'two\\n' > one.txt" } } } }
+            - { anthropic: { text: "Changed for sg17-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "sg17-${run.id}", "100", "60", "sg17-${run.id}", "sg17-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-change
+        do: zest.run
+        with: { command: tmux, args: ["type", "sg17-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-change
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sg17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for sg17-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg17-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*the\s+undo\s+snapshots\s+leave\s+out\s+"n",.*' } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sg17-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sg17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +one\.txt\n    /undo yes undoes it\..*' } }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "sg17-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sg17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: one.txt\n"] } }
+      - id: read-one-txt
+        do: files.read
+        with: { root: project, path: "sg17-${run.id}/one.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sg17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
