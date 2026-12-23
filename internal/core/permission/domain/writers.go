@@ -49,8 +49,9 @@ var (
 	}
 	rsyncOptions = options{
 		exact: true,
-		short: table(map[option][]byte{optValue: []byte("BMTef@")}),
+		short: table(map[option][]byte{optValue: []byte("BMTef@"), optCheck: []byte("n")}),
 		long: table(map[option][]string{
+			optCheck: {"dry-run"},
 			optValue: {
 				"address", "backup-dir", "block-size", "bwlimit", "checksum-choice", "checksum-seed", "chmod", "chown", "compare-dest", "compress-choice", "compress-level", "contimeout", "copy-as",
 				"copy-dest", "debug", "early-input", "exclude", "exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file",
@@ -64,6 +65,7 @@ var (
 	curlOptions = options{
 		short: table(map[option][]byte{optValue: []byte("AbcCdDeEFHKmPQrtTuUwxXyYz"), optTarget: []byte("o"), optMakes: []byte("O")}),
 		long: table(map[option][]string{
+			optFlag:   {"head", "netrc"},
 			optTarget: {"output"},
 			optFolder: {"output-dir"},
 			optMakes:  {"remote-name", "remote-name-all"},
@@ -168,7 +170,7 @@ func synced(args []string) (taken []string, emptied string) {
 }
 
 func syncPreviews(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool { return arg == "--dry-run" || shortFlag(arg, 'n', rsyncValues) })
+	return rsyncOptions.joinedArguments(args).has(optCheck)
 }
 
 func onOtherMachine(place string) bool {
@@ -216,6 +218,9 @@ func (w writtenPath) joined() string {
 		return w.name
 	case Unread(w.folder), Unread(w.name):
 		return UnreadWord(Written(w.folder) + "/" + Written(w.name))
+	}
+	if filepath.Clean(w.folder) == "." {
+		return "./" + w.name
 	}
 	return filepath.Join(w.folder, w.name)
 }
