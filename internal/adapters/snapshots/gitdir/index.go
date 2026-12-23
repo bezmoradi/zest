@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 )
 
 const (
 	indexHeader     = 12
 	oidSize         = 20
 	entryFixed      = 62
+	modifiedOffset  = 8
 	deviceOffset    = 16
 	inodeOffset     = 20
 	modeOffset      = 24
@@ -32,6 +34,12 @@ type indexEntry struct {
 	mode uint32
 	oid  []byte
 	stat []byte
+}
+
+func (e indexEntry) modified() int64 {
+	seconds := binary.BigEndian.Uint32(e.stat[modifiedOffset:])
+	nanoseconds := binary.BigEndian.Uint32(e.stat[modifiedOffset+4:])
+	return time.Unix(int64(seconds), int64(nanoseconds)).UnixNano()
 }
 
 type snapshotIndex struct {

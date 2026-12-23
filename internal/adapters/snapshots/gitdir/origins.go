@@ -39,23 +39,29 @@ func (r *Repo) noteOrigins(reading modeReading, found []seenFile, fresh []freshF
 	if r.seen == nil {
 		return
 	}
-	known := make(map[fileID]bool, len(r.seenFiles))
+	known := make(map[fileID]int64, len(r.seenFiles))
 	origins := map[fileID]stamp{}
 	for i, f := range r.seenFiles {
 		if !f.known {
 			continue
 		}
-		known[f.id.inIndex()] = true
+		known[f.id.inIndex()] = f.modified
 		if origin := r.lastModes[r.seen[i].name].origin; origin != (stamp{}) {
 			origins[f.id.inIndex()] = origin
 		}
 	}
 	for _, f := range fresh {
 		id := f.file.id.inIndex()
-		if !f.file.known || known[id] {
+		if !f.file.known {
 			continue
 		}
 		since := f.file.oldest()
+		if modified, taken := known[id]; taken {
+			if f.file.born != 0 || f.file.modified == modified {
+				continue
+			}
+			since = r.takenAt.UnixNano()
+		}
 		if at, ignored := r.ignoredSince(f.name); ignored {
 			since = min(since, at)
 		}
@@ -120,7 +126,7 @@ func (r *Repo) recallLastTake(ctx context.Context, g *git, index string) error {
 	files := make([]seenFile, len(idx.entries))
 	for i, e := range idx.entries {
 		id := fileID{device: uint64(binary.BigEndian.Uint32(e.stat[deviceOffset:])), inode: uint64(binary.BigEndian.Uint32(e.stat[inodeOffset:]))}
-		files[i] = seenFile{known: true, id: id}
+		files[i] = seenFile{known: true, id: id, modified: e.modified()}
 	}
 	r.seen, r.seenFiles, r.seenAt, r.lastModes = idx.entries, files, 0, l.modes
 	r.takenAt, r.ignored = last.at, last.ignored
