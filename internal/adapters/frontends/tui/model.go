@@ -156,6 +156,7 @@ type model struct {
 	stops           chan os.Signal
 	watchStop       chan struct{}
 	heldFor         string
+	heldAfterStop   bool
 	unicode         unicodeMode
 	away            bool
 	releaseTerminal func() error
@@ -396,7 +397,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	before := m.input.Value()
-	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld())
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted())
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
@@ -543,7 +544,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.releaseNews()
 		m.retryHint(msg.end)
 		finished := msg.end.Reason == agentdomain.EndFinished
-		next := m.goOn(finished, finished)
+		next := m.goOn(finished, finished || msg.end.Reason == agentdomain.EndLimit)
 		m.notifyRunEnd(msg.end)
 		return tea.Batch(cmd, next)
 	case watchReadyMsg:

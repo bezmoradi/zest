@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn you stopped ([background-shells.md](docs/reference/background-shells.md)).
 - `/undo` shows the date of the task, not only the time.
 - Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.

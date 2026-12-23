@@ -59,8 +59,12 @@ func (m *model) wakeIfDue() tea.Cmd {
 }
 
 func (m *model) wakeDue() bool {
+	return m.heldFor == "" && m.canWake()
+}
+
+func (m *model) canWake() bool {
 	watch := m.session.Watch
-	return watch != nil && m.heldFor == "" && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
+	return watch != nil && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
 }
 
 func (m *model) wake() tea.Cmd {
@@ -82,6 +86,7 @@ func (m *model) goOn(finished, wake bool) tea.Cmd {
 func (m *model) holdIfDue() {
 	if m.wakeDue() {
 		m.holdNews(cmp.Or(m.session.Runner.WakeRefusal(), agentdomain.WakeAfterStop))
+		m.heldAfterStop = true
 	}
 }
 
@@ -91,11 +96,25 @@ func (m *model) holdNews(why string) {
 }
 
 func (m *model) releaseNews() {
-	m.heldFor = ""
+	m.heldFor, m.heldAfterStop = "", false
 }
 
-func (m *model) releaseIfFits() {
-	if m.heldFor == agentdomain.WakeNoLongerFits && m.session.Runner.WakeRefusal() != agentdomain.WakeNoLongerFits {
-		m.releaseNews()
+func (m *model) releaseIfLifted() bool {
+	if m.heldFor == "" || m.heldFor == agentdomain.WakeAfterStop || m.session.Runner.WakeRefusal() == m.heldFor {
+		return false
 	}
+	m.releaseNews()
+	return true
+}
+
+func (m *model) goOnIfLifted() tea.Cmd {
+	afterStop := m.heldAfterStop
+	if !m.canWake() || !m.releaseIfLifted() {
+		return nil
+	}
+	if afterStop {
+		m.holdIfDue()
+		return nil
+	}
+	return m.wakeIfDue()
 }
