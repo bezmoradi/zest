@@ -43,6 +43,7 @@ func (m *model) revealLine(text string) string {
 }
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
+	m.noteNews(ev.Kind)
 	if m.builderEvent(ev) {
 		return nil
 	}

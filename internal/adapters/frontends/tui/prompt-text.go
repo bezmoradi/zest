@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,10 +14,23 @@ import (
 
 const (
 	letterPause = 400 * time.Millisecond
+	lateLetter  = 100 * time.Millisecond
 	freshDraft  = 10 * time.Second
 )
 
-type letterMsg struct{ gen int }
+var newsFromOutside = []agentdomain.EventKind{
+	agentdomain.EventTextDelta, agentdomain.EventAssistantText, agentdomain.EventUsage, agentdomain.EventDecision, agentdomain.EventActionResult,
+}
+
+type letterMsg struct {
+	gen int
+	due time.Time
+}
+
+func letterAfter(gen int, pause time.Duration) tea.Cmd {
+	due := time.Now().Add(pause)
+	return tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen, due: due} })
+}
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	flushed := m.flushTyped()
@@ -64,7 +78,7 @@ func (m *model) showPrompt(p *pendingApproval) {
 	p.quiet = time.Now()
 	p.scroll, p.scrolled = 0, false
 	p.draft = strings.TrimSpace(m.input.Value()) != ""
-	p.texting = p.draft && (m.leftTyping || time.Since(m.lastTyped) < freshDraft)
+	p.texting = p.draft && (m.leftTyping || m.draftIsFresh())
 	m.leftTyping = false
 	m.approval = p
 	m.markApprovalSeen()
@@ -72,6 +86,20 @@ func (m *model) showPrompt(p *pendingApproval) {
 		m.input.Focus()
 	} else {
 		m.input.Blur()
+	}
+}
+
+func (m *model) draftIsFresh() bool {
+	waitedFrom := time.Now()
+	if m.run != nil && !m.run.lastNews.IsZero() {
+		waitedFrom = m.run.lastNews
+	}
+	return waitedFrom.Sub(m.lastTyped) < freshDraft
+}
+
+func (m *model) noteNews(kind agentdomain.EventKind) {
+	if m.run != nil && slices.Contains(newsFromOutside, kind) {
+		m.run.lastNews = time.Now()
 	}
 }
 
@@ -142,8 +170,7 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a.heldDoes = m.letterDoes(k)
 	a.held = &k
 	m.letterGen++
-	gen := m.letterGen
-	return tea.Batch(repeated, tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} }))
+	return tea.Batch(repeated, letterAfter(m.letterGen, pause))
 }
 
 func (m *model) heldKeys() []span {
@@ -258,9 +285,12 @@ func heldRecovery(letter string, mayTerminate bool) string {
 	return ""
 }
 
-func (m *model) onLetter(gen int) tea.Cmd {
-	if m.approval == nil || m.approval.held == nil || gen != m.letterGen {
+func (m *model) onLetter(msg letterMsg) tea.Cmd {
+	if m.approval == nil || m.approval.held == nil || msg.gen != m.letterGen {
 		return nil
+	}
+	if time.Since(msg.due) > lateLetter {
+		return letterAfter(msg.gen, lateLetter)
 	}
 	return m.answerHeld()
 }

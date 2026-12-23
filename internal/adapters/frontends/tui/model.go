@@ -66,6 +66,7 @@ type activeRun struct {
 	hooks    []agentdomain.Hook
 
 	startCostMicroUSD int64
+	lastNews          time.Time
 }
 
 type promptKind int
@@ -555,7 +556,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case typedMsg:
 		return m.flushTyped()
 	case letterMsg:
-		return m.onLetter(msg.gen)
+		return m.onLetter(msg)
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint, m.hintWarn = m.undoing, false

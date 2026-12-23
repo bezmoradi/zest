@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Text you type at an approval no longer counts as an answer when Zest stood still while you typed it, as on an overloaded machine: the `y` of `yes please` could run the command. A draft you typed just before the model asked also stays fresh however long a snapshot or a hook then takes, so Enter sends it as a steer; before, after 10 seconds Enter ran the command ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - With autopilot off, the approval of a command that loses work says so, such as `asks: it throws away uncommitted git changes: git checkout -- .`; before, it said only that the command isn't on your allowlist ([commands.md](docs/reference/commands.md#why-zest-asks)).
 - With autopilot on, the first call of an MCP or extension tool that changed since you allowed it says that it changed; before, it ran without a word ([mcp.md](docs/reference/mcp.md#fingerprints)).
 - An approval of a `zest` command that changes another config file than the one this session uses names both files, as when the session has a `ZEST_HOME`, which commands don't get ([commands.md](docs/reference/commands.md#zest-commands-that-change-zests-rules)).
