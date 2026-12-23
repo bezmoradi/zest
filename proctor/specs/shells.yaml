@@ -1866,7 +1866,7 @@ scenarios:
         with: { command: ext-print, args: ["bg47-${run.id}", "--autopilot", "Build for ${run.id}"], env: { ZEST_HOME: "${state}/bg47-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Waiting bg47 for ${run.id}.\nBuilt bg47 for ${run.id}.\n" }
-          contains: { $.stderr_text: ["  couldn't run: timed out after 1 s\n", "  passed\n"] }
+          contains: { $.stderr_text: ["  couldn't run: timed out after 1 s, the limit in its timeout_seconds\n", "  passed\n"] }
           excludes: { $.stderr_text: "run ended" }
       - id: requests
         do: anthropic.received

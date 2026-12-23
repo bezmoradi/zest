@@ -437,7 +437,7 @@ scenarios:
             "$.stdout_json.records[6].status": not_run
           contains:
             "$.stdout_json.records[4].output": "timed out: the command was stopped after 1 s"
-            "$.stdout_json.records[5].detail": "couldn't run: timed out after 1 s"
+            "$.stdout_json.records[5].detail": "couldn't run: timed out after 1 s, the limit in its timeout_seconds"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -713,9 +713,9 @@ scenarios:
           contains:
             $.stderr_text:
               - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program wasn't found\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found, so the model wasn't sent back to work"
-              - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so the model wasn't sent back to work"
+              - "  couldn't run: timed out after 1 s, the limit in its timeout_seconds\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model wasn't sent back to work"
               - "  couldn't run: ended by signal SIGKILL\nzest: warning:"
-              - "zest: run ended: error: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found; the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s; the turn_end hook /bin/sh -c 'kill -9 $$' couldn't run: ended by signal SIGKILL, so the run fails: a check that didn't finish hasn't passed\n"
+              - "zest: run ended: error: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found; the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, the limit in its timeout_seconds; the turn_end hook /bin/sh -c 'kill -9 $$' couldn't run: ended by signal SIGKILL, so the run fails: a check that didn't finish hasn't passed\n"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2286,7 +2286,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "\n▶ echo blocked hk34\n⚑ hook before_tool: false\n  failed: exit code 1\n  denied (hook)\n» read a.txt\n"
-              - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, so nothing checked this call's result; make the hook faster, or raise its timeout_seconds in the config file\n"
+              - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s, the limit in its timeout_seconds\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so nothing checked this call's result; make the hook faster, or raise that limit in the config file\n"
           excludes: { $.stderr_text: ["not run: denied", "wasn't sent back to work"] }
       - id: requests
         do: anthropic.received
@@ -3441,7 +3441,7 @@ scenarios:
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": error
             "$.stdout_json.records[-1].exit_code": 1
-            "$.stdout_json.records[-1].message": "the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the run fails: a check that didn't finish hasn't passed"
+            "$.stdout_json.records[-1].message": "the turn_end hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the run fails: a check that didn't finish hasn't passed"
       - id: later-check
         do: files.read
         with: { root: hostile, path: "hk70-${run.id}/later-check-ran" }
@@ -3581,7 +3581,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! warning: the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the model wasn't sent back to work", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["! warning: the turn_end hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model\n  wasn't sent back to work", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["✗ error", "Ctrl+C to stop"] }
       - id: next-typed
         do: zest.run
@@ -4483,7 +4483,7 @@ scenarios:
         with: { command: ext-print, args: ["hk81-${run.id}", "--autopilot", "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/hk81-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done hk81 for ${run.id}.\n" }
-          contains: { $.stderr_text: "couldn't run: timed out after 2 s" }
+          contains: { $.stderr_text: "couldn't run: timed out after 2 s, the limit in its timeout_seconds" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

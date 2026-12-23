@@ -4359,7 +4359,7 @@ scenarios:
             $.stdout_json.got.second.params.update.stopReason: end_turn
           contains:
             $.stdout_json.got.edited.params.update.content[1].content.text: "a.txt changed again while the after_tool hooks ran"
-            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, so the model wasn't sent back to work" }
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model wasn't sent back to work" }
           absent: [$.stdout_json.error]
       - id: one-check
         do: files.read
