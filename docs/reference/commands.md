@@ -334,6 +334,8 @@ Every approval prompt has one muted line under the command or edit that says why
 - `asks: it repeats an action whose outcome is unknown`, for a command, an edit, an MCP call or an extension's tool a crash interrupted, an MCP call that timed out, that you stopped or during which the connection broke ([mcp.md](mcp.md#results)), or an extension's tool that timed out or that you stopped ([extensions.md](extensions.md#tool));
 - `asks: autopilot is off` for anything else, such as an edit inside the project.
 
+For an edit of a file that an allowlisted command runs, the line also names the command, since the change then runs without another question: `asks: a protected path; make test runs this file without asking`. Zest names what an entry of your allowlist, or a command you allowed for this session, says by itself: `make` with the makefile it reads in the session's folder, `npm`, `pnpm` or `yarn` with `run`, `test` or `start` and the `package.json` there, a script given by its path, such as `./check.sh`, and one given first to a shell, `node`, `python`, `ruby` or `perl`. It names no command it isn't sure of, such as `make -C sub`, or what a script runs in turn, so a line without a command doesn't mean that none runs the file.
+
 With autopilot on, the line starts with `autopilot asks:` and names what autopilot still asks for, such as `autopilot asks: git push always asks` or `autopilot asks: can't work out the word "$(whoami)"`, with the exact word from the command; a command it names keeps its shell quoting, as in `zest permissions add allow 'rm *'`. The view of several calls together shows each call's own line. The session journal saves the same line as `reason` with each approval, and `--output jsonl` puts it on the `decision`.
 
 ### Fork

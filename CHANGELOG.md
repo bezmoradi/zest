@@ -697,6 +697,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `.env.example`, `.env.sample` and `.env.template` are read and searched without asking; `.env`, a link with such a name to it, and an edit of one of the three still ask ([read.md](docs/reference/read.md#when-it-asks)).
 - The status line shows an effort you chose beside the model, such as `Opus 5.6 · max`; with the model's own default it stays as it was ([commands.md](docs/reference/commands.md#in-the-session)).
 - `zest sessions list` shows how much disk space each session takes, its undo snapshots included, in a new `SIZE` column ([commands.md](docs/reference/commands.md#zest-sessions)).
+- The question about an edit names the allowlisted commands that run the file, such as `asks: a protected path; make test runs this file without asking` for a `Makefile` ([commands.md](docs/reference/commands.md#why-zest-asks)).
 
 ## 0.4.0 (2026-12-18)
 
