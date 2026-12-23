@@ -108,6 +108,8 @@ type Repo struct {
 	caseRule  caseRule
 	ignored   map[string]int64
 	special   map[string]bool
+	undropped []string
+	shut      []string
 	takenAt   time.Time
 	written   int
 	cleared   bool
@@ -163,7 +165,8 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	if err := r.decideCase(ctx, g); err != nil {
 		return nil, err
 	}
-	if err := r.writeExclude(gitDir, nil); err != nil {
+	r.shut = r.stillShut()
+	if err := r.writeExclude(gitDir); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -194,7 +197,7 @@ func (r *Repo) forgetIndex() {
 	r.stored, r.seen, r.seenFiles, r.lastModes, r.indexRead = nil, nil, nil, nil, false
 }
 
-func (r *Repo) writeExclude(gitDir string, closed []string) error {
+func (r *Repo) writeExclude(gitDir string) error {
 	roots := []string{filepath.Clean(r.root)}
 	if real, err := filepath.EvalSymlinks(r.root); err == nil && real != roots[0] {
 		roots = append(roots, real)
@@ -217,7 +220,7 @@ func (r *Repo) writeExclude(gitDir string, closed []string) error {
 			patterns = append(patterns, '\n')
 		}
 	}
-	for _, rel := range slices.Concat(r.refused, closed) {
+	for _, rel := range slices.Concat(r.refused, r.shut) {
 		patterns = append(patterns, '/')
 		patterns = append(patterns, excludePattern(rel)...)
 		patterns = append(patterns, '\n')
@@ -466,7 +469,9 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 }
 
 func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
-	var closed []string
+	if err := r.dropSpecial(ctx, g); err != nil {
+		return unreadable{}, err
+	}
 	var firstGone time.Time
 	for {
 		started := time.Now()
@@ -483,7 +488,7 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 			continue
 		}
 		var unseen unreadable
-		if messages != "" || len(closed) > 0 {
+		if messages != "" || len(r.shut) > 0 {
 			var findErr error
 			if unseen, findErr = r.findUnreadable(ctx, g); findErr != nil {
 				return unreadable{}, findErr
@@ -495,7 +500,7 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 		if !failed || ge.onlyUnreadable() {
 			special, err := r.stillSpecial()
 			unseen.files = append(unseen.files, special...)
-			unseen.folders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(unseen.folders, closed))))
+			unseen.folders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(unseen.folders, r.shut))))
 			return unseen, err
 		}
 		fresh := len(unseen.special) > 0
@@ -506,8 +511,8 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 			}
 		}
 		for _, folder := range unseen.folders {
-			if folder != rootFolder && !slices.Contains(closed, folder) {
-				closed = append(closed, folder)
+			if folder != rootFolder && !slices.Contains(r.shut, folder) {
+				r.shut = append(r.shut, folder)
 				fresh = true
 			}
 		}
@@ -515,7 +520,11 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 			return unreadable{}, err
 		}
 		r.indexRead = false
-		if err := errors.Join(r.writeExclude(g.gitDir, closed), r.dropSpecial(ctx, g, unseen.special), r.dropNested(ctx, g)); err != nil {
+		r.noteSpecial(unseen.special)
+		if !hasTimeFor(ctx, spareTries*time.Since(started)) {
+			return unreadable{}, err
+		}
+		if err := errors.Join(r.writeExclude(g.gitDir), r.dropSpecial(ctx, g), r.dropNested(ctx, g)); err != nil {
 			return unreadable{}, err
 		}
 	}

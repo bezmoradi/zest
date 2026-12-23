@@ -1125,3 +1125,274 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+  - id: sgit-14-new-repository-in-a-slow-project
+    name: "when a git repository without a commit turns up in a project so slow to read that a second try wouldn't fit in a snapshot's time, that task alone goes without its snapshot, and the next task has one and can be undone"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\nPATH=$(printf %s \"$PATH\" | cut -d: -f2-)\ncase \" $* \" in\n*\" add \"*) [ ! -e \"$here/slow\" ] || sleep 2.6 ;;\nesac\nexec git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit14-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo y > a"} } } }
+            - { anthropic: { text: "Done 1 for sgit14-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 2 for sgit14-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "sgit14-${run.id}", "100", "60", "sgit14-${run.id}", "sgit14-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/sgit14-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: there
+        do: files.read
+        with: { root: state, path: "keys/sgit14-${run.id}/snapshots/${sid}/index" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}/sub/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}/sub/.git/objects/k", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}/sub/.git/refs/k", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}/sub/f", "f\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit14-${run.id}.tools/slow", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit14-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit14-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: this-task-only
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(git\s+add:.*does\s+not\s+have\s+a\s+commit.*' }, excludes: { $.stdout_text: ["no more snapshots"] } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit14-${run.id}", "Turn 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for sgit14-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit14-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit14-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: a\n"] } }
+      - id: a-back
+        do: files.read
+        with: { root: project, path: "sgit14-${run.id}/a" }
+        expect: { equal: { $.exists: true, $.text: "y\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+  - id: sgit-15-closed-folder-in-a-slow-project
+    name: "when a folder that can be listed but not entered turns up in a project so slow to read that a second try wouldn't fit in a snapshot's time, that task alone goes without its snapshot, and the next task has one and can be undone"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit15-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit15-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\nPATH=$(printf %s \"$PATH\" | cut -d: -f2-)\ncase \" $* \" in\n*\" add \"*) [ ! -e \"$here/slow\" ] || sleep 2.6 ;;\nesac\nexec git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit15-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo y > a"} } } }
+            - { anthropic: { text: "Done 1 for sgit15-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 2 for sgit15-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "sgit15-${run.id}", "100", "60", "sgit15-${run.id}", "sgit15-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/sgit15-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: there
+        do: files.read
+        with: { root: state, path: "keys/sgit15-${run.id}/snapshots/${sid}/index" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit15-${run.id}/x/new", "n\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit15-${run.id}/x", "444"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit15-${run.id}.tools/slow", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit15-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit15-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: this-task-only
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(git\s+add:.*Permission\s+denied.*' }, excludes: { $.stdout_text: ["no more snapshots"] } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit15-${run.id}", "Turn 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for sgit15-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit15-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit15-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: a\n"] } }
+      - id: a-back
+        do: files.read
+        with: { root: project, path: "sgit15-${run.id}/a" }
+        expect: { equal: { $.exists: true, $.text: "y\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit15-${run.id}/x", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
