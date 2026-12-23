@@ -101,11 +101,11 @@ func (s *uiSessions) currentProvider() conversationports.Provider {
 }
 
 func (s *uiSessions) settings(provider string) uiSettings {
-	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, chosen: s.markProvider, limited: s.keepSavedLimit}
+	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, chosen: s.markProvider, saved: s.useSaved}
 }
 
-func (s *uiSessions) keepSavedLimit(microUSD int64) {
+func (s *uiSessions) useSaved(change func(cfg *configs.Config)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cfg.MaxRunCostMicroUSD = microUSD
+	change(&s.cfg)
 }

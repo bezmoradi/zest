@@ -287,7 +287,7 @@ type uiSettings struct {
 	path     string
 	provider string
 	chosen   func(name string)
-	limited  func(microUSD int64)
+	saved    func(change func(cfg *configs.Config))
 }
 
 func (s uiSettings) File() string {
@@ -311,7 +311,7 @@ func (s uiSettings) SaveLimit(dollars string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.limited(saved)
+	s.saved(func(cfg *configs.Config) { cfg.MaxRunCostMicroUSD = saved })
 	return change.Literal, nil
 }
 
@@ -325,12 +325,17 @@ func (s uiSettings) ParseLimit(dollars string) (int64, error) {
 
 func (s uiSettings) SaveEffort(level string) error {
 	key := "provider." + s.provider + ".effort"
+	var err error
 	if level == "" {
-		_, err := configs.UnsetValue(s.src, key)
+		_, err = configs.UnsetValue(s.src, key)
+	} else {
+		_, err = configs.SetValue(s.src, key, level)
+	}
+	if err != nil {
 		return err
 	}
-	_, err := configs.SetValue(s.src, key, level)
-	return err
+	s.saved(func(cfg *configs.Config) { cfg.Effort = level })
+	return nil
 }
 
 func (s uiSettings) SaveTheme(name string) error {
@@ -357,8 +362,11 @@ func (s uiSettings) Web() (bool, error) {
 }
 
 func (s uiSettings) SaveBuilder(on bool) error {
-	_, err := configs.SetValue(s.src, configs.BuilderKey, strconv.FormatBool(on))
-	return err
+	if _, err := configs.SetValue(s.src, configs.BuilderKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.saved(func(cfg *configs.Config) { cfg.Builder = on })
+	return nil
 }
 
 func (s uiSettings) SavedAutopilot() (bool, error) {
