@@ -316,6 +316,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	root.SetOut(help)
 	root.SetArgs(args)
 	if err := root.ExecuteContext(ctx); err != nil {
+		if exitCode != agentdomain.ExitInterrupted && ctx.Err() != nil && errors.Is(err, context.Canceled) {
+			interrupted := "interrupted"
+			if other := besidesInterrupt(err); other != nil {
+				interrupted += "\n" + newSanitizer().Reveal(other.Error())
+			}
+			return exitWith(agentdomain.ExitInterrupted, stderr, interrupted)
+		}
 		failed := exitCode
 		switch {
 		case failed != agentdomain.ExitSuccess:
@@ -330,6 +337,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return exitWith(agentdomain.ExitError, stderr, help.err.Error())
 	}
 	return exitCode
+}
+
+func besidesInterrupt(err error) error {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var others []error
+		for _, part := range joined.Unwrap() {
+			others = append(others, besidesInterrupt(part))
+		}
+		return errors.Join(others...)
+	}
+	if errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
 }
 
 func exitRestored(stderr io.Writer, code int, text string) {

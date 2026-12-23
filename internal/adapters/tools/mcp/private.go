@@ -228,7 +228,7 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.private.note(req); err != nil {
 		return nil, err
 	}
-	if req.URL.String() != sentURL(t.private.address) {
+	if firstAddress(req) != sentURL(t.private.address) {
 		return t.base.RoundTrip(req)
 	}
 	asked, err := expectsAnswer(req)
@@ -250,6 +250,13 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	mediaType, _, _ := strings.Cut(kind, ";")
 	return nil, errors.Join(&foreignAnswerError{mediaType: t.private.hideAll(strings.TrimSpace(mediaType))}, resp.Body.Close())
+}
+
+func firstAddress(req *http.Request) string {
+	for req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	return req.URL.String()
 }
 
 func succeeded(status int) bool {

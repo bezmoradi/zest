@@ -47,9 +47,12 @@ const (
 	rootPath       = "/.well-known/oauth-protected-resource"
 	withinPath     = "/mcp-within"
 
+	overloadedCode = -32005
+
 	callPage      = "page"
 	callCutStream = "cut-stream"
 	callDropAfter = "drop-after:"
+	callOverload  = "overloaded"
 
 	failRedirect     = "redirect"
 	failRedirectPath = "redirect-path"
@@ -947,7 +950,7 @@ func serveHTTP(args []string) int {
 	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
-	callAnswer := flags.String("answer-call", "", "carry out each tools/call, then answer it with this HTTP status, with page (a web page), with cut-stream (an event stream that ends after a comment) or with drop-after:SECONDS (an event with an ID, then a dropped connection)")
+	callAnswer := flags.String("answer-call", "", "carry out each tools/call, then answer it with this HTTP status, with page (a web page), with overloaded (an MCP error with code -32005), with cut-stream (an event stream that ends after a comment) or with drop-after:SECONDS (an event with an ID, then a dropped connection)")
 	listFails := flags.Bool("list-fails", false, "answer tools/list with an error")
 	session := flags.Bool("session", false, "give the client a session ID, and drop the connection of the DELETE that ends the session")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
@@ -1163,6 +1166,8 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case s.callAnswer == callOverload && asked.Method == "tools/call":
+		reply = failure(asked.ID, overloadedCode, "too busy for this call")
 	case s.callAnswer != "" && asked.Method == "tools/call":
 		s.answerCall(w, r)
 		return

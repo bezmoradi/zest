@@ -21,7 +21,8 @@ import (
 const (
 	rejectedByTransport = -32005
 	redirectRefused     = "redirect not followed: "
-	afterRejection      = "rejected by transport: "
+	rejection           = "rejected by transport"
+	afterRejection      = rejection + ": "
 	endedUnanswered     = "request terminated without response"
 )
 
@@ -62,12 +63,16 @@ func neverTried(err error) bool {
 
 func rejected(err error) bool {
 	wire, ok := errors.AsType[*jsonrpc.Error](err)
-	return ok && wire.Code == rejectedByTransport
+	return ok && byTransport(wire)
 }
 
 func answeredError(err error) bool {
 	wire, ok := errors.AsType[*jsonrpc.Error](err)
-	return ok && wire.Code != rejectedByTransport
+	return ok && !byTransport(wire)
+}
+
+func byTransport(wire *jsonrpc.Error) bool {
+	return wire.Code == rejectedByTransport && wire.Message == rejection
 }
 
 type tracedError struct {
@@ -196,7 +201,7 @@ func tokenRefusal(err error, private *private) (string, bool) {
 }
 
 func answeredStatus(err error) (int, bool) {
-	text := strings.TrimSuffix(err.Error(), ": "+strings.TrimSuffix(afterRejection, ": "))
+	text := strings.TrimSuffix(err.Error(), ": "+rejection)
 	for code := http.StatusBadRequest; code <= http.StatusNetworkAuthenticationRequired; code++ {
 		if status := http.StatusText(code); status != "" && strings.HasSuffix(text, ": "+status) {
 			return code, true

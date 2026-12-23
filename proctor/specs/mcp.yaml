@@ -6391,9 +6391,29 @@ scenarios:
         with: { root: state, path: "mcp109-${run.id}/letters" }
         expect: { equal: { $.exists: true } }
         save: { letters: { from: $.text, capture: '^(a+)$' } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp109-${run.id}/deaf.sh"
+            - |-
+              server=$$
+              (
+                trap '' TERM
+                turn=0
+                while [ "$turn" -lt 300 ] && kill -0 "$server"; do
+                  echo running >>"$1/turns"
+                  sleep 0.2
+                  turn=$((turn + 1))
+                done
+              ) </dev/null >/dev/null 2>&1 &
+              exec zest-mcp-fake stdio --deaf-after-list --log "$1/fake.log"
+        expect: { equal: { $.exit_code: 0 } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: [format, "zest-home/mcp109-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--deaf-after-list", "--log", "${state}/mcp109-${run.id}/fake.log"]\ncall_timeout_seconds = 5\n'] }
+        with: { command: fixture, args: [format, "zest-home/mcp109-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\ncommand = "sh"\nargs = ["${state}/mcp109-${run.id}/deaf.sh", "${state}/mcp109-${run.id}"]\ncall_timeout_seconds = 5\n'] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -6421,6 +6441,16 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp109-${run.id}/fake.log" }
         expect: { contains: { $.text: "reads no more" }, excludes: { $.text: "call echo" } }
+      - id: turns
+        do: files.read
+        with: { root: state, path: "mcp109-${run.id}/turns" }
+        expect: { contains: { $.text: "running" } }
+        save: { turns: $.text }
+      - id: server-gone
+        do: files.read
+        wait: 1s
+        with: { root: state, path: "mcp109-${run.id}/turns" }
+        expect: { equal: { $.text: "${turns}" } }
 
   - id: mcp-110-ctrl-c-at-a-program-that-stops-reading
     name: "Ctrl+C while a program server doesn't read a long call ends the call at once, and the model is told that it never reached the server"
@@ -6491,6 +6521,15 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "mcp110-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jsonl|lock)' } }
+        save: { sid: { from: "$.entries[0].path", capture: '([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.' } }
+      - id: told
+        do: files.read
+        with: { root: state, path: "mcp110-${run.id}/sessions/${sid}.jsonl" }
+        expect: { contains: { $.text: "cancelled: the run was cancelled before the MCP server s had taken the call, so the call never reached it; the server is off until you start Zest again" } }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp110-${run.id}/fake.log" }
@@ -7093,8 +7132,68 @@ tables:
       - [mcp-83-empty, empty, "resource="]
       - [mcp-83-other, other, "resource=https%3A%2F%2Fother.example"]
 
+  - id: mcp-112-refused-behind-a-redirect
+    name: "a remote server that sends every request on to another path of its own and refuses a call there with a 4xx status, or with an MCP error of code -32005, which the MCP library also uses for its own, hasn't carried it out: the model gets the status or the error's message and no more, and under --autopilot the same call sent again runs without asking, or, after HTTP 400, which ends the connection, is told never to have reached the server"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp112-${row.key}-${run.id}/fake.log", "--open", "--fail", "redirect-within", "--answer-call", "${row.status}"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp112-${row.key}-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "once ${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__echo, arguments: { text: "once ${run.id}" } } } } }
+            - { anthropic: { text: "Once for ${run.id}-${row.key}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["--autopilot", "Call it twice for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/mcp112-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: ['"status":"outcome_unknown"', '"status":"not_run"'] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[-1].content[0].is_error": true
+            "$.entries[1].body.messages[-1].content[0].content": "the MCP server s failed the call to echo: ${row.reason}"
+            "$.entries[2].body.messages[-1].content[0].content": "${row.again}"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp112-${row.key}-${run.id}/fake.log" }
+        expect: { matches: { $.text: "${row.calls}" }, contains: { $.text: "asked within" } }
+    columns: [case, key, status, reason, again, calls]
+    rows:
+      - [mcp-112-400, "400", "400", "it answered HTTP 400 Bad Request", "the connection to the MCP server s broke before the call to echo (it answered HTTP 400 Bad Request), so the call never reached it; the server is off until you start Zest again", "^(?:[^c\\n][^\\n]*\\n|c[^a][^\\n]*\\n)*call echo [^\\n]*\\n(?:[^c\\n][^\\n]*\\n|c[^a][^\\n]*\\n)*$"]
+      - [mcp-112-429, "429", "429", "it answered HTTP 429 Too Many Requests", "the MCP server s failed the call to echo: it answered HTTP 429 Too Many Requests", "(?s).*call echo .*call echo .*"]
+      - [mcp-112-mcp-error, busy, overloaded, "too busy for this call", "the MCP server s failed the call to echo: too busy for this call", "(?s).*call echo .*call echo .*"]
+
   - id: mcp-105-remote-call-that-may-have-run
-    name: "a remote server that carries a call out and then ends its event stream without an answer, answers HTTP 500, 502 or 504, or answers with a web page may have carried it out: the model and JSON Lines are told so, and under --autopilot the same call sent again asks, so it is carried out once"
+    name: "a remote server that carries a call out and then ends its event stream without an answer, answers HTTP 500, 502, 503 or 504, or answers with a web page may have carried it out: the model and JSON Lines are told so, and under --autopilot the same call sent again asks, so it is carried out once"
     steps:
       - id: state
         do: zest.run
@@ -7152,5 +7251,6 @@ tables:
       - [mcp-105-cut-stream, cut, cut-stream, "it ended its answer before the call's result"]
       - [mcp-105-500, "500", "500", "it answered HTTP 500 Internal Server Error"]
       - [mcp-105-502, "502", "502", "it answered HTTP 502 Bad Gateway"]
+      - [mcp-105-503, "503", "503", "it answered HTTP 503 Service Unavailable"]
       - [mcp-105-504, "504", "504", "it answered HTTP 504 Gateway Timeout"]
       - [mcp-105-page, page, page, "it answered with \"text/html\", not as an MCP server does; check the server's url"]
