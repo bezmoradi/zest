@@ -286,6 +286,10 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	out.Original = out.Any(func(step domain.Step) bool { return spot.NamesOriginal(step.Commands) })
 	out.Exhausted = out.Exhausted || spot.Effort.Spent()
 	out.AlwaysAsks = p.alwaysAsksWhy(out)
+	out.Any(func(step domain.Step) bool {
+		out.OtherConfig = spot.OtherConfig(step.Commands, req.Action.Command)
+		return out.OtherConfig != ""
+	})
 	spot.Effort = domain.NewEffort(ctx.Done())
 	out.Hold = p.commandHold(out, spot)
 	return out
@@ -484,6 +488,9 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	if req.Reason == "" {
 		req.Reason = p.reason(req)
+	}
+	if req.Shell.OtherConfig != "" {
+		req.Notice = joinNotices(req.Notice, req.Shell.OtherConfig)
 	}
 	if ctx.Err() != nil {
 		return cancelled(req.Reason), nil

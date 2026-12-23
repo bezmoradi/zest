@@ -61,7 +61,12 @@ func gitConfigGit(root string) (string, error) {
 }
 
 func places(paths configs.Paths) permission.Places {
-	return permission.Places{Home: paths.UserHome, Own: zestFolders(paths), Originals: originalsFolders(paths)}
+	return permission.Places{
+		Home:      paths.UserHome,
+		Own:       zestFolders(paths),
+		Originals: originalsFolders(paths),
+		Config:    permission.ConfigFiles{Session: paths.UserConfig(), Commands: paths.CommandsConfig()},
+	}
 }
 
 func originalsFolders(paths configs.Paths) []string {

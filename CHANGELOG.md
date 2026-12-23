@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An approval of a `zest` command that changes another config file than the one this session uses names both files, as when the session has a `ZEST_HOME`, which commands don't get ([commands.md](docs/reference/commands.md#zest-commands-that-change-zests-rules)).
 - With autopilot on, deleting a file or folder that git ignores asks, such as `rm .env`, or a folder that holds one, such as `rm -rf app` with an ignored `app/.env`, since `/undo` can't bring it back; folders that can be rebuilt, such as `node_modules`, `dist` or `build`, are deleted without asking ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, commands that change or delete in the cloud and on GitHub ask: `terraform apply` and `destroy`, `kubectl` and `helm` commands that can change a cluster, `gh` commands that can change something on GitHub, and `aws`, `gcloud` and `az` commands that delete. Those that only look, such as `kubectl get` and `gh pr list`, run as before ([commands.md](docs/reference/commands.md#autopilot)).
 - `s` at an approval first says in full what it does, *Run this command now, and don't ask again for this exact command in this session?*, and counts only after Enter; Esc goes back. The `--print` prompt says the same in its choices, and in the `/review` panel `x` stops a reviewer instead of `s` ([commands.md](docs/reference/commands.md#allowing-a-command-for-this-session)).

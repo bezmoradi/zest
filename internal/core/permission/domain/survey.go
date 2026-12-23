@@ -8,6 +8,8 @@ type Survey struct {
 	AlwaysAsks string
 	Original   bool
 	Exhausted  bool
+
+	OtherConfig string
 }
 
 type Step struct {
