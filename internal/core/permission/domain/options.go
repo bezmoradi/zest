@@ -197,6 +197,32 @@ func (a arguments) last(kind option) string {
 	return ""
 }
 
+func (a arguments) values(kind option) []string {
+	var out []string
+	for _, g := range a.options {
+		if g.kind == kind {
+			out = append(out, g.value)
+		}
+	}
+	return out
+}
+
+func (o options) withDashes(words []string) []string {
+	if len(words) == 0 || Unread(words[0]) || strings.HasPrefix(words[0], "-") {
+		return words
+	}
+	var out []string
+	rest := words[1:]
+	for i := range len(words[0]) {
+		letter := words[0][i]
+		out = append(out, "-"+string(letter))
+		if slices.Contains(valueOptions, o.short[letter]) && len(rest) > 0 {
+			out, rest = append(out, rest[0]), rest[1:]
+		}
+	}
+	return append(out, rest...)
+}
+
 func wordAt(words []string, i int) string {
 	if i < len(words) {
 		return words[i]

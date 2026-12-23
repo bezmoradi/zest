@@ -2,6 +2,7 @@ package domain
 
 import (
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,15 +60,63 @@ var (
 			optExtras:  {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
 		}),
 	}
+	curlOptions = options{
+		short: table(map[option][]byte{optValue: []byte("AbcCdDeEFHKmPQrtTuUwxXyYz"), optTarget: []byte("o"), optMakes: []byte("O")}),
+		long: table(map[option][]string{
+			optTarget: {"output"},
+			optFolder: {"output-dir"},
+			optMakes:  {"remote-name", "remote-name-all"},
+			optValue: {
+				"cacert", "capath", "cert", "ciphers", "config", "connect-timeout", "connect-to", "continue-at", "cookie", "cookie-jar", "data", "data-ascii", "data-binary", "data-raw",
+				"data-urlencode", "dump-header", "form", "form-string", "header", "interface", "json", "key", "limit-rate", "max-filesize", "max-redirs", "max-time", "netrc-file", "noproxy",
+				"oauth2-bearer", "pass", "proxy", "proxy-header", "proxy-user", "quote", "range", "referer", "request", "resolve", "retry", "retry-delay", "retry-max-time", "speed-limit",
+				"speed-time", "stderr", "time-cond", "trace", "trace-ascii", "unix-socket", "upload-file", "url", "url-query", "user", "user-agent", "write-out",
+			},
+		}),
+	}
+	wgetOptions = options{
+		short: table(map[option][]byte{optValue: []byte("aABDeGiIloQRtTUwX"), optTarget: []byte("O"), optFolder: []byte("P")}),
+		long: table(map[option][]string{
+			optTarget: {"output-document"},
+			optFolder: {"directory-prefix"},
+			optValue: {
+				"accept", "append-output", "base", "body-data", "body-file", "ca-certificate", "certificate", "config", "connect-timeout", "cut-dirs", "dns-timeout", "domains", "exclude-directories",
+				"exclude-domains", "execute", "header", "http-password", "http-user", "include-directories", "input-file", "level", "limit-rate", "load-cookies", "method", "output-file", "password",
+				"post-data", "post-file", "private-key", "quota", "read-timeout", "referer", "reject", "save-cookies", "timeout", "tries", "user", "user-agent", "wait", "waitretry",
+			},
+		}),
+	}
+	tarOptions = options{
+		short: table(map[option][]byte{optValue: []byte("bfgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x")}),
+		long: table(map[option][]string{
+			optMakes:  {"extract", "get"},
+			optFolder: {"cd", "directory"},
+			optValue: {
+				"blocking-factor", "exclude", "exclude-from", "file", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
+				"suffix", "transform", "use-compress-program", "xform",
+			},
+		}),
+	}
+	sortOptions = options{
+		short: table(map[option][]byte{optValue: []byte("kStT"), optTarget: []byte("o")}),
+		long: table(map[option][]string{
+			optTarget: {"output"},
+			optValue:  {"batch-size", "buffer-size", "compress-program", "field-separator", "files0-from", "key", "parallel", "random-source", "temporary-directory"},
+		}),
+	}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"cp":       {copyOptions, moveOptions},
+		"curl":     {curlOptions},
 		"install":  {installOptions, installSuffixOptions},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
 		"rsync":    {rsyncOptions},
+		"sort":     {sortOptions},
+		"tar":      {tarOptions},
 		"tee":      {{}},
 		"truncate": {truncateOptions},
+		"wget":     {wgetOptions},
 	}
 )
 
@@ -162,6 +211,9 @@ func writeTargets(name string, args []string) []string {
 		}
 		return nil
 	}
+	if name == "tar" {
+		args = tarOptions.withDashes(args)
+	}
 	var targets []string
 	for _, reading := range writerReadings[name] {
 		targets = append(targets, writtenBy(name, reading.joinedArguments(args))...)
@@ -170,7 +222,14 @@ func writeTargets(name string, args []string) []string {
 }
 
 func writtenBy(name string, given arguments) []string {
-	if name == "tee" || name == "truncate" || given.has(optMakes) {
+	switch {
+	case name == "sort":
+		return given.values(optTarget)
+	case name == "tar":
+		return unpackedTo(given)
+	case slices.Contains(downloaders, name):
+		return downloadedTo(name, given)
+	case name == "tee", name == "truncate", given.has(optMakes):
 		return given.operands
 	}
 	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
@@ -190,6 +249,70 @@ func writtenBy(name string, given arguments) []string {
 		}
 	}
 	return targets
+}
+
+func downloadedTo(name string, given arguments) []string {
+	folder, files := given.last(optFolder), given.values(optTarget)
+	named := len(files) > 0
+	if folder == "" || name == "wget" && named {
+		return files
+	}
+	if name == "wget" || given.has(optMakes) {
+		named = true
+		for _, address := range given.operands {
+			files = append(files, downloadedName(address))
+		}
+	}
+	if !named {
+		return nil
+	}
+	return append([]string{folder}, allBelow(folder, files)...)
+}
+
+func downloadedName(address string) string {
+	bare := inputQuotes.Replace(Written(address))
+	if at := strings.IndexAny(bare, "?#"); at >= 0 {
+		bare = bare[:at]
+	}
+	name := path.Base(bare)
+	if strings.ContainsAny(name, expansionChars) {
+		return UnreadWord(name)
+	}
+	return name
+}
+
+func unpackedTo(given arguments) []string {
+	folder := ""
+	if !given.has(optMakes) {
+		return nil
+	}
+	var targets []string
+	for _, next := range given.values(optFolder) {
+		if folder != "" && !Unread(next) && !filepath.IsAbs(next) {
+			next = below(folder, next)
+		}
+		folder = next
+		targets = append(targets, folder)
+	}
+	if folder == "" {
+		return nil
+	}
+	return append(targets, allBelow(folder, given.operands)...)
+}
+
+func allBelow(folder string, names []string) []string {
+	out := make([]string, len(names))
+	for i, name := range names {
+		out[i] = below(folder, name)
+	}
+	return out
+}
+
+func below(folder, name string) string {
+	if Unread(folder) || Unread(name) {
+		return UnreadWord(Written(folder) + "/" + Written(name))
+	}
+	return filepath.Join(folder, name)
 }
 
 func inPlace(name string, args []string) bool {
