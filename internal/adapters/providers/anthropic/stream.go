@@ -109,7 +109,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message, r.err.RequestID = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message))), key.Redact(a.hideKeys(r.err.RequestID))
+		r.err.Message = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message)))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -134,8 +134,6 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
 	if r.err == nil {
 		r.resp.FirstChunk = t.firstEvent
-		r.resp.RequestID = key.Redact(r.resp.RequestID)
-		return r
 	}
 	return r
 }
@@ -172,17 +170,19 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID, hide := res.Header.Get("request-id"), a.hideIn(key)
+	hide := a.hideIn(key)
+	clean := func(id string) string { return wire.ServerID(id, hide) }
+	requestID := clean(res.Header.Get("request-id"))
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", err.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, req.Model, requestID, hide)
+		return a.statusFailure(res, req.Model, requestID, hide, clean)
 	}
 
-	asm := &assembler{onText: onText}
+	asm := &assembler{onText: onText, clean: clean}
 	if err := asm.web.resume(req.Messages); err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
 	}
@@ -204,9 +204,8 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
-		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", hide(requestID))
+		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
 	}
-	asm.model = hide(asm.model)
 	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
@@ -215,8 +214,8 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		Message:   asm.message(),
 		Stop:      stop,
 		Usage:     usage,
-		ID:        hide(asm.id),
-		RequestID: hide(requestID),
+		ID:        asm.id,
+		RequestID: requestID,
 		Model:     asm.model,
 		Web:       asm.web.done,
 	}}

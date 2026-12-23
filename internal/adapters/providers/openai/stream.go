@@ -93,6 +93,7 @@ type apiError struct {
 
 type assembled struct {
 	model      string
+	clean      func(id string) string
 	terminal   string
 	result     *apiResponse
 	deltaBytes int64
@@ -131,16 +132,18 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		pe := interrupted(ctx, reqCtx, idle.Load(), err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID, hide := res.Header.Get("x-request-id"), a.hideIn(key)
+	hide := a.hideIn(key)
+	clean := func(id string) string { return wire.ServerID(id, hide) }
+	requestID := clean(res.Header.Get("x-request-id"))
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", cerr.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", cerr.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, requestID, hide)
 	}
-	asm := &assembled{model: model}
+	asm := &assembled{model: model, clean: clean}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -192,12 +195,10 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	asm.model = hide(asm.model)
-	resp, err := asm.response(hide(requestID), body)
+	resp, err := asm.response(requestID, body)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
-	resp.ID = hide(resp.ID)
 	if detail := hide(resp.Stop.Detail); detail != resp.Stop.Detail {
 		resp.Stop.Detail = detail
 		resp.Message.Blocks = withHiddenRefusal(resp.Message.Blocks, detail)
@@ -254,7 +255,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a stream event can't be read: " + wire.JSONProblem(err)}
 	}
 	if event.Response != nil && event.Response.Model != "" {
-		s.model = event.Response.Model
+		s.model = s.clean(event.Response.Model)
 	}
 	switch event.Type {
 	case "response.output_text.delta":
@@ -418,7 +419,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	for _, call := range web {
 		usage.CostMicroUSD += call.CostMicroUSD
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.result.ID, RequestID: requestID, Model: s.model, Web: web}, nil
+	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
 func webCall(item outputItem) (domain.WebCall, bool) {

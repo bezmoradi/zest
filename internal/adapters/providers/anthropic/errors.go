@@ -84,7 +84,7 @@ func (a *Adapter) hideIn(key apiKey) func(text string) string {
 	return func(text string) string { return a.hideKeys(key.Redact(text)) }
 }
 
-func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide, clean func(string) string) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
@@ -97,7 +97,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		}
 	}
 	if requestID == "" {
-		requestID = body.RequestID
+		requestID = clean(body.RequestID)
 	}
 	status := res.StatusCode
 	pe := &domain.ProviderError{

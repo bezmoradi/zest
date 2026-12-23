@@ -17,6 +17,7 @@ const (
 	MaxReplyBytes     = 64 << 20
 	maxExcerptRunes   = 300
 	maxMessageRunes   = 2 * maxExcerptRunes
+	maxIDRunes        = 128
 	cutWordDropped    = 4 << 10
 	excerptCut        = "…"
 	checkBaseURL      = "; check that base_url leads to the API"
@@ -108,6 +109,10 @@ func NamesModel(message string) bool {
 	return strings.Contains(strings.ToLower(message), "model")
 }
 
+func ServerID(id string, hide func(string) string) string {
+	return cutRunes(oneLine(hide(id)), maxIDRunes)
+}
+
 func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 	excerpt := bodyExcerpt(raw, hide, sanitize)
 	if excerpt == "" {
@@ -117,9 +122,11 @@ func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 }
 
 func bodyExcerpt(raw []byte, hide, sanitize func(string) string) string {
-	text := strings.Join(strings.Fields(hide(string(raw))), " ")
-	text = strings.Join(strings.Fields(sanitize(text)), " ")
-	return cutRunes(text, maxExcerptRunes)
+	return cutRunes(oneLine(sanitize(oneLine(hide(string(raw))))), maxExcerptRunes)
+}
+
+func oneLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }
 
 func cutRunes(text string, limit int) string {
