@@ -9299,6 +9299,68 @@ scenarios:
         expect:
           contains: { $.text: "   Fix (untested): Do:\n   ```go\n   func f() {\n       if x {\n           return\n       ```\n       }\n   }\n   ```\n   then go on\n" }
 
+  - id: rv-93-unusable-repository
+    name: /review in a folder whose git repository git can't use says what git says about it, not that the folder isn't in one
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv93-${run.id}/notes.txt", "plain folder ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-link
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rv93-${run.id}/.git", "gitdir: /nowhere/rv93\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "rv93-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "160", "40", "rv93-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/review can't use this folder's git repository; git says: not a git repository: /nowhere/rv93", "cursor-row=› Ask Zest to do something\n"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: unlinked
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv93-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
