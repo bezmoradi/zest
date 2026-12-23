@@ -76,6 +76,10 @@ zest --print "summarize what this project does"
 - [Container isolation](docs/reference/isolation.md): what `--isolate` needs, gives and doesn't cover.
 - [Development](docs/development.md): build Zest, check a change, run the specs, and release.
 
+## Contributing
+
+We accept issues, not pull requests. Report a bug or suggest an idea or an improvement in an issue, and we analyze it and make the change ourselves: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## Author
 
 This project is maintained by [Bez Moradi](https://github.com/bezmoradi).
