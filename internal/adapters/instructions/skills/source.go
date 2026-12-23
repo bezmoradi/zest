@@ -11,21 +11,25 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
 )
 
+type Keys interface {
+	Longest() int
+	Before(data []byte, limit int) int
+}
+
 type Source struct {
-	keys hide.Keys
+	keys Keys
 }
 
 var _ ports.SkillSource = Source{}
 
 var errChanged = errors.New("it changed while it was read")
 
-func New(secrets []string, escapes hide.Escapes) Source {
-	return Source{keys: hide.Keys{Secrets: secrets, Escapes: escapes}}
+func New(keys Keys) Source {
+	return Source{keys: keys}
 }
 
 func skipped(name string) bool {
