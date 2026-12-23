@@ -13,7 +13,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - While a task waits for the session's first undo snapshot, as in a very large project, the line above the input says `taking the first undo snapshot`, and Ctrl+C ends the wait at once; before, only the time moved, and a stop waited for the snapshot too.
 - The `@` list says `first 20,000 files only` in a project that has more.
 - An image whose file name holds a tab or a wide space is sent; before, it was left out in silence. When you change a chip's label in the prompt, Zest says that its image or pasted text isn't sent, and Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip alone.
-- What you hadn't sent when the window closed, queued messages included, is back in the input when you open the session again. Nothing is sent until you press Enter.
+- What you hadn't sent when the window closed, queued messages and their images included, is back in the input when you open the session again, also after a crash that follows. Nothing is sent until you press Enter. `/new` and `/resume` leave a text that waits for Down with its session and say so.
 - `exit`, `quit` and `/quit` alone close Zest, as `/exit` does.
 - Text pasted in a terminal that doesn't mark pastes stays together in the input and waits for Enter; before, each line was sent as a prompt of its own.
 - Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.

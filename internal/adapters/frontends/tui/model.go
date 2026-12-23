@@ -248,6 +248,8 @@ type model struct {
 	pictures      int
 	pictureJobs   int
 	stopPictures  func() tea.Cmd
+	recalledNamed []pastedText
+	pictureText   string
 	slowPictures  bool
 	held          []heldMsg
 	arrived       time.Time
@@ -257,6 +259,7 @@ type model struct {
 	cleared       []draft
 	runs          int
 	recalled      string
+	draftsSaved   bool
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -476,7 +479,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case picturesMsg:
 		return m.onPictures(msg)
 	case afterOpenMsg:
-		return m.keyAfterOpen(string(msg))
+		return m.keyAfterOpen(msg.open.then)
 	case slowPicturesMsg:
 		m.onSlowPictures(msg)
 		return nil
@@ -740,6 +743,7 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 		defer close(done)
 		msg := work(ctx)
 		cancel()
+	m.promptSent()
 		return msg
 	}
 	return tea.Batch(run, m.nextFrame())

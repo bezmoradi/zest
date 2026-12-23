@@ -665,14 +665,10 @@ func (s *Store) removeFiles(id string) error {
 	if err := s.snapshots.Remove(id); err != nil {
 		return err
 	}
-	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("delete the notes of session %s: %w", id, err)
-	}
-	if err := os.Remove(filepath.Join(s.dir, id+builderNotesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("delete the builder's notes of session %s: %w", id, err)
-	}
-	if err := s.SetDrafts(id, nil); err != nil {
-		return err
+	for _, f := range sideFiles {
+		if err := s.removeSideFile(f, id); err != nil {
+			return err
+		}
 	}
 	return s.removeSideLeftovers(id)
 }

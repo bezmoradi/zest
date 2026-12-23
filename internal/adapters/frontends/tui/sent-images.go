@@ -117,9 +117,21 @@ func (m *model) labelledImages(text string, images []conversation.Image) ([]past
 }
 
 func (m *model) withGone(text string, unlabeled []pastedText, gone []int) string {
-	for _, i := range gone {
-		chip := unlabeled[i]
-		m.pastes = append(m.pastes, chip)
+	chips := chipsAt(unlabeled, gone)
+	m.pastes = append(m.pastes, chips...)
+	return withLabels(text, chips)
+}
+
+func chipsAt(chips []pastedText, at []int) []pastedText {
+	some := make([]pastedText, 0, len(at))
+	for _, i := range at {
+		some = append(some, chips[i])
+	}
+	return some
+}
+
+func withLabels(text string, chips []pastedText) string {
+	for _, chip := range chips {
 		if text = strings.TrimRight(text, inputBlanks); text != "" {
 			text += " "
 		}

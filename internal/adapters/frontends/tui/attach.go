@@ -78,7 +78,7 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 		return nil
 	}
 	attach := m.cfg.Attach
-	return m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
+	reading := m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
 		found, err := attach.Dropped(content)
 		return func() tea.Cmd {
 			switch {
@@ -92,6 +92,8 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 			return nil
 		}
 	})
+	m.pictureText = content
+	return reading
 }
 
 func (m *model) pasteText(content string) {

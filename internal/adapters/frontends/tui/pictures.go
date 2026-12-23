@@ -24,7 +24,7 @@ type slowPicturesMsg struct {
 	job int
 }
 
-type afterOpenMsg string
+type afterOpenMsg struct{ open *openingSession }
 
 type heldMsg struct {
 	msg tea.Msg
@@ -93,7 +93,7 @@ func (m *model) standingHint() string {
 }
 
 func (m *model) forgetPictures() {
-	m.pictures, m.stopPictures, m.slowPictures = 0, nil, false
+	m.pictures, m.stopPictures, m.slowPictures, m.pictureText = 0, nil, false, ""
 	if m.hint == hintSlowPictures {
 		m.clearHint()
 	}

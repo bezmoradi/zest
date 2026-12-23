@@ -138,6 +138,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
 	}
 	if o.purpose != openFirst {
+		m.leaveUnsent(old, o.purpose)
 		m.forgetSentImages()
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
@@ -175,7 +176,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	}
 	listen = tea.Batch(listen, m.bringBackUnsent(o))
 	if m.pictures != 0 {
-		m.held = append(m.held, heldMsg{msg: afterOpenMsg(o.then), at: m.arrived})
+		m.held = append(m.held, heldMsg{msg: afterOpenMsg{open: o}, at: m.arrived})
 		return listen
 	}
 	return tea.Batch(listen, m.keyAfterOpen(o.then))

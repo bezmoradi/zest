@@ -22,6 +22,7 @@ func (m *model) steer(text, full string, att attached) bool {
 	m.lastImage = max(m.lastImage, att.last)
 	m.emptyInput()
 	m.remember(full)
+	m.promptSent()
 	m.clearHint()
 	return true
 }

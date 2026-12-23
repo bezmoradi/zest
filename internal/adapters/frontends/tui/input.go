@@ -40,6 +40,7 @@ type draft struct {
 	text  string
 	chips []pastedText
 	paths []string
+	named []pastedText
 	run   int
 }
 
@@ -191,7 +192,6 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
-	m.cleared = nil
 	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
 		prompt.addPlaces(m.history[last].places)
 		m.history[last] = prompt
@@ -212,12 +212,12 @@ func (m *model) emptyInput() {
 
 func (m *model) forgetRecalled() {
 	m.histPos = 0
-	m.recalled, m.recalledPaths = "", nil
+	m.recalled, m.recalledPaths, m.recalledNamed = "", nil, nil
 }
 
-func (m *model) setRecalled(text string, paths []string) {
+func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 	m.setInput(text)
-	m.recalled, m.recalledPaths = m.input.Value(), paths
+	m.recalled, m.recalledPaths, m.recalledNamed = m.input.Value(), paths, named
 }
 
 func (m *model) inputDrafts() []draft {
@@ -226,6 +226,7 @@ func (m *model) inputDrafts() []draft {
 		return nil
 	}
 	d := draft{text: text, chips: m.pastes, paths: m.promptPaths(text)}
+	d.named = m.stillNamed(m.recalledNamed, d.paths)
 	if m.run != nil {
 		d.run = m.runs
 	}
@@ -258,7 +259,7 @@ func (m *model) backToDraft() {
 }
 
 func (m *model) showDraft(d draft) {
-	m.setRecalled(d.text, d.paths)
+	m.setRecalled(d.text, d.paths, d.named)
 	m.pastes = d.chips
 }
 
@@ -313,7 +314,7 @@ func (m *model) showPastPrompt(prompt pastPrompt, pos int, older bool, found sti
 	if len(prompt.unlabeled) == 0 {
 		paths = prompt.paths
 	}
-	m.setRecalled(m.withGone(prompt.text, prompt.unlabeled, found.gone), paths)
+	m.setRecalled(m.withGone(prompt.text, prompt.unlabeled, found.gone), paths, prompt.unlabeled)
 	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -351,7 +352,7 @@ func (m *model) takeBack() tea.Cmd {
 	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
 		m.queued = m.queued[:len(m.queued)-1]
 		m.pastes = nil
-		m.setRecalled(m.restoreQueued(last, "", found[0]), found[0].paths)
+		m.setRecalled(m.restoreQueued(last, "", found[0]), found[0].paths, last.att.byPath)
 		return nil
 	})
 }
@@ -404,20 +405,23 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 	}
 	texts := make([]string, 0, len(m.queued)+len(drafts)+1)
 	var paths []string
+	var named []pastedText
 	for i, q := range m.queued {
 		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n"), found[i]))
 		paths = append(paths, found[i].paths...)
+		named = append(named, q.att.byPath...)
 	}
 	for _, d := range append(drafts, m.inputDrafts()...) {
 		texts = append(texts, d.text)
 		paths = append(paths, d.paths...)
+		named = append(named, d.named...)
 	}
 	back := "prompt is"
 	if len(m.queued) > 1 {
 		back = "prompts are"
 	}
 	m.queued = nil
-	m.setRecalled(strings.Join(texts, "\n"), paths)
+	m.setRecalled(strings.Join(texts, "\n"), paths, named)
 	return m.setHint(fmt.Sprintf(hintReturned, back), true)
 }
 

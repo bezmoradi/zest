@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,22 +16,33 @@ const (
 	hintUnsentWaits = "what you hadn't sent waits: Down on the empty input brings it back"
 )
 
+func unsentBack(waiting int) string {
+	switch waiting {
+	case 0:
+		return hintUnsentBack
+	case 1:
+		return hintUnsentBack + "; 1 more waits: Down on the empty input"
+	}
+	return fmt.Sprintf("%s; %d more wait: Down on the empty input", hintUnsentBack, waiting)
+}
+
 func (m *model) keepUnsent() error {
 	if m.session.KeepDrafts == nil {
 		return nil
 	}
 	drafts := m.unsent()
-	if len(drafts) == 0 {
+	if len(drafts) == 0 && !m.draftsSaved {
 		return nil
 	}
-	if err := m.session.KeepDrafts(drafts); err != nil {
-		return fmt.Errorf("keep the text you hadn't sent: %w", err)
+	if _, err := m.session.KeepDrafts(m.keptDrafts(drafts)); err != nil {
+		return fmt.Errorf("what you hadn't sent is lost: %w", err)
 	}
 	return nil
 }
 
-func (m *model) unsent() []session.Draft {
+func (m *model) unsent() []draft {
 	m.flushTyped()
+	m.settlePictures()
 	m.unsteered()
 	if len(m.queued) > 0 {
 		found := make([]stillNamed, 0, len(m.queued))
@@ -40,8 +52,112 @@ func (m *model) unsent() []session.Draft {
 		m.giveQueueBack(found)
 	}
 	m.putDraftAway()
-	var kept []session.Draft
-	for _, d := range m.drafts {
+	return m.drafts
+}
+
+func (m *model) settlePictures() {
+	if m.pictures == 0 {
+		return
+	}
+	stop, text := m.stopPictures, m.pictureText
+	m.forgetPictures()
+	stop()
+	behind := slices.DeleteFunc(m.held, func(h heldMsg) bool { return !typedByUser(h.msg) })
+	m.held = nil
+	if text != "" {
+		m.pasteText(text)
+	} else if len(behind) > 0 && m.input.Value() != "" {
+		m.insertTyped("\n")
+	}
+	m.input.Focus()
+	for _, h := range behind {
+		switch msg := h.msg.(type) {
+		case tea.PasteMsg:
+			m.pasteText(unixLineEndings(msg.Content))
+		case tea.KeyPressMsg:
+			m.typeUnsent(msg)
+		}
+	}
+}
+
+func (m *model) typeUnsent(k tea.KeyPressMsg) {
+	stroke := k.Keystroke()
+	switch {
+	case stroke == "enter" || stroke == "alt+enter":
+		m.insertTyped("\n")
+	case k.Text != "" && k.Mod&^tea.ModShift == 0:
+		m.insertTyped(k.Text)
+	case !m.deletes(stroke):
+		m.input, _ = m.input.Update(k)
+	}
+}
+
+func (m *model) waitingTexts() []draft {
+	var texts []draft
+	for _, q := range slices.Concat(m.steering, m.queued) {
+		texts = append(texts, draft{
+			text: q.shown, chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
+		})
+	}
+	return slices.Concat(texts, m.drafts, m.inputDrafts())
+}
+
+func (m *model) promptSent() {
+	m.cleared = nil
+	if !m.draftsSaved {
+		return
+	}
+	if _, err := m.session.KeepDrafts(m.keptDrafts(m.waitingTexts())); err != nil {
+		m.commitWarning("couldn't update what you hadn't sent, so it comes back when this session opens again: " + m.sanitize(err.Error()))
+	}
+}
+
+func (m *model) leaveUnsent(old Session, purpose openPurpose) {
+	if old.KeepDrafts == nil || len(m.drafts) == 0 && !m.draftsSaved {
+		return
+	}
+	if purpose == openFork {
+		m.takeUnsentToFork(old)
+		return
+	}
+	saved, err := old.KeepDrafts(m.keptDrafts(m.drafts))
+	m.draftsSaved = false
+	switch {
+	case err != nil:
+		m.commitWarning("couldn't keep what you hadn't sent in session " + m.reveal(old.Info.ID) + ", so it comes along: " + m.sanitize(err.Error()))
+	case saved:
+		m.drafts = nil
+		m.commitInfo([]span{{"what you hadn't sent waits in session ", m.th.muted}, {m.reveal(old.Info.ID), m.th.plain}})
+	}
+}
+
+func (m *model) takeUnsentToFork(old Session) {
+	if !m.draftsSaved {
+		return
+	}
+	saved, err := m.session.KeepDrafts(m.keptDrafts(m.waitingTexts()))
+	m.draftsSaved = saved
+	if err == nil && saved {
+		_, err = old.KeepDrafts(nil)
+	}
+	if err != nil {
+		m.commitWarning("couldn't move what you hadn't sent out of session " + m.reveal(old.Info.ID) + ", so it comes back there too: " + m.sanitize(err.Error()))
+	}
+}
+
+func (m *model) stillNamed(images []pastedText, paths []string) []pastedText {
+	var named []pastedText
+	for _, i := range images {
+		if slices.ContainsFunc(paths, func(path string) bool { return m.cfg.HideKeys(path) == i.image.Path }) {
+			named = append(named, i)
+		}
+	}
+	return named
+}
+
+func (m *model) keptDrafts(drafts []draft) []session.Draft {
+	kept := make([]session.Draft, 0, len(drafts))
+	for _, d := range drafts {
 		kept = append(kept, m.keptDraft(d))
 	}
 	return kept
@@ -52,24 +168,30 @@ func (m *model) keptDraft(d draft) session.Draft {
 	for _, path := range d.paths {
 		kept.Paths = append(kept.Paths, m.cfg.HideKeys(path))
 	}
+	for _, c := range d.named {
+		kept.Named = append(kept.Named, m.keptImage(c))
+	}
 	for _, c := range d.chips {
-		if !strings.Contains(d.text, c.label) {
-			continue
-		}
 		label := m.cfg.HideKeys(c.label)
-		if c.image == nil {
+		switch {
+		case !strings.Contains(kept.Text, label):
+		case c.image == nil:
 			kept.Pastes = append(kept.Pastes, session.DraftPaste{Label: label, Text: m.cfg.HideKeys(c.text)})
-			continue
+		default:
+			kept.Images = append(kept.Images, m.keptImage(c))
 		}
-		img := *c.image
-		img.Name, img.Number = m.cfg.HideKeys(img.Name), c.number
-		kept.Images = append(kept.Images, session.DraftImage{Label: label, Image: img})
 	}
 	return kept
 }
 
+func (m *model) keptImage(c pastedText) session.DraftImage {
+	img := *c.image
+	img.Name, img.Number = m.cfg.HideKeys(img.Name), c.number
+	return session.DraftImage{Label: m.cfg.HideKeys(c.label), Image: img}
+}
+
 func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
-	if !m.session.Resumed || o.purpose == openFork || o.then == "ctrl+d" || m.session.Drafts == nil {
+	if !m.session.Resumed || o.purpose == openFork || m.session.Drafts == nil {
 		return nil
 	}
 	kept, err := m.session.Drafts()
@@ -80,33 +202,64 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 	if len(kept) == 0 {
 		return nil
 	}
+	m.draftsSaved = true
 	drafts := make([]draft, 0, len(kept)+len(m.drafts))
+	lookups := make([]pictureLookup, 0, len(kept))
 	for _, k := range kept {
-		drafts = append(drafts, openedDraft(k))
+		d := openedDraft(k)
+		drafts = append(drafts, d)
+		lookups = append(lookups, pictureLookup{text: d.text, unlabeled: d.named})
 	}
-	hint := hintUnsentWaits
-	if m.input.Value() == "" && len(m.typed) == 0 && len(m.drafts) == 0 {
-		m.drafts = drafts
-		m.backToDraft()
-		o.then, m.pasted = "", m.arrived
-		hint = hintUnsentBack
-	} else {
+	if o.then == "ctrl+d" {
 		m.drafts = append(drafts, m.drafts...)
+		return nil
 	}
-	if err := m.session.KeepDrafts(nil); err != nil {
-		m.commitWarning(m.sanitize(err.Error()))
+	return m.lookUpPictures(lookups, func(found []stillNamed) tea.Cmd {
+		for i := range drafts {
+			drafts[i].settle(found[i])
+		}
+		return m.showUnsent(o, drafts)
+	})
+}
+
+func (m *model) showUnsent(o *openingSession, drafts []draft) tea.Cmd {
+	if m.input.Value() != "" || len(m.typed) > 0 || len(m.drafts) > 0 {
+		m.drafts = append(drafts, m.drafts...)
+		return m.setHint(hintUnsentWaits, false)
 	}
-	return m.setHint(hint, false)
+	m.drafts = drafts
+	m.backToDraft()
+	o.then = ""
+	m.pasted = m.arrived
+	return m.setHint(unsentBack(len(m.drafts)), false)
+}
+
+func (d *draft) settle(found stillNamed) {
+	if len(d.named) == 0 {
+		return
+	}
+	gone := chipsAt(d.named, found.gone)
+	d.paths = slices.DeleteFunc(d.paths, func(path string) bool {
+		return !slices.Contains(found.paths, path) && slices.ContainsFunc(d.named, func(c pastedText) bool { return c.image.Path == path })
+	})
+	d.text = withLabels(d.text, gone)
+	d.chips = append(d.chips, gone...)
 }
 
 func openedDraft(k session.Draft) draft {
-	d := draft{text: k.Text, paths: k.Paths}
+	d := draft{text: k.Text, paths: k.Paths, named: openedImages(k.Named)}
 	for _, p := range k.Pastes {
 		d.chips = append(d.chips, pastedText{label: p.Label, text: p.Text})
 	}
-	for _, i := range k.Images {
-		img := i.Image
-		d.chips = append(d.chips, pastedText{label: i.Label, text: i.Label, image: &img, number: img.Number})
-	}
+	d.chips = append(d.chips, openedImages(k.Images)...)
 	return d
+}
+
+func openedImages(images []session.DraftImage) []pastedText {
+	chips := make([]pastedText, 0, len(images))
+	for _, i := range images {
+		img := i.Image
+		chips = append(chips, pastedText{label: i.Label, text: i.Label, image: &img, number: img.Number})
+	}
+	return chips
 }

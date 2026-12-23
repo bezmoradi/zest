@@ -56,7 +56,7 @@ type Session struct {
 	Undoer        sessionports.Undoer
 	Notes         func() (string, error)
 	Drafts        func() ([]session.Draft, error)
-	KeepDrafts    func(drafts []session.Draft) error
+	KeepDrafts    func(drafts []session.Draft) (bool, error)
 	Watch         agentports.ShellWatch
 	Provider      *ProviderSwitch
 }

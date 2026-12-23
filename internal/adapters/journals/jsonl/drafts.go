@@ -4,8 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
+	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
@@ -20,6 +19,7 @@ type wireDraft struct {
 	Paths  []string         `json:"paths,omitempty"`
 	Pastes []wireDraftPaste `json:"pastes,omitempty"`
 	Images []wireDraftImage `json:"images,omitempty"`
+	Named  []wireDraftImage `json:"named,omitempty"`
 }
 
 type wireDraftPaste struct {
@@ -31,69 +31,117 @@ type wireDraftImage struct {
 	Label     string `json:"label"`
 	Number    int    `json:"number"`
 	Name      string `json:"name"`
+	Path      string `json:"path,omitempty"`
 	MediaType string `json:"media_type"`
 	SourceSum string `json:"source_sum,omitempty"`
 	Data      []byte `json:"data"`
 }
 
-func (s *Store) Drafts(sessionID string) ([]domain.Draft, error) {
-	text, err := s.readSideFile(draftsFile, sessionID)
-	if err != nil || text == "" {
-		return nil, err
+func (w wireDraft) check() error {
+	if w.Text == "" {
+		return errors.New("a draft has no text")
 	}
+	for _, p := range w.Pastes {
+		if p.Label == "" || p.Text == "" || !strings.Contains(w.Text, p.Label) {
+			return fmt.Errorf("the pasted text %q has no text or no place in its draft", p.Label)
+		}
+	}
+	for _, i := range w.Images {
+		if i.incomplete() || !strings.Contains(w.Text, i.Label) {
+			return fmt.Errorf("the image %q is incomplete or has no place in its draft", i.Label)
+		}
+	}
+	for _, i := range w.Named {
+		if i.incomplete() || i.Path == "" {
+			return fmt.Errorf("the image %q that its draft names is incomplete", i.Label)
+		}
+	}
+	return nil
+}
+
+func (i wireDraftImage) incomplete() bool {
+	return i.Label == "" || i.Number < 1 || i.Name == "" || i.MediaType == "" || len(i.Data) == 0
+}
+
+func decodeDrafts(text string) ([]domain.Draft, error) {
 	var wire []wireDraft
 	if err := json.Unmarshal([]byte(text), &wire, json.RejectUnknownMembers(true)); err != nil {
-		return nil, fmt.Errorf("read the unsent text of session %s: %w", sessionID, err)
+		return nil, err
 	}
 	drafts := make([]domain.Draft, 0, len(wire))
 	for _, w := range wire {
-		d := domain.Draft{Text: w.Text, Paths: w.Paths}
+		if err := w.check(); err != nil {
+			return nil, err
+		}
+		d := domain.Draft{Text: w.Text, Paths: w.Paths, Images: draftImages(w.Images), Named: draftImages(w.Named)}
 		for _, p := range w.Pastes {
 			d.Pastes = append(d.Pastes, domain.DraftPaste(p))
-		}
-		for _, i := range w.Images {
-			d.Images = append(d.Images, domain.DraftImage{Label: i.Label, Image: conversation.Image{
-				Name: i.Name, MediaType: i.MediaType, Data: i.Data, Number: i.Number, SourceSum: i.SourceSum,
-			}})
 		}
 		drafts = append(drafts, d)
 	}
 	return drafts, nil
 }
 
-func (s *Store) SetDrafts(sessionID string, drafts []domain.Draft) error {
+func draftImages(wire []wireDraftImage) []domain.DraftImage {
+	images := make([]domain.DraftImage, 0, len(wire))
+	for _, i := range wire {
+		images = append(images, domain.DraftImage{Label: i.Label, Image: conversation.Image{
+			Name: i.Name, Path: i.Path, MediaType: i.MediaType, Data: i.Data, Number: i.Number, SourceSum: i.SourceSum,
+		}})
+	}
+	return images
+}
+
+func wireDraftImages(images []domain.DraftImage) []wireDraftImage {
+	wire := make([]wireDraftImage, 0, len(images))
+	for _, i := range images {
+		wire = append(wire, wireDraftImage{
+			Label: i.Label, Number: i.Image.Number, Name: i.Image.Name, Path: i.Image.Path, MediaType: i.Image.MediaType, SourceSum: i.Image.SourceSum, Data: i.Image.Data,
+		})
+	}
+	return wire
+}
+
+func (s *Store) Drafts(sessionID string) ([]domain.Draft, error) {
 	path, err := s.sidePath(draftsFile, sessionID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	text, err := s.readSideFile(draftsFile, sessionID)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	drafts, err := decodeDrafts(text)
+	if err != nil {
+		return nil, &domain.DamagedDraftsError{Path: path, Err: err}
+	}
+	return drafts, nil
+}
+
+func (s *Store) SetDrafts(sessionID string, drafts []domain.Draft) (bool, error) {
 	if len(drafts) == 0 {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("delete the unsent text of session %s: %w", sessionID, err)
-		}
-		return nil
+		return false, s.removeSideFile(draftsFile, sessionID)
 	}
 	if saved, err := s.Exists(sessionID); err != nil || !saved {
-		return err
+		return false, err
 	}
 	wire := make([]wireDraft, 0, len(drafts))
 	for _, d := range drafts {
-		w := wireDraft{Text: d.Text, Paths: d.Paths}
+		w := wireDraft{Text: d.Text, Paths: d.Paths, Images: wireDraftImages(d.Images), Named: wireDraftImages(d.Named)}
 		for _, p := range d.Pastes {
 			w.Pastes = append(w.Pastes, wireDraftPaste(p))
-		}
-		for _, i := range d.Images {
-			w.Images = append(w.Images, wireDraftImage{
-				Label: i.Label, Number: i.Image.Number, Name: i.Image.Name, MediaType: i.Image.MediaType, SourceSum: i.Image.SourceSum, Data: i.Image.Data,
-			})
 		}
 		wire = append(wire, w)
 	}
 	text, err := json.Marshal(wire)
 	if err != nil {
-		return fmt.Errorf("write the unsent text of session %s: %w", sessionID, err)
+		return false, fmt.Errorf("write the unsent text of session %s: %w", sessionID, err)
 	}
 	if len(text) > maxDraftsBytes {
-		return fmt.Errorf("the unsent text of session %s is over %d MiB, so it isn't kept", sessionID, maxDraftsBytes>>20)
+		return false, fmt.Errorf("the unsent text of session %s is over %s", sessionID, draftsFile.limitText())
 	}
-	return s.writeSideFile(draftsFile, sessionID, string(text))
+	if err := s.writeSideFile(draftsFile, sessionID, string(text)); err != nil {
+		return false, err
+	}
+	return true, nil
 }

@@ -23,6 +23,8 @@ type sideFile struct {
 	limit  int64
 }
 
+var sideFiles = []sideFile{mainNotes, builderNotes, draftsFile}
+
 func (f sideFile) limitText() string {
 	if f.limit >= 1<<20 {
 		return fmt.Sprintf("%d MiB", f.limit>>20)
@@ -99,6 +101,17 @@ func (s *Store) writeSideFile(f sideFile, sessionID, text string) error {
 	return nil
 }
 
+func (s *Store) removeSideFile(f sideFile, sessionID string) error {
+	path, err := s.sidePath(f, sessionID)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete the %s of session %s: %w", f.name, sessionID, err)
+	}
+	return nil
+}
+
 func (s *Store) removeSideLeftovers(id string) error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -116,7 +129,7 @@ func (s *Store) removeSideLeftovers(id string) error {
 }
 
 func unfinishedSideFile(name, id string) bool {
-	return slices.ContainsFunc([]sideFile{mainNotes, builderNotes, draftsFile}, func(f sideFile) bool {
+	return slices.ContainsFunc(sideFiles, func(f sideFile) bool {
 		digits, ok := strings.CutPrefix(name, "."+id+f.infix)
 		return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 	})
