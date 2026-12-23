@@ -161,7 +161,7 @@ type model struct {
 	stops           chan os.Signal
 	watchStop       chan struct{}
 	heldFor         string
-	heldAfterStop   bool
+	heldBecause     string
 	wakeAfterList   bool
 	unicode         unicodeMode
 	away            bool

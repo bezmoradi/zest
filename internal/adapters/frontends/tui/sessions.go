@@ -115,7 +115,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.err != nil {
 		failed := m.openFailed(o, msg.err)
 		if o.stopping {
-			m.holdIfDue()
+			m.holdIfDue(agentdomain.WakeAfterOpening)
 			return failed
 		}
 		return tea.Batch(failed, m.wakeIfDue())

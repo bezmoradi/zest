@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -784,7 +785,7 @@ func (m *model) applyModel(id string, save bool) error {
 	m.session.Info.Model = id
 	m.next = ""
 	if m.releaseIfLifted() {
-		defer m.holdIfDue()
+		defer m.holdIfDue(agentdomain.WakeAfterSwitch)
 	}
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
