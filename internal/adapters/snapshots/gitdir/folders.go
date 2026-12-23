@@ -300,8 +300,18 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 
 func (p *project) removeFolder(name string) error {
 	name = strings.TrimSuffix(name, "/")
-	return p.within(name, func(_ *os.Root, base string) error {
-		if err := syscall.Rmdir(p.pathBeside(name, base)); err != nil {
+	return p.within(name, func(dir *os.Root, base string) error {
+		info, err := dir.Lstat(base)
+		if err == nil && !info.IsDir() {
+			err = syscall.ENOTDIR
+		}
+		if err == nil {
+			err = dir.Remove(base + string(os.PathSeparator))
+		}
+		if failed, ok := errors.AsType[*fs.PathError](err); ok {
+			err = failed.Err
+		}
+		if err != nil {
 			return &fs.PathError{Op: "rmdir", Path: name, Err: err}
 		}
 		return nil
