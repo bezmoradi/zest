@@ -4595,3 +4595,13 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.messages[2].content[0].type": "image"}, "length": {"$.entries[1].body.messages[2].content": 2}}
+    cleanup:
+      - id: remove-large
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/i73-${run.id}/x", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: large-gone
+        do: files.read
+        with: { root: project, path: "i73-${run.id}/x/1" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
