@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"iter"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,6 +57,7 @@ const (
 	gitSettingFlag      = "-c"
 	gitSettingFromEnv   = "--config-env"
 	pathSteps           = 40
+	pathBytesPerStep    = 8
 	deleteSteps         = 100
 	maxSubjectRunes     = 80
 	subjectHeadRunes    = 24
@@ -263,7 +265,7 @@ func (s Spot) commandHold(name string, call Call) string {
 	case strings.HasPrefix(name, "mkfs"):
 		return HoldOn(HoldDisk, call.shown(words))
 	case name == "dd":
-		if hold := s.writesHold(ddTargets(args), call); hold != "" {
+		if hold := s.writesHold(slices.Values(ddTargets(args)), call); hold != "" {
 			return hold
 		}
 		return ddHold(call)
@@ -541,7 +543,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 	if gitRunners[sub].runs(given) {
 		return HoldOn(HoldGitProgram, subject)
 	}
-	if hold := s.writesHold(gitOutputs(sub, given), call); hold != "" {
+	if hold := s.writesHold(slices.Values(gitOutputs(sub, given)), call); hold != "" {
 		return hold
 	}
 	switch sub {
@@ -750,8 +752,8 @@ func ddHold(call Call) string {
 	return ""
 }
 
-func (s Spot) writesHold(paths []string, call Call) string {
-	for _, path := range paths {
+func (s Spot) writesHold(paths iter.Seq[string], call Call) string {
+	for path := range paths {
 		if hold := s.WriteHold(Write{Path: path, Place: call.Place, Globs: call.Globs}); hold != "" {
 			return hold
 		}
@@ -791,7 +793,7 @@ func (s Spot) WriteHold(w Write) string {
 		}
 		w.Path, settings = path, HoldMayWriteHome
 	}
-	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
+	if !s.Effort.Spend(w.steps()) {
 		return HoldExhausted
 	}
 	candidates := s.writtenAt(w, w.Path)
@@ -818,6 +820,10 @@ func (s Spot) WriteHold(w Write) string {
 		return HoldOn(HoldFolders, Tilde(w.Path, s.Places.Home))
 	}
 	return ""
+}
+
+func (w Write) steps() int {
+	return (pathSteps + len(w.Path)/pathBytesPerStep) * (1 + len(w.Folders))
 }
 
 func (s Spot) writtenAt(w Write, path string) []string {
@@ -849,7 +855,7 @@ func (s Spot) unreadWriteHold(w Write) string {
 	if start == "" {
 		return ""
 	}
-	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
+	if !s.Effort.Spend(w.steps()) {
 		return HoldExhausted
 	}
 	folder, name := filepath.Split(start)

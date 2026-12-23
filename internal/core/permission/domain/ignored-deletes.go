@@ -228,7 +228,7 @@ func (s Spot) syncedHold(args []string, call Call) string {
 	kept := excludedFromSync(args)
 	inside := func(string) deletesInside {
 		return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
-			spared := excludes(kept, rel, entry)
+			spared := s.Effort.Spend(1+len(kept)/matchSteps) && excludes(kept, rel, entry)
 			return !spared, spared
 		}
 	}

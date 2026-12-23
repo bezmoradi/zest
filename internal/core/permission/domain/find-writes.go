@@ -20,7 +20,7 @@ func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Cal
 					return HoldExhausted
 				}
 				below := strings.TrimRight(start, "/") + "/" + foundPath
-				if hold := s.writesHold([]string{foundAt(target, start), foundAt(target, below)}, call); hold != "" {
+				if hold := s.writesHold(slices.Values([]string{foundAt(target, start), foundAt(target, below)}), call); hold != "" {
 					return hold
 				}
 				if s.aboveHome(start, call) {
@@ -58,7 +58,12 @@ func (s Spot) targetsOf(commands []Call) []string {
 		if !s.Effort.Spend(len(command.Words)) {
 			break
 		}
-		out = append(out, writeTargets(ProgramKey(command.Words[0]), command.Words[1:])...)
+		for target := range writeTargets(ProgramKey(command.Words[0]), command.Words[1:]) {
+			if !s.Effort.Spend(1 + len(target)/pathBytesPerStep) {
+				return out
+			}
+			out = append(out, target)
+		}
 	}
 	return out
 }

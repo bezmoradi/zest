@@ -2,6 +2,7 @@ package domain
 
 import (
 	"io/fs"
+	"iter"
 	"path"
 	"path/filepath"
 	"slices"
@@ -204,58 +205,92 @@ func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
 	})
 }
 
-func writeTargets(name string, args []string) []string {
+type writtenPath struct {
+	folder string
+	name   string
+}
+
+func (w writtenPath) joined() string {
+	switch {
+	case w.folder == "":
+		return w.name
+	case Unread(w.folder), Unread(w.name):
+		return UnreadWord(Written(w.folder) + "/" + Written(w.name))
+	}
+	return filepath.Join(w.folder, w.name)
+}
+
+func pathsBelow(folder string, names []string) []writtenPath {
+	out := make([]writtenPath, len(names))
+	for i, name := range names {
+		out[i] = writtenPath{folder: folder, name: name}
+	}
+	return out
+}
+
+func writeTargets(name string, args []string) iter.Seq[string] {
+	paths := writtenPaths(name, args)
+	return func(yield func(string) bool) {
+		for _, path := range paths {
+			if !yield(path.joined()) {
+				return
+			}
+		}
+	}
+}
+
+func writtenPaths(name string, args []string) []writtenPath {
 	if name == "sed" || name == "perl" {
 		if inPlace(name, args) {
-			return operands(args)
+			return pathsBelow("", operands(args))
 		}
 		return nil
 	}
 	if name == "tar" {
 		args = tarOptions.withDashes(args)
 	}
-	var targets []string
+	var paths []writtenPath
 	for _, reading := range writerReadings[name] {
-		targets = append(targets, writtenBy(name, reading.joinedArguments(args))...)
+		paths = append(paths, writtenBy(name, reading.joinedArguments(args))...)
 	}
-	return targets
+	return paths
 }
 
-func writtenBy(name string, given arguments) []string {
+func writtenBy(name string, given arguments) []writtenPath {
 	switch {
 	case name == "sort":
-		return given.values(optTarget)
+		return pathsBelow("", given.values(optTarget))
 	case name == "tar":
 		return unpackedTo(given)
 	case slices.Contains(downloaders, name):
 		return downloadedTo(name, given)
 	case name == "tee", name == "truncate", given.has(optMakes):
-		return given.operands
+		return pathsBelow("", given.operands)
 	}
 	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
-		return []string{filepath.Base(given.operands[0])}
+		return []writtenPath{{name: filepath.Base(given.operands[0])}}
 	}
 	folder, sources := given.destination()
 	if folder == "" {
 		return nil
 	}
-	targets := []string{folder}
+	paths := []writtenPath{{name: folder}}
 	if Unread(folder) {
-		return targets
+		return paths
 	}
 	for _, source := range sources {
 		if !Unread(source) {
-			targets = append(targets, filepath.Join(folder, filepath.Base(source)))
+			paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
 		}
 	}
-	return targets
+	return paths
 }
 
-func downloadedTo(name string, given arguments) []string {
+func downloadedTo(name string, given arguments) []writtenPath {
 	folder, files := given.last(optFolder), given.values(optTarget)
 	named := len(files) > 0
 	if folder == "" || name == "wget" && named {
-		return files
+		return pathsBelow("", files)
 	}
 	if name == "wget" || given.has(optMakes) {
 		named = true
@@ -266,7 +301,7 @@ func downloadedTo(name string, given arguments) []string {
 	if !named {
 		return nil
 	}
-	return append([]string{folder}, allBelow(folder, files)...)
+	return append([]writtenPath{{name: folder}}, pathsBelow(folder, files)...)
 }
 
 func downloadedName(address string) string {
@@ -281,38 +316,12 @@ func downloadedName(address string) string {
 	return name
 }
 
-func unpackedTo(given arguments) []string {
-	folder := ""
-	if !given.has(optMakes) {
+func unpackedTo(given arguments) []writtenPath {
+	folders := given.values(optFolder)
+	if !given.has(optMakes) || len(folders) == 0 {
 		return nil
 	}
-	var targets []string
-	for _, next := range given.values(optFolder) {
-		if folder != "" && !Unread(next) && !filepath.IsAbs(next) {
-			next = below(folder, next)
-		}
-		folder = next
-		targets = append(targets, folder)
-	}
-	if folder == "" {
-		return nil
-	}
-	return append(targets, allBelow(folder, given.operands)...)
-}
-
-func allBelow(folder string, names []string) []string {
-	out := make([]string, len(names))
-	for i, name := range names {
-		out[i] = below(folder, name)
-	}
-	return out
-}
-
-func below(folder, name string) string {
-	if Unread(folder) || Unread(name) {
-		return UnreadWord(Written(folder) + "/" + Written(name))
-	}
-	return filepath.Join(folder, name)
+	return append(pathsBelow("", folders), pathsBelow(folders[len(folders)-1], given.operands)...)
 }
 
 func inPlace(name string, args []string) bool {
