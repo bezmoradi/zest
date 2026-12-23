@@ -1425,6 +1425,32 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect: { equal: { $.mode: "0700" } }
 
+  - id: edt-90-shared-package-file
+    name: "an edit of a file under node_modules that has a second hard link, as in a package manager's store, is refused, and the reason says that other projects may share it and doesn't send the model to a command that would change it there"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/e90-${run.id}/store.js", "one\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "e90-${run.id}/store.js"}
+        expect: {"equal": {"$.exists": true, "$.text": "one\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "mkdir -p e90-${run.id}/node_modules/x && ln e90-${run.id}/store.js e90-${run.id}/node_modules/x/a.js"}}}}, {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "e90-${run.id}/node_modules/x/a.js", "old_text": "one", "new_text": "two"}}}}, {"anthropic": {"text": "Stopped ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "print", "args": ["--autopilot", "Change it for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Stopped ${run.id}."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 3, "$.entries[2].body.messages[4].content[0].is_error": true}, "matches": {"$.entries[2].body.messages[4].content[0].content": "(?s).*other projects may share it through a package manager's store.*"}, "excludes": {"$.entries[2].body.messages[4].content[0].content": ["bash command"]}}
+
 tables:
   - id: edt-04-refused-files
     name: an approved edit that matches nothing or more than once, or hits a file over 1 MiB, with a NUL byte or with invalid UTF-8, writes nothing and tells the model why

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -218,6 +219,8 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	switch {
 	case state.TooLarge:
 		return execution.EditPlan{}, path + " is larger than 1 MiB"
+	case state.Links > 1 && slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "node_modules"):
+		return execution.EditPlan{}, fmt.Sprintf("%s has %d hard links, so other projects may share it through a package manager's store, and changing it would change it there too; change the project's own code, or patch the package with the package manager instead", path, state.Links)
 	case state.Links > 1:
 		return execution.EditPlan{}, fmt.Sprintf("%s has %d hard links, and an edit replaces the file with a new one, which would leave the other names with the old text; change it in place with a bash command instead", path, state.Links)
 	case oldText == "" && len(state.Content) > 0:
