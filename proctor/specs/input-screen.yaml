@@ -9697,3 +9697,86 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[1].body.messages[-1].content[-1].text": "hello\n\nthere"}}
+
+  - id: ins-104-later-paste-gets-its-own-chip
+    name: "text pasted without paste marks into a full input becomes a chip, and text pasted the same way later, right behind that chip, becomes a chip of its own; all of it is sent in order"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins104-${run.id}/config.toml", "schema_version = 1\n[ui]\npaste_chip_chars = 1000000\npaste_chip_lines = 10000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ins104-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["lines", "project/ins104-${run.id}.txt", "9999"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "ins104-${run.id}.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins104-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: paste
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END\n"]}}
+      - id: more
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "780d79"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: chip
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines]\n"]}}
+      - id: later
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "760d770d7a"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-chip
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines][pasted text, 3 lines]\n"]}}
+      - id: send
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){999}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\nyv\\nw\\nz$"}}

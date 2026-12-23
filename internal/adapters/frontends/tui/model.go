@@ -391,7 +391,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, cmd
 			}
 		}
-		if m.pictures == 0 && len(m.waiting.keys) == 0 && m.typeable(k) {
+		if m.pictures == 0 && len(m.waiting.keys) == 0 && !m.spillEnds() && m.typeable(k) {
 			return m, m.bufferTyped(k.Text)
 		}
 	}

@@ -59,6 +59,11 @@ func (m *model) inBurst() bool {
 
 func (m *model) gather(msg tea.Msg) (tea.Cmd, bool) {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
+		if m.spillEnds() {
+			flushed := m.flushTyped()
+			m.spill = ""
+			return tea.Batch(flushed, m.update(msg)), true
+		}
 		return m.gatherKey(k)
 	}
 	if len(m.waiting.keys) == 0 {
@@ -72,6 +77,10 @@ func (m *model) gather(msg tea.Msg) (tea.Cmd, bool) {
 		return tea.Batch(settled, m.update(msg)), true
 	}
 	return nil, false
+}
+
+func (m *model) spillEnds() bool {
+	return m.spill != "" && m.arrived.Sub(m.pasted) >= keyGuard
 }
 
 func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
@@ -108,7 +117,7 @@ func (m *model) followsWaiting(k tea.KeyPressMsg) bool {
 
 func (m *model) addsToBurst(k tea.KeyPressMsg) bool {
 	_, types := burstText(k)
-	if m.approval == nil && m.pictures != 0 {
+	if m.spillEnds() || m.approval == nil && m.pictures != 0 {
 		return false
 	}
 	return m.followsWaiting(k) || types && len(m.waiting.keys) == 0 && m.typing() && m.inBurst()
