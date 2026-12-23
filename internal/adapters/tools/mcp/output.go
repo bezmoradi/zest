@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,6 +48,22 @@ func (s *straySink) printed() bool {
 	return s.seen
 }
 
+type deliveryKey struct{}
+
+type delivery struct {
+	sent   atomic.Bool
+	failed atomic.Bool
+}
+
+func withDelivery(ctx context.Context) (context.Context, *delivery) {
+	d := &delivery{}
+	return context.WithValue(ctx, deliveryKey{}, d), d
+}
+
+func (d *delivery) refused(err error) bool {
+	return d.failed.Load() || errors.Is(err, sdk.ErrConnectionClosed) && !d.sent.Load()
+}
+
 type watchedTransport struct {
 	inner   sdk.Transport
 	stray   *straySink
@@ -65,6 +82,16 @@ type watchedConn struct {
 	sdk.Connection
 	stray *straySink
 	group *group
+}
+
+func (c *watchedConn) Write(ctx context.Context, msg jsonrpc.Message) error {
+	err := c.Connection.Write(ctx, msg)
+	call, isRequest := msg.(*jsonrpc.Request)
+	if d, ok := ctx.Value(deliveryKey{}).(*delivery); ok && isRequest && call.IsCall() {
+		d.sent.Store(err == nil)
+		d.failed.Store(err != nil)
+	}
+	return err
 }
 
 func (c *watchedConn) Close() error { return c.group.close() }

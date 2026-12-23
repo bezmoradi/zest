@@ -113,11 +113,12 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideAsShown(failure.Detail, func(text string) string { return agentdomain.HideKeys(text, t.keys) }, t.sanitizer.Sanitize))
 		why := t.sanitizer.Sanitize(run.Detail)
 		return agentdomain.Outcome{
-			Status:    agentdomain.StatusFailed,
-			Content:   fmt.Sprintf("the tool %s of the extension %s failed (%s: %s), so it has no result", t.tool.Name, t.ext.Name, run.Reason, why),
-			Summary:   why,
-			IsError:   true,
-			Extension: &run,
+			Status:     agentdomain.StatusFailed,
+			MayHaveRun: run.Reason == agentdomain.ReasonTimedOut || run.Reason == agentdomain.ReasonCancelled,
+			Content:    fmt.Sprintf("the tool %s of the extension %s failed (%s: %s), so it has no result", t.tool.Name, t.ext.Name, run.Reason, why),
+			Summary:    why,
+			IsError:    true,
+			Extension:  &run,
 		}, nil
 	}
 	run.OutBytes = int64(len(text))

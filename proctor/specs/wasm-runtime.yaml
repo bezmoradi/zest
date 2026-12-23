@@ -535,3 +535,106 @@ scenarios:
         expect:
           equal: { $.count: 2, "$.entries[1].body.tools[?@.name=='x_x__run'].name": x_x__run }
           length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 14 }
+
+  - id: ext-227-timed-out-tool-asks-again
+    name: "an extension tool stopped at its time limit, whose command had already run, has an unknown outcome, so the same call asks even under --autopilot, in the same run and in the resumed session"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
+            - { anthropic: { text: "Timed out ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e227-${run.id}.txt; sleep 30\"]}\n" } } } }
+            - { anthropic: { text: "Resumed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-227-${run.id}", x, "wasm:door-tool-exec-5s", pin, "grants = [\"exec\"]\ntool = {}\n\n[agent]\nautopilot = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-227-${run.id}", project, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Timed out ${run.id}.\n" }
+          contains: { $.stderr_text: "whose outcome is unknown" }
+      - id: resume
+        do: zest.run
+        with: { command: wx-print, args: ["ext-227-${run.id}", project, --continue, "Run it again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Resumed ${run.id}.\n" } }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "e227-${run.id}.txt" }
+        expect: { equal: { $.text: "ran\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": "the tool run of the extension x failed (timed_out: timed out after 5 s), so it has no result"
+            "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+            "$.entries[4].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+
+  - id: ext-229-timed-out-tool-in-the-prompt
+    name: "in the terminal session, the approval of a call that repeats an extension tool stopped at its time limit says so, naming it as an extension's tool call, under --autopilot too"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e229-${run.id}.txt; sleep 30\"]}\n" } } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e229-${run.id}.txt; sleep 30\"]}\n" } } } }
+            - { anthropic: { text: "Denied for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-229-${run.id}", x, "wasm:door-tool-exec-5s", pin, "grants = [\"exec\"]\ntool = {}\n\n[agent]\nautopilot = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "160", "40", "e229-${run.id}", "--config=../zest-home/wx/ext-229-${run.id}/config.toml", "Run for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n┃ Call this extension tool?\n", "it repeats an extension's tool call whose outcome is unknown, so it asks even under autopilot; check its effects first"] }
+      - id: "no"
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Denied for ${run.id}." }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "e229-${run.id}.txt" }
+        expect: { equal: { $.text: "ran\n" } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "wx/ext-229-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/door-tool-exec-5s.wasm" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }

@@ -24,6 +24,13 @@ var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
 	domain.StatusNotRun:    session.ResultNotRun,
 }
 
+func resultStatus(o domain.Outcome) session.ResultStatus {
+	if o.MayHaveRun {
+		return session.ResultOutcomeUnknown
+	}
+	return resultStatuses[o.Status]
+}
+
 func newRunID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
@@ -154,7 +161,7 @@ func (rn *run) recordWriting(callID string) func(domain.EditHashes) error {
 
 func resultRecord(o domain.Outcome) session.Result {
 	return session.Result{
-		Status:       resultStatuses[o.Status],
+		Status:       resultStatus(o),
 		NotRun:       string(o.NotRun),
 		ExitCode:     o.ExitCode,
 		HasExitCode:  o.HasExitCode,
@@ -295,9 +302,9 @@ func (r *Runner) root() *Runner {
 	return r
 }
 
-func (r *Runner) noteUnsure(a permission.Action, status domain.OutcomeStatus) {
+func (r *Runner) noteUnsure(a permission.Action, out domain.Outcome) {
 	rec := actionRecord(a)
-	if !session.MayHaveRun(rec, resultStatuses[status]) {
+	if !session.MayHaveRun(rec, resultStatus(out)) {
 		return
 	}
 	root := r.root()

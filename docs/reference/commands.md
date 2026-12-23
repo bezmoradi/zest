@@ -327,7 +327,7 @@ Every approval prompt has one muted line under the command or edit that says why
 - `asks: more than one hard link, may be outside the project`, for a read or search of a file inside the project that has another name, which may be outside it ([read.md](read.md));
 - `asks: the MCP tool <name> isn't always allowed`, or `asks: the MCP tool <name> changed since you allowed it: …`;
 - `asks: git push always asks`, `asks: zest extension always asks` and the like, `asks: it changes Zest's own config or permissions`, or `asks: <entry> is on your ask list (permissions.ask)`, for a [command that always asks](#commands-that-always-ask);
-- `asks: it repeats an action whose outcome is unknown`, for a command, an edit or an MCP call a crash interrupted, or an MCP call that timed out or that you stopped ([mcp.md](mcp.md#results));
+- `asks: it repeats an action whose outcome is unknown`, for a command, an edit, an MCP call or an extension's tool a crash interrupted, an MCP call that timed out, that you stopped or during which the connection broke ([mcp.md](mcp.md#results)), or an extension's tool that timed out or that you stopped ([extensions.md](extensions.md#tool));
 - `asks: autopilot is off` for anything else, such as an edit inside the project.
 
 With autopilot on, the line starts with `autopilot asks:` and names what autopilot still asks for, such as `autopilot asks: git push always asks` or `autopilot asks: can't work out the word "$(whoami)"`, with the exact word from the command; a command it names keeps its shell quoting, as in `zest permissions add allow 'rm *'`. The view of several calls together shows each call's own line. The session journal saves the same line as `reason` with each approval, and `--output jsonl` puts it on the `decision`.

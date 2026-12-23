@@ -23,12 +23,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
@@ -110,15 +111,17 @@ type caller struct {
 }
 
 type fake struct {
-	logPath  string
-	toolPath string
-	crashOn  string
-	bulk     int
-	bulkBad  int
-	goesOn   bool
-	signals  string
-	dying    int
-	mu       sync.Mutex
+	logPath    string
+	toolPath   string
+	crashOn    string
+	leaveAfter string
+	leaving    atomic.Bool
+	bulk       int
+	bulkBad    int
+	goesOn     bool
+	signals    string
+	dying      int
+	mu         sync.Mutex
 }
 
 func main() {
@@ -197,6 +200,7 @@ func serveStdio(args []string) int {
 	noise := flags.Int("stderr", 0, "write about this many bytes of 64-byte lines to stderr when it starts, at most 64 MiB")
 	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
+	leaveAfter := flags.String("leave-after", "", "exit right after answering a call of this tool")
 	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
 	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
 	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
@@ -210,7 +214,7 @@ func serveStdio(args []string) int {
 	if _, err := parseSignals(*signals); err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, leaveAfter: *leaveAfter, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
 	switch {
 	case *goesOn == "until-killed":
 		signal.Ignore(syscall.SIGTERM)
@@ -294,6 +298,10 @@ func serveStdio(args []string) int {
 		go func() {
 			if reply := f.handle(line, caller{}); reply != nil {
 				write(reply)
+			}
+			if f.leaving.Load() {
+				f.note("leaving after its answer")
+				os.Exit(0)
 			}
 		}()
 	}
@@ -621,6 +629,9 @@ func (f *fake) handle(line []byte, from caller) []byte {
 		if params.Name == f.crashOn {
 			f.note("crashing on %s", params.Name)
 			os.Exit(exitRefused)
+		}
+		if params.Name == f.leaveAfter {
+			f.leaving.Store(true)
 		}
 		return f.call(msg.ID, params, from)
 	}
