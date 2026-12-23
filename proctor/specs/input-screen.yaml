@@ -8700,7 +8700,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 3}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 3, "$.entries[2].body.messages[-1].content[0].type": "image", "$.entries[2].body.messages[-1].content[0].source.type": "base64", "$.entries[2].body.messages[-1].content[0].source.media_type": "image/png", "$.entries[2].body.messages[-1].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC", "$.entries[2].body.messages[-1].content[1].text": "describe ./i93-${run.id}/dot.png please"}}
 
   - id: ins-94-keys-behind-a-busy-zest-are-kept
     name: "what is typed while Zest is still laying out a large paste, line breaks and a tab included, is back in the input behind that paste after Zest was stopped before it got to those keys"
@@ -8835,7 +8835,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n)+END$"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){1000}(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){50}END$"}}
       - id: up
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
@@ -8930,7 +8930,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n)+1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\ny$"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){999}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\ny$"}}
 
   - id: ins-97-draft-sent-in-a-fork-stays-gone
     name: "an unsent text that waits when you fork and that you send in the fork doesn't come back in the session you forked; until it is sent, that session keeps it"
