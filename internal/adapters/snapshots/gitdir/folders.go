@@ -298,9 +298,9 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 	return work(dir, path.Base(name))
 }
 
-func (p *project) withAdvice(name string, err error) error {
+func (p *project) closedAround(name string, err error) string {
 	if !errors.Is(err, fs.ErrPermission) {
-		return err
+		return ""
 	}
 	above := slices.Collect(foldersAbove(name))
 	for i, folder := range above {
@@ -309,10 +309,24 @@ func (p *project) withAdvice(name string, err error) error {
 			need |= mayWrite
 		}
 		if !allows(p.dir, folder, need) {
-			return fmt.Errorf("%w; open the folder %s, then run /undo again", err, folder)
+			return folder
 		}
 	}
+	return ""
+}
+
+func (p *project) withAdvice(name string, err error) error {
+	if folder := p.closedAround(name, err); folder != "" {
+		return fmt.Errorf("%w; open the folder %s, then run /undo again", err, folder)
+	}
 	return err
+}
+
+func (p *project) toDeleteByHand(folder string, err error) error {
+	if closed := p.closedAround(folder, err); closed != "" {
+		return fmt.Errorf("%w; open the folder %s, then delete %s yourself", err, closed, folder)
+	}
+	return fmt.Errorf("%w; delete it yourself", err)
 }
 
 func (p *project) removeFolder(name string) error {
@@ -552,10 +566,12 @@ func (k *folderKeeper) leave(name string) error {
 		}
 		if len(inside) == 0 {
 			delete(k.seen, name)
-			if err := k.removeFolder(name); err != nil {
-				return fmt.Errorf("removing the empty folder %s: %w", name, k.withAdvice(name, cause(err)))
+			switch err := k.removeFolder(name); {
+			case err == nil:
+				return nil
+			case !isFilled(err):
+				return fmt.Errorf("removing the empty folder %s: %w", name, k.withAdvice(name, err))
 			}
-			return nil
 		}
 	}
 	if state.mode == k.final[name] {

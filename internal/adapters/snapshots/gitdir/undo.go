@@ -894,8 +894,8 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, cause(err)))
 			continue
 		}
-		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, k.withAdvice(dir, cause(err))))
+		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) && !isFilled(err) {
+			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, k.toDeleteByHand(dir, err)))
 		}
 	}
 	return removed, fewErrors(errs)
