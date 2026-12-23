@@ -345,6 +345,16 @@ func StaysInShell(words []string) bool {
 	return words[0] == "shopt" && slices.Contains(words, lastStageOption)
 }
 
+func shellSettingWords(args []string) []string {
+	var out []string
+	for i, arg := range args[:max(len(args)-1, 0)] {
+		if arg == "-O" || arg == "-o" {
+			out = append(out, args[i+1])
+		}
+	}
+	return out
+}
+
 func (u *unwrapper) script(s Script) {
 	if strings.TrimSpace(s.Text) != "" {
 		u.out.Scripts = append(u.out.Scripts, s)
@@ -441,6 +451,7 @@ func (c *Call) assigns(word string) {
 	name, _, _ := strings.Cut(opening(word), "=")
 	c.Values.Hold(name, c.origin([]string{word}))
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
+	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }
 
 type shellRun struct {
@@ -515,6 +526,7 @@ func (u *unwrapper) shell(name string, call Call) {
 	args := call.Words[1:]
 	call.KeepsTraps = call.KeepsTraps || KeepsTraps(args)
 	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(args, lastStageOption)
+	call.Globs = call.Globs.With(globSettingsNamed(shellSettingWords(args))).With(GlobSettings{Recursive: name == "zsh"})
 	run := readShell(name, args)
 	for _, text := range run.texts {
 		u.script(call.script(text))

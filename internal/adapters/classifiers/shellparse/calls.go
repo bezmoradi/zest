@@ -75,6 +75,7 @@ type walker struct {
 	place       domain.Place
 	settled     bool
 	keepsTraps  bool
+	globs       domain.GlobSettings
 	lastStaysIn bool
 
 	values    *domain.Values
@@ -101,7 +102,7 @@ type walker struct {
 func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
 	return &walker{
 		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
-		keepsTraps: script.KeepsTraps, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
+		keepsTraps: script.KeepsTraps, globs: script.Globs, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
 
@@ -667,6 +668,7 @@ func (w *walker) assign(a *syntax.Assign) {
 		w.lastStaysIn = true
 		w.keepTraps(true)
 	}
+	w.expandWith(domain.GlobSettingsFrom(a.Name.Value))
 	if !a.Naked || w.looped != nil || w.scripts[a.Name.Value] {
 		w.changes(a.Name.Value)
 	}
@@ -720,6 +722,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Depth:       w.depth,
 		LastStaysIn: w.lastStaysIn,
 		KeepsTraps:  w.keepsTraps,
+		Globs:       w.globs,
 		Words:       words,
 		Downloaded:  downloaded,
 		Files:       files,
@@ -745,6 +748,7 @@ func shellWords(words []string) []string {
 
 func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.Origin) {
 	name := words[0]
+	w.expandWith(domain.GlobSettingsIn(words))
 	if texts := w.aliases.Of(name); len(texts) > 0 && !w.expanding[name] {
 		w.expanding[name] = true
 		for _, text := range texts {
@@ -829,6 +833,12 @@ func (w *walker) setTrap(set trap) {
 func (w *walker) keepTraps(keeps bool) {
 	if keeps && !w.keepsTraps {
 		w.keepsTraps, w.learned = true, true
+	}
+}
+
+func (w *walker) expandWith(settings domain.GlobSettings) {
+	if all := w.globs.With(settings); all != w.globs {
+		w.globs, w.learned = all, true
 	}
 }
 

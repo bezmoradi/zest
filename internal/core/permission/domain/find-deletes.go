@@ -14,6 +14,7 @@ const (
 	findDepth   = "-maxdepth"
 	coreDumps   = "core.[0-9]"
 	findOptions = "EHLPXdsx"
+	findPerStep = 64
 )
 
 type verdict int
@@ -179,7 +180,7 @@ func (s Spot) findHold(call Call) string {
 	if !slices.ContainsFunc(removals, func(r removal) bool { return !r.moves }) {
 		return ""
 	}
-	return s.ignoredHold(starts, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) })
+	return s.ignoredHold(starts, call, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) })
 }
 
 func (s Spot) gitIsFolder(start string) bool {
@@ -196,6 +197,17 @@ type removal struct {
 	targets []string
 	folders bool
 	moves   bool
+}
+
+func (r removal) namesInside() bool {
+	return !r.moves && slices.ContainsFunc(r.targets, func(target string) bool { return target != foundPath && strings.Contains(target, foundPath) })
+}
+
+func (r removal) namesBeside() bool {
+	return !r.moves && slices.ContainsFunc(r.targets, func(target string) bool {
+		rest, below := strings.CutPrefix(target, foundPath+"/")
+		return strings.Contains(target, foundPath) && target != foundPath && (!below || slices.Contains(strings.Split(rest, "/"), ".."))
+	})
 }
 
 func (f *findCommand) readRuns(effort *Effort) {
@@ -326,7 +338,7 @@ func (f findCommand) deletesUnder(effort *Effort, start string) deletesInside {
 		return w
 	}
 	whole := walk(start, nil)
-	everything := startIsFound(f.expr) && whole.deletesFolder
+	everything := startIsFound(f.expr) && whole.deletesFolder || slices.ContainsFunc(f.removals(), removal.namesBeside)
 	inside := ""
 	return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
 		if everything || inside != "" && strings.HasPrefix(rel, inside) {
@@ -360,6 +372,7 @@ type findWalk struct {
 	runs     map[int]findRun
 	words    []string
 	next     int
+	unpaid   int
 	start    string
 	at       string
 	isStart  bool
@@ -370,6 +383,12 @@ type findWalk struct {
 	depth    int
 
 	deletesFolder bool
+}
+
+func (w *findWalk) spend(size int) bool {
+	steps := w.unpaid / findPerStep
+	w.unpaid += 1 + size - steps*findPerStep
+	return w.effort.Spend(steps)
 }
 
 func (w *findWalk) peek() string {
@@ -397,7 +416,7 @@ func (w *findWalk) either(reach verdict) verdict {
 
 func (w *findWalk) both(reach verdict) verdict {
 	value := surely
-	for w.next < len(w.words) && w.effort.Spend(1) {
+	for w.next < len(w.words) && w.spend(len(w.words[w.next])) {
 		switch w.peek() {
 		case "-o", "-or", ",", ")":
 			return value
@@ -463,7 +482,7 @@ func (w *findWalk) one(reach verdict) verdict {
 		return surely
 	}
 	if run := w.runs[at]; run.removes && (w.entry == nil || !run.removal.moves) {
-		w.deletesFolder = w.deletesFolder || reach != never && w.isFolder && run.removal.folders && !run.removal.moves
+		w.deletesFolder = w.deletesFolder || reach != never && w.isFolder && (run.removal.folders && !run.removal.moves || run.removal.namesInside())
 		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder || run.removal.folders)
 	}
 	return maybe
@@ -613,8 +632,8 @@ func nameInGit(pattern string) bool {
 	if strings.HasPrefix(folded, coreDumps) {
 		return false
 	}
-	wild := strings.ContainsAny(pattern, globChars)
-	if strings.Trim(pattern, "0123456789abcdef"+globChars) == "" {
+	wild := strings.ContainsAny(pattern, GlobChars)
+	if strings.Trim(pattern, "0123456789abcdef"+GlobChars) == "" {
 		return wild || len(pattern) == 2 || len(pattern) >= 38
 	}
 	return wild && !strings.HasPrefix(pattern, ".") && !strings.Contains(pattern, "~") && !namesExtension(folded)
@@ -645,7 +664,7 @@ func splitsShellWords(r rune) bool {
 func pathInGit(pattern, start string) bool {
 	pattern = widened(FoldName(pattern))
 	literal := len(pattern)
-	if at := strings.IndexAny(pattern, globChars); at >= 0 {
+	if at := strings.IndexAny(pattern, GlobChars); at >= 0 {
 		literal = at
 	}
 	if !slices.ContainsFunc(gitFoldersFrom(FoldName(start)), func(git string) bool { return leadsInto(pattern[:literal], git, literal < len(pattern)) }) {
@@ -660,7 +679,7 @@ func pathInGit(pattern, start string) bool {
 		if i == 0 && len(folders) > 1 || folder == "" || slices.Contains(own, folder) {
 			continue
 		}
-		if (i == len(folders)-1 || !strings.ContainsAny(folder, globChars)) && !nameInGit(folder) {
+		if (i == len(folders)-1 || !strings.ContainsAny(folder, GlobChars)) && !nameInGit(folder) {
 			return false
 		}
 	}

@@ -78,7 +78,7 @@ func (s Spot) reachesOriginal(path string) bool {
 }
 
 func globReaches(pattern, dir string) bool {
-	if !filepath.IsAbs(pattern) || !strings.ContainsAny(pattern, globChars) {
+	if !filepath.IsAbs(pattern) || !strings.ContainsAny(pattern, GlobChars) {
 		return false
 	}
 	patternParts := strings.Split(filepath.ToSlash(filepath.Clean(pattern)), "/")

@@ -41,6 +41,7 @@ type Context struct {
 	Depth       int
 	LastStaysIn bool
 	KeepsTraps  bool
+	Globs       GlobSettings
 }
 
 type Call struct {
@@ -76,8 +77,9 @@ type Classification struct {
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
-	Ignored    func(path string) bool
+	Ignored    func(path string, effort *Effort) IgnoreFinding
 	WalkFolder FolderWalk
+	Expand     func(pattern string, settings GlobSettings, effort *Effort) []string
 }
 
 const (

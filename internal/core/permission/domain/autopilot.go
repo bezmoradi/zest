@@ -68,7 +68,7 @@ var (
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
-	globChars           = "*?["
+	GlobChars           = "*?["
 	gitDiscards         = []string{"-f", "-p", "--force", "--ours", "--patch", "--pathspec-from-file", "--theirs"}
 	gitPlaces           = []string{"--git-dir", "--work-tree", "--namespace"}
 	gitCreates          = []string{"-b", "-B", "--orphan"}
@@ -91,7 +91,8 @@ type Spot struct {
 	Effort   *Effort
 	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
-	Ignored  func(path string) bool
+	Ignored  func(path string, effort *Effort) IgnoreFinding
+	Expand   func(pattern string, settings GlobSettings, effort *Effort) []string
 
 	WalkFolder FolderWalk
 
@@ -104,7 +105,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Ignored: seen.Ignored, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -226,7 +227,7 @@ func (s Spot) commandHold(name string, call Call) string {
 		if hold := s.deletes(operands(args), call, nil); hold != "" {
 			return hold
 		}
-		return s.removedHold(name, args)
+		return s.removedHold(name, args, call)
 	case name == "find":
 		return s.findHold(call)
 	case name == "git":
@@ -320,7 +321,7 @@ func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bo
 		}
 		reached := s.deleted(abs, p)
 		for _, path := range []string{abs, reached} {
-			if root, inside := s.projectOf(path); inside && gitFolder(root, path, func() bool { return sparesGit != nil && sparesGit(p) }) {
+			if root, inside := s.projectOf(path); inside && gitFolder(root, path, call.Globs, func() bool { return sparesGit != nil && sparesGit(p) }) {
 				return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
 			}
 		}
@@ -387,7 +388,7 @@ func same(a, b string) bool {
 	return within(a, b) && within(b, a)
 }
 
-func gitFolder(root, path string, spared func() bool) bool {
+func gitFolder(root, path string, globs GlobSettings, spared func() bool) bool {
 	rel, err := filepath.Rel(FoldName(filepath.Clean(root)), FoldName(path))
 	if err != nil {
 		return true
@@ -399,7 +400,7 @@ func gitFolder(root, path string, spared func() bool) bool {
 	if SameName(first, ".git") {
 		return true
 	}
-	return strings.HasPrefix(first, ".") && strings.ContainsAny(first, globChars)
+	return strings.ContainsAny(first, GlobChars) && (strings.HasPrefix(first, ".") || globs.Hidden && globMatches(first, ".git"))
 }
 
 func (s Spot) gitHold(args []string, call Call) string {
@@ -508,9 +509,9 @@ func neverBranch(operand string) bool {
 		return true
 	}
 	if !Unread(operand) {
-		return strings.ContainsAny(text, globChars)
+		return strings.ContainsAny(text, GlobChars)
 	}
-	return slices.ContainsFunc(literalEnds(text), func(end string) bool { return strings.ContainsAny(end, globChars) || BraceExpands(end) })
+	return slices.ContainsFunc(literalEnds(text), func(end string) bool { return strings.ContainsAny(end, GlobChars) || BraceExpands(end) })
 }
 
 func literalEnds(text string) []string {
@@ -821,7 +822,7 @@ func AutopilotAlwaysAsks() []string {
 
 func autopilotHolds() []string {
 	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteUnchecked,
+		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteUnchecked, HoldIgnoreUnread,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,

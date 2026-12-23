@@ -10,7 +10,9 @@ import (
 
 const (
 	HoldDeleteIgnored   = autopilotAsks + "it deletes what git ignores, which /undo can't bring back"
-	HoldDeleteUnchecked = autopilotAsks + "it deletes a folder too big for Zest to check for files git ignores"
+	HoldDeleteUnchecked = autopilotAsks + "it deletes files in a folder Zest couldn't look through in full for what git ignores"
+	HoldIgnoreUnread    = autopilotAsks + "Zest can't read an ignore file in full, so it can't tell whether git ignores what this deletes"
+	matchSteps          = 20
 )
 
 var rebuiltFolders = []string{
@@ -22,7 +24,12 @@ var rebuiltFolders = []string{
 
 var rebuiltFiles = []string{".DS_Store", "Thumbs.db", "*.pyc", "*.pyo", "*.class", "*.o", "*.tsbuildinfo", ".eslintcache"}
 
-type FolderWalk func(folder string, visit func(rel string, entry fs.DirEntry, ignored func() bool) error) (whole bool)
+type IgnoreFinding struct {
+	Ignored bool
+	Unread  string
+}
+
+type FolderWalk func(folder string, effort *Effort, visit func(rel string, entry fs.DirEntry, ignored func() IgnoreFinding) error) (whole bool)
 
 type deletesInside func(rel string, entry fs.DirEntry) (deleted, pruned bool)
 
@@ -30,12 +37,12 @@ func deletesAll(string, fs.DirEntry) (deleted, pruned bool) {
 	return true, false
 }
 
-func (s Spot) removedHold(name string, args []string) string {
+func (s Spot) removedHold(name string, args []string, call Call) string {
 	var inside func(start string) deletesInside
 	if removesFolders(name, args) {
 		inside = func(string) deletesInside { return deletesAll }
 	}
-	return s.ignoredHold(operands(args), inside)
+	return s.ignoredHold(operands(args), call, inside)
 }
 
 func removesFolders(name string, args []string) bool {
@@ -44,7 +51,7 @@ func removesFolders(name string, args []string) bool {
 	})
 }
 
-func (s Spot) ignoredHold(paths []string, inside func(start string) deletesInside) string {
+func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) deletesInside) string {
 	if s.Ignored == nil {
 		return ""
 	}
@@ -59,8 +66,8 @@ func (s Spot) ignoredHold(paths []string, inside func(start string) deletesInsid
 		if rebuilt(s.Root, path) {
 			continue
 		}
-		for _, target := range matches(path) {
-			if !s.Effort.Spend(deleteSteps) {
+		for _, target := range s.matches(path, call.Globs) {
+			if !s.Effort.Spend(matchSteps) {
 				return HoldExhausted
 			}
 			reached := s.deleted(target, written)
@@ -68,8 +75,10 @@ func (s Spot) ignoredHold(paths []string, inside func(start string) deletesInsid
 			if !inProject || rebuilt(root, reached) {
 				continue
 			}
-			if !same(root, reached) && s.Ignored(reached) {
-				return HoldOn(HoldDeleteIgnored, Tilde(written, s.Places.Home))
+			if !same(root, reached) {
+				if hold := s.findingHold(s.Ignored(reached, s.Effort), written); hold != "" {
+					return hold
+				}
 			}
 			if inside == nil {
 				continue
@@ -96,8 +105,8 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 	if s.WalkFolder == nil {
 		return ""
 	}
-	lost := ""
-	whole := s.WalkFolder(folder, func(rel string, entry fs.DirEntry, ignored func() bool) error {
+	lost, found := "", IgnoreFinding{}
+	whole := s.WalkFolder(folder, s.Effort, func(rel string, entry fs.DirEntry, ignored func() IgnoreFinding) error {
 		if !s.Effort.Spend(1) {
 			return fs.SkipAll
 		}
@@ -110,18 +119,19 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 			}
 			return nil
 		}
-		if !ignored() || slices.ContainsFunc(rebuiltFiles, func(pattern string) bool { return globMatches(pattern, entry.Name()) }) {
+		finding := ignored()
+		if finding == (IgnoreFinding{}) || slices.ContainsFunc(rebuiltFiles, func(pattern string) bool { return globMatches(pattern, entry.Name()) }) {
 			return nil
 		}
 		if deleted, _ := reaches(rel, entry); !deleted {
 			return nil
 		}
-		lost = rel
+		lost, found = rel, finding
 		return fs.SkipAll
 	})
 	switch {
 	case lost != "":
-		return HoldOn(HoldDeleteIgnored, Tilde(path.Join(filepath.ToSlash(written), lost), s.Places.Home))
+		return s.findingHold(found, path.Join(filepath.ToSlash(written), lost))
 	case s.Effort.Spent():
 		return HoldExhausted
 	case !whole:
@@ -130,18 +140,23 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 	return ""
 }
 
-func matches(path string) []string {
-	if !strings.ContainsAny(path, globChars) {
+func (s Spot) findingHold(found IgnoreFinding, written string) string {
+	switch {
+	case s.Effort.Spent():
+		return HoldExhausted
+	case found.Ignored:
+		return HoldOn(HoldDeleteIgnored, Tilde(written, s.Places.Home))
+	case found.Unread != "":
+		return HoldOn(HoldIgnoreUnread, ShownEditPath(found.Unread, s.Root, s.Places.Home))
+	}
+	return ""
+}
+
+func (s Spot) matches(path string, settings GlobSettings) []string {
+	if !strings.ContainsAny(path, GlobChars) || s.Expand == nil {
 		return []string{path}
 	}
-	found, err := filepath.Glob(path)
-	if err != nil || len(found) == 0 {
-		return []string{path}
-	}
-	if strings.HasPrefix(filepath.Base(path), ".") {
-		return found
-	}
-	return slices.DeleteFunc(found, func(f string) bool { return strings.HasPrefix(filepath.Base(f), ".") })
+	return append([]string{path}, s.Expand(path, settings, s.Effort)...)
 }
 
 func rebuilt(root, path string) bool {

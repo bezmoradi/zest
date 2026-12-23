@@ -1,6 +1,7 @@
 package shellparse
 
 import (
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -56,8 +57,18 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
-	disk := ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), filepath.Clean(sessionRoot), out.RealRoot)
-	out.Ignored, out.WalkFolder = disk.Ignored, disk.Walk
+	disk := ignore.NewDisk(ignore.Places{
+		Excludes: ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), Roots: []string{filepath.Clean(sessionRoot), out.RealRoot}, GitFolder: sharedGitFolder,
+	})
+	out.Ignored = func(path string, effort *domain.Effort) domain.IgnoreFinding {
+		return domain.IgnoreFinding(disk.Ignored(path, effort.Spend))
+	}
+	out.WalkFolder = func(folder string, effort *domain.Effort, visit func(rel string, entry fs.DirEntry, ignored func() domain.IgnoreFinding) error) bool {
+		return disk.Walk(folder, effort.Spend, func(rel string, entry fs.DirEntry, ignored func() ignore.Finding) error {
+			return visit(rel, entry, func() domain.IgnoreFinding { return domain.IgnoreFinding(ignored()) })
+		})
+	}
+	out.Expand = expandPattern
 	words, shape := simpleWords(command, file)
 	switch {
 	case shape == plainCommand && !script.AfterCd:

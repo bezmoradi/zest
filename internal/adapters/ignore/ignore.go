@@ -10,6 +10,9 @@ import (
 const (
 	File     = ".gitignore"
 	anyDepth = "**"
+
+	patternChars   = `*?[\`
+	lettersPerTest = 8
 )
 
 type rule struct {
@@ -17,25 +20,34 @@ type rule struct {
 	negated  bool
 	dirOnly  bool
 	anywhere bool
+	cost     int
 }
 
 type Frame struct {
 	dir    string
 	rules  []rule
+	named  map[string]latest
+	ending map[string]latest
+	others []int
+	fold   bool
 	parent *Frame
 }
 
-func parse(data []byte) []rule {
+type latest struct {
+	forAny, forFolder int
+}
+
+func parse(data []byte, fold bool) []rule {
 	var rules []rule
 	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
-		if rule, ok := parseLine(string(bytes.TrimSuffix(line, []byte{'\r'}))); ok {
+		if rule, ok := parseLine(string(bytes.TrimSuffix(line, []byte{'\r'})), fold); ok {
 			rules = append(rules, rule)
 		}
 	}
 	return rules
 }
 
-func parseLine(line string) (rule, bool) {
+func parseLine(line string, fold bool) (rule, bool) {
 	line = trimSpaces(line)
 	if line == "" || line[0] == '#' {
 		return rule{}, false
@@ -52,9 +64,25 @@ func parseLine(line string) (rule, bool) {
 	if line == "" {
 		return rule{}, false
 	}
+	if fold {
+		line = strings.ToLower(line)
+	}
 	out.anywhere = !strings.Contains(line, "/")
 	out.parts = strings.Split(strings.TrimPrefix(line, "/"), "/")
+	for i, part := range out.parts {
+		if part != anyDepth || out.anywhere {
+			out.parts[i] = strings.ReplaceAll(oneStar(part), "[!", "[^")
+		}
+	}
+	out.cost = 1 + len(line)/lettersPerTest
 	return out, true
+}
+
+func oneStar(part string) string {
+	for strings.Contains(part, anyDepth) {
+		part = strings.ReplaceAll(part, anyDepth, "*")
+	}
+	return part
 }
 
 func trimSpaces(line string) string {
@@ -74,31 +102,97 @@ func escapedAt(line string, i int) bool {
 }
 
 func (f *Frame) With(dir string, data []byte) *Frame {
-	rules := parse(data)
+	return f.with(dir, data, false)
+}
+
+func (f *Frame) with(dir string, data []byte, fold bool) *Frame {
+	rules := parse(data, fold)
 	if len(rules) == 0 {
 		return f
 	}
-	return &Frame{dir: dir, rules: rules, parent: f}
+	out := &Frame{dir: dir, rules: rules, fold: fold, parent: f, named: map[string]latest{}, ending: map[string]latest{}}
+	for i, rule := range rules {
+		text := rule.parts[0]
+		switch end, starred := strings.CutPrefix(text, "*"); {
+		case !rule.anywhere:
+			out.others = append(out.others, i)
+		case !strings.ContainsAny(text, patternChars):
+			out.named[text] = out.named[text].or(i, rule.dirOnly)
+		case starred && strings.HasPrefix(end, ".") && !strings.ContainsAny(end, patternChars):
+			out.ending[end] = out.ending[end].or(i, rule.dirOnly)
+		default:
+			out.others = append(out.others, i)
+		}
+	}
+	return out
+}
+
+func (l latest) or(i int, dirOnly bool) latest {
+	l.forFolder = i + 1
+	if !dirOnly {
+		l.forAny = i + 1
+	}
+	return l
+}
+
+func (l latest) of(dir bool) int {
+	if dir {
+		return l.forFolder
+	}
+	return l.forAny
 }
 
 func (f *Frame) Ignored(rel string, dir bool) bool {
-	var frames []*Frame
+	ignored, _ := f.judge(rel, dir)
+	return ignored
+}
+
+func (f *Frame) judge(rel string, dir bool) (ignored bool, tests int) {
 	for frame := f; frame != nil; frame = frame.parent {
-		frames = append(frames, frame)
-	}
-	ignored := false
-	for _, frame := range slices.Backward(frames) {
 		inner, ok := insideDir(frame.dir, rel)
 		if !ok {
 			continue
 		}
-		for _, rule := range frame.rules {
-			if rule.matches(inner, dir) {
-				ignored = !rule.negated
-			}
+		last, cost := frame.lastMatch(inner, dir)
+		tests += cost
+		if last > 0 {
+			return !frame.rules[last-1].negated, tests
 		}
 	}
-	return ignored
+	return false, tests
+}
+
+func (f *Frame) lastMatch(rel string, dir bool) (last, tests int) {
+	if f.fold {
+		rel = strings.ToLower(rel)
+	}
+	name := path.Base(rel)
+	last = f.named[name].of(dir)
+	for i := range len(name) {
+		if name[i] == '.' {
+			tests++
+			last = max(last, f.ending[name[i:]].of(dir))
+		}
+	}
+	parts := strings.Split(rel, "/")
+	tests += len(parts)
+	for _, i := range slices.Backward(f.others) {
+		if i < last {
+			break
+		}
+		rule := f.rules[i]
+		tests += rule.cost
+		if !rule.anywhere {
+			if rule.parts[0] != anyDepth && !globSegment(rule.parts[0], parts[0]) {
+				continue
+			}
+			tests += rule.cost * len(parts)
+		}
+		if rule.matches(name, parts, dir) {
+			return i + 1, tests
+		}
+	}
+	return last, tests
 }
 
 func insideDir(dir, rel string) (string, bool) {
@@ -109,14 +203,14 @@ func insideDir(dir, rel string) (string, bool) {
 	return inner, ok
 }
 
-func (r rule) matches(rel string, dir bool) bool {
+func (r rule) matches(name string, parts []string, dir bool) bool {
 	if r.dirOnly && !dir {
 		return false
 	}
 	if r.anywhere {
-		return globSegment(r.parts[0], path.Base(rel))
+		return globSegment(r.parts[0], name)
 	}
-	return globParts(r.parts, strings.Split(rel, "/"))
+	return globParts(r.parts, parts)
 }
 
 func globParts(pattern, parts []string) bool {
@@ -146,8 +240,6 @@ func globParts(pattern, parts []string) bool {
 }
 
 func globSegment(pattern, name string) bool {
-	pattern = strings.ReplaceAll(pattern, anyDepth, "*")
-	pattern = strings.ReplaceAll(pattern, "[!", "[^")
 	matched, err := path.Match(pattern, name)
 	return err == nil && matched
 }
