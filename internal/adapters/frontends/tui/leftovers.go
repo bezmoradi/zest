@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -51,7 +52,7 @@ func (m *model) answerLeftovers(stop bool) tea.Cmd {
 	leftovers := m.approval.leftovers
 	m.closeApproval()
 	if !stop {
-		m.commitInfo([]span{{"left " + plural(len(leftovers), "command", "commands") + " a crashed session started running", m.th.muted}})
+		m.commitInfo([]span{{"left " + agentdomain.CountOf(len(leftovers), "command", "commands") + " a crashed session started running", m.th.muted}})
 		return nil
 	}
 	halt := m.cfg.StopLeftovers
@@ -66,5 +67,5 @@ func (m *model) onLeftoversStopped(msg leftoversStoppedMsg) {
 		m.commitWarning("couldn't stop every command a crashed session left running: " + m.sanitize(msg.err.Error()))
 		return
 	}
-	m.commitDone([]span{{"stopped " + plural(msg.count, "command", "commands") + " a crashed session left running", m.th.plain}})
+	m.commitDone([]span{{"stopped " + agentdomain.CountOf(msg.count, "command", "commands") + " a crashed session left running", m.th.plain}})
 }

@@ -88,7 +88,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 			fmt.Fprintf(&b, "%s: off: %s\n", name, sanitizer.Sanitize(state.Err.Error()))
 			continue
 		}
-		fmt.Fprintf(&b, "%s: connected, %s\n", name, plural(len(state.Tools), "tool", "tools"))
+		fmt.Fprintf(&b, "%s: connected, %s\n", name, agentdomain.CountOf(len(state.Tools), "tool", "tools"))
 		for _, tool := range state.Tools {
 			line, _, _ := strings.Cut(tool.Description(), "\n")
 			fmt.Fprintf(&b, "  %s  %s  fingerprint %s\n", tool.Name(), fit(sanitizer.Sanitize(line), descriptionWidth), tool.Fingerprint())
@@ -205,7 +205,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(stdout, "signed in to %s, which lists %s; the sign-in is saved in %s\n", name, plural(result.Tools, "tool", "tools"), sanitizer.Reveal(tokens.Path()))
+	_, err = fmt.Fprintf(stdout, "signed in to %s, which lists %s; the sign-in is saved in %s\n", name, agentdomain.CountOf(result.Tools, "tool", "tools"), sanitizer.Reveal(tokens.Path()))
 	return err
 }
 

@@ -9,7 +9,7 @@ import (
 
 func (m *model) commitNotesResult(o agentdomain.Outcome, chars int) {
 	if o.Status == agentdomain.StatusCompleted && !o.IsError {
-		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {fmt.Sprintf("saved the session notes (%s)", plural(chars, "character", "characters")), m.th.muted}})
+		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {fmt.Sprintf("saved the session notes (%s)", agentdomain.CountOf(chars, "character", "characters")), m.th.muted}})
 		return
 	}
 	reason := m.sanitize(strings.TrimRight(o.Reason(), "\n"))

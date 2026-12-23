@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
@@ -51,5 +52,5 @@ func leftoverLine(leftovers []session.Leftover, sanitizer contracts.Sanitizer) s
 		verb = "runs"
 	}
 	return fmt.Sprintf("%s from a session that crashed still %s: %s; Zest leaves them running here: stop each with kill -TERM -<process group>, or start zest in a terminal to be asked",
-		plural(len(leftovers), "background command", "background commands"), verb, leftoverNames(leftovers, sanitizer))
+		agentdomain.CountOf(len(leftovers), "background command", "background commands"), verb, leftoverNames(leftovers, sanitizer))
 }

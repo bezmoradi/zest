@@ -36,7 +36,7 @@ func MergeSystem() string {
 
 func MergeBrief(reports []NamedReport) string {
 	var s strings.Builder
-	fmt.Fprintf(&s, "The reports of %s follow.\n", countOf(len(reports), "reviewer", "reviewers"))
+	fmt.Fprintf(&s, "The reports of %s follow.\n", CountOf(len(reports), "reviewer", "reviewers"))
 	for _, r := range reports {
 		fmt.Fprintf(&s, "\n<report reviewer=%q>\n%s\n</report>\n", r.Name, strings.TrimRight(r.Text, "\n"))
 	}

@@ -222,7 +222,7 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
 	if w.cutLines {
-		footer += fmt.Sprintf("; lines ending in %s were cut at %s", cutMarker, plural(lineChars, "character"))
+		footer += fmt.Sprintf("; lines ending in %s were cut at %s", cutMarker, domain.CountOf(lineChars, "character", "characters"))
 	}
 	if w.cutToFit {
 		footer += fmt.Sprintf("; line %d was cut to fit in 64 KiB", w.first)

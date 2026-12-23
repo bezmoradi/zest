@@ -425,7 +425,7 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 		lead := span{"  " + glyphResult + " ", th.muted}
 		lines := gutter(lead, "    ", wrapLines(text, m.width-4), style)
 		if earlier > 0 {
-			lines = append(lines, spans(span{"    ", th.plain}, span{plural(earlier, "earlier line", "earlier lines"), th.muted}))
+			lines = append(lines, spans(span{"    ", th.plain}, span{agentdomain.CountOf(earlier, "earlier line", "earlier lines"), th.muted}))
 		}
 		for _, line := range shown {
 			lines = append(lines, spans(span{"    ", th.plain}, span{fit(line, m.width-4), th.faint}))
@@ -558,7 +558,7 @@ func (m *model) commitInfo(lines ...[]span) {
 }
 
 func hiddenText(n int) string {
-	return plural(n, "hidden character", "hidden characters") + " removed or shown escaped"
+	return agentdomain.CountOf(n, "hidden character", "hidden characters") + " removed or shown escaped"
 }
 
 func (m *model) commitHidden(n int) {

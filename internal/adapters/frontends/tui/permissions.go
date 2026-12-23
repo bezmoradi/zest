@@ -143,7 +143,7 @@ func (m *model) answerDefaults(add bool) {
 	case added == 0:
 		m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
 	default:
-		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", plural(added, "entry", "entries"), path), m.th.plain}})
+		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
 	}
 }
 

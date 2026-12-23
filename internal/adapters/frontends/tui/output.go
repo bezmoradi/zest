@@ -55,7 +55,7 @@ func lineCount(n int) string {
 	if n == 0 {
 		return "no output"
 	}
-	return plural(n, "line", "lines")
+	return agentdomain.CountOf(n, "line", "lines")
 }
 
 func commandOutput(o agentdomain.Outcome) []string {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -86,7 +85,7 @@ func (t *Tool) Spec() conversation.ToolSpec {
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
 		Name:        Name,
-		Description: descriptionHead + fmt.Sprintf(descriptionLimits, plural(t.cfg.MaxLines, "line"), plural(t.cfg.MaxLineChars, "character"), cutMarker) + descriptionTail,
+		Description: descriptionHead + fmt.Sprintf(descriptionLimits, domain.CountOf(t.cfg.MaxLines, "line", "lines"), domain.CountOf(t.cfg.MaxLineChars, "character", "characters"), cutMarker) + descriptionTail,
 		InputSchema: []byte(inputSchema),
 	}
 }
@@ -429,11 +428,4 @@ func (t *Tool) failure(text string) domain.Outcome {
 
 func cancelled() domain.Outcome {
 	return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while the file was read", IsError: true}
-}
-
-func plural(n int, unit string) string {
-	if n == 1 {
-		return "1 " + unit
-	}
-	return strconv.Itoa(n) + " " + unit + "s"
 }

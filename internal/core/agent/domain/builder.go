@@ -120,7 +120,7 @@ func (r BuildResult) Text() string {
 }
 
 func (r BuildResult) footer() string {
-	calls := fmt.Sprintf("%d tool %s", r.Calls, plural(r.Calls, "call", "calls"))
+	calls := fmt.Sprintf("%d tool %s", r.Calls, Plural(r.Calls, "call", "calls"))
 	switch r.End.Reason {
 	case EndFinished:
 		return "[the builder finished after " + calls + "; build_diff shows what it changed in this prompt]"
@@ -140,17 +140,10 @@ func (r BuildResult) Failed() bool {
 
 func (r BuildResult) Summary() string {
 	if r.End.Reason == EndFinished {
-		return fmt.Sprintf("the builder finished after %d tool %s", r.Calls, plural(r.Calls, "call", "calls"))
+		return fmt.Sprintf("the builder finished after %d tool %s", r.Calls, Plural(r.Calls, "call", "calls"))
 	}
 	if why, ok := strings.CutPrefix(r.End.Message, "the run "); ok && r.End.Reason == EndLimit {
 		return "the builder " + why
 	}
 	return "the builder stopped: " + r.End.Reason.String()
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

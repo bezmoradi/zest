@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -280,13 +279,6 @@ func shortPath(path, home string) string {
 		return "~" + string(filepath.Separator) + rest
 	}
 	return path
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, one)
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 var cellMethod = ansi.WcWidth

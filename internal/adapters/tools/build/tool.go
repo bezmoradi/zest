@@ -256,7 +256,7 @@ func (t *DiffTool) Execute(ctx context.Context, call domain.PreparedCall, hooks 
 		diff, cut = diff[:maxDiffBytes], fmt.Sprintf("\n[the diff is longer than %d KiB and was cut here; give path to see one file]", maxDiffBytes>>10)
 	}
 	files := strings.Count(diff, "\ndiff --git ") + boolInt(strings.HasPrefix(diff, "diff --git "))
-	summary := fmt.Sprintf("%d %s changed", files, plural(files, "file", "files"))
+	summary := fmt.Sprintf("%d %s changed", files, domain.Plural(files, "file", "files"))
 	return domain.Outcome{Status: domain.StatusCompleted, Content: t.sanitizer.Sanitize(diff) + cut, Summary: summary}, nil
 }
 
@@ -265,11 +265,4 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

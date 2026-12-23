@@ -331,7 +331,7 @@ func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string 
 	if r.MergeFailed != "" {
 		what = "findings not merged"
 	} else if total > 0 {
-		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", countOf(total, "finding", "findings"), fixNow, decision, wontFix)
+		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", CountOf(total, "finding", "findings"), fixNow, decision, wontFix)
 	}
 	return fmt.Sprintf("review finished: %s, %s in %s, %s", r.whoFinished(), what, FormatElapsed(elapsed), FormatMicroUSD(costMicroUSD))
 }
@@ -351,7 +351,7 @@ func (r ReviewReport) AnyFailed() bool {
 }
 
 func (r ReviewReport) whoFinished() string {
-	total := countOf(len(r.Reviewers), "reviewer", "reviewers")
+	total := CountOf(len(r.Reviewers), "reviewer", "reviewers")
 	var failed, stopped []string
 	for _, row := range r.Reviewers {
 		switch row.State {
@@ -431,7 +431,7 @@ func (f MergedFinding) PathAndLine() (path string, line int, ok bool) {
 const NoSuchFile = "which doesn't exist: no such file"
 
 func PastTheEnd(lines int) string {
-	return "which is past the file's current end: the file has " + countOf(lines, "line", "lines")
+	return "which is past the file's current end: the file has " + CountOf(lines, "line", "lines")
 }
 
 func renumbered(section string, last int) (string, int) {

@@ -97,14 +97,14 @@ func (r ReviewRow) Result() string {
 	case RowDone:
 		switch r.Kind {
 		case MergeRow:
-			return "merged into " + countOf(r.Findings, "finding", "findings")
+			return "merged into " + CountOf(r.Findings, "finding", "findings")
 		case AdjudicatorRow:
 			if r.Verdict == "" {
 				return "not checked: its verdict couldn't be read"
 			}
 			return r.Verdict
 		}
-		result := countOf(r.Findings, "finding", "findings")
+		result := CountOf(r.Findings, "finding", "findings")
 		switch {
 		case r.Findings < 0:
 			result = "findings not counted"

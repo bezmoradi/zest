@@ -1,6 +1,10 @@
 package tui
 
-import "strconv"
+import (
+	"strconv"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+)
 
 const (
 	ContextUsageAlways = "always"
@@ -34,7 +38,7 @@ func (d Display) changedFrom(old Display) []string {
 		changed = append(changed, "code highlighting "+onOff(d.HighlightCode))
 	}
 	if d.PasteChipLines != old.PasteChipLines || d.PasteChipChars != old.PasteChipChars {
-		changed = append(changed, "paste chips over "+plural(d.PasteChipLines, "line", "lines")+" or "+plural(d.PasteChipChars, "character", "characters"))
+		changed = append(changed, "paste chips over "+agentdomain.CountOf(d.PasteChipLines, "line", "lines")+" or "+agentdomain.CountOf(d.PasteChipChars, "character", "characters"))
 	}
 	if d.ResumedMessages != old.ResumedMessages {
 		changed = append(changed, "resumed messages "+strconv.Itoa(d.ResumedMessages))

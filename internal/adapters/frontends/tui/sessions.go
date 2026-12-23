@@ -515,7 +515,7 @@ func (m *model) commitResumed(s Session) {
 		out := barred("  ", keyRows(parts, th.muted, m.width-2))
 		out[0] = "\n" + spans(span{glyphDone + " ", th.success.Bold(true)}) + strings.TrimPrefix(out[0], "  ")
 		if earlier > 0 {
-			out = append(out, spans(span{"  " + plural(earlier, "earlier message", "earlier messages"), th.muted}))
+			out = append(out, spans(span{"  " + agentdomain.CountOf(earlier, "earlier message", "earlier messages"), th.muted}))
 		}
 		for _, draw := range draws {
 			out = append(out, draw()...)

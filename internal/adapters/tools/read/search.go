@@ -323,16 +323,16 @@ func (r *searchRun) describe() (string, string) {
 		summary = "no matches"
 		footer = summary
 	case r.re == nil && len(r.shown) == r.results:
-		summary = count(r.results, "file", "files")
+		summary = domain.CountOf(r.results, "file", "files")
 		footer = summary
 	case r.re == nil:
 		summary = fmt.Sprintf("the first %d of %d files", len(r.shown), r.results)
 		footer = summary + "; narrow the name or the path to see the rest"
 	case len(r.shown) == r.results:
-		summary = count(r.results, "match", "matches") + " in " + count(r.files, "file", "files")
+		summary = domain.CountOf(r.results, "match", "matches") + " in " + domain.CountOf(r.files, "file", "files")
 		footer = summary
 	default:
-		summary = fmt.Sprintf("the first %d of %d matches, in %s", len(r.shown), r.results, count(r.files, "file", "files"))
+		summary = fmt.Sprintf("the first %d of %d matches, in %s", len(r.shown), r.results, domain.CountOf(r.files, "file", "files"))
 		footer = summary + "; narrow the pattern or the path to see the rest"
 	}
 	if skipped := r.skipped(); skipped != "" {
@@ -371,22 +371,22 @@ func (r *searchRun) raw(path, content string, sanitize func(string) string) *dom
 func (r *searchRun) skipped() string {
 	var parts []string
 	if r.binary > 0 {
-		parts = append(parts, count(r.binary, "binary file", "binary files"))
+		parts = append(parts, domain.CountOf(r.binary, "binary file", "binary files"))
 	}
 	if r.large > 0 {
-		parts = append(parts, count(r.large, "file", "files")+" over 1 MiB")
+		parts = append(parts, domain.CountOf(r.large, "file", "files")+" over 1 MiB")
 	}
 	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
-		parts = append(parts, count(failed, "file or folder", "files or folders")+" that couldn't be read")
+		parts = append(parts, domain.CountOf(failed, "file or folder", "files or folders")+" that couldn't be read")
 	}
 	if r.ignored > 0 {
-		parts = append(parts, count(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
+		parts = append(parts, domain.CountOf(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
 	}
 	if r.secret > 0 {
-		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
+		parts = append(parts, domain.CountOf(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
 	}
 	if r.linked > 0 {
-		parts = append(parts, count(r.linked, "file", "files")+" with more than one hard link, which read asks for, since "+pronoun(r.linked)+" may be a file outside the project under another name")
+		parts = append(parts, domain.CountOf(r.linked, "file", "files")+" with more than one hard link, which read asks for, since "+pronoun(r.linked)+" may be a file outside the project under another name")
 	}
 	return strings.Join(parts, ", ")
 }
@@ -396,13 +396,6 @@ func pronoun(n int) string {
 		return "it"
 	}
 	return "each"
-}
-
-func count(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 func closeRoot(root *os.Root) string {
