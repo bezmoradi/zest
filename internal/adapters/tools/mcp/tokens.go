@@ -33,7 +33,6 @@ type Credentials struct {
 	TokenURL     string
 	Resource     string
 	AuthStyle    oauth2.AuthStyle
-	Scopes       []string
 	Token        *oauth2.Token
 }
 
@@ -61,17 +60,16 @@ type wireTokenFile struct {
 }
 
 type wireSignIn struct {
-	URL          string   `json:"url"`
-	ClientID     string   `json:"client_id"`
-	ClientSecret string   `json:"client_secret,omitzero"`
-	TokenURL     string   `json:"token_url"`
-	Resource     string   `json:"resource"`
-	AuthStyle    int      `json:"auth_style,omitzero"`
-	Scopes       []string `json:"scopes,omitzero"`
-	AccessToken  string   `json:"access_token"`
-	TokenType    string   `json:"token_type,omitzero"`
-	RefreshToken string   `json:"refresh_token,omitzero"`
-	Expiry       string   `json:"expiry,omitzero"`
+	URL          string `json:"url"`
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret,omitzero"`
+	TokenURL     string `json:"token_url"`
+	Resource     string `json:"resource"`
+	AuthStyle    int    `json:"auth_style,omitzero"`
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type,omitzero"`
+	RefreshToken string `json:"refresh_token,omitzero"`
+	Expiry       string `json:"expiry,omitzero"`
 }
 
 type TokenFile struct {
@@ -361,7 +359,6 @@ func wireFrom(c Credentials) wireSignIn {
 		TokenURL:     c.TokenURL,
 		Resource:     c.Resource,
 		AuthStyle:    int(c.AuthStyle),
-		Scopes:       c.Scopes,
 		AccessToken:  c.Token.AccessToken,
 		TokenType:    c.Token.TokenType,
 		RefreshToken: c.Token.RefreshToken,
@@ -391,7 +388,6 @@ func (w wireSignIn) credentials() (Credentials, error) {
 		TokenURL:     w.TokenURL,
 		Resource:     w.Resource,
 		AuthStyle:    oauth2.AuthStyle(w.AuthStyle),
-		Scopes:       w.Scopes,
 		Token:        tok,
 	}, nil
 }

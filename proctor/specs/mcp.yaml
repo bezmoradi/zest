@@ -6334,6 +6334,7 @@ tables:
       - [mcp-79-damaged, damaged, "{not json", "600", "is damaged"]
       - [mcp-79-other-version, version, '{"schema_version": 99, "servers": {}}', "600", "has schema_version 99; this Zest reads only 1"]
       - [mcp-79-readable, readable, '{"schema_version": 1, "servers": {}}', "644", "can be read or changed by other users (mode 0644)"]
+      - [mcp-79-scopes, scopes, '{"schema_version": 1, "servers": {"s": {"url": "https://mcp.example.com/mcp", "client_id": "c", "token_url": "https://mcp.example.com/token", "resource": "https://mcp.example.com/mcp", "scopes": ["read"], "access_token": "a-token"}}}', "600", 'is damaged: json: ']
 
   - id: mcp-81-metadata-stops-the-sign-in
     name: "zest mcp login stops, says which request failed and why, and signs in to nothing when any request for the sign-in's metadata gets no answer or 408, 429, 502, 503 or 504, whether the server's url has a query or not"

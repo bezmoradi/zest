@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A command stopped by Ctrl+C or its time limit in the moment before it started counts as stopped; before, the run could end with `open the launch gate: broken pipe`.
 - A call to an MCP server that had already ended says that it never reached the server; before, it said the server may have carried it out. A call that never went out because its sign-in couldn't be renewed no longer makes the next one ask.
 - `/review` says what git says when git can't use the folder's repository; before, it said the folder isn't in one.
+- **Breaking:** `mcp-tokens.json` no longer holds `scopes`, which Zest never used. A file that has them is refused as damaged: delete it, then sign in again with `zest mcp login <server>` for each server you use.
 - A hidden API key reads `[Zest's API key, hidden]` everywhere; before, an API error and the trace said `[redacted]`.
 - The value of `OPENAI_API_KEY` is hidden while Anthropic is in use, and the other way round, also when the config file has no table for that provider; before, a file, a command or an API error that held it showed it.
 - The other provider's API key is hidden in the trace's `response` lines too, a key written with JSON escapes in an answer that isn't in the API's format, and one split over two parts of a discarded OpenAI reply.
