@@ -706,7 +706,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		return domain.UndoRecord{}, err
 	}
 	slices.Sort(s.restore)
-	older, number, err := r.keptNumber(g.gitDir, shown.Target.ID)
+	earlier, number, err := r.keptNumber(g.gitDir, shown.Target.ID)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
@@ -715,7 +715,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	for _, path := range older {
+	for _, path := range earlier.finished {
 		if err := removeRecord(path); err != nil {
 			return domain.UndoRecord{}, errors.Join(err, record.file.Close())
 		}
@@ -724,6 +724,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	left, endErr := record.end(g.gitDir)
 	var keptErr error
 	rec.Kept, keptErr = kept.kept()
+	rec.KeptEarlier = earlier.unusable
 	rec.NotCleared = r.tell(slices.Concat(r.notCleared, left))
 	return rec, errors.Join(err, endErr, keptErr)
 }

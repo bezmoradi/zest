@@ -97,11 +97,15 @@ func nextKeptNumber(gitDir string, last int) (int, error) {
 }
 
 func (k *keptFolder) takesFiles() bool {
-	info, err := os.Lstat(k.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return true
+	if info, err := os.Lstat(k.path); err != nil || !info.IsDir() {
+		return errors.Is(err, fs.ErrNotExist)
 	}
-	return err == nil && info.IsDir() && allows(k.path, "", mayRead|mayWrite|mayEnter)
+	return filepath.WalkDir(k.path, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && !allows(path, "", mayRead|mayWrite|mayEnter) {
+			err = fs.ErrPermission
+		}
+		return err
+	}) == nil
 }
 
 func (k *keptFolder) count() (int, error) {

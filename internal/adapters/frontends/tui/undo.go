@@ -343,8 +343,8 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	if len(rec.NotCleared) > 0 {
 		details = append(details, span{undoLeftovers + m.pathList(rec.NotCleared), m.th.warning}, span{undoOldNames, m.th.muted})
 	}
-	if rec.Kept.Count > 0 {
-		details = append(details, span{m.reveal(rec.Kept.Line()), m.th.muted})
+	for _, line := range session.KeptLines([]session.KeptFiles{rec.Kept}, rec.KeptEarlier) {
+		details = append(details, span{m.reveal(line), m.th.muted})
 	}
 	if err == nil && rec.NothingBack() {
 		m.commitWrapped(span{"  ", m.th.plain}, "nothing of the task "+m.reveal(target.Named())+" went back; the next /undo offers the task before it", m.th.warning)

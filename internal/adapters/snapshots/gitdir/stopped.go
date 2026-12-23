@@ -257,10 +257,15 @@ func readUndoing(file io.Reader) (undoHeader, []string, error) {
 	return header, fields[recordFields:], nil
 }
 
-func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, err error) {
+type earlierUndos struct {
+	finished []string
+	unusable []string
+}
+
+func (r *Repo) keptNumber(gitDir, task string) (earlier earlierUndos, number int, err error) {
 	records, err := undoRecords(gitDir)
 	if err != nil {
-		return nil, 0, err
+		return earlierUndos{}, 0, err
 	}
 	last := 0
 	for _, path := range records {
@@ -276,18 +281,20 @@ func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, er
 		if header.task != task || !free {
 			continue
 		}
-		if newKeptFolder(gitDir, header.number).takesFiles() {
+		if kept := newKeptFolder(gitDir, header.number); kept.takesFiles() {
 			number = max(number, header.number)
+		} else {
+			earlier.unusable = append(earlier.unusable, kept.path)
 		}
 		if !begun {
-			stopped = append(stopped, path)
+			earlier.finished = append(earlier.finished, path)
 		}
 	}
 	next, err := nextKeptNumber(gitDir, last)
 	if number == 0 {
 		number = next
 	}
-	return stopped, number, err
+	return earlier, number, err
 }
 
 func lookAtRecord(path string) (header undoHeader, begun, free bool, err error) {
