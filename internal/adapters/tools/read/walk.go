@@ -275,7 +275,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		if permission.SecretName(p) {
 			return nil
 		}
-		if len(r.listed) == maxProjectFiles {
+		if len(r.listed) == MaxProjectFiles {
 			return errWalkStopped
 		}
 		r.listed = append(r.listed, p)

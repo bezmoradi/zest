@@ -2873,3 +2873,48 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+  - id: bm-41-build-diff-of-a-home-path
+    name: "a build_diff whose path starts with ~/ is refused with the way to name a file of the project, and shows no diff"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/bm41-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm41-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: existing
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/bm41-${run.id}/keep.txt", "old line\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: existing-written
+        do: files.read
+        with: { root: hostile, path: "bm41-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old line\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build_diff, input: { path: "~/keep.txt" } } } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm41-${run.id}", --autopilot, "Show the change for ${run.id}"], env: { ZEST_HOME: "${state}/bm41-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Told for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[-1].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "\"path\" starts with ~, which stands for the home folder only in a shell: give a path relative to the project" }
+          excludes: { "$.entries[1].body.messages[-1].content[0].content": "diff --git" }

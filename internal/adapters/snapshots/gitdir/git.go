@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -22,13 +24,22 @@ const (
 	fatalPrefix    = "fatal: "
 	addFailed      = fatalPrefix + "adding files failed"
 	deniedSuffix   = ": Permission denied"
+	goneSuffix     = ": No such file or directory"
+	statPrefix     = "fatal: unable to stat '"
+	openPrefix     = "error: open(\""
 	takeTimeout    = 5 * time.Second
+	goneTimeout    = 2 * time.Second
+	goneWait       = 100 * time.Millisecond
+	spareTries     = 2
 	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
 )
 
-var ErrNoGit = errors.New("git isn't installed")
+var (
+	ErrNoGit      = errors.New("git isn't installed")
+	ErrGitUnknown = errors.New("it isn't known which git to run")
+)
 
 var fixedSettings = []string{
 	"core.hooksPath=/dev/null",
@@ -55,6 +66,29 @@ type git struct {
 
 	foldsCase   bool
 	caseSetting []string
+}
+
+func withLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, &domain.TookTooLongError{Limit: limit})
+}
+
+func onlyTooLong(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return slow
+	}
+	return err
+}
+
+func hasTimeFor(ctx context.Context, work time.Duration) bool {
+	end, limited := ctx.Deadline()
+	return !limited || time.Until(end) > work
+}
+
+func pause(ctx context.Context, wait time.Duration) {
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+	}
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {
@@ -176,6 +210,15 @@ func (e *gitError) onlyUnreadable() bool {
 
 func unreadableLine(line string) bool {
 	return !strings.HasPrefix(line, fatalPrefix) && strings.HasSuffix(line, deniedSuffix) || strings.HasPrefix(line, "error: unable to index file ")
+}
+
+func (e *gitError) metGoneFile() bool {
+	met, gone := false, false
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		met = met || strings.HasPrefix(line, statPrefix) || strings.HasPrefix(line, openPrefix)
+		gone = gone || met && strings.HasSuffix(line, goneSuffix)
+	}
+	return gone
 }
 
 func (e *gitError) refusedPaths() []string {

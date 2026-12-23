@@ -9591,6 +9591,133 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 2 } }
 
+  - id: rv-97-pick-keys-at-their-exact-width
+    name: "while a reviewer is picked, the line under the input shows the longest keys the window holds: all three at 52 columns, a shorter line at 51, two keys at 27, and only Esc at 26"
+    steps:
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "rv95-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit-base
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "rv95-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "rv95-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: branch
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "rv95-${run.id}", "feature"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: change
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/rv95-${run.id}/notes.txt", "Plain notes rv95 ${run.id}.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: repo-there
+        do: files.read
+        with: {"root": "project", "path": "rv95-${run.id}/notes.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: {"route": "reviewer_adversarial", "answers": [{"delay": "45s", "anthropic": {"text": "No findings."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: security
+        do: anthropic.respond
+        as: security
+        with: {"route": "reviewer_security", "answers": [{"delay": "45s", "anthropic": {"text": "No findings."}}]}
+        expect: {"equal": {"$.active": true}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s-${run.id}", "80", "40", "rv95-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/review"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: panel
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["• adversarial"]}}
+      - id: press
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Tab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picking
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n Up/Down to pick · s to stop · Tab or Esc to go back  "]}}
+      - id: resize
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "52", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-52
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{52}\\n Up/Down to pick · s to stop · Tab or Esc to go back(  [^\\n]*)?\\n.*"}}
+      - id: resize-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "51", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-51
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{51}\\n s to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+      - id: resize-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "27", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-27
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{27}\\n s to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+      - id: resize-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "26", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-26
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{26}\\n Esc to go back(  [^\\n]*)?\\n.*"}}
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["Esc to go back"]}}
+      - id: reviewers
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": {"contains": "reviewer_"}}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

@@ -19,7 +19,7 @@ const (
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
-	if len(m.typed) > 0 && m.shownView != nil {
+	if (len(m.typed) > 0 || len(m.waiting.keys) > m.waiting.scrolled) && m.shownView != nil {
 		return *m.shownView
 	}
 	v := m.view()
@@ -192,6 +192,8 @@ func (m *model) bottomLines() ([]string, int) {
 		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
 	} else if items := m.fileItems(); len(items) > 0 {
 		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-4)...)
+	} else {
+		lines = append(lines, m.noFileLines()...)
 	}
 	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
 	return lines, inputAt
@@ -268,7 +270,10 @@ func (m *model) runLines() []string {
 		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
 	}
 	label := runLabelText(m.run.label)
-	if len(m.run.hooks) > 0 {
+	switch {
+	case m.run.awaitsSnapshot:
+		label = "taking the first undo snapshot "
+	case len(m.run.hooks) > 0:
 		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
 	}
 	if notice, waiting := m.run.waiting.Notice(time.Now()); waiting {

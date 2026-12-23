@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ const (
 	liveRedraw      = 50 * time.Millisecond
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
-	inputMaxContent = 10_000
+	inputMaxLines   = 10_000
 	placeholder     = "Ask Zest to do something"
 )
 
@@ -65,6 +66,8 @@ type activeRun struct {
 	label    string
 	hooks    []agentdomain.Hook
 	waiting  agentdomain.RetryWait
+
+	awaitsSnapshot bool
 
 	startCostMicroUSD int64
 	lastNews          time.Time
@@ -138,6 +141,11 @@ type model struct {
 	leftTyping   bool
 	letterGen    int
 	typed        []byte
+	waiting      waitingKeys
+	replaying    bool
+	reheld       int
+	burst        typedBurst
+	typedInput   *typedInput
 	shownView    *tea.View
 	sessions     Sessions
 	parent       context.Context
@@ -159,6 +167,7 @@ type model struct {
 	haveSize        bool
 	haveProfile     bool
 	haveColors      bool
+	askedColors     bool
 	ready           bool
 	dark            bool
 	convert         func(color.Color) color.Color
@@ -246,15 +255,22 @@ type model struct {
 	history       []pastPrompt
 	resumedImages []pastPrompt
 	recalledPaths []string
+	recalledNamed []pastedText
 	pictures      int
 	pictureJobs   int
-	stopPictures  func() tea.Cmd
+	reading       pictureJob
+	morePictures  []pictureJob
 	slowPictures  bool
 	held          []heldMsg
 	arrived       time.Time
 	lastImage     int
 	histPos       int
 	drafts        []draft
+	draftsSaved   bool
+	leftBehind    *leftDrafts
+	late          []heldMsg
+	spill         string
+	cleared       []draft
 	runs          int
 	recalled      string
 
@@ -323,7 +339,7 @@ func newInput() textarea.Model {
 	in.MaxHeight = inputMaxHeight
 	in.MinHeight = 1
 	in.DynamicHeight = true
-	in.MaxContentHeight = inputMaxContent
+	in.MaxContentHeight = math.MaxInt
 	in.KeyMap.InsertNewline.SetKeys("shift+enter", "alt+enter", "ctrl+j")
 	in.KeyMap.Paste.SetEnabled(false)
 	in.KeyMap.CopySelection.SetEnabled(false)
@@ -370,11 +386,22 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.arrived = time.Now()
-	if k, ok := msg.(tea.KeyPressMsg); ok && m.pictures == 0 && !m.quitting && m.typeable(k) {
-		return m, m.bufferTyped(k.Text)
+	if typed, ok := msg.(typedAt); ok {
+		msg, m.arrived = typed.msg, typed.at
+		m.typedInput.took(typed.seq)
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok && !m.quitting {
+		if m.addsToBurst(k) {
+			if cmd, done := m.gatherKey(k); done {
+				return m, cmd
+			}
+		}
+		if m.pictures == 0 && len(m.waiting.keys) == 0 && !m.spillEnds() && m.typeable(k) {
+			return m, m.bufferTyped(k.Text)
+		}
 	}
 	before := m.input.Value()
-	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld())
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
@@ -384,7 +411,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if m.quitting && typedByUser(msg) {
+		m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		return nil
+	}
 	if cmd, held := m.hold(msg); held {
+		return cmd
+	}
+	if cmd, done := m.gather(msg); done {
 		return cmd
 	}
 	switch msg := msg.(type) {
@@ -425,7 +459,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.restyle()
 		return m.checkReady()
 	case tea.BackgroundColorMsg:
-		if !m.haveColors {
+		if !m.haveColors || m.askedColors {
+			m.askedColors = false
 			m.dark = msg.IsDark()
 			m.haveColors = true
 			m.restyle()
@@ -470,7 +505,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case picturesMsg:
 		return m.onPictures(msg)
 	case afterOpenMsg:
-		return m.keyAfterOpen(string(msg))
+		return m.keyAfterOpen(msg.open.then)
 	case slowPicturesMsg:
 		m.onSlowPictures(msg)
 		return nil
@@ -585,8 +620,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.frame++
 		return m.nextFrame()
+	case waitedMsg:
+		return m.onWaited()
 	case typedMsg:
-		return m.flushTyped()
+		return m.onTypedTick()
 	case letterMsg:
 		return m.onLetter(msg)
 	case hintMsg:
@@ -624,6 +661,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
 	flushed := m.flushTyped()
+	if m.spillEnds() {
+		m.spill = ""
+	}
 	m.pasted = m.arrived
 	msg.Content = unixLineEndings(msg.Content)
 	if len(msg.Content) >= largePasteBytes {
@@ -659,6 +699,7 @@ func (m *model) flush() tea.Cmd {
 	}
 	if len(m.queue) == 0 || !m.ready {
 		if m.quitting {
+			m.typedInput.release()
 			return tea.Quit
 		}
 		if len(m.queue) == 0 {
@@ -720,6 +761,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
 	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	m.promptSent()
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 

@@ -54,8 +54,8 @@ func ignoredFiles(home, configHome string, roots []string) shellparse.IgnoredFil
 	return read.NewIgnoredFiles(home, configHome, roots)
 }
 
-func gitConfigGit(root string) (string, error) {
-	path, trap, err := trustedGit(root)
+func gitConfigGit(ctx context.Context, root string) (string, error) {
+	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
 		return "", errors.New(trap + ", and Zest won't run a git the project can supply")
 	}

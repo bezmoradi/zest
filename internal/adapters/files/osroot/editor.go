@@ -146,7 +146,7 @@ func (e *Editor) Write(plan domain.EditPlan, tag string) (notes []string, err er
 	dir := filepath.Dir(name)
 	if create {
 		if err := r.MkdirAll(dir, folderPerm); err != nil {
-			return nil, fmt.Errorf("creating its folder: %w", plainWrite(err))
+			return nil, fmt.Errorf("creating its folder: %w", PlainWrite(err))
 		}
 	}
 	tmp, notes, err := writeTemp(r, name, plan, tag)
@@ -161,7 +161,7 @@ func (e *Editor) Write(plan domain.EditPlan, tag string) (notes []string, err er
 		return nil, errors.Join(domain.ErrFileChanged, removeTemp(r, tmp))
 	}
 	if err := r.Rename(tmp, name); err != nil {
-		return nil, errors.Join(plainWrite(err), removeTemp(r, tmp))
+		return nil, errors.Join(PlainWrite(err), removeTemp(r, tmp))
 	}
 	written = true
 	if err := syncDir(r, dir); err != nil {
@@ -205,7 +205,7 @@ func open(loc domain.FileLocation, makeParent bool) (*os.Root, string, error) {
 	dir := filepath.Dir(loc.Path)
 	if makeParent {
 		if err := os.MkdirAll(dir, folderPerm); err != nil {
-			return nil, "", fmt.Errorf("creating its folder: %w", plainWrite(err))
+			return nil, "", fmt.Errorf("creating its folder: %w", PlainWrite(err))
 		}
 	}
 	r, err := os.OpenRoot(dir)
@@ -280,14 +280,14 @@ func writeTemp(r *os.Root, name string, plan domain.EditPlan, tag string) (strin
 	}
 	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, perm&fs.ModePerm)
 	if err != nil {
-		return "", nil, plainWrite(err)
+		return "", nil, PlainWrite(err)
 	}
 	notes, err := fill(f, plan, perm)
 	if cerr := f.Close(); cerr != nil {
 		err = errors.Join(err, cerr)
 	}
 	if err != nil {
-		return "", nil, errors.Join(plainWrite(err), removeTemp(r, tmp))
+		return "", nil, errors.Join(PlainWrite(err), removeTemp(r, tmp))
 	}
 	return tmp, notes, nil
 }

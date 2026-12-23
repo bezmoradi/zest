@@ -134,6 +134,7 @@ type Summary struct {
 	Model        string
 	Created      time.Time
 	LastActivity time.Time
+	LastUndo     time.Time
 	FirstPrompt  string
 	ForkedFrom   string
 	Unreadable   string

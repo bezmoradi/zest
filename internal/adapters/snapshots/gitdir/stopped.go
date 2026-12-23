@@ -55,7 +55,7 @@ type finishing struct {
 	here    place
 	own     bool
 	ended   bool
-	settled []int
+	unnoted []string
 	touched map[string]bool
 }
 
@@ -78,7 +78,7 @@ func notClearedError(left []leftover) error {
 	if len(left) == 0 {
 		return nil
 	}
-	return fmt.Errorf("a stopped undo left files that Zest can't clear: %s; a file that ends in %s is your version: put its folder back or open it and start Zest again, or rename the file yourself", strings.Join(pathsOf(left), ", "), asideSuffix)
+	return fmt.Errorf("a stopped undo left files that Zest can't clear: %s; a file that ends in %s is your version: put its folder back or open it and start Zest again, or rename the file yourself; any other is a copy you can delete", strings.Join(pathsOf(left), ", "), asideSuffix)
 }
 
 func pathsOf(left []leftover) []string {
@@ -204,10 +204,7 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 		}
 	}
 	s := &stoppedUndo{undoHeader: header, kept: newKeptFolder(gitDir, header.number), project: p, record: file, deleting: deleting, known: f.ended || here.isKnownAs(header.root), otherDisk: here.isOnAnotherDisk(header.root)}
-	for _, at := range f.settled {
-		entries = append(entries, settledMark+strconv.Itoa(at))
-	}
-	damaged := s.read(entries)
+	damaged := s.read(append(entries, f.unnoted...))
 	if f.ended {
 		s.files = slices.DeleteFunc(s.files, func(file *recordedFile) bool { return !f.touched[file.name] })
 	}
@@ -257,10 +254,15 @@ func readUndoing(file io.Reader) (undoHeader, []string, error) {
 	return header, fields[recordFields:], nil
 }
 
-func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, err error) {
+type earlierUndos struct {
+	finished []string
+	unusable []string
+}
+
+func (r *Repo) keptNumber(gitDir, task string) (earlier earlierUndos, number int, err error) {
 	records, err := undoRecords(gitDir)
 	if err != nil {
-		return nil, 0, err
+		return earlierUndos{}, 0, err
 	}
 	last := 0
 	for _, path := range records {
@@ -276,16 +278,20 @@ func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, er
 		if header.task != task || !free {
 			continue
 		}
-		number = max(number, header.number)
+		if kept := newKeptFolder(gitDir, header.number); kept.takesFiles() {
+			number = max(number, header.number)
+		} else {
+			earlier.unusable = append(earlier.unusable, kept.path)
+		}
 		if !begun {
-			stopped = append(stopped, path)
+			earlier.finished = append(earlier.finished, path)
 		}
 	}
 	next, err := nextKeptNumber(gitDir, last)
 	if number == 0 {
 		number = next
 	}
-	return stopped, number, err
+	return earlier, number, err
 }
 
 func lookAtRecord(path string) (header undoHeader, begun, free bool, err error) {
@@ -329,6 +335,10 @@ type recordedFile struct {
 	told   bool
 	gone   bool
 	lone   bool
+
+	part       bool
+	partFolder uint64
+	partGone   bool
 }
 
 type recordedFolder struct {
@@ -377,7 +387,7 @@ func (s *stoppedUndo) read(entries []string) error {
 			s.folders = append(s.folders, f)
 		case foldersMark:
 			s.folders = nil
-		case takenMark, settledMark, toldMark:
+		case takenMark, settledMark, partMark, partGoneMark, toldMark:
 			if entry == damageToldMark {
 				told = true
 			} else if !follow(files, mark, rest) {
@@ -410,6 +420,11 @@ func follow(files map[int]*recordedFile, mark, rest string) bool {
 		f.folder, err = strconv.ParseUint(folder, 10, 64)
 	case settledMark:
 		f.taken = false
+	case partMark:
+		f.part = true
+		f.partFolder, err = strconv.ParseUint(folder, 10, 64)
+	case partGoneMark:
+		f.part = false
 	case toldMark:
 		f.told = true
 	}
@@ -467,18 +482,18 @@ func (s *stoppedUndo) finishFile(f *recordedFile) error {
 	if f.taken {
 		stuck = aside
 	}
-	reached, old, moved := false, false, false
+	reached, old, made, here := false, false, false, uint64(0)
 	err := s.project.within(f.name, func(dir *os.Root, base string) error {
-		var oldErr error
+		var oldErr, madeErr error
 		old, oldErr = isThere(dir, s.aside(f.at))
-		made, madeErr := isThere(dir, s.part(f.at))
+		made, madeErr = isThere(dir, s.part(f.at))
 		folder, folderErr := dir.Lstat(".")
 		if err := errors.Join(oldErr, madeErr, folderErr); err != nil {
 			return err
 		}
 		reached = true
 		s.known = s.known || old || made
-		moved = !old && f.taken && f.folder != 0 && f.folder != inodeOf(folder)
+		here = inodeOf(folder)
 		if old {
 			stuck = aside
 			if keptErr != nil {
@@ -500,12 +515,17 @@ func (s *stoppedUndo) finishFile(f *recordedFile) error {
 		return handOpenedToDisk(dir)
 	})
 	if err == nil || !reached && isGone(err) {
-		f.gone = f.taken && (err != nil || moved)
+		f.gone = f.taken && !old && (err != nil || isElsewhere(f.folder, here))
+		f.partGone = f.part && !made && (err != nil || isElsewhere(f.partFolder, here))
 		f.lone = copied && !old
 		return keptErr
 	}
 	s.left = append(s.left, leftover{path: stuck})
 	return err
+}
+
+func isElsewhere(noted, here uint64) bool {
+	return noted != 0 && noted != here
 }
 
 func (s *stoppedUndo) wholeCopy(t *takenFile) (bool, error) {
@@ -605,12 +625,17 @@ func (s *stoppedUndo) nameLeft() {
 		s.left = append(s.left, hidden)
 	}
 	for _, f := range s.files {
-		if !f.gone {
-			continue
-		}
-		s.pending = true
-		if !f.told {
-			s.left = append(s.left, leftover{path: path.Join(path.Dir(f.name), s.aside(f.at)), record: s.record.Name(), tellOnce: true, told: toldMark + strconv.Itoa(f.at)})
+		for _, left := range []struct {
+			gone bool
+			name string
+		}{{f.gone, s.aside(f.at)}, {f.partGone, s.part(f.at)}} {
+			if !left.gone {
+				continue
+			}
+			s.pending = true
+			if !f.told {
+				s.left = append(s.left, leftover{path: path.Join(path.Dir(f.name), left.name), record: s.record.Name(), tellOnce: true, told: toldMark + strconv.Itoa(f.at)})
+			}
 		}
 	}
 }

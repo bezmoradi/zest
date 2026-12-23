@@ -862,8 +862,8 @@ A race between processes can't be made to happen on cue in a spec.
 
 ### HC-290: /undo keeps files when the project is on another disk
 
-- Steps: on a Mac, `hdiutil create -size 300m -fs HFS+ -volname zesthc /tmp/zesthc.dmg`, attach it with `hdiutil attach /tmp/zesthc.dmg -mountpoint <empty folder>`, and make a project there with `a`, `b` and a link `l`. Have a task rewrite `a`, make `n`, replace `l` by another link and run `chmod 000 b`; then answer `/undo yes`. Repeat with the 300 MB disk filled by `dd` before `/undo yes`, once with `kill -9` of Zest while `/undo yes` replaces about 3,000 files, once while a loop keeps saving `a` by a rename (`while :; do date >t; mv t a; done`), and once on an image made with `-fs ExFAT`, which has no links. After another kill, move the folder that holds a `.zest-undo-…-old` file, start Zest with `--continue` and undo the task again; then move the folder back and start Zest once more. Cut the disk off with `hdiutil detach -force` while `/undo yes` works, attach it again and start Zest.
-- Expected: `a`, `b` with its mode, `l` and `n` go back or away, and the folder the result names holds the task's versions, with their modification times, `l` as a link. The 3,000 files take a few seconds, not half a minute; on exFAT about a minute. What the loop saved last is in the project or in the kept folder. A full project disk loses nothing: what can't be written is named as still not as before. After the kill, the next start leaves no `.zest-undo-…` file in the project, and the next `/undo` finishes. With the folder moved, the result names the `-old` file once, and the last start gives it its name. After the cut, every file's content is in the project or in the kept folder. Detach the disk with `hdiutil detach` and delete the image.
+- Steps: on a Mac, `hdiutil create -size 300m -fs HFS+ -volname zesthc /tmp/zesthc.dmg`, attach it with `hdiutil attach /tmp/zesthc.dmg -mountpoint <empty folder>`, and make a project there with `a`, `b` and a link `l`. Have a task rewrite `a`, make `n`, replace `l` by another link and run `chmod 000 b`; then answer `/undo yes`. Repeat with the 300 MB disk filled by `dd` before `/undo yes`, once with `kill -9` of Zest while `/undo yes` replaces about 3,000 files, once while a loop keeps saving `a` by a rename (`while :; do date >t; mv t a; done`), and once on an image made with `-fs ExFAT`, which has no links. After another kill, move the folder that holds a `.zest-undo-…-old` file, start Zest with `--continue` and undo the task again; then move the folder back and start Zest once more. Have a task make 60 files in a new folder `d`, start `while :; do set -- $(ls <kept folder>/d 2>/dev/null); [ $# -eq 60 ] && mv d d2 && mkdir d && break; done` for the kept folder the undo will use, and answer `/undo yes`. Cut the disk off with `hdiutil detach -force` while `/undo yes` works, attach it again and start Zest.
+- Expected: `a`, `b` with its mode, `l` and `n` go back or away, and the folder the result names holds the task's versions, with their modification times, `l` as a link. The 3,000 files take a few seconds, not half a minute; on exFAT about a minute. What the loop saved last is in the project or in the kept folder. A full project disk loses nothing: what can't be written is named as still not as before. After the kill, the next start leaves no `.zest-undo-…` file in the project, and the next `/undo` finishes. With the folder moved, the result names the `-old` file once, and the last start gives it its name. With `d` replaced, the result names every `-old` file that is in `d2`. After the cut, every file's content is in the project or in the kept folder. Detach the disk with `hdiutil detach` and delete the image.
 
 ### HC-272: a watched shell that ends during a slow /undo
 
@@ -928,8 +928,8 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 
 A full disk needs a volume of its own, which a Proctor run can't make on every system.
 
-- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Detach the volume afterwards.
-- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume.
+- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Then run `/export conv.md`. Detach the volume afterwards.
+- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume. `/export` says `can't write conv.md: the disk is full` and leaves no `conv.md`.
 
 ### HC-291: A very long command is judged fast, and Ctrl+C stops it
 
@@ -985,6 +985,27 @@ It needs a certificate that the system trusts, and the specifications have none.
 
 - Steps, with a dummy key and a fresh `ZEST_HOME`: `ANTHROPIC_BASE_URL=https://wrong.host.badssl.com zest --print hello`
 - Expected: `connection error: the TLS certificate of wrong.host.badssl.com is for another host; check the address`.
+
+### HC-314: A timer that fires inside unmarked text at an approval
+
+The text must arrive in two pieces 12 ms apart, with the pause that follows a letter ending between them. A busy machine can stretch the gap past the 20 ms that make them one text, and then Enter rightly answers, so a specification would fail now and then.
+
+- Steps: in a private tmux (`tmux -L check`), with the simulator, a dummy key and a fresh `ZEST_HOME`, start `zest` with a prompt whose reply runs `touch ran`. A second after the approval opens, run `tmux -L check send-keys j \; run-shell -d 0.390 \; send-keys Enter \; run-shell -d 0.012 \; send-keys last \; send-keys Enter`. Do it 16 times, each time with a new session and the first pause between 0.385 and 0.400; then 16 times without the `j` and its pause
+- Expected: the prompt shows `your text: …last` with the `j` and `your text: last` without it, and nothing runs, in at least 14 of each 16
+
+### HC-315: xcode-select that answers late
+
+`/usr/bin/xcode-select` has a fixed path, so no specification can slow it down.
+
+- Steps: on a Mac, build Zest with `xcodeSelect` in `cmd/zest/trusted-git.go` pointing at a script that runs `exec sleep 30` while a file such as `/tmp/slow` exists and otherwise `/usr/bin/xcode-select "$@"`. With a dummy key, a simulator, a fresh `ZEST_HOME` and `/usr/bin` first in `PATH`, make `/tmp/slow`, start `zest --autopilot` in a project with a file `a`, and have the model run `echo y > a; rm /tmp/slow` in one task and `echo z > a` in the next. Then type `/undo yes`.
+- Expected: before the first task's command, Zest says that it couldn't take a snapshot, since xcode-select didn't say within 5s where Apple's developer tools are, and that this task can't be undone; the command runs at most about 10 seconds after the prompt, 5 for the session's first snapshot and 5 for the task's own, also when the script runs `sleep 30` without `exec`; `/undo yes` takes back the second task. With `/tmp/slow` still there, Ctrl+C at the first task ends the wait at once.
+
+### HC-316: Signing in to an MCP server through a silent SOCKS proxy
+
+The sign-in waits 5 minutes, longer than a step of the specifications may take.
+
+- Steps, with a fresh `ZEST_HOME` whose config file holds `[mcp.servers.far]` and `url = "https://mcp.invalid/mcp"`: run `nc -lk 127.0.0.1 1080` in one terminal, then `HTTPS_PROXY=socks5://127.0.0.1:1080 zest mcp login far` in another, and wait 5 minutes.
+- Expected: exit code 1 and `signing in to far failed: the connection to the proxy the environment names timed out`; nothing about the browser, which was never opened.
 
 ## Results
 

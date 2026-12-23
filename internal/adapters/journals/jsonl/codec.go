@@ -402,7 +402,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 	case domain.RecordUndo:
 		text := e.Text
-		w.Text, w.Undone = &text, e.Undo.ID
+		w.Text, w.Began, w.Undone = &text, formatTime(e.Undo.Began), e.Undo.ID
 		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked, w.NotCovered = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked, e.Undo.NotCovered
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
@@ -936,8 +936,12 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
 		}
+		began, err := parseTime("began", w.Began)
+		if err != nil {
+			return domain.Entry{}, err
+		}
 		e.Text = *w.Text
-		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked, NotCovered: w.NotCovered}
+		e.Undo = domain.UndoRecord{ID: w.Undone, Began: began, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked, NotCovered: w.NotCovered}
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")

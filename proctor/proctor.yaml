@@ -1437,6 +1437,7 @@ drivers:
               aged=$(sed -E "s/\"20[0-9-]+T[0-9:.]+Z\"/\"$t\"/g" "$p"); printf '%s\n' "$aged" >"$p";;
               append) printf '%s' "$v" >>"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              lines) case $v in '' | *[!0-9]*) echo "fixture: lines takes a count, not $v" >&2; exit 2;; esac; mk "$p"; { seq 1 "$v" | sed 's/.*\(.\)$/\1/' | tr '\n' '\r'; printf END; } >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
@@ -1446,6 +1447,8 @@ drivers:
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              decomposed) case $v in '' | *[!0-9]*) echo "fixture: decomposed takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; cd "$p"; seq -f "$(printf 'cafe\314\201-%%g')" 1 "$v" | xargs touch;;
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
               before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
@@ -3138,7 +3141,7 @@ drivers:
           args: [expire]
           kind: act
           targets: [mcp]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/zest-home"
           timeout: 10s
         mcp-http:

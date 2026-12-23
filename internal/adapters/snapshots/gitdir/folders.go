@@ -187,7 +187,7 @@ func (p *project) look(name string) (folderState, error) {
 	case errors.Is(err, fs.ErrPermission):
 		return folderState{kind: folderHidden}, nil
 	case err != nil:
-		return folderState{}, fmt.Errorf("reading the folder %s: %w", name, err)
+		return folderState{}, fmt.Errorf("reading the folder %s: %w", name, cause(err))
 	case info.IsDir():
 		state = folderState{kind: folderReal, mode: info.Mode() & keptModeBits}
 	default:
@@ -206,7 +206,7 @@ func (p *project) lstat(name string) (fs.FileInfo, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", name, err)
+		return nil, fmt.Errorf("reading %s: %w", name, cause(err))
 	}
 	return info, nil
 }
@@ -214,7 +214,7 @@ func (p *project) lstat(name string) (fs.FileInfo, error) {
 func (p *project) entries(folder string) ([]fs.DirEntry, error) {
 	listed, err := fs.ReadDir(p.root.FS(), filepath.ToSlash(localPath(folder)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
-		return nil, fmt.Errorf("listing the folder %s: %w", folder, err)
+		return nil, fmt.Errorf("listing the folder %s: %w", folder, cause(err))
 	}
 	return listed, nil
 }
@@ -276,7 +276,7 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 	var parent fs.FileInfo
 	for folder := range foldersAbove(name) {
 		if parent, err = p.root.Lstat(localPath(folder)); err != nil {
-			return err
+			return cause(err)
 		}
 		if !parent.IsDir() {
 			return fmt.Errorf("%s %w", strings.TrimSuffix(folder, "/"), errFolderReplaced)
@@ -285,12 +285,12 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 	above := path.Dir(name)
 	dir, err := p.root.OpenRoot(localPath(above))
 	if err != nil {
-		return err
+		return cause(err)
 	}
 	defer func() { err = errors.Join(err, dir.Close()) }()
 	opened, err := dir.Lstat(".")
 	if err != nil {
-		return err
+		return cause(err)
 	}
 	if !os.SameFile(opened, parent) {
 		return fmt.Errorf("%s %w", above, errFolderReplaced)
@@ -298,13 +298,47 @@ func (p *project) within(name string, work func(dir *os.Root, base string) error
 	return work(dir, path.Base(name))
 }
 
-func (p *project) removeFolder(name string) error {
-	name = strings.TrimSuffix(name, "/")
-	return p.within(name, func(_ *os.Root, base string) error {
-		if err := syscall.Rmdir(p.pathBeside(name, base)); err != nil {
-			return &fs.PathError{Op: "rmdir", Path: name, Err: err}
+func (p *project) closedAround(name string, err error) string {
+	if !errors.Is(err, fs.ErrPermission) {
+		return ""
+	}
+	above := slices.Collect(foldersAbove(name))
+	for i, folder := range above {
+		need := mayRead | mayEnter
+		if i == len(above)-1 {
+			need |= mayWrite
 		}
-		return nil
+		if !allows(p.dir, folder, need) {
+			return folder
+		}
+	}
+	return ""
+}
+
+func (p *project) withAdvice(name string, err error) error {
+	if folder := p.closedAround(name, err); folder != "" {
+		return fmt.Errorf("%w; open the folder %s, then run /undo again", err, folder)
+	}
+	return err
+}
+
+func (p *project) toDeleteByHand(folder string, err error) error {
+	if closed := p.closedAround(folder, err); closed != "" {
+		return fmt.Errorf("%w; open the folder %s, then delete %s yourself", err, closed, folder)
+	}
+	return fmt.Errorf("%w; delete it yourself", err)
+}
+
+func (p *project) removeFolder(name string) error {
+	return p.within(strings.TrimSuffix(name, "/"), func(dir *os.Root, base string) error {
+		info, err := dir.Lstat(base)
+		if err == nil && !info.IsDir() {
+			err = syscall.ENOTDIR
+		}
+		if err == nil {
+			err = dir.Remove(base + string(os.PathSeparator))
+		}
+		return cause(err)
 	})
 }
 
@@ -343,7 +377,7 @@ func isGone(err error) bool {
 func (p *project) setMode(name string, mode fs.FileMode) error {
 	delete(p.seen, name)
 	if err := p.root.Chmod(localPath(name), mode); err != nil {
-		return fmt.Errorf("setting the mode of the folder %s: %w", name, err)
+		return fmt.Errorf("setting the mode of the folder %s: %w", name, cause(err))
 	}
 	state, err := p.look(name)
 	if err != nil {
@@ -407,7 +441,7 @@ func (k *folderKeeper) reach(name string, removing bool) error {
 		if state.kind != folderReal {
 			return nil
 		}
-		need := ownerSearch
+		need := ownerRead | ownerSearch
 		if i == len(above)-1 && !domain.IsFolder(name) {
 			need = ownerAll
 		}
@@ -472,7 +506,7 @@ func (k *folderKeeper) respellFolder(parent, folder string) error {
 		return err
 	}
 	if err := k.root.Rename(localPath(spelled), localPath(folder)); err != nil {
-		return fmt.Errorf("giving the folder %s its name back: %w", folder, err)
+		return fmt.Errorf("giving the folder %s its name back: %w", folder, k.withAdvice(folder, cause(err)))
 	}
 	clear(k.listed)
 	return nil
@@ -492,7 +526,7 @@ func (k *folderKeeper) makeMissing(names []string) error {
 					k.made[folder], k.final[folder] = true, k.work.before.modes.of(folder)
 					continue
 				}
-				err = fmt.Errorf("making the folder %s: %w", folder, err)
+				err = fmt.Errorf("making the folder %s: %w", folder, k.withAdvice(folder, cause(err)))
 			}
 			if err != nil || state.kind != folderReal {
 				errs = append(errs, err)
@@ -528,14 +562,16 @@ func (k *folderKeeper) leave(name string) error {
 	if k.made[name] {
 		inside, err := fs.ReadDir(k.root.FS(), filepath.ToSlash(localPath(name)))
 		if err != nil {
-			return fmt.Errorf("reading the folder %s: %w", name, err)
+			return fmt.Errorf("reading the folder %s: %w", name, cause(err))
 		}
 		if len(inside) == 0 {
 			delete(k.seen, name)
-			if err := k.removeFolder(name); err != nil {
-				return fmt.Errorf("removing the empty folder %s: %w", name, err)
+			switch err := k.removeFolder(name); {
+			case err == nil:
+				return nil
+			case !isFilled(err):
+				return fmt.Errorf("removing the empty folder %s: %w", name, k.withAdvice(name, err))
 			}
-			return nil
 		}
 	}
 	if state.mode == k.final[name] {
@@ -546,6 +582,10 @@ func (k *folderKeeper) leave(name string) error {
 
 func deepestFirst(names iter.Seq[string]) []string {
 	return slices.SortedFunc(names, func(a, b string) int { return strings.Compare(depthKey(b), depthKey(a)) })
+}
+
+func topFirst(names []string) []string {
+	return slices.SortedFunc(slices.Values(names), func(a, b string) int { return strings.Compare(depthKey(a), depthKey(b)) })
 }
 
 func depthKey(folder string) string {

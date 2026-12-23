@@ -139,6 +139,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.readOnly = msg.session.ReadOnly != nil && msg.session.ReadOnly.ReadOnly()
 	}
 	if o.purpose != openFirst {
+		m.leaveUnsent(old, o.purpose)
 		m.forgetSentImages()
 		if err := closeSession(old); err != nil {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
@@ -174,8 +175,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
 		listen = tea.Batch(listen, m.readPictures(agentdomain.PromptImagePaths(m.cfg.Prompt), m.giveFirstBack, m.startFirst))
 	}
+	listen = tea.Batch(listen, m.bringBackUnsent(o))
 	if m.pictures != 0 {
-		m.held = append(m.held, heldMsg{msg: afterOpenMsg(o.then), at: m.arrived})
+		m.held = append(m.held, heldMsg{msg: afterOpenMsg{open: o}, at: m.arrived})
 		return listen
 	}
 	return tea.Batch(listen, m.keyAfterOpen(o.then))
@@ -398,11 +400,15 @@ func (m *model) sessionCols(s session.Summary) []string {
 
 const sessionListCols = 3
 
+func (m *model) openingWords(s session.Summary) string {
+	return strings.Join(strings.Fields(m.sanitize(session.FirstLine(s.FirstPrompt, 0))), " ")
+}
+
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
 	choices := make([]settingChoice, 0, len(mine))
 	for _, s := range mine {
 		cols := m.sessionCols(s)
-		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)]}
+		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)], opening: m.openingWords(s)}
 		if len(cols) > sessionListCols {
 			c.note = cols[sessionListCols]
 		}

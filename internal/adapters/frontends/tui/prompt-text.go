@@ -14,7 +14,6 @@ import (
 
 const (
 	letterPause = 400 * time.Millisecond
-	lateLetter  = 100 * time.Millisecond
 	freshDraft  = 10 * time.Second
 )
 
@@ -25,11 +24,6 @@ var newsFromOutside = []agentdomain.EventKind{
 type letterMsg struct {
 	gen int
 	due time.Time
-}
-
-func letterAfter(gen int, pause time.Duration) tea.Cmd {
-	due := time.Now().Add(pause)
-	return tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen, due: due} })
 }
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
@@ -170,7 +164,11 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a.heldDoes = m.letterDoes(k)
 	a.held = &k
 	m.letterGen++
-	return tea.Batch(repeated, letterAfter(m.letterGen, pause))
+	return tea.Batch(repeated, letterDue(m.letterGen, m.arrived.Add(pause)))
+}
+
+func letterDue(gen int, due time.Time) tea.Cmd {
+	return tea.Tick(max(time.Until(due), typedFlush), func(time.Time) tea.Msg { return letterMsg{gen: gen, due: due} })
 }
 
 func (m *model) heldKeys() []span {
@@ -289,8 +287,8 @@ func (m *model) onLetter(msg letterMsg) tea.Cmd {
 	if m.approval == nil || m.approval.held == nil || msg.gen != m.letterGen {
 		return nil
 	}
-	if time.Since(msg.due) > lateLetter {
-		return letterAfter(msg.gen, lateLetter)
+	if m.typedInput.typesBefore(msg.due) {
+		return letterDue(msg.gen, msg.due)
 	}
 	return m.answerHeld()
 }
@@ -420,8 +418,8 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		m.backToAnswers()
 		return nil
 	case "enter":
-		if m.enterBreaksLine() {
-			return nil
+		if cmd, done := m.enterBreaksLine(); done {
+			return cmd
 		}
 		return m.sendText(false)
 	case "alt+enter":

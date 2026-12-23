@@ -110,8 +110,10 @@ Neither works when the session root is your home folder or holds it. `/autopilot
 ## Stopping and quitting
 
 - Ctrl+C during a run stops it: Zest cancels the request or stops the running command. A second Ctrl+C quits at once. Esc never stops a run and never quits.
-- Ctrl+C with text in the input clears it; on an empty input, press it twice within 2 seconds to quit.
+- Ctrl+C with text in the input clears it, and Up brings it back; on an empty input, press it twice within 2 seconds to quit.
 - Ctrl+D on an empty input, or `/exit`, quits.
+
+Changing the window's width clears the terminal's scrollback, also what your shell printed before Zest started, and prints this session again at the new width. Build output you still need belongs in a file or another window.
 
 ## Sessions and resuming
 

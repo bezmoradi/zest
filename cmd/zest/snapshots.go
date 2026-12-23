@@ -49,8 +49,8 @@ func rootInsideAny(root string, dirs []string) bool {
 	return false
 }
 
-func snapshotGit(root string) (string, error) {
-	path, trap, err := trustedGit(root)
+func snapshotGit(ctx context.Context, root string) (string, error) {
+	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
 		return "", errors.New(trap + "; Zest takes no snapshots in this session")
 	}

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 const (
@@ -24,6 +25,7 @@ const (
 	unreachableSite  = "https://releases.invalid/latest"
 	proxyLogin       = "stand-in-user:stand-in-password@"
 	socksRequestSize = 512
+	tunnelRefused    = "HTTP/1.1 502 Bad Gateway\r\n\r\n"
 )
 
 type standIn struct {
@@ -45,8 +47,10 @@ var standIns = map[string]standIn{
 	"http-silent-aside":   {proxy: "http", answer: silent, apiAside: true},
 	"http-wants-login":    {proxy: "http", answer: overHTTP("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")},
 	"http-login-refused":  {proxy: "http", login: proxyLogin, answer: overHTTP("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")},
-	"http-unreachable":    {proxy: "http", answer: overHTTP("HTTP/1.1 502 Bad Gateway\r\n\r\n")},
+	"http-unreachable":    {proxy: "http", answer: overHTTP(tunnelRefused)},
 	"http-speaks-junk":    {proxy: "http", answer: overHTTP("HTTP/1.1 \x1b[31m\r\n\r\n")},
+	"http-bad-length":     {proxy: "http", answer: overHTTP("HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n")},
+	"http-fails-once":     {proxy: "http", answer: failsOnce()},
 	"http-hangs-up":       {proxy: "http", answer: overHTTP("")},
 	"api-late-key":        {answer: echoKeyAfterNotModified},
 }
@@ -73,6 +77,20 @@ func overHTTP(answer string) func(net.Conn) error {
 		}
 		_, err := io.WriteString(conn, answer)
 		return err
+	}
+}
+
+func failsOnce() func(net.Conn) error {
+	var failed atomic.Bool
+	refuse, open := overHTTP(tunnelRefused), overHTTP(tunnelOpen)
+	return func(conn net.Conn) error {
+		if !failed.Swap(true) {
+			return refuse(conn)
+		}
+		if err := open(conn); err != nil {
+			return err
+		}
+		return silent(conn)
 	}
 }
 

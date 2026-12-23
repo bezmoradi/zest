@@ -4457,7 +4457,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 3 }
 
   - id: acp-97-terminal-commands-after-a-file
-    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /new, /model and /help name what the editor has instead, /settings, /permissions, /allowlist-defaults and /extensions need no resumed session and say when a change applies in the editor, /hooks only shows and says nothing of a change, /shells sends you to the model and /clear needs nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
+    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /quit, /new, /model and /help name what the editor has instead, /settings, /permissions, /allowlist-defaults and /extensions need no resumed session and say when a change applies in the editor, /hooks only shows and says nothing of a change, /shells sends you to the model and /clear needs nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
     steps:
       - id: state
         do: zest.run
@@ -4552,9 +4552,13 @@ scenarios:
               {"wait": {"id": 34}, "as": "sent_shells"},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_hooks", "as": "idle_shells"},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_hooks", "as": "note_shells"},
+              {"send": {"jsonrpc": "2.0", "id": 35, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/quit"}]}}},
+              {"wait": {"id": 35}, "as": "sent_quit"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_shells", "as": "idle_quit"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.severity": "warning"}, "after": "note_shells", "as": "note_quit"},
               {"send": {"jsonrpc": "2.0", "id": 11, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "Tell me about /undo for ${run.id}"}]}}},
               {"wait": {"id": 11}, "as": "sent_word"},
-              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_shells", "as": "idle_word"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle_quit", "as": "idle_word"},
               {"send": {"jsonrpc": "2.0", "id": 20, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "/compact"}]}}},
               {"wait": {"id": 20}, "as": "refused"},
               {"send": {"jsonrpc": "2.0", "id": 21, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "resource", "resource": {"uri": "file:///notes.txt", "text": "attached a97"}}, {"type": "text", "text": "/a97-look at ${run.id}"}]}}},
@@ -4590,8 +4594,9 @@ scenarios:
             $.stdout_json.got.note_extensions.params.update.title: "/extensions is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
             $.stdout_json.got.note_hooks.params.update.title: "/hooks is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open."
             $.stdout_json.got.note_shells.params.update.title: "/shells is a command of Zest's terminal session, so nothing was sent to the model. The background shells of this session end with it, so ask the model about them."
+            $.stdout_json.got.note_quit.params.update.title: "/quit is a command of Zest's terminal session, so nothing was sent to the model. To end this session, close it in the editor."
           count:
-            $.stdout_json.messages: { where: { params.update.severity: warning }, is: 13 }
+            $.stdout_json.messages: { where: { params.update.severity: warning }, is: 14 }
           absent: [$.stdout_json.error]
       - id: requests
         do: anthropic.received
@@ -5382,3 +5387,76 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3 } }
+
+  - id: acp-112-too-big-for-undo
+    name: "in a project over the 200 MB limit, an editor is told before the first change that Zest takes no snapshots and why, and the change still runs once allowed"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/acp101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: big
+        do: zest.run
+        with: { command: fixture, args: [sparse, "project/acp101-${run.id}/big.bin", "210000000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "note.txt", old_text: "", new_text: "written\n" } } } }
+            - { anthropic: { text: "Wrote it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/acp101-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Write a note for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "acp101-${run.id}/script.json" }
+        expect: { contains: { $.text: "Write a note for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/acp101-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/acp101-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
+          matches: { $.stdout_text: '(?s).*couldn.t take a snapshot of the project before this task \(the project.s files that git doesn.t ignore are over 200 MB, so Zest takes no snapshots in this session\), so /undo can.t take this task back.*session/request_permission.*' }
+          absent: [$.stdout_json.error]
+      - id: written
+        do: files.read
+        with: { root: project, path: "acp101-${run.id}/note.txt" }
+        expect: { equal: { $.text: "written\n" } }
+      - id: big-gone
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/acp101-${run.id}/big.bin", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-gone-seen
+        do: files.read
+        with: { root: project, path: "acp101-${run.id}/big.bin" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

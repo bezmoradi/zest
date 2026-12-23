@@ -91,7 +91,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Write for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +kept\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Write for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +kept\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u163-${run.id}", "/undo yes"] }
@@ -195,7 +195,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Read for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Read for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u164-${run.id}", "/undo yes"] }
@@ -307,7 +307,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Check for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Check for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "u165-${run.id}", "/undo yes"] }

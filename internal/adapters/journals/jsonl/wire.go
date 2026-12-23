@@ -101,6 +101,7 @@ type wireEntry struct {
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
 	Repository  string         `json:"repository,omitzero"`
+	Began       string         `json:"began,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`
 	Restored    []string       `json:"restored,omitzero"`
 	Removed     []string       `json:"removed,omitzero"`

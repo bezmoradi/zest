@@ -2547,7 +2547,7 @@ scenarios:
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
 
   - id: err-81-long-texts-of-an-error-cut
-    name: "with both providers an error message and a field name that a server makes very long are cut with …, after the API key in them is hidden, also where the key lies across the cut, and a field name with / and ~ is shown as it was sent"
+    name: "with both providers an error message and a field name that a server makes very long are cut with …, after the API key in them is hidden, also where the key lies across the cut, which then ends before the mark for the key, and a field name with / and ~ is shown as it was sent"
     steps:
       - id: state
         do: zest.run
@@ -2578,7 +2578,7 @@ scenarios:
         with: { command: print, args: ["anthropic message ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "[Zest's API key…" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp…" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxx"] }
       - id: anthropic-field
         do: zest.run
@@ -2613,7 +2613,7 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai message ${run.id}"], env: { ZEST_HOME: "${state}/keys/err81-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "[Zest's API key…" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp…" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxx"] }
       - id: openai-field
         do: zest.run
@@ -2968,13 +2968,13 @@ scenarios:
         with: { command: print-home, args: ["anthropic answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available (HTTP 404): model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available (HTTP 404): model: claude-haiku-5-5 err86; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
       - id: anthropic-stream
         do: zest.run
         with: { command: print-home, args: ["anthropic stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available: the stream reported an error: not_found_error: model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: not_found_error: model: claude-haiku-5-5 err86; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
       - id: anthropic-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2998,20 +2998,20 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available (HTTP 404): No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available (HTTP 404): No such model err86.; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
       - id: openai-stream
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "openai stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err86.; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
       - id: openai-sent
         do: anthropic.received
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 6, $.unmatched: 0 } }
 
   - id: err-87-long-ids-of-a-server-cut
-    name: "with both providers a request ID, a reply's ID and a model name that the server makes very long, or writes on many lines, stay on one line and are cut with … after the API key in them is hidden: on stderr and in the notice about a price"
+    name: "with both providers a request ID, a reply's ID and a model name that the server makes very long, or writes on many lines, stay on one line and are cut with … after the API key in them is hidden, never inside the mark for the key: on stderr and in the notice about a price"
     steps:
       - id: state
         do: zest.run
@@ -3050,7 +3050,7 @@ scenarios:
         with: { command: print-home, args: ["anthropic header ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "invalid request (HTTP 400): Refused err87. [request-id QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ[Zest's API key, h…]\n" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Refused err87. [request-id QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…]\n" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: anthropic-body
         do: zest.run
@@ -3064,7 +3064,7 @@ scenarios:
         with: { command: print-home, args: ["anthropic reply ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ[Zest's API key, h…\" isn't in Zest's price table" }
+          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't in Zest's price table" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: openai-answers
         do: anthropic.respond
@@ -3081,14 +3081,14 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai header ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "invalid request (HTTP 400): Refused err87. [request-id QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ[Zest's API key, h…]\n" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): Refused err87. [request-id QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…]\n" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: openai-reply
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "openai reply ${run.id}"], env: { ZEST_HOME: "${state}/keys/err87-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ[Zest's API key, h…\" isn't in Zest's price table" }
+          contains: { $.stdout_text: "Long err87.", $.stderr_text: "the model \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\" isn't in Zest's price table" }
           excludes: { $.stderr_text: ["proctor-dummy-key", "RRRRRRRR"] }
       - id: sent
         do: anthropic.received
@@ -3128,6 +3128,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["http-crossed-tunnels", "zest", "--print", "Two helpers for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err88-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Went on err88 ${run.id}.\n" }
@@ -3194,6 +3195,7 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: 'wrote (/[^\n]+)/config\.toml' } }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["http-silent-aside", "zest", "--print", "--autopilot", "Ask through a silent proxy ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "Asked err90 ${run.id}.\n" } }
       - id: sent
@@ -3202,6 +3204,117 @@ scenarios:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "no answer within the timeout: the connection to the proxy the environment names timed out" }
+
+  - id: err-93-proxy-problem-of-an-earlier-request
+    name: "when a proxy fails the first request of an MCP server's start and opens the way for the second, which the server never answers, the error says that the start took too long and what gives it longer, not what the proxy said to the first"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err93-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err93-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["http-fails-once", "zest", "mcp", "list"], env: { ZEST_HOME: "${state}/keys/err93-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "far: off: it didn't finish starting within 3 s; start_timeout_seconds in its config entry gives it longer\n" }
+          excludes: { $.stdout_text: "proxy" }
+      - id: nothing-saved
+        do: files.read
+        with: { root: state, path: "keys/err93-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+
+  - id: err-96-conflict-in-a-stream
+    name: "a conflict_error in the middle of Anthropic's stream is a conflict, as a 409 answer is, not a server error, and is sent once more"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"conflict_error\",\"message\":\"Conflict err96.\"}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"conflict_error\",\"message\":\"Conflict err96.\"}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Conflict in a stream for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "conflict: the stream reported an error: conflict_error: Conflict err96." }
+          excludes: { $.stderr_text: "server error" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: err-97-long-stop-reason-cut
+    name: "with both providers a stop reason that the server makes very long is cut with … after the API key in it is hidden, never inside the mark for the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err97-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err97-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: anthropic-answer
+        do: anthropic.respond
+        as: anthropic_answer
+        with:
+          route: messages
+          answers:
+            - { headers: { content-type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Stopped err97.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQproctor-dummy-key-not-a-secretRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":5}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: anthropic
+        do: zest.run
+        with: { command: print, args: ["Stop long for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "unexpected stop reason \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\"; no tool ran" }
+          excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "RRRRRRRR"] }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai_answer
+        with:
+          route: responses
+          answers:
+            - { headers: { content-type: text/event-stream }, text: "event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":{\"status\":\"incomplete\",\"model\":\"gpt-6.2-sol\",\"incomplete_details\":{\"reason\":\"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQproctor-dummy-key-not-a-secretRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR\"},\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Stopped err97.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Stop long for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err97-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "unexpected stop reason \"QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ…\"; no tool ran" }
+          excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "RRRRRRRR"] }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
 tables:
   - id: err-13-malformed-proxy
@@ -3371,6 +3484,7 @@ tables:
       - ["err-77-http-login-refused", "http-login-refused", "anthropic", "doesn't accept the user name and password in its address (HTTP 407); check them"]
       - ["err-77-http-unreachable", "http-unreachable", "openai", "couldn't connect to the server (HTTP 502); to go around it, list the server in NO_PROXY"]
       - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-bad-length", "http-bad-length", "openai", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
       - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
 
   - id: err-78-key-in-a-library-s-log
@@ -3436,7 +3550,7 @@ tables:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -3450,10 +3564,10 @@ tables:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: looking for a newer release: the connection to the proxy the environment names timed out; " }
           excludes: { $.stderr_text: ["like a proxy", "connection to releases.invalid"] }
-      - id: nothing-written
+      - id: config-kept
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
-        expect: { equal: { $.exists: false } }
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
     columns: [case, key, proxy]
     rows:
       - ["err-91-http", "up-http", "http-silent"]
@@ -3469,23 +3583,23 @@ tables:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/err92-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        with: { root: state, path: "keys/err92-${row.key}-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
       - id: run
         do: zest.run
         timeout: 60s
-        with: { command: broken-network, args: ["${row.proxy}", "zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/keys/err91-${row.key}-${run.id}" } }
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/keys/err92-${row.key}-${run.id}" } }
         expect:
           equal: { $.exit_code: "${row.exit}" }
           contains: { $.stdout_text: "${row.said}: the connection to the proxy the environment names timed out" }
           excludes: { $.stdout_text: "like a proxy" }
       - id: nothing-written
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
+        with: { root: state, path: "keys/err92-${row.key}-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
     columns: [case, key, proxy, first, second, exit, said]
     rows:
@@ -3493,3 +3607,91 @@ tables:
       - ["err-92-mcp-socks", "mcp-socks", "socks-silent", "mcp", "list", 1, "far: off: it didn't finish starting within 2 s"]
       - ["err-92-models-http", "models-http", "http-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
       - ["err-92-models-socks", "models-socks", "socks-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
+
+  - id: err-94-silent-proxy-named-for-a-renewal
+    name: "a proxy that takes the connection and then says nothing, HTTP or SOCKS, is named when an expired sign-in to an MCP server can't be renewed before the time limit of the server's start"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err94-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err94-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: old-sign-in
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err94-${row.key}-${run.id}/mcp-tokens.json", "{\"schema_version\": 1, \"servers\": {\"far\": {\"url\": \"https://mcp.invalid/mcp\", \"client_id\": \"made-up\", \"token_url\": \"https://auth.invalid/token\", \"resource\": \"https://mcp.invalid/mcp\", \"access_token\": \"old-access\", \"refresh_token\": \"old-refresh\", \"expiry\": \"2026-01-01T00:00:00Z\"}}}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/err94-${row.key}-${run.id}/mcp-tokens.json", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "mcp", "list"], env: { ZEST_HOME: "${state}/keys/err94-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "far: off: it didn't finish starting within 3 s: its sign-in couldn't be renewed by then: the connection to the proxy the environment names timed out\n" }
+          excludes: { $.stdout_text: "old-refresh" }
+      - id: sign-in-kept
+        do: files.read
+        with: { root: state, path: "keys/err94-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "old-refresh" } }
+    columns: [case, key, proxy]
+    rows:
+      - ["err-94-http", "http", "http-silent"]
+      - ["err-94-socks", "socks", "socks-silent"]
+
+  - id: err-95-not-found-that-is-no-missing-model
+    name: "with both providers a 404 that only mentions a model, in a web page or about something else, is not found and never model not available, which stays for an answer about the model asked for, by its param or by its name"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err95-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"${row.model}\"\n\n[provider]\nname = \"${row.provider}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err95-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: "${row.route}"
+          answers:
+            - { status: 404, headers: { content-type: "${row.type}" }, text: "${row.body}" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: "${row.command}", args: "${row.args}", env: { ZEST_HOME: "${state}/keys/err95-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: error: ${row.said}" }
+          excludes: { $.stderr_text: "${row.unsaid}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "${row.route}" } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    columns: [case, key, provider, model, route, command, args, type, body, said, unsaid]
+    rows:
+      - ["err-95-anthropic-page", "anthropic-page", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "text/html", "<p>The page of Model Trains Shop wasn't found</p>", "not found (HTTP 404): Not Found (the body isn't the API's error format): <p>The page of Model Trains Shop wasn't found</p>", "model not available"]
+      - ["err-95-openai-page", "openai-page", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "text/html", "<p>The page of Model Trains Shop wasn't found</p>", "not found (HTTP 404): Not Found (the body isn't the API's error format): <p>The page of Model Trains Shop wasn't found</p>", "model not available"]
+      - ["err-95-anthropic-file", "anthropic-file", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"File file_1 not found for this model.\"}}", "not found (HTTP 404): File file_1 not found for this model.", "model not available"]
+      - ["err-95-openai-item", "openai-item", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"Item 'rs_1' not found; items are not persisted for this model.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for this model.", "model not available"]
+      - ["err-95-openai-input", "openai-input", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"input\", \"message\": \"Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.", "model not available"]
+      - ["err-95-openai-param", "openai-param", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"model\", \"message\": \"Nothing of that name.\"}}", "model not available (HTTP 404): Nothing of that name.; --model picks another", "not found (HTTP 404): "]
+      - ["err-95-openai-name", "openai-name", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"The model GPT-6.2-sol does not exist.\"}}", "model not available (HTTP 404): The model GPT-6.2-sol does not exist.; --model picks another", "not found (HTTP 404): "]
+      - ["err-95-anthropic-name", "anthropic-name", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"claude-opus-5-5 is gone.\"}}", "model not available (HTTP 404): claude-opus-5-5 is gone.; --model picks another", "not found (HTTP 404): "]

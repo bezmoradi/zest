@@ -26,6 +26,8 @@ const (
 	fileMark       = "f"
 	takenMark      = "t"
 	settledMark    = "d"
+	partMark       = "p"
+	partGoneMark   = "c"
 	toldMark       = "n"
 	damageToldMark = toldMark + "*"
 	openedMark     = "o"
@@ -69,7 +71,7 @@ type undoing struct {
 
 	mu       sync.Mutex
 	touched  map[string]bool
-	unnoted  []int
+	unnoted  []string
 	markErrs []error
 }
 
@@ -134,10 +136,32 @@ func appendTo(file *os.File, fields ...string) error {
 	if err != nil {
 		return fmt.Errorf("reading the size of an undo's record: %w", err)
 	}
+	end, err := endOfNotes(file, info.Size())
+	if err != nil {
+		return fmt.Errorf("reading the end of an undo's record: %w", err)
+	}
+	if end < info.Size() {
+		if err := file.Truncate(end); err != nil {
+			return fmt.Errorf("cutting an unfinished note off an undo's record: %w", err)
+		}
+	}
 	if _, err := io.WriteString(file, record(fields...)); err != nil {
-		return errors.Join(fmt.Errorf("writing an undo's record: %w", err), file.Truncate(info.Size()))
+		return errors.Join(fmt.Errorf("writing an undo's record: %w", cause(err)), file.Truncate(end))
 	}
 	return nil
+}
+
+func endOfNotes(file io.ReaderAt, size int64) (int64, error) {
+	last := make([]byte, 1)
+	for end := size; end > 0; end-- {
+		if _, err := file.ReadAt(last, end-1); err != nil {
+			return 0, err
+		}
+		if last[0] == 0 {
+			return end, nil
+		}
+	}
+	return 0, nil
 }
 
 func (u *undoing) opens(folder string, now, final fs.FileMode) error {
@@ -183,6 +207,11 @@ func inodeOf(info fs.FileInfo) uint64 {
 	return id.inode
 }
 
+func isFolderOf(dir *os.Root, inode uint64) (bool, error) {
+	info, err := dir.Lstat(".")
+	return err == nil && inodeOf(info) == inode, err
+}
+
 func (u *undoing) taking(name string) *takenFile {
 	return &takenFile{name: name, aside: u.aside(u.at[name]), record: u}
 }
@@ -202,8 +231,9 @@ func (u *undoing) takes(files []*takenFile) error {
 			continue
 		}
 		u.touches(t.name)
+		t.folder = inodeOf(folder)
 		noted = append(noted, t)
-		fields = append(fields, takenMark+strconv.Itoa(u.at[t.name])+" "+strconv.FormatUint(inodeOf(folder), 10))
+		fields = append(fields, u.inFolder(takenMark, t.name, folder))
 	}
 	if len(fields) == 0 {
 		return nil
@@ -219,17 +249,47 @@ func (u *undoing) takes(files []*takenFile) error {
 
 func (u *undoing) handToDisk() error {
 	if err := u.project.handFoldersToDisk(slices.Collect(maps.Keys(u.touched))); err != nil {
-		u.diskErr = fmt.Errorf("handing the folders the undo wrote in to the disk: %w", err)
+		u.diskErr = fmt.Errorf("handing the folders the undo wrote in to the disk: %w", cause(err))
 	}
 	return u.diskErr
 }
 
 func (u *undoing) settles(name string) {
-	if err := u.write(settledMark + strconv.Itoa(u.at[name])); err != nil {
+	u.closes(settledMark, name)
+}
+
+func (u *undoing) clearsPart(name string) {
+	u.closes(partGoneMark, name)
+}
+
+func (u *undoing) closes(mark, name string) {
+	note := mark + strconv.Itoa(u.at[name])
+	if err := u.write(note); err != nil {
 		u.mu.Lock()
 		defer u.mu.Unlock()
-		u.unnoted, u.markErrs = append(u.unnoted, u.at[name]), append(u.markErrs, err)
+		u.unnoted, u.markErrs = append(u.unnoted, note), append(u.markErrs, err)
 	}
+}
+
+func (u *undoing) preparesParts(files []*putBack) error {
+	var fields []string
+	for _, f := range files {
+		if f.err != nil {
+			continue
+		}
+		if folder, err := u.project.root.Lstat(localPath(path.Dir(f.name))); err == nil {
+			f.folder = inodeOf(folder)
+			fields = append(fields, u.inFolder(partMark, f.name, folder))
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return u.write(fields...)
+}
+
+func (u *undoing) inFolder(mark, name string, folder fs.FileInfo) string {
+	return mark + strconv.Itoa(u.at[name]) + " " + strconv.FormatUint(inodeOf(folder), 10)
 }
 
 func (h undoHeader) part(at int) string {
@@ -248,7 +308,7 @@ func (u *undoing) end(gitDir string) ([]leftover, error) {
 	if err != nil {
 		return nil, errors.Join(err, u.file.Close())
 	}
-	left, err := finishRecord(u.file, gitDir, finishing{here: here, own: true, ended: true, settled: u.unnoted, touched: u.touched})
+	left, err := finishRecord(u.file, gitDir, finishing{here: here, own: true, ended: true, unnoted: u.unnoted, touched: u.touched})
 	if len(left) > 0 {
 		err = errors.Join(err, fewErrors(u.markErrs))
 	}

@@ -88,7 +88,15 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 
 	private := newPrivate(cfg.Server, cfg.Sanitizer)
 	private.add(credential, cfg.ClientSecret)
-	client := &http.Client{Transport: metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}}
+	atProxy := &proxyNote{}
+	noteOf := func(context.Context) *proxyNote {
+		if ctx.Err() != nil {
+			return &proxyNote{}
+		}
+		return atProxy
+	}
+	noted := metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}
+	client := &http.Client{Transport: proxyWatch{base: noted, note: noteOf}}
 	var saved *newSignIn
 	asking := &signInHandler{client: client}
 	once := &oneSignIn{}
@@ -164,7 +172,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	transport := &sdk.StreamableClientTransport{Endpoint: cfg.Server.URL, HTTPClient: client, OAuthHandler: once, DisableStandaloneSSE: true}
 	session, err := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: cfg.Version}, nil).Connect(ctx, transport, nil)
 	if err != nil {
-		return SignInResult{}, signInFailure(ctx, cfg.Server.Name, private, once.failure(), err)
+		return SignInResult{}, signInFailure(ctx, cfg.Server.Name, private, once.failure(), atProxy, err)
 	}
 	tools, listErr := session.ListTools(ctx, nil)
 	closeErr := session.Close()
@@ -206,10 +214,12 @@ func (o *oneSignIn) failure() error {
 	return o.failed
 }
 
-func signInFailure(ctx context.Context, server string, private *private, failed, err error) error {
+func signInFailure(ctx context.Context, server string, private *private, failed error, atProxy *proxyNote, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return fmt.Errorf("signing in to %s was stopped", server)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && atProxy.clause() != "":
+		return fmt.Errorf("signing in to %s failed%s", server, atProxy.clause())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return fmt.Errorf("signing in to %s ended: no answer came back from the browser in time", server)
 	case failed != nil:

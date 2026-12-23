@@ -29,7 +29,7 @@ const (
 
 type Reader struct {
 	env     []string
-	findGit func(root string) (string, error)
+	findGit func(ctx context.Context, root string) (string, error)
 }
 
 type git struct {
@@ -39,7 +39,7 @@ type git struct {
 
 var _ ports.GitConfig = (*Reader)(nil)
 
-func New(env []string, findGit func(root string) (string, error)) *Reader {
+func New(env []string, findGit func(ctx context.Context, root string) (string, error)) *Reader {
 	return &Reader{env: env, findGit: findGit}
 }
 
@@ -48,7 +48,7 @@ func (r *Reader) RepositoryKeys(ctx context.Context, dir string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	path, err := r.findGit(dir)
+	path, err := r.findGit(ctx, dir)
 	if err != nil {
 		return nil, err
 	}

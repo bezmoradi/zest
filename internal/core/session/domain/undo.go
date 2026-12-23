@@ -103,6 +103,7 @@ type UndoPlan struct {
 	OnlyModes       map[string]bool
 	NotCovered      []string
 	Uncovered       []Uncovered
+	Closed          []string
 	RepositoryMoved bool
 	RepositoryErr   error
 	RepositoryTook  time.Duration
@@ -208,8 +209,22 @@ func (k KeptFiles) Line() string {
 	return fmt.Sprintf("kept the %d files it replaced or removed in %s", k.Count, k.Folder)
 }
 
+func KeptLines(kept []KeptFiles, earlier []string) []string {
+	var lines []string
+	for _, k := range kept {
+		if k.Count > 0 {
+			lines = append(lines, k.Line())
+		}
+	}
+	for _, folder := range earlier {
+		lines = append(lines, "a stopped undo kept files in "+folder+", which Zest can't use now")
+	}
+	return lines
+}
+
 type UndoRecord struct {
 	ID          string
+	Began       time.Time
 	Restored    []string
 	Removed     []string
 	BroughtBack []string
@@ -219,6 +234,7 @@ type UndoRecord struct {
 	NotCovered  []string
 	NotCleared  []string
 	Kept        KeptFiles
+	KeptEarlier []string
 }
 
 func (r UndoRecord) NothingBack() bool {
@@ -229,6 +245,10 @@ func (r UndoRecord) Finished() bool {
 	return len(r.Failed)+len(r.Unchecked) == 0
 }
 
+func (r UndoRecord) Wrote() bool {
+	return len(r.Changed())+len(r.Unchecked) > 0
+}
+
 func (r UndoRecord) Changed() []string {
 	out := append([]string(nil), r.Restored...)
 	out = append(out, r.BroughtBack...)
@@ -236,14 +256,15 @@ func (r UndoRecord) Changed() []string {
 }
 
 type UndoneSince struct {
-	Changed    []string
-	Left       []string
-	Failed     []string
-	Unchecked  []string
-	NotCovered []string
-	NotCleared []string
-	Kept       []KeptFiles
-	Blocked    *CantUndoError
+	Changed     []string
+	Left        []string
+	Failed      []string
+	Unchecked   []string
+	NotCovered  []string
+	NotCleared  []string
+	Kept        []KeptFiles
+	KeptEarlier []string
+	Blocked     *CantUndoError
 }
 
 func (u *UndoneSince) Add(r UndoRecord) {
@@ -253,6 +274,7 @@ func (u *UndoneSince) Add(r UndoRecord) {
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
 	u.NotCovered = withNew(u.NotCovered, r.NotCovered)
 	u.NotCleared = withNew(u.NotCleared, r.NotCleared)
+	u.KeptEarlier = withNew(u.KeptEarlier, r.KeptEarlier)
 	if r.Kept.Count > 0 {
 		u.Kept = append(u.Kept, r.Kept)
 	}
@@ -399,6 +421,16 @@ func (e *LeftAloneError) Error() string {
 
 var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
 
+type TookTooLongError struct {
+	Limit time.Duration
+}
+
+func (e *TookTooLongError) Error() string { return "it " + e.Took() }
+
+func (e *TookTooLongError) Took() string {
+	return "took longer than " + e.Limit.Truncate(time.Second).String()
+}
+
 type UndoNotSavedError struct {
 	Finished bool
 	Err      error
@@ -489,7 +521,7 @@ func RanTaskDuring(entries []Entry, from, to time.Time) bool {
 				delete(open, e.RunID)
 			}
 		case RecordUndo:
-			if len(e.Undo.Changed()) > 0 && !e.Time.Before(from) && !e.Time.After(to) {
+			if e.Undo.Wrote() && !e.Time.Before(from) && !e.Undo.Began.After(to) {
 				return true
 			}
 		}

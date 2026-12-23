@@ -28,12 +28,14 @@ const (
 	undoUnsure    = "Zest couldn't tell whether commits or staged changes were made since the task began; any stay as they are."
 	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
 	undoStays     = "What is listed under Not covered stays as it is. /undo yes undoes the rest."
+	undoClosed    = " (open it and run /undo again to take back what is in it)"
+	undoClosedAll = " (open them and run /undo again to take back what is in them)"
 	undoPassOver  = "What is listed under Not covered stays as it is. /undo yes passes over this task, so the next /undo offers the task before it."
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
 	undoLeftovers = "couldn't clear what a stopped undo left: "
-	undoOldNames  = "a file that ends in -old is your version: put its folder back or open it and start Zest again, or rename the file yourself"
+	undoOldNames  = "a file that ends in -old is your version: put its folder back or open it and start Zest again, or rename the file yourself; any other is a copy you can delete"
 	hintUndoing   = "/undo is working: wait for it"
 	hintPutting   = "/undo is working; Ctrl+C stops it"
 	hintForking   = "/fork is undoing tasks: wait for it"
@@ -174,7 +176,7 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	a := plan.Target
 	head := []reportRow{
 		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
-		m.undoRow("Ran", clockUTC(a.At), m.th.plain),
+		m.undoRow("Ran", a.At.UTC().Format("2006-01-02 15:04:05 UTC"), m.th.plain),
 	}
 	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
 	files := m.undoRows(byEdits)
@@ -223,6 +225,13 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 
 func (m *model) besideRows(plan session.UndoPlan) []reportRow {
 	var rows []reportRow
+	if len(plan.Closed) > 0 {
+		advice := undoClosed
+		if len(plan.Closed) > 1 {
+			advice = undoClosedAll
+		}
+		rows = append(rows, m.undoRow("Closed now", m.pathList(plan.Closed)+advice, m.th.warning))
+	}
 	for _, u := range uncoveredReasons {
 		if names := plan.UncoveredFor(u.reason); len(names) > 0 {
 			rows = append(rows, m.undoRow("Not covered", m.pathList(names)+u.text, m.th.warning))
@@ -334,8 +343,8 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 	if len(rec.NotCleared) > 0 {
 		details = append(details, span{undoLeftovers + m.pathList(rec.NotCleared), m.th.warning}, span{undoOldNames, m.th.muted})
 	}
-	if rec.Kept.Count > 0 {
-		details = append(details, span{m.reveal(rec.Kept.Line()), m.th.muted})
+	for _, line := range session.KeptLines([]session.KeptFiles{rec.Kept}, rec.KeptEarlier) {
+		details = append(details, span{m.reveal(line), m.th.muted})
 	}
 	if err == nil && rec.NothingBack() {
 		m.commitWrapped(span{"  ", m.th.plain}, "nothing of the task "+m.reveal(target.Named())+" went back; the next /undo offers the task before it", m.th.warning)

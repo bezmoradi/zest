@@ -55,6 +55,8 @@ type Session struct {
 	Context       agentports.ContextView
 	Undoer        sessionports.Undoer
 	Notes         func() (string, error)
+	Drafts        func() ([]session.Draft, error)
+	KeepDrafts    func(drafts []session.Draft) (bool, error)
 	Watch         agentports.ShellWatch
 	Provider      *ProviderSwitch
 }
@@ -93,6 +95,7 @@ type Config struct {
 	Notices       []string
 	Prompt        string
 	HideKeys      func(text string) string
+	PlainWrite    func(err error) error
 	Kill          func()
 	OpeningGrace  time.Duration
 	JobControl    func() error
@@ -118,8 +121,11 @@ type Config struct {
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
 	Extensions    Extensions
-	ProjectFiles  func(context.Context) ([]string, error)
+	ProjectFiles  func(context.Context) (files []string, cut bool, err error)
 	SymbolWidth   int
+
+	MaxProjectFiles int
+
 	Verbosity     string
 	Web           bool
 	Display       Display
@@ -132,6 +138,7 @@ type UI struct {
 	cfg       Config
 	mu        sync.Mutex
 	program   *tea.Program
+	typed     *typedInput
 	done      chan struct{}
 	approvals atomic.Uint64
 	forced    atomic.Bool
@@ -176,7 +183,8 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	defer signal.Stop(m.stops)
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if u.cfg.In != nil {
-		opts = append(opts, tea.WithInput(u.cfg.In))
+		m.typedInput = newTypedInput(u.cfg.In)
+		opts = append(opts, tea.WithInput(m.typedInput), tea.WithFilter(fromTypedInput))
 	}
 	if u.cfg.Out != nil {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
@@ -184,9 +192,12 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	p := tea.NewProgram(m, opts...)
 	m.holdTerminal(p)
 	u.mu.Lock()
-	u.program = p
+	u.program, u.typed = p, m.typedInput
 	u.mu.Unlock()
 
+	if m.typedInput != nil {
+		go m.typedInput.deliverTo(p)
+	}
 	watchDone := make(chan struct{})
 	go func() {
 		select {
@@ -207,6 +218,12 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}()
 	final, runErr := p.Run()
+	var left []heldMsg
+	if m.typedInput != nil {
+		var leftErr error
+		left, leftErr = m.typedInput.close()
+		runErr = errors.Join(runErr, leftErr)
+	}
 	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	close(watchDone)
 	close(u.done)
@@ -214,6 +231,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	if fm, ok := final.(*model); ok {
 		m = fm
 	}
+	m.late = append(m.late, left...)
 	code := m.exitCode
 	if m.run != nil {
 		m.run.cancel()
@@ -230,18 +248,19 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 			closeErr = closeSession(*o.result)
 		}
 	}
+	keepErr := m.keepUnsent()
 	closeErr = errors.Join(closeErr, closeSession(m.session))
 	if closeErr != nil {
 		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
 	}
 	u.last = m.session.Info.ID
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
-		return agentdomain.ExitInterrupted, closeErr
+		return agentdomain.ExitInterrupted, errors.Join(keepErr, closeErr)
 	}
 	if runErr != nil {
 		runErr = fmt.Errorf("terminal UI: %w", runErr)
 	}
-	if err := errors.Join(runErr, closeErr); err != nil {
+	if err := errors.Join(runErr, keepErr, closeErr); err != nil {
 		if code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}
@@ -261,6 +280,7 @@ func (u *UI) Done() <-chan struct{} {
 func (u *UI) ForceQuit() {
 	u.mu.Lock()
 	p := u.program
+	u.typed.release()
 	u.mu.Unlock()
 	u.forced.Store(true)
 	if p != nil {

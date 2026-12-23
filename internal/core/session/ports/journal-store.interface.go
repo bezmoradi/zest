@@ -5,6 +5,7 @@ import "github.com/bezmoradi/zest/internal/core/session/domain"
 type JournalStore interface {
 	Reserve(id string) (Reservation, error)
 	Open(id string) (domain.Loaded, Journal, error)
+	Read(id string) (domain.Loaded, error)
 	Peek(id string) (domain.Loaded, error)
 	List() ([]domain.Summary, error)
 	Remove(id string) error

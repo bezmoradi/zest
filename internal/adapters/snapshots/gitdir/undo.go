@@ -147,6 +147,7 @@ type undoWork struct {
 	actual  map[string]string
 	made    map[string]bool
 	edited  map[string]bool
+	closed  map[string]bool
 	origins map[stamp]bool
 	before  *layout
 	after   *layout
@@ -179,10 +180,14 @@ func (w *undoWork) unlistedReplacement(p *project, name string) (bool, error) {
 	return !w.listed[w.key(above)], nil
 }
 
-func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout+timeFor(r.written))
+func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (plan domain.UndoPlan, err error) {
+	release, err := r.hold(ctx)
+	if err != nil {
+		return domain.UndoPlan{}, err
+	}
+	defer release()
+	defer func() { err = onlyTooLong(err) }()
+	ctx, cancel := withLimit(ctx, 3*takeTimeout+timeFor(r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
@@ -217,7 +222,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, made: map[string]bool{}}
+	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, closed: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -266,7 +271,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	}
 	uncovered := slices.SortedFunc(slices.Values(w.plan.Uncovered), func(a, b domain.Uncovered) int { return strings.Compare(a.Path, b.Path) })
 	w.plan = domain.PlanUndo(target, w.paths, since)
-	w.plan.Uncovered = uncovered
+	w.plan.Uncovered, w.plan.Closed = uncovered, slices.Sorted(maps.Keys(w.closed))
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
@@ -338,7 +343,7 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 		if closedAs := w.after.modes[folder]; closedAs.shut {
 			info, err := p.root.Lstat(localPath(folder))
 			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
-				return fmt.Errorf("reading the folder %s: %w", folder, err)
+				return fmt.Errorf("reading the folder %s: %w", folder, cause(err))
 			}
 			if err != nil || fingerprint(info) != closedAs.print {
 				w.since[w.key(name)] = true
@@ -350,7 +355,9 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 		if err != nil {
 			return err
 		}
-		w.since[w.key(name)] = info == nil || fingerprint(info) != w.after.modes[name].print
+		if info == nil || fingerprint(info) != w.after.modes[name].print {
+			w.since[w.key(name)] = true
+		}
 	}
 	return nil
 }
@@ -390,7 +397,7 @@ func (w *undoWork) judge(p *project) error {
 }
 
 func (w *undoWork) settle(p *project) ([]string, error) {
-	if err := w.compareFolders(p); err != nil {
+	if err := w.comparePaths(p); err != nil {
 		return nil, err
 	}
 	same, err := w.keepSameFiles(p)
@@ -424,79 +431,139 @@ func (w *undoWork) inRepository(p *project, name string) (bool, error) {
 	return false, nil
 }
 
-func (w *undoWork) compareFolders(p *project) error {
+func (w *undoWork) comparePaths(p *project) error {
+	var folders, files []string
 	for name := range w.paths {
 		if domain.IsFolder(name) {
-			state, err := p.folder(name)
-			if err != nil {
-				return err
-			}
-			if state.kind == folderReal && state.mode == w.before.modes.of(name) {
-				delete(w.paths, name)
-				continue
-			}
-			if state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
-				w.since[w.key(name)] = true
-			}
-			continue
-		}
-		above, err := p.replacedAbove(name)
-		if err != nil {
-			return err
-		}
-		if above != "" {
-			if key := w.key(above); !w.listed[key] || w.since[key] {
-				w.since[w.key(name)] = true
-			}
-			continue
-		}
-		shut, err := w.closedForWriting(p, name)
-		if err != nil {
-			return err
-		}
-		if back, err := w.reappeared(p, name); err != nil {
-			return err
-		} else if back || shut {
-			w.since[w.key(name)] = true
+			folders = append(folders, name)
+		} else {
+			files = append(files, name)
 		}
 	}
-	for name := range w.before.folders {
-		if w.after.has(name) {
-			continue
-		}
-		if inside, err := w.inRepository(p, name); err != nil {
-			return err
-		} else if inside {
-			continue
-		}
-		state, err := p.folder(name)
-		if err != nil {
+	emptied, err := w.emptiedFolders(p)
+	if err != nil {
+		return err
+	}
+	for _, name := range topFirst(append(folders, emptied...)) {
+		if err := w.compareFolder(p, name); err != nil {
 			return err
 		}
-		if state.kind == folderReal && state.mode != w.before.modes.of(name) {
-			w.paths[name] = domain.PathChange{}
-			w.since[w.key(name)] = w.now.has(name)
+	}
+	slices.Sort(files)
+	for _, name := range files {
+		if err := w.compareFile(p, name); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (w *undoWork) closedForWriting(p *project, name string) (bool, error) {
-	holder, mode := "", fs.FileMode(0)
+func (w *undoWork) emptiedFolders(p *project) ([]string, error) {
+	var emptied []string
+	for name := range w.before.folders {
+		if w.after.has(name) {
+			continue
+		}
+		if inside, err := w.inRepository(p, name); err != nil {
+			return nil, err
+		} else if inside {
+			continue
+		}
+		state, err := p.folder(name)
+		if err != nil {
+			return nil, err
+		}
+		if state.kind == folderReal && state.mode != w.before.modes.of(name) {
+			w.paths[name] = domain.PathChange{}
+			emptied = append(emptied, name)
+		}
+	}
+	return emptied, nil
+}
+
+func (w *undoWork) compareFolder(p *project, name string) error {
+	state, err := p.folder(name)
+	if err != nil {
+		return err
+	}
+	if state.kind == folderReal && state.mode == w.before.modes.of(name) {
+		delete(w.paths, name)
+		return nil
+	}
+	shut, err := w.shutAbove(p, name)
+	if err != nil {
+		return err
+	}
+	if shut || state.kind != folderHidden && (state.kind != folderReal || !w.asTheTaskLeftIt(name, state.mode)) {
+		w.since[w.key(name)] = true
+	}
+	return nil
+}
+
+func (w *undoWork) compareFile(p *project, name string) error {
+	above, err := p.replacedAbove(name)
+	if err != nil {
+		return err
+	}
+	if above != "" {
+		if key := w.key(above); !w.listed[key] || w.since[key] {
+			w.since[w.key(name)] = true
+		}
+		return nil
+	}
+	shut, err := w.shutAbove(p, name)
+	if err != nil {
+		return err
+	}
+	back, err := w.reappeared(p, name)
+	if err != nil {
+		return err
+	}
+	if back || shut {
+		w.since[w.key(name)] = true
+	}
+	return nil
+}
+
+func (w *undoWork) closedAbove(p *project, name string) (string, error) {
+	type realFolder struct {
+		name string
+		mode fs.FileMode
+	}
+	var there []realFolder
+	missing := false
 	for folder := range foldersAbove(name) {
 		state, err := p.look(folder)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if state.kind != folderReal {
+			missing = state.kind == folderMissing
 			break
 		}
-		holder, mode = folder, state.mode
+		there = append(there, realFolder{name: folder, mode: state.mode})
 	}
-	if _, listed := w.paths[holder]; listed || holder == "" || w.asTheTaskLeftIt(holder, mode) {
-		return false, nil
+	for i, folder := range there {
+		if _, listed := w.paths[folder.name]; listed && !w.since[w.key(folder.name)] || w.asTheTaskLeftIt(folder.name, folder.mode) {
+			continue
+		}
+		need := mayRead | mayEnter
+		if i == len(there)-1 && (missing || !domain.IsFolder(name)) {
+			need |= mayWrite
+		}
+		if !allows(p.dir, folder.name, need) {
+			return folder.name, nil
+		}
 	}
-	return !allows(p.dir, holder, mayWrite|mayEnter), nil
+	return "", nil
+}
+
+func (w *undoWork) shutAbove(p *project, name string) (bool, error) {
+	folder, err := w.closedAbove(p, name)
+	if folder != "" {
+		w.closed[folder] = true
+	}
+	return folder != "", err
 }
 
 func (w *undoWork) reappeared(p *project, name string) (bool, error) {
@@ -511,6 +578,7 @@ func (w *undoWork) reappeared(p *project, name string) (bool, error) {
 }
 
 func (w *undoWork) keepFilledFolders(p *project) error {
+	var occupied []string
 	for name, c := range w.paths {
 		if domain.IsFolder(name) || c.WasAbsent || w.since[w.key(name)] {
 			continue
@@ -523,8 +591,11 @@ func (w *undoWork) keepFilledFolders(p *project) error {
 			return err
 		}
 		if filled {
-			w.since[w.key(name)] = true
+			occupied = append(occupied, name)
 		}
+	}
+	for _, name := range occupied {
+		w.since[w.key(name)] = true
 	}
 	return nil
 }
@@ -568,7 +639,7 @@ func (p *project) holds(folder string, stays func(name string) bool) (bool, erro
 			found = true
 			return fs.SkipAll
 		case err != nil:
-			return fmt.Errorf("reading the folder %s: %w", name, err)
+			return fmt.Errorf("reading the folder %s: %w", name, cause(err))
 		}
 		return nil
 	})
@@ -588,19 +659,36 @@ func (p *project) splitOccupied(names []string) (free, occupied []string, err er
 	return free, occupied, errors.Join(errs...)
 }
 
+func notPlanned(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return fmt.Errorf("finding out what to undo %s, so Zest stopped; run /undo again", slow.Took())
+	}
+	return err
+}
+
+func notChecked(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return fmt.Errorf("checking which files went back %s, so Zest stopped; run /undo again to check", slow.Took())
+	}
+	return fmt.Errorf("checking which files went back: %w", err)
+}
+
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	defer release()
 	asked := ctx
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
-	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout+timeFor(2*files+r.written))
+	ctx, cancel := withLimit(ctx, 4*takeTimeout+timeFor(2*files+r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
 	r.cleared = false
 	g, err := r.open(ctx)
 	if err != nil {
-		return domain.UndoRecord{}, err
+		return domain.UndoRecord{}, notPlanned(err)
 	}
 	p, err := openProject(r.root, g.foldsCase)
 	if err != nil {
@@ -647,7 +735,7 @@ func (w *undoWork) steps(p *project, overwrite bool) (undoSteps, error) {
 func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
 	w, err := r.plan(ctx, g, p, shown.Target)
 	if err != nil {
-		return domain.UndoRecord{}, err
+		return domain.UndoRecord{}, notPlanned(err)
 	}
 	if !w.plan.Same(shown) {
 		return domain.UndoRecord{}, ErrPlanChanged
@@ -657,7 +745,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 		return domain.UndoRecord{}, err
 	}
 	slices.Sort(s.restore)
-	older, number, err := r.keptNumber(g.gitDir, shown.Target.ID)
+	earlier, number, err := r.keptNumber(g.gitDir, shown.Target.ID)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
@@ -666,7 +754,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
-	for _, path := range older {
+	for _, path := range earlier.finished {
 		if err := removeRecord(path); err != nil {
 			return domain.UndoRecord{}, errors.Join(err, record.file.Close())
 		}
@@ -675,6 +763,7 @@ func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPl
 	left, endErr := record.end(g.gitDir)
 	var keptErr error
 	rec.Kept, keptErr = kept.kept()
+	rec.KeptEarlier = earlier.unusable
 	rec.NotCleared = r.tell(slices.Concat(r.notCleared, left))
 	return rec, errors.Join(err, endErr, keptErr)
 }
@@ -688,7 +777,10 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	free, occupied, occupiedErr := p.splitOccupied(s.restore)
 	s.restore, rec.Left = free, append(rec.Left, occupied...)
 	written, restoreErr := r.restore(ctx, g, keeper, s.restore, progress)
-	stopped := ctx.Err()
+	stopped := context.Cause(ctx)
+	if slow, ok := errors.AsType[*domain.TookTooLongError](stopped); ok {
+		stopped = fmt.Errorf("%w, so Zest stopped; what is back stays back, and the next /undo takes back the rest", slow)
+	}
 	var notBack map[string]change
 	var checkErr error
 	if stopped == nil {
@@ -747,7 +839,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 		slices.Sort(names)
 	}
 	if checkErr != nil {
-		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
+		checkErr = notChecked(checkErr)
 	}
 	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, folderErr)
 }
@@ -780,7 +872,7 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 		errs = append(errs, err)
 		for _, f := range files {
 			if f.err != nil {
-				errs = append(errs, fmt.Errorf("removing %s: %w", f.name, f.err))
+				errs = append(errs, fmt.Errorf("removing %s: %w", f.name, k.withAdvice(f.name, f.err)))
 				continue
 			}
 			removed[f.name] = true
@@ -799,11 +891,11 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 			continue
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
+			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, cause(err)))
 			continue
 		}
-		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
+		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) && !isFilled(err) {
+			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, k.toDeleteByHand(dir, err)))
 		}
 	}
 	return removed, fewErrors(errs)

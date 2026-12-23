@@ -149,18 +149,29 @@ func shownByGit(name string) string {
 	return string(shown)
 }
 
-func (r *Repo) dropSpecial(ctx context.Context, g *git, names []string) error {
-	if len(names) == 0 {
-		return nil
-	}
+func (r *Repo) noteSpecial(names []string) {
 	if r.special == nil {
 		r.special = map[string]bool{}
 	}
 	for _, name := range names {
 		r.special[name] = true
 	}
-	_, err := g.run(ctx, bytes.Join(asBytes(names), []byte{0}), "update-index", "--force-remove", "-z", "--stdin")
-	return err
+	r.undropped = append(r.undropped, names...)
+}
+
+func (r *Repo) dropSpecial(ctx context.Context, g *git) error {
+	if len(r.undropped) == 0 {
+		return nil
+	}
+	if _, err := g.run(ctx, bytes.Join(asBytes(r.undropped), []byte{0}), "update-index", "--force-remove", "-z", "--stdin"); err != nil {
+		return err
+	}
+	r.undropped = nil
+	return nil
+}
+
+func (r *Repo) stillShut() []string {
+	return slices.DeleteFunc(slices.Clone(r.shut), func(folder string) bool { return allows(r.root, folder, mayRead|mayEnter) })
 }
 
 func asBytes(names []string) [][]byte {

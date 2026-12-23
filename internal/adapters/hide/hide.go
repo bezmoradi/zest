@@ -44,10 +44,10 @@ func (w *Writer) Write(p []byte) {
 	for _, t := range w.trackers {
 		t.forget(held)
 	}
-	w.held = append([]byte(nil), data[held:]...)
 	if held > 0 {
 		w.keep(data[:held])
 	}
+	w.held = append(data[:0], data[held:]...)
 }
 
 func (w *Writer) replace(data []byte) ([]byte, int) {

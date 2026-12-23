@@ -69,10 +69,17 @@ func (rn *run) runHookGroup(in domain.HookInput, group []domain.Hook, failClosed
 		return nil, &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	if in.Event == domain.HookTurnEnd && rn.snapshotsOn() {
-		if notice := rn.startTask(); notice != "" {
+		notice, err := rn.startTask()
+		if err != nil {
+			return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+		if notice != "" {
 			if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 				return nil, &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 			}
+		}
+		if rn.task == nil {
+			return nil, &halt{end: domain.CancelledEnd(), rest: domain.NotRunCancelled}
 		}
 		if !rn.task.changing {
 			rn.task.checked = rn.task.after

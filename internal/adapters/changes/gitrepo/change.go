@@ -54,7 +54,7 @@ type scan struct {
 type Finder struct {
 	Env []string
 	Own func(abs string) bool
-	Git func(root string) (string, error)
+	Git func(ctx context.Context, root string) (string, error)
 }
 
 var _ ports.ChangeFinder = Finder{}
@@ -70,7 +70,7 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	path, err := f.Git(root)
+	path, err := f.Git(ctx, root)
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
@@ -83,7 +83,7 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		return domain.ReviewChange{}, g.unusable(said, code)
 	}
 	g.dir = strings.TrimRight(top, "\n")
-	if _, err := f.Git(g.dir); err != nil {
+	if _, err := f.Git(ctx, g.dir); err != nil {
 		return domain.ReviewChange{}, err
 	}
 	if err := g.refuseFilters(ctx); err != nil {
@@ -405,7 +405,7 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	if err != nil {
 		return "", changed, err
 	}
-	path, err := f.Git(c.Top)
+	path, err := f.Git(ctx, c.Top)
 	if err != nil {
 		return "", changed, err
 	}

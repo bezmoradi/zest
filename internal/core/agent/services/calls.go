@@ -311,7 +311,10 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	changes := rn.snapshotsOn() && rn.changesFiles(prepared.Action)
 	var notice string
 	if changes {
-		notice = rn.startTask()
+		var err error
+		if notice, err = rn.startTask(); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
 	}
 	rn.shown[call.ID] = true
 	if err := rn.emit(domain.Event{Kind: domain.EventActionRequested, CallID: call.ID, Action: prepared.Action}); err != nil {
@@ -439,7 +442,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if a.background {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}
-	keeper := rn.doorKeeper()
+	keeper := rn.doors
 	hooks.Doors = domain.DoorHooks{Exec: keeper.Exec, File: keeper.File, Model: keeper.Model, Ask: keeper.Ask, Record: keeper.Record}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit

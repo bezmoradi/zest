@@ -22,6 +22,7 @@ func (m *model) steer(text, full string, att attached) bool {
 	m.lastImage = max(m.lastImage, att.last)
 	m.emptyInput()
 	m.remember(full)
+	m.promptSent()
 	m.clearHint()
 	return true
 }
@@ -34,6 +35,7 @@ func (m *model) onSteered(text string) {
 	if i := slices.IndexFunc(m.steering, func(q queuedPrompt) bool { return q.text == text }); i >= 0 {
 		text = m.steering[i].shown
 		m.steering = slices.Delete(m.steering, i, i+1)
+		m.saveWaiting()
 	}
 	m.commitUser(text)
 	m.commit(func() string {
