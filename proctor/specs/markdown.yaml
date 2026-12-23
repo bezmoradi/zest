@@ -236,7 +236,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["`code words`", "**strong", "](https"] }
       - id: run-ended
         do: zest.output
@@ -289,7 +289,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*`code words`.*link text(?:\x1b\[[0-9;]*m| )*\(https://example\.com/x\).*•(?:\x1b\[[0-9;]*m| )*item words.*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*`code words`.*link text(?:\x1b\[[0-9;]*m| )*\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*•(?:\x1b\[[0-9;]*m| )*item words.*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["38;5;", "38;2;", "**strong", "- item"] }
       - id: run-ended
         do: zest.output
@@ -342,7 +342,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mbold red words.*\x1b\[38;5;[0-9]+mcode words.*a link(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mbold red words.*\x1b\[38;5;[0-9]+mcode words.*a link(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*' }
           excludes: { $.stdout_text: ["\e[31m", "\e[33m", "\e]0;", pwned, "\e[5m", "**bold"] }
       - id: run-ended
         do: zest.output
@@ -1180,3 +1180,60 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+
+  - id: id-06-web-addresses-are-links
+    name: a public http or https address in an answer is a link in the terminal, the same whole address on each row when it wraps, the address of a named link stays on the screen, and an address on this computer, one with a name before the @ or one of another kind is no link
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read https://go.dev/doc for ${run.id} and [the label](https://example.org/guide).\n\nWrapped: https://example.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end\n\nNot public: http://localhost:8080/app and https://good.com@example.net/ and [run](javascript:alert)" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "s-${run.id}", "60", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Name the pages for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["https://go.dev/doc", "the label", "(https://example.org/guide)", "http://localhost:8080/app", "run (javascript:alert)"] }
+      - id: links
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: [";http://localhost", ";https://good.com", ";javascript"] }
+          matches: { $.stdout_text: '(?s).*\x1b\]8;id=[a-z0-9-]+;https://go\.dev/doc(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://go.*\x1b\]8;id=[a-z0-9-]+;https://example\.org/guide(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://example.*\x1b\]8;id=[a-z0-9-]+;https://example\.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://example.*\x1b\]8;id=[a-z0-9-]+;https://example\.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end(\x1b\\|\x07)(\x1b\[[0-9;]*m)*part-.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

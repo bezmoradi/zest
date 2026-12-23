@@ -12,11 +12,13 @@ import (
 type piece struct {
 	text string
 	from int
+	at   int
 }
 
 type run struct {
 	span
 	verbatim bool
+	links    []webLink
 }
 
 type runWrapper struct {
@@ -43,12 +45,14 @@ func wrapRuns(runs []run, width int) []string {
 
 func (w *runWrapper) wrap() []string {
 	for i, s := range w.runs {
+		at := 0
 		for j, line := range strings.Split(s.text, "\n") {
 			if j > 0 {
 				w.flushWord()
 				w.endRow()
 			}
-			w.addLine(line, i)
+			w.addLine(line, i, at)
+			at += len(line) + len("\n")
 		}
 	}
 	w.flushWord()
@@ -56,14 +60,15 @@ func (w *runWrapper) wrap() []string {
 	return w.rows
 }
 
-func (w *runWrapper) addLine(line string, from int) {
+func (w *runWrapper) addLine(line string, from, at int) {
 	for line != "" {
 		cut := strings.IndexByte(line, ' ')
 		if cut == 0 {
 			spaces := len(line) - len(strings.TrimLeft(line, " "))
 			w.flushWord()
-			w.addSpaces(line[:spaces], from)
+			w.addSpaces(line[:spaces], from, at)
 			line = line[spaces:]
+			at += spaces
 			continue
 		}
 		if cut < 0 {
@@ -73,7 +78,8 @@ func (w *runWrapper) addLine(line string, from int) {
 			if i > 0 {
 				w.flushWord()
 			}
-			w.word = append(w.word, piece{unit, from})
+			w.word = append(w.word, piece{unit, from, at})
+			at += len(unit)
 		}
 		line = line[cut:]
 	}
@@ -109,13 +115,13 @@ func wrapsAlone(letter string) bool {
 	return cellWidth(letter) > 1 && !unicode.Is(unicode.Hangul, first)
 }
 
-func (w *runWrapper) addSpaces(spaces string, from int) {
+func (w *runWrapper) addSpaces(spaces string, from, at int) {
 	if w.used == 0 {
-		w.keep(spaces, from)
+		w.keep(spaces, from, at)
 		return
 	}
 	startsRow := w.used == w.kept
-	w.row = append(w.row, piece{spaces, from})
+	w.row = append(w.row, piece{spaces, from, at})
 	w.used += len(spaces)
 	if startsRow {
 		w.kept = w.used
@@ -127,7 +133,7 @@ func (w *runWrapper) addSpaces(spaces string, from int) {
 
 func (w *runWrapper) breakRow() {
 	last := len(w.row) - 1
-	spaces, from := w.row[last].text, w.row[last].from
+	spaces, from, at := w.row[last].text, w.row[last].from, w.row[last].at
 	afterSpace := last > 0 && isBlank(w.row[last-1].text)
 	w.endRow()
 	if !isBlank(spaces) {
@@ -136,15 +142,15 @@ func (w *runWrapper) breakRow() {
 	if !afterSpace {
 		spaces = spaces[1:]
 	}
-	w.keep(spaces, from)
+	w.keep(spaces, from, at)
 }
 
-func (w *runWrapper) keep(spaces string, from int) {
+func (w *runWrapper) keep(spaces string, from, at int) {
 	spaces = spaces[:min(len(spaces), w.width-1)]
 	if !w.runs[from].verbatim || spaces == "" {
 		return
 	}
-	w.row = append(w.row, piece{spaces, from})
+	w.row = append(w.row, piece{spaces, from, at})
 	w.used += len(spaces)
 	w.kept = w.used
 }
@@ -168,11 +174,11 @@ func (w *runWrapper) flushWord() {
 }
 
 func (w *runWrapper) place(p piece) {
-	cutter := newRowCutter(p.text)
+	cutter, at := newRowCutter(p.text), p.at
 	for cutter.text != "" {
 		head, wider := cutter.next(w.width - w.used)
 		if !wider {
-			w.row = append(w.row, piece{cutter.text, p.from})
+			w.row = append(w.row, piece{cutter.text, p.from, at})
 			w.used += cellWidth(cutter.text)
 			return
 		}
@@ -191,9 +197,10 @@ func (w *runWrapper) place(p piece) {
 			_, n := utf8.DecodeRuneInString(cutter.text)
 			head = cutter.text[:n]
 		}
-		w.row = append(w.row, piece{head, p.from})
+		w.row = append(w.row, piece{head, p.from, at})
 		w.used += cellWidth(head)
 		cutter.skip(len(head))
+		at += len(head)
 		w.endRow()
 	}
 }
@@ -232,12 +239,12 @@ func (w *runWrapper) endRow() {
 	}
 	var b strings.Builder
 	for i := 0; i < len(w.row); {
-		from := w.row[i].from
+		from, at := w.row[i].from, w.row[i].at
 		var text strings.Builder
-		for ; i < len(w.row) && w.row[i].from == from; i++ {
+		for ; i < len(w.row) && w.row[i].from == from && w.row[i].at == at+text.Len(); i++ {
 			text.WriteString(w.row[i].text)
 		}
-		b.WriteString(w.runs[from].style.Render(text.String()))
+		b.WriteString(w.runs[from].render(text.String(), at))
 	}
 	w.rows = append(w.rows, b.String())
 	w.row = nil
