@@ -11,6 +11,7 @@ TYPOS_VERSION := 1.53.0
 INSTRUCTIONS_MAX_BYTES := 3700
 BINARY_MAX_BYTES := 57671680
 GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy proctor/tools/tlsecho proctor/tools/wasmgen
+LINT_SYSTEMS := linux darwin
 WASM_GUEST_MODULES := proctor/tools/wasmguests/describer
 WASM_ENV := GOWORK=off GOOS=wasip1 GOARCH=wasm
 WASM_TOOL := GOWORK=off go run -exec "env GOOS=wasip1 GOARCH=wasm"
@@ -25,7 +26,7 @@ run:
 	@go run -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" ./cmd/zest
 
 lint: comments
-	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config "$(CURDIR)/.golangci.yml" ./...) || { echo "lint: golangci-lint failed in $$m"; exit 1; }; done
+	@for os in $(LINT_SYSTEMS); do for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go run -exec "env GOOS=$$os CGO_ENABLED=0" github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config "$(CURDIR)/.golangci.yml" ./...) || { echo "lint: golangci-lint failed in $$m for $$os"; exit 1; }; done; done
 	@for m in $(WASM_GUEST_MODULES); do (cd "$$m" && $(WASM_TOOL) github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --config "$(CURDIR)/.golangci.yml" ./...) || { echo "lint: golangci-lint failed in $$m for wasip1"; exit 1; }; done
 
 comments:

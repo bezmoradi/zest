@@ -25,7 +25,9 @@ type fileID struct {
 	ino uint64
 }
 
-func idOf(st *unix.Stat_t) fileID { return fileID{dev: uint64(st.Dev), ino: st.Ino} }
+func asUint64[N int32 | uint16 | uint32 | uint64](n N) uint64 { return uint64(n) }
+
+func idOf(st *unix.Stat_t) fileID { return fileID{dev: asUint64(st.Dev), ino: st.Ino} }
 
 type grantTop struct {
 	path  string

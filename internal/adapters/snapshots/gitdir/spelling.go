@@ -40,12 +40,14 @@ func (id fileID) inIndex() fileID {
 	return fileID{device: uint64(uint32(id.device)), inode: uint64(uint32(id.inode))}
 }
 
+func deviceNumber[N int32 | uint64](dev N) uint64 { return uint64(dev) }
+
 func identify(info fs.FileInfo) (fileID, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return fileID{}, false
 	}
-	return fileID{device: uint64(stat.Dev), inode: stat.Ino}, true
+	return fileID{device: deviceNumber(stat.Dev), inode: stat.Ino}, true
 }
 
 func hasOtherNames(info fs.FileInfo) bool {

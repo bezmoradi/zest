@@ -7,7 +7,7 @@ func hiddenFileSystem(fd int) (bool, error) {
 	if err := unix.Fstatfs(fd, &fs); err != nil {
 		return false, err
 	}
-	switch int64(fs.Type) {
+	switch fs.Type {
 	case unix.PROC_SUPER_MAGIC, unix.SYSFS_MAGIC:
 		return true, nil
 	}

@@ -469,7 +469,7 @@ func statOf(st *unix.Stat_t) sys.Stat_t {
 		mode |= fs.ModeDevice
 	}
 	return sys.Stat_t{
-		Dev: uint64(st.Dev), Ino: st.Ino, Mode: mode, Nlink: uint64(st.Nlink), Size: st.Size,
+		Dev: asUint64(st.Dev), Ino: st.Ino, Mode: mode, Nlink: asUint64(st.Nlink), Size: st.Size,
 		Atim: unix.TimespecToNsec(st.Atim), Mtim: unix.TimespecToNsec(st.Mtim), Ctim: unix.TimespecToNsec(st.Ctim),
 	}
 }
