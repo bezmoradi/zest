@@ -13,6 +13,8 @@ import (
 )
 
 const (
+	exportCommand = "export"
+	coprocDefault = "COPROC"
 	homeVariable  = "HOME"
 	anyOpenFile   = "{"
 	standardIn    = "0"
@@ -28,12 +30,12 @@ const (
 
 var (
 	folderChanges     = []string{"cd", "pushd", "popd"}
-	keepsVariable     = []string{"export", "readonly"}
+	keepsVariable     = []string{exportCommand, "readonly"}
 	inShell           = []string{"builtin", "command", "noglob", "nocorrect", "-"}
 	arithmeticAssigns = []syntax.BinAritOperator{
 		syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn, syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn, syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn, syntax.ShlAssgn, syntax.ShrAssgn,
 	}
-	computedNames = regexp.MustCompile(`(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)(?:\[[^\]=]*\])?\s*(?:\+\+|--|(?:<<|>>|[-+*/%&^|])?=(?:[^=]|$))`)
+	computedNames = regexp.MustCompile(`(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)(?:\[[^\]=]*\])?\s*(?:\+\+|--|(?:<<|>>|[-+*/%&^|])?=)`)
 	numberTests   = []syntax.BinTestOperator{syntax.TsEql, syntax.TsNeq, syntax.TsLeq, syntax.TsGeq, syntax.TsLss, syntax.TsGtr}
 	printers      = []string{"echo", "printf"}
 	printfBreaks  = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
@@ -197,6 +199,7 @@ func (w *walker) learn(name string, origin domain.Origin) {
 }
 
 func (w *walker) refers(name, target string) {
+	w.sets(target)
 	w.changes(name)
 	w.changes(target)
 	w.change(target)
@@ -297,6 +300,11 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 	w.current = statement{stmt: s, stdin: stdin}
 	for _, r := range s.Redirs {
 		w.substitutions(r)
+		if r.N != nil {
+			if name, found := strings.CutPrefix(r.N.Value, "{"); found {
+				w.resets(strings.TrimSuffix(name, "}"))
+			}
+		}
 		if writesFile(r) {
 			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place, Globs: w.globs})
 		}
@@ -573,6 +581,7 @@ func (w *walker) simple(cmd syntax.Command, stdin domain.Origin) {
 		w.stmt(c.Stmt, stdin)
 	case *syntax.CoprocClause:
 		w.learn(domain.OpenFile(anyOpenFile), w.piped(c.Stmt, stdin))
+		w.resets(coprocName(c))
 		w.apart(func() { w.stmt(c.Stmt, stdin) })
 	case *syntax.DeclClause:
 		w.declare(c)
@@ -628,7 +637,8 @@ func (w *walker) define(known *domain.Definitions, name, text string) {
 }
 
 func (w *walker) declare(c *syntax.DeclClause) {
-	assigns, refers := slices.Concat(c.Assigns, c.Args), false
+	assigns, refers, hides := slices.Concat(c.Assigns, c.Args), false, false
+	exports := c.Variant != nil && c.Variant.Value == exportCommand
 	keeps := c.Variant != nil && slices.Contains(keepsVariable, c.Variant.Value)
 	changeAll(w.values, assigns)
 	for _, a := range assigns {
@@ -636,8 +646,16 @@ func (w *walker) declare(c *syntax.DeclClause) {
 		if a.Name == nil && a.Value != nil {
 			word := w.value(a.Value)
 			refers = refers || strings.HasPrefix(word, "-") && strings.Contains(word, "n")
+			hides = hides || exports && strings.HasPrefix(word, "-") && strings.Contains(word, "n") || strings.HasPrefix(word, "+") && strings.Contains(word, "x")
 			w.assigned(word, w.origin(a.Value))
+			if name, target, assigns := strings.Cut(word, "="); refers && assigns && !domain.Unread(word) {
+				w.refers(name, arrayName(target))
+			}
 			continue
+		}
+		if hides && a.Name != nil && a.Naked {
+			w.values.Remove(a.Name.Value)
+			w.changes(a.Name.Value)
 		}
 		if !refers || a.Name == nil || a.Value == nil {
 			continue
@@ -738,7 +756,9 @@ func (w *walker) assign(a *syntax.Assign, keeps bool) {
 	if !w.setsTemp(a, keeps) && (!a.Naked || !keeps) {
 		w.spoil(a.Name.Value)
 	}
-	w.sets(a.Name.Value)
+	if !a.Naked || !keeps {
+		w.sets(a.Name.Value)
+	}
 	if !a.Naked || w.looped != nil || w.scripts[a.Name.Value] {
 		w.changes(a.Name.Value)
 	}
@@ -759,6 +779,11 @@ func (w *walker) sets(name string) {
 	w.expandWith(domain.GlobSettingsFrom(name))
 }
 
+func (w *walker) resets(name string) {
+	w.sets(name)
+	w.changeTo(name, domain.Origin{})
+}
+
 func (w *walker) assigned(word string, origin domain.Origin) {
 	if name, assigns := domain.AssignedName(word); assigns {
 		w.sets(name)
@@ -769,8 +794,7 @@ func (w *walker) assigned(word string, origin domain.Origin) {
 func (w *walker) computed(target syntax.ArithmExpr) {
 	if word, ok := target.(*syntax.Word); ok {
 		name := arrayName(w.value(word))
-		w.sets(name)
-		w.changeTo(name, domain.Origin{})
+		w.resets(name)
 	}
 }
 
@@ -780,10 +804,12 @@ func (w *walker) computedText(word *syntax.Word) {
 		w.changeTo(text, domain.Origin{})
 		return
 	}
-	for _, found := range computedNames.FindAllStringSubmatch(text, -1) {
-		name := found[1] + found[2]
-		w.sets(name)
-		w.changeTo(name, domain.Origin{})
+	for _, at := range computedNames.FindAllStringSubmatchIndex(text, -1) {
+		if text[at[1]-1] == '=' && strings.HasPrefix(text[at[1]:], "=") {
+			continue
+		}
+		name := text[max(at[2], at[4]):max(at[3], at[5])]
+		w.resets(name)
 	}
 }
 
@@ -892,10 +918,10 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 	w.expandWith(domain.GlobSettingsIn(words))
 	names, all := domain.ResetsVariables(words)
 	if all {
-		names = []string{anyVariable}
+		w.spoil(anyVariable)
 	}
 	for _, changed := range names {
-		w.spoil(changed)
+		w.resets(changed)
 	}
 	if texts := w.aliases.Of(name); len(texts) > 0 && !w.expanding[name] {
 		w.expanding[name] = true

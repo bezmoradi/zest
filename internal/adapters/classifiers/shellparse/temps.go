@@ -133,3 +133,14 @@ func (w *walker) keepCertain(certain string) {
 func marked(name string) string {
 	return nameMark + name + nameMark
 }
+
+func coprocName(c *syntax.CoprocClause) string {
+	if c.Name == nil || len(c.Name.Parts) != 1 {
+		return coprocDefault
+	}
+	name, ok := c.Name.Parts[0].(*syntax.Lit)
+	if !ok {
+		return coprocDefault
+	}
+	return name.Value
+}
