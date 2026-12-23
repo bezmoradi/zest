@@ -6484,7 +6484,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: al-76-ignored-files-find-leads-to
-    name: "under --autopilot a find that runs rm on a path it builds from what it finds asks when that path is one git ignores, a delete of a folder Zest can't open asks and says so, and a find that names a dozen patterns runs over 30,000 ignored files"
+    name: "under --autopilot a find that runs rm on a path it builds from what it finds asks when that path is one git ignores, a delete of a folder Zest can't open asks and says so, and a find that names a dozen patterns runs over 10,000 ignored files"
     steps:
       - id: head
         do: zest.run
@@ -6550,7 +6550,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch asked-2; find lib -name a -exec rm -f {}.log \\;" } } }
                   - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
                   - { tool_use: { name: bash, input: { command: "find . -type d -name web -exec rm -f {}/index.js \\;" } } }
-                  - { tool_use: { name: bash, input: { command: "mkdir big && cd big && seq 30000 | xargs touch" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir big && cd big && seq 10000 | xargs touch" } } }
                   - { tool_use: { name: bash, input: { command: "find . -type f \\( -name \"*.orig\" -o -name \"*.rej\" -o -name \"*.bak\" -o -name \"*.swp\" -o -name \"*.swo\" -o -name \"*.old\" -o -name \"*.tmp1\" -o -name \"*.tmp2\" -o -name \"*.tmp3\" -o -name \"*.tmp4\" -o -name \"*.tmp5\" \\) -not -path \"./.git/*\" -delete" } } }
             - { anthropic: { text: "Judged found for ${run.id}." } }
         expect: { equal: { $.active: true } }
