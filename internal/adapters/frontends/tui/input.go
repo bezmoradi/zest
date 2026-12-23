@@ -37,11 +37,10 @@ type pastedText struct {
 }
 
 type draft struct {
-	text    string
-	chips   []pastedText
-	paths   []string
-	run     int
-	cleared bool
+	text  string
+	chips []pastedText
+	paths []string
+	run   int
 }
 
 type historyMsg struct {
@@ -192,9 +191,7 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
-	for i := range m.drafts {
-		m.drafts[i].cleared = false
-	}
+	m.cleared = nil
 	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
 		prompt.addPlaces(m.history[last].places)
 		m.history[last] = prompt
@@ -244,17 +241,9 @@ func (m *model) clearDraft() tea.Cmd {
 		m.emptyInput()
 		return tea.Batch(releaseMemory, m.setHint(hintLargeCleared, false))
 	}
-	for _, d := range m.inputDrafts() {
-		d.cleared = true
-		m.drafts = append(m.drafts, d)
-	}
+	m.cleared = m.inputDrafts()
 	m.emptyInput()
 	return nil
-}
-
-func (m *model) clearedLast() bool {
-	last := len(m.drafts) - 1
-	return m.histPos == 0 && m.input.Value() == "" && last >= 0 && m.drafts[last].cleared
 }
 
 func (m *model) backToDraft() {
@@ -263,10 +252,14 @@ func (m *model) backToDraft() {
 	if last := len(m.drafts) - 1; last >= 0 {
 		d := m.drafts[last]
 		m.drafts = slices.Delete(m.drafts, last, last+1)
-		m.setRecalled(d.text, d.paths)
-		m.pastes = d.chips
+		m.showDraft(d)
 	}
 	m.drafts = append(m.drafts, edited...)
+}
+
+func (m *model) showDraft(d draft) {
+	m.setRecalled(d.text, d.paths)
+	m.pastes = d.chips
 }
 
 func (m *model) draftsOfRun() []draft {
@@ -287,8 +280,9 @@ func (m *model) showsPastPrompt() bool {
 }
 
 func (m *model) recall(older bool) (tea.Cmd, bool) {
-	if older && m.clearedLast() {
-		m.backToDraft()
+	if older && m.histPos == 0 && m.input.Value() == "" && len(m.cleared) > 0 {
+		m.showDraft(m.cleared[0])
+		m.cleared = nil
 		return nil, true
 	}
 	pos := m.histPos - 1
@@ -522,7 +516,7 @@ func (m *model) chipTaken(label string) bool {
 	if strings.Contains(m.input.Value(), label) || hasLabel(m.pastes, label) {
 		return true
 	}
-	return slices.ContainsFunc(m.drafts, func(d draft) bool { return hasLabel(d.chips, label) })
+	return slices.ContainsFunc(slices.Concat(m.drafts, m.cleared), func(d draft) bool { return hasLabel(d.chips, label) })
 }
 
 func (m *model) expandPastes(text string) string {

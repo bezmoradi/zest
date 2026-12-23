@@ -251,6 +251,7 @@ type model struct {
 	lastImage     int
 	histPos       int
 	drafts        []draft
+	cleared       []draft
 	runs          int
 	recalled      string
 

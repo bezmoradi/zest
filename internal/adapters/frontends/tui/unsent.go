@@ -42,9 +42,7 @@ func (m *model) unsent() []session.Draft {
 	m.putDraftAway()
 	var kept []session.Draft
 	for _, d := range m.drafts {
-		if !d.cleared {
-			kept = append(kept, m.keptDraft(d))
-		}
+		kept = append(kept, m.keptDraft(d))
 	}
 	return kept
 }

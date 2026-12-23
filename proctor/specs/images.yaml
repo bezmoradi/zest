@@ -2950,7 +2950,7 @@ scenarios:
       - id: up
         do: zest.run
         wait: 300ms
-        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: no-chip
