@@ -130,13 +130,16 @@ func (r *Repo) walk(folder string) (files, folders []string, err error) {
 }
 
 func (u unreadable) oneLineEach(messages string) string {
+	messages = "\n" + messages
 	for _, name := range slices.Concat(u.files, u.folders) {
 		if strings.Contains(name, "\n") {
 			shown := shownByGit(strings.TrimSuffix(name, "/"))
-			messages = strings.ReplaceAll(messages, shown, strings.ReplaceAll(shown, "\n", "?"))
+			for _, before := range []string{"'", `"`, "\n"} {
+				messages = strings.ReplaceAll(messages, before+shown, before+strings.ReplaceAll(shown, "\n", "?"))
+			}
 		}
 	}
-	return messages
+	return strings.TrimPrefix(messages, "\n")
 }
 
 func shownByGit(name string) string {

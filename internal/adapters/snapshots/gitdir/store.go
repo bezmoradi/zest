@@ -218,10 +218,6 @@ func (r *Repo) writeExclude(gitDir string) error {
 				continue
 			}
 			seen[rel] = true
-			if strings.ContainsAny(rel, "\n\r") {
-				r.off = fmt.Errorf("the project holds Zest's own folder %q, whose name has a line break, so git can't leave it out of snapshots; Zest takes no snapshots in this session", own)
-				return r.off
-			}
 			patterns = append(patterns, '/')
 			patterns = append(patterns, excludePattern(filepath.ToSlash(rel))...)
 			patterns = append(patterns, '\n')
@@ -245,13 +241,19 @@ func (r *Repo) writeExclude(gitDir string) error {
 	return nil
 }
 
+const anyControlCharacter = "[[:cntrl:]]"
+
 func excludePattern(rel string) []byte {
 	out := make([]byte, 0, len(rel))
 	for i := range len(rel) {
-		if strings.IndexByte("\\*?[]!# ", rel[i]) >= 0 {
-			out = append(out, '\\')
+		switch c := rel[i]; {
+		case c == '\n' || c == '\r':
+			out = append(out, anyControlCharacter...)
+		case strings.IndexByte("\\*?[]!# ", c) >= 0:
+			out = append(out, '\\', c)
+		default:
+			out = append(out, c)
 		}
-		out = append(out, rel[i])
 	}
 	return out
 }
