@@ -3026,3 +3026,93 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+  - id: us-26-new-file-in-a-folder-made-a-repository
+    name: "when a task wrote a new file into a folder and made that folder a git repository, /undo names the new file under Not covered with the reason, /undo yes takes back the task's other file and says that the new one stays, and the files the folder had aren't named"
+    steps:
+      - id: write-lib-a-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us26-${run.id}/lib/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-one-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us26-${run.id}/one.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'new\\n' > lib/new.txt && git init -q lib && git -C lib add -A && git -c user.name=P -c user.email=p@example.invalid -C lib commit -q -m a && printf 'two\\n' > one.txt" } } } }
+            - { anthropic: { text: "Made for us26-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "us26-${run.id}", "100", "60", "us26-${run.id}", "us26-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["us26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-make
+        do: zest.run
+        with: { command: tmux, args: ["type", "us26-${run.id}", "Make for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-make
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us26-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["us26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Made for us26-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "us26-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us26-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["us26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Restore  +one\.txt\n    Not covered  +lib/new\.txt\s+\(in\s+a\s+git\s+repository\s+now,\s+where\s+/undo\s+writes\s+nothing\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\..*' } }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "us26-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us26-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["us26-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: one.txt\n  not covered, left as it is: lib/new.txt\n"] } }
+      - id: read-lib-new-txt
+        do: files.read
+        with: { root: project, path: "us26-${run.id}/lib/new.txt" }
+        expect: { equal: { $.type: file, $.text: "new\n" } }
+      - id: read-lib--git-head
+        do: files.read
+        with: { root: project, path: "us26-${run.id}/lib/.git/HEAD" }
+        expect: { equal: { $.exists: true } }
+      - id: read-one-txt
+        do: files.read
+        with: { root: project, path: "us26-${run.id}/one.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

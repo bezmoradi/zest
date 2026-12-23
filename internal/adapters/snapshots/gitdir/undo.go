@@ -139,19 +139,20 @@ func inBoth(ctx context.Context, g *git, name string, from, to *layout, appeared
 }
 
 type undoWork struct {
-	git     *git
-	plan    domain.UndoPlan
-	paths   map[string]domain.PathChange
-	since   map[string]bool
-	listed  map[string]bool
-	actual  map[string]string
-	made    map[string]bool
-	edited  map[string]bool
-	closed  map[string]bool
-	origins map[stamp]bool
-	before  *layout
-	after   *layout
-	now     *layout
+	git          *git
+	plan         domain.UndoPlan
+	paths        map[string]domain.PathChange
+	since        map[string]bool
+	listed       map[string]bool
+	actual       map[string]string
+	made         map[string]bool
+	edited       map[string]bool
+	closed       map[string]bool
+	repositories map[string]bool
+	origins      map[stamp]bool
+	before       *layout
+	after        *layout
+	now          *layout
 }
 
 func (w *undoWork) key(name string) string {
@@ -222,7 +223,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, closed: map[string]bool{}, made: map[string]bool{}}
+	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, closed: map[string]bool{}, repositories: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -303,10 +304,11 @@ func (w *undoWork) onlyModes(p *project, different map[string]change) (map[strin
 
 func (w *undoWork) sort(p *project, name string, changed, different map[string]change) error {
 	c := changed[name]
-	inside, err := w.inRepository(p, name)
+	repository, err := w.repositoryOf(p, name)
 	if err != nil {
 		return err
 	}
+	inside := repository != ""
 	if inside || c.newMode == closed || c.oldMode == unread {
 		reason := domain.InRepository
 		switch {
@@ -316,7 +318,13 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 		default:
 			reason = domain.ClosedBefore
 		}
-		still, err := w.stillChanged(p, name, c)
+		tellsNew := w.edited[w.key(name)]
+		if inside && !tellsNew {
+			if tellsNew, err = w.madeRepository(p, repository); err != nil {
+				return err
+			}
+		}
+		still, err := w.stillChanged(p, name, c, tellsNew)
 		if err == nil && still && reason == domain.ClosedBefore {
 			info, lookErr := p.lstat(name)
 			still, err = info == nil, lookErr
@@ -407,28 +415,53 @@ func (w *undoWork) settle(p *project) ([]string, error) {
 	return same, w.keepFilledFolders(p)
 }
 
-func (w *undoWork) inRepository(p *project, name string) (bool, error) {
-	if w.after.modes.inNested(name) || w.now.modes.inNested(name) {
-		return true, nil
+func (w *undoWork) repositoryOf(p *project, name string) (string, error) {
+	for folder := range foldersAbove(name) {
+		if w.after.modes[folder].nested || w.now.modes[folder].nested {
+			return folder, nil
+		}
 	}
 	for folder := range foldersAbove(name) {
 		if state, err := p.look(folder); err != nil || state.kind != folderReal {
-			return false, err
+			return "", err
 		}
 		if folder != rootFolder {
 			if state, err := p.look(folder + gitFolder); err != nil {
-				return false, err
+				return "", err
 			} else if state.kind == folderReal || state.kind == folderReplaced {
-				return true, nil
+				return folder, nil
 			}
 		} else if !insideAny(gitFolderParts, name) {
 			continue
 		}
-		if is, err := p.isGitFolder(folder); err != nil || is {
-			return is, err
+		if is, err := p.isGitFolder(folder); err != nil {
+			return "", err
+		} else if is {
+			return folder, nil
 		}
 	}
-	return false, nil
+	return "", nil
+}
+
+func (w *undoWork) madeRepository(p *project, folder string) (bool, error) {
+	if made, known := w.repositories[folder]; known {
+		return made, nil
+	}
+	state, err := p.look(folder + gitFolder)
+	if err != nil {
+		return false, err
+	}
+	made := false
+	if state.kind == folderReal || state.kind == folderReplaced {
+		for name := range w.before.files {
+			if _, still := w.after.files[name]; still && strings.HasPrefix(name, folder) {
+				made = true
+				break
+			}
+		}
+	}
+	w.repositories[folder] = made
+	return made, nil
 }
 
 func (w *undoWork) comparePaths(p *project) error {
@@ -464,9 +497,9 @@ func (w *undoWork) emptiedFolders(p *project) ([]string, error) {
 		if w.after.has(name) {
 			continue
 		}
-		if inside, err := w.inRepository(p, name); err != nil {
+		if repository, err := w.repositoryOf(p, name); err != nil {
 			return nil, err
-		} else if inside {
+		} else if repository != "" {
 			continue
 		}
 		state, err := p.folder(name)

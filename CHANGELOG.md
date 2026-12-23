@@ -93,6 +93,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.
 - A session's stale snapshot locks are cleared also when the path of Zest's own folder holds a `[`.
 - After an undo, the note to the model says that files undo doesn't cover were left as they are, instead of that the model's edits are still in them.
+- When a task writes a new file into a folder that already held files and makes that folder a git repository, `/undo` names the new file under Not covered; before, the file stayed without a word ([commands.md](docs/reference/commands.md#undo)).
 - A long list in `/undo` names a file that is alone in its folder instead of counting it as `* (1 paths)`.
 - `/undo` leaves alone a file you edited and then closed, such as with `chmod 000`, takes back one the task changed and closed, and never gives a file you closed before the task an older content; before, it could overwrite your edit or leave the task's change without a word.
 - `/undo` brings back very large deletions, such as 30,000 files, shows how many files are done, and stops on Ctrl+C; the next `/undo` takes back the rest. Before, it stopped after 20 seconds.

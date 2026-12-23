@@ -98,8 +98,8 @@ func insideAny(folders []string, name string) bool {
 	return slices.ContainsFunc(folders, func(folder string) bool { return strings.HasPrefix(name+"/", folder) })
 }
 
-func (w *undoWork) stillChanged(p *project, name string, c change) (bool, error) {
-	if domain.IsFolder(name) || c.oldMode == absent && !w.edited[w.key(name)] {
+func (w *undoWork) stillChanged(p *project, name string, c change, tellsNew bool) (bool, error) {
+	if domain.IsFolder(name) || c.oldMode == absent && !tellsNew {
 		return false, nil
 	}
 	if above, err := p.replacedAbove(name); err != nil || above != "" {
