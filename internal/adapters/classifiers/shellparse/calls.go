@@ -211,6 +211,7 @@ func (w *walker) changes(name string) {
 func (w *walker) changeTo(name string, origin domain.Origin) {
 	w.values.Change(name)
 	w.changes(name)
+	w.expandWith(domain.GlobSettingsFrom(name))
 	w.learn(name, origin)
 }
 
@@ -894,6 +895,7 @@ func arrayName(target string) string {
 
 func (w *walker) readInLoop(name string, stdin domain.Origin) {
 	w.values.Change(name)
+	w.expandWith(domain.GlobSettingsFrom(name))
 	if w.looped != nil {
 		w.looped[name] = !w.refed && (stdin.Kind == domain.InputShown || stdin.Kind == domain.InputHidden)
 	}

@@ -600,19 +600,17 @@ func widened(pattern string) string {
 
 func replaceClasses(pattern string, with func(class string) string) string {
 	var b strings.Builder
-	for {
-		open := strings.IndexByte(pattern, '[')
-		if open < 0 || open+2 > len(pattern) {
-			break
+	for rest := []rune(pattern); len(rest) > 0; {
+		class := globReading{}.class(rest)
+		if class.width == 0 {
+			b.WriteRune(rest[0])
+			rest = rest[1:]
+			continue
 		}
-		length := strings.IndexByte(pattern[open+2:], ']')
-		if length < 0 {
-			break
-		}
-		b.WriteString(pattern[:open] + with(pattern[open+1:open+2+length]))
-		pattern = pattern[open+2+length+1:]
+		b.WriteString(with(string(rest[1 : class.width-1])))
+		rest = rest[class.width:]
 	}
-	return b.String() + pattern
+	return b.String()
 }
 
 func foldNames(names []string) []string {

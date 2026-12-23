@@ -8,13 +8,18 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
 	ignoreFile = ".gitignore"
 	anyDepth   = "**"
 
+	upperClass     = "[:upper:]"
+	letterClass    = "[:alpha:]"
 	patternChars   = `*?[\`
+	comparedByByte = "[?"
 	lettersPerTest = 8
 )
 
@@ -68,13 +73,13 @@ func parseIgnoreLine(line string, fold bool) (ignoreRule, bool) {
 		return ignoreRule{}, false
 	}
 	if fold {
-		line = strings.ToLower(line)
+		line = strings.ReplaceAll(strings.ToLower(line), upperClass, letterClass)
 	}
 	out.anywhere = !strings.Contains(line, "/")
 	out.parts = strings.Split(strings.TrimPrefix(line, "/"), "/")
 	for i, part := range out.parts {
 		if part != anyDepth || out.anywhere {
-			out.parts[i] = strings.ReplaceAll(oneStar(part), "[!", "[^")
+			out.parts[i] = oneStar(part)
 		}
 	}
 	out.cost = 1 + len(line)/lettersPerTest
@@ -239,6 +244,9 @@ func globParts(pattern, parts []string) bool {
 }
 
 func globSegment(pattern, name string) bool {
+	if strings.ContainsAny(pattern, comparedByByte) {
+		return permission.MatchGitGlob(pattern, name)
+	}
 	matched, err := path.Match(pattern, name)
 	return err == nil && matched
 }
