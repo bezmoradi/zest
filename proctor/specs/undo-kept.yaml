@@ -457,7 +457,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n"] } }
       - id: type-plan-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp04-${run.id}", "/undo"] }
@@ -616,7 +616,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["kp05-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n"] } }
       - id: type-plan-1
         do: zest.run
         with: { command: tmux, args: ["type", "kp05-${run.id}", "/undo"] }
