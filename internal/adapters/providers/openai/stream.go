@@ -29,6 +29,7 @@ const (
 	stringTooLong         = "string too long"
 	insufficientQuota     = "insufficient_quota"
 	modelNotFound         = "model_not_found"
+	modelParam            = "model"
 	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
 	messageItem           = "message"
@@ -89,6 +90,7 @@ type apiError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    string `json:"code"`
+	Param   any    `json:"param"`
 }
 
 type assembled struct {
@@ -140,7 +142,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusError(res, requestID, hidden)
+		return a.statusError(res, model, requestID, hidden)
 	}
 	asm := &assembled{model: model, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
@@ -343,6 +345,18 @@ func cannotPay(status int, e apiError) bool {
 	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
 }
 
+func missingModel(status int, e apiError, model string) bool {
+	switch {
+	case e.Code == modelNotFound:
+		return true
+	case status != http.StatusNotFound:
+		return false
+	case e.Param != nil:
+		return e.Param == modelParam
+	}
+	return wire.NamesModel(e.Message, model)
+}
+
 func tooLong(code, message string) bool {
 	return code == stringAboveMaxLength || strings.Contains(message, stringTooLong)
 }
@@ -476,7 +490,7 @@ func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
 	return wire.NewKeyHider(func(text string) string { return a.hideKeys(key.Redact(text)) }, key.String())
 }
 
-func (a *Adapter) statusError(res *http.Response, requestID string, hidden wire.KeyHider) attemptResult {
+func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
 	var body struct {
 		Error apiError `json:"error"`
@@ -502,7 +516,7 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hidden wire.
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
 	case cannotPay(status, body.Error):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
-	case body.Error.Code == modelNotFound, status == http.StatusNotFound && wire.NamesModel(message):
+	case missingModel(status, body.Error, model):
 		pe.Kind = domain.ErrorModelUnavailable
 	case status == http.StatusForbidden:
 		pe.Kind = domain.ErrorPermission

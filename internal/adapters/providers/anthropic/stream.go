@@ -260,7 +260,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 		switch {
 		case pe.Kind == domain.ErrorBilling:
 			pe.Message = wire.BillingProblem(pe.Message)
-		case pe.Kind == domain.ErrorNotFound && wire.NamesModel(event.message):
+		case pe.Kind == domain.ErrorNotFound && wire.NamesModel(event.message, model):
 			pe.Kind = domain.ErrorModelUnavailable
 		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):

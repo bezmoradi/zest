@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	LongestRetryAfter = 24 * time.Hour
-	MaxReplyBytes     = 64 << 20
-	cutWordDropped    = 4 << 10
-	checkBaseURL      = "; check that base_url leads to the API"
+	LongestRetryAfter  = 24 * time.Hour
+	MaxReplyBytes      = 64 << 20
+	cutWordDropped     = 4 << 10
+	missingModelPrefix = "model:"
+	checkBaseURL       = "; check that base_url leads to the API"
 )
 
 var ErrReplyTooLarge = fmt.Errorf("the reply is larger than %d MiB, more than any reply within the output limit", MaxReplyBytes>>20)
@@ -96,8 +97,9 @@ func UnexpectedStatus(res *http.Response, keys KeyHider, sanitize func(string) s
 	return "the API answered with a redirect" + target + ", which Zest doesn't follow" + checkBaseURL
 }
 
-func NamesModel(message string) bool {
-	return strings.Contains(strings.ToLower(message), "model")
+func NamesModel(message, model string) bool {
+	message = strings.ToLower(message)
+	return strings.HasPrefix(message, missingModelPrefix) || strings.Contains(message, strings.ToLower(model))
 }
 
 func ForeignBodyNote(raw []byte, keys KeyHider, sanitize func(string) string) string {

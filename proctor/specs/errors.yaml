@@ -3621,3 +3621,49 @@ tables:
       - ["err-94-http", "http", "http-silent"]
       - ["err-94-socks", "socks", "socks-silent"]
 
+  - id: err-95-not-found-that-is-no-missing-model
+    name: "with both providers a 404 that only mentions a model, in a web page or about something else, is not found and never model not available, which stays for an answer about the model asked for, by its param or by its name"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err95-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"${row.model}\"\n\n[provider]\nname = \"${row.provider}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err95-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: "${row.route}"
+          answers:
+            - { status: 404, headers: { content-type: "${row.type}" }, text: "${row.body}" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: "${row.command}", args: "${row.args}", env: { ZEST_HOME: "${state}/keys/err95-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: error: ${row.said}" }
+          excludes: { $.stderr_text: "${row.unsaid}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "${row.route}" } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    columns: [case, key, provider, model, route, command, args, type, body, said, unsaid]
+    rows:
+      - ["err-95-anthropic-page", "anthropic-page", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "text/html", "<p>The page of Model Trains Shop wasn't found</p>", "not found (HTTP 404): Not Found (the body isn't the API's error format): <p>The page of Model Trains Shop wasn't found</p>", "model not available"]
+      - ["err-95-openai-page", "openai-page", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "text/html", "<p>The page of Model Trains Shop wasn't found</p>", "not found (HTTP 404): Not Found (the body isn't the API's error format): <p>The page of Model Trains Shop wasn't found</p>", "model not available"]
+      - ["err-95-anthropic-file", "anthropic-file", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"File file_1 not found for this model.\"}}", "not found (HTTP 404): File file_1 not found for this model.", "model not available"]
+      - ["err-95-openai-item", "openai-item", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"Item 'rs_1' not found; items are not persisted for this model.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for this model.", "model not available"]
+      - ["err-95-openai-input", "openai-input", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"input\", \"message\": \"Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.\"}}", "not found (HTTP 404): Item 'rs_1' not found; items are not persisted for the model gpt-6.2-sol.", "model not available"]
+      - ["err-95-openai-param", "openai-param", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": \"model\", \"message\": \"Nothing of that name.\"}}", "model not available (HTTP 404): Nothing of that name.; --model picks another", "not found (HTTP 404): "]
+      - ["err-95-openai-name", "openai-name", "openai", "gpt-6.2-sol", "responses", "openai-home", ["zest", "--print", "Look for ${run.id}"], "application/json", "{\"error\": {\"type\": \"invalid_request_error\", \"code\": null, \"param\": null, \"message\": \"The model GPT-6.2-sol does not exist.\"}}", "model not available (HTTP 404): The model GPT-6.2-sol does not exist.; --model picks another", "not found (HTTP 404): "]
+      - ["err-95-anthropic-name", "anthropic-name", "anthropic", "claude-opus-5-5", "messages", "print-home", ["Look for ${run.id}"], "application/json", "{\"type\": \"error\", \"error\": {\"type\": \"not_found_error\", \"message\": \"claude-opus-5-5 is gone.\"}}", "model not available (HTTP 404): claude-opus-5-5 is gone.; --model picks another", "not found (HTTP 404): "]
