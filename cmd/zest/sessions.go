@@ -49,7 +49,7 @@ func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionp
 	if err != nil {
 		return nil, err
 	}
-	store, err := newJournalStore(cfg, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr, takesNone)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return nil, err
@@ -106,7 +106,9 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
-	store, err := newJournalStore(cfg, newSanitizer(), stderr)
+	sanitizer := newSanitizer()
+	var left []error
+	store, err := newJournalStore(cfg, sanitizer, stderr, func(_ string, err error) { left = append(left, err) })
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
@@ -117,6 +119,9 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 		return err
 	}
 	err = deleteSession(store, logger, cfg, id, stdout)
+	for _, l := range left {
+		err = errors.Join(err, printNotice(stderr, "warning: "+sanitizer.Sanitize(l.Error())))
+	}
 	if cerr := closeLog(); cerr != nil {
 		err = errors.Join(err, cerr)
 	}

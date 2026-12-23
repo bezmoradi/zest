@@ -249,11 +249,13 @@ func tokenTempPattern(path string) string {
 }
 
 func removeTokenLeftovers(path string) error {
-	names, err := filepath.Glob(filepath.Join(filepath.Dir(path), tokenTempPattern(path)))
+	dir := filepath.Dir(path)
+	names, err := fs.Glob(os.DirFS(dir), tokenTempPattern(path))
 	if err != nil {
 		return fmt.Errorf("looking for leftover copies of the MCP token file: %w", err)
 	}
 	for _, name := range names {
+		name = filepath.Join(dir, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

@@ -49,12 +49,16 @@ func (s snapshotsOff) Plan(context.Context, domain.Undoable) (domain.UndoPlan, e
 	return domain.UndoPlan{}, s.reason
 }
 
-func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool) (domain.UndoRecord, error) {
+func (s snapshotsOff) Undo(context.Context, domain.UndoPlan, bool, domain.UndoProgress) (domain.UndoRecord, error) {
 	return domain.UndoRecord{}, s.reason
 }
 
 func (s snapshotsOff) Changed(context.Context, string, string) ([]string, error) {
 	return nil, s.reason
+}
+
+func (s snapshotsOff) ChangedAmong(context.Context, string, string, []string) (string, error) {
+	return "", s.reason
 }
 
 func (s snapshotsOff) Diff(context.Context, string, string, string) (string, error) {

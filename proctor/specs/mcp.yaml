@@ -1471,6 +1471,33 @@ scenarios:
         with: { root: state, path: "mcp25-${run.id}/.mcp-tokens.json.tmp-123456" }
         expect: { equal: { $.exists: false } }
 
+  - id: mcp-58-token-copy-in-a-folder-with-brackets
+    name: an unfinished copy of the MCP token file that a killed Zest left behind is removed also when the path of Zest's folder has brackets in it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp58[1]-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp58[1]-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "https://mcp.example.com/mcp"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/mcp58[1]-${run.id}/.mcp-tokens.json.tmp-123456", '{"schema_version": 1, "servers": {}}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: logout
+        do: zest.run
+        with: { command: mcp-cmd, args: [logout, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "remote has no saved sign-in" }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "mcp58[1]-${run.id}/.mcp-tokens.json.tmp-123456" }
+        expect: { equal: { $.exists: false } }
+
   - id: mcp-26-renewed-by-another-zest
     name: when another Zest renewed a remote server's sign-in while this one held the old token, this one takes the renewed token from the token file instead of spending its own used-up refresh token, so its next call still works
     steps:

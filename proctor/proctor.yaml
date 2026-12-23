@@ -1375,10 +1375,19 @@ drivers:
               case $op in
               write) mk "$p"; printf '%s' "$v" >"$p";;
               format) mk "$p"; printf "$v" >"$p";;
+              record) mk "$p"; while at=$(printf '%s' "$v" | sed -n 's/.*{inode \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              number=$(ls -di "$at" | awk '{ print $1 }'); [ -n "$number" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done;
+              while at=$(printf '%s' "$v" | sed -n 's/.*{mark \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              if [ "$(uname -s)" = Linux ]; then mark=$(stat -f -c %i "$at"); else mark=$(stat -f %FB "$at" | tr -d .); fi; [ -n "$mark" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{mark $at}|$mark|g"); done; (umask 077; printf "$v" >"$p");;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
+              stopped-part) tag=$(cat "$v"/undoing* | tr '\000' '\n' | grep -E '^[A-Z2-7]{8}$' | head -n 1); [ -n "$tag" ] || { echo "fixture: no undo was stopped in $v" >&2; exit 2; }; mkdir -p "$p"; printf half >"$p/.zest-undo-$tag-0";;
               remove) rm -rf "$p";;
               move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$v"; mv "$p" "$v";;
               age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
@@ -1413,6 +1422,65 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 30s
+        tree-text:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              find . -name .git -prune -o ! -type d -exec sh -c 'for f; do
+              if [ -h "$f" ]; then printf "%s -> %s\n" "$f" "$(readlink "$f")";
+              elif [ ! -f "$f" ]; then printf "%s is special\n" "$f";
+              elif [ -r "$f" ]; then printf "%s = %s\n" "$f" "$(tr "\n" " " <"$f")";
+              else printf "%s is closed\n" "$f"; fi; done' zest-tree {} + 2>/dev/null | LC_ALL=C sort;
+              echo listed
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+        tree-modes:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              find . -exec ls -ld {} + | awk '{print substr($1, 1, 10) " " $NF}' | LC_ALL=C sort -k 2
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+        temporary:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              echo "$(find . -name ".zest-*" | wc -l | tr -d " ") temporary"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+        tree-sum:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              n=$(find . ! -type d | wc -l | tr -d " ");
+              t=$(find . -name ".zest-*" | wc -l | tr -d " ");
+              echo "$n files, $t of them temporary, sum $({ find . -exec ls -ld {} + | awk '{print substr($1, 1, 10), $NF}'; find . -type f -exec cksum {} +; } | LC_ALL=C sort | cksum)"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
         print-home:
           program: zest
           args: [--print]
@@ -2688,6 +2756,16 @@ drivers:
               git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
               g -c advice.addEmbeddedRepo=false add inner; g commit -q -m inner;
               git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              attributes) s="$name/inner"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; git -C "$s" add -A;
+              git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              printf '* filter=proctorsub\n' >"$s/.git/info/attributes"; git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat";
+              sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              promisor) git init -q "$name"; mkdir "$name/in" "$name/out"; printf 'one\n' >"$name/in/a.txt"; printf 'one\n' >"$name/out/b.txt";
+              g add -A; g commit -q -m first; g sparse-checkout init --cone --sparse-index; g sparse-checkout set in;
+              t=$(g rev-parse HEAD:out); mv "$name/.git/objects/$(printf '%.2s' "$t")/$${t#??}" "$name/.git/proctor-out-tree";
+              printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$PWD/$v" >"$name/.git/proctor-ssh"; chmod +x "$name/.git/proctor-ssh";
+              g config core.repositoryFormatVersion 1; g config extensions.partialClone origin; g config remote.origin.url ssh://proctor.invalid/x;
+              g config remote.origin.promisor true; g config core.sshCommand "$PWD/$name/.git/proctor-ssh";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"

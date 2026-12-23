@@ -173,6 +173,7 @@ type model struct {
 	review    *agentdomain.ReviewProgress
 	undoPlan  *session.UndoPlan
 	undoing   string
+	stopUndo  context.CancelFunc
 	picking   bool
 	picked    int
 	live      *liveText
@@ -557,6 +558,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case keySavedMsg:
+		m.onKeySaved(msg)
+		return nil
+	case undoProgressMsg:
+		return m.onUndoProgress(msg)
 	case undoneMsg:
 		return m.onUndone(msg)
 	case forkUndoneMsg:

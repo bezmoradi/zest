@@ -61,6 +61,26 @@ scenarios:
         expect:
           equal: { $.exists: false }
 
+  - id: sh-22-key-copy-in-a-folder-with-brackets
+    name: zest key rm deletes a leftover temporary copy of the key also when the path of Zest's folder has brackets in it
+    steps:
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh22[1]-${run.id}/.api-key-987654321", "proctor-file-key-not-a-secret\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd, args: ["sh22[1]-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Nothing to remove: there is no key file at", "Removed 1 leftover copy of the key"] }
+      - id: leftover-gone
+        do: files.read
+        with: { root: state, path: "keys/sh22[1]-${run.id}/.api-key-987654321" }
+        expect:
+          equal: { $.exists: false }
+
   - id: sh-03-key-set-leftovers
     name: zest key set deletes a leftover temporary copy of an earlier key before it stores the new one, so the folder holds only the key file
     steps:

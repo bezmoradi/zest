@@ -726,7 +726,7 @@ scenarios:
             - { anthropic: { text: "Did one fork05 ${run.id}." } }
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "printf 'two\\n' > two.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "rm keep.txt" } } }
             - { anthropic: { text: "Did two fork05 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -780,9 +780,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Did two fork05 ${run.id}\..*\n / for commands.*' }
+      - id: session-snapshots
+        do: files.tree
+        with: { root: state, path: "keys/fork05-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: kept-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept/0/x", ""] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: lock
         do: zest.run
-        with: { command: fixture, args: [mode, "project/fork05-${run.id}/z", "555"] }
+        with: { command: fixture, args: [mode, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept", "500"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: type-go
         do: zest.run
@@ -798,11 +807,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /fork 1 undo\n✗ the undo of the task "First fork05 ${run.id}" didn.t finish: removing z/y\.txt: [^\n]*permission denied\n  undid the file changes after it: two\.txt\n  still not as before: z/y\.txt\n  nothing was forked\n.*' }
-      - id: two-gone
+          matches: { $.stdout_text: '(?s).*\n› /fork 1 undo\n✗ the undo of the task "First fork05 ${run.id}" didn.t finish: removing z/y\.txt: it was left alone, since keeping a copy of it failed: permission denied\n  undid the file changes after it: keep\.txt\n  still not as before: z/y\.txt\n  nothing was forked\n.*' }
+      - id: keep-back
         do: files.read
-        with: { root: project, path: "fork05-${run.id}/two.txt" }
-        expect: { equal: { $.exists: false } }
+        with: { root: project, path: "fork05-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
       - id: y-kept
         do: files.read
         with: { root: project, path: "fork05-${run.id}/z/y.txt" }
@@ -818,7 +827,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/fork05-${run.id}/sessions/${journal}" }
         expect:
-          matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","removed":\["two\.txt"\]}\n.*' }
+          matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","brought_back":\["keep\.txt"\]}\n.*' }
           excludes: { $.text: '"failed":' }
       - id: requests
         do: anthropic.received
@@ -828,7 +837,7 @@ scenarios:
     cleanup:
       - id: unlock
         do: zest.run
-        with: { command: fixture, args: [mode, "project/fork05-${run.id}/z", "755"] }
+        with: { command: fixture, args: [mode, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept", "700"] }
         expect: { equal: { $.exit_code: 0 } }
 
   - id: fork-06-no-file-before-a-prompt

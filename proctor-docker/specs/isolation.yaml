@@ -195,6 +195,40 @@ scenarios:
         expect:
           contains: { "$.entries[1].body.messages[2].content[0].content": "stdout:\npids-max=1024 cgroup=0::/ run=${run.id}\n" }
 
+  - id: iso-42-probe-leftover-in-a-folder-with-brackets
+    name: under --isolate, a file that an interrupted start-up probe left long ago is removed also when the project's path has brackets in it
+    steps:
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iso42[1]-${run.id}/.zest-isolate-probe-0a1b2c3d", "left ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: long-ago
+        do: zest.run
+        with: { command: fixture, args: [old, "hostile/iso42[1]-${run.id}/.zest-isolate-probe-0a1b2c3d", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Listed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-at, args: ["iso42[1]-${run.id}", plain, "List the files for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Listed for ${run.id}.\n" }
+      - id: removed
+        do: files.read
+        with: { root: hostile, path: "iso42[1]-${run.id}/.zest-isolate-probe-0a1b2c3d" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
   - id: iso-28-probe-leaves-a-fresh-lookalike
     name: under --isolate, the start-up probe's cleanup of files an interrupted probe left keeps a file named like one that is younger than the probe's timeout, since another Zest may be using it, and so keeps a user's own file of that name
     steps:

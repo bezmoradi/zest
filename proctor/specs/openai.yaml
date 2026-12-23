@@ -1515,6 +1515,7 @@ scenarios:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
+
   - id: oa-24-foreign-error-bodies
     name: with OpenAI, a 400 whose body is plain text or JSON in another shape shows a one-line excerpt of it, a body that echoes the Authorization header never shows the key, and the web tools line is added for an endpoint set through OPENAI_BASE_URL while web is on
     steps:
@@ -1721,6 +1722,59 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.input[2].id": rs_oa40_kept, "$.entries[1].body.input[3].id": ws_oa40, "$.entries[1].body.input[4].content": "Second ${run.id}" }
           length: { "$.entries[1].body.input": 5 }
           excludes: { "$.entries[1].body.input": oa40-trailing }
+
+  - id: oa-40-web-page-after-a-blank-start
+    name: "with OpenAI, a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, and each request is sent once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/oa40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 200, headers: { Content-Type: text/html }, text: "\n\n<html>First for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "  \t<html>Second for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "\uFEFF\r\n<html>Third for ${run.id}</html>\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: blank-line
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "First page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>First for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: space
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Second page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Second for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: byte-order-mark
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Third page for ${run.id}"], env: { ZEST_HOME: "${state}/oa40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Third for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
 tables:
   - id: oa-07-base-url-refused

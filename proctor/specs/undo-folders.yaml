@@ -588,7 +588,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/a\.txt\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +shut/\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf04 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +shut/a\.txt\n    Not covered  +shut/b\.txt\s+\(couldn.t\s+be\s+read\s+when\s+the\s+task\s+ended,\s+so\s+Zest\s+can.t\s+tell\s+what\s+changed\)\n\n    No\s+edit\s+of\s+the\s+task\s+touched\s+these\.\s+They\s+changed\s+while\s+it\s+ran,\s+so\s+some\s+may\s+be\s+your\s+own:\n    Restore  +shut/\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f04b-${run.id}", "/undo yes"] }
@@ -603,7 +603,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf04 ${run.id}\"\n  back as before: shut/, shut/a.txt\n" }
+          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf04 ${run.id}\"\n  back as before: shut/, shut/a.txt\n  not covered, left as it is: shut/b.txt\n" }
       - id: shut-back
         do: files.read
         with: { root: project, path: "uf04-${run.id}/shut" }
@@ -999,7 +999,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo overwrite\n✓ undid the task \"Change uf07 ${run.id}\"\n  left alone: d/, d/f.txt, d/new.txt\n" }
+          contains: { $.stdout_text: "\n› /undo overwrite\n  nothing of the task \"Change uf07 ${run.id}\" went back; the next /undo offers the task before it\n  left alone: d/, d/f.txt, d/new.txt\n" }
       - id: link-kept
         do: files.read
         with: { root: project, path: "uf07-${run.id}/d" }
@@ -1030,7 +1030,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  nothing is left to undo: every task in this session that changed files is undone, or /undo passed" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1603,7 +1603,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf12 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +d/\n    Remove  +z\.txt\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf12 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +d/\n    Remove  +z\.txt\n    Not covered  +d/f\.txt\s+\(couldn.t\s+be\s+read\s+when\s+the\s+task\s+ended,\s+so\s+Zest\s+can.t\s+tell\s+what\s+changed\)\n    What\s+is\s+listed\s+under\s+Not\s+covered\s+stays\s+as\s+it\s+is\.\s+/undo\s+yes\s+undoes\s+the\s+rest\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f12-${run.id}", "/undo yes"] }
@@ -1618,7 +1618,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf12 ${run.id}\"\n  back as before: d/, z.txt\n" }
+          contains: { $.stdout_text: "\n› /undo yes\n✓ undid the task \"Change uf12 ${run.id}\"\n  back as before: d/, z.txt\n  not covered, left as it is: d/f.txt\n" }
       - id: d-back
         do: files.read
         with: { root: project, path: "uf12-${run.id}/d" }
@@ -1846,7 +1846,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo overwrite\n✓ undid the task \"Change uf14 ${run.id}\"\n  left alone: d/f.txt\n" }
+          contains: { $.stdout_text: "\n› /undo overwrite\n  nothing of the task \"Change uf14 ${run.id}\" went back; the next /undo offers the task before it\n  left alone: d/f.txt\n" }
       - id: link-kept
         do: files.read
         with: { root: project, path: "uf14-${run.id}/d" }
@@ -1869,7 +1869,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /undo\n  every task in this session that changed files is undone, so there is nothing left to undo\n" }
+          contains: { $.stdout_text: "\n› /undo\n  nothing is left to undo: every task in this session that changed files is undone, or /undo passed" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1877,7 +1877,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: uf-15-partial-undo-leaves-final-modes
-    name: "when /undo yes cannot remove a file because you closed its folder since the task, it still puts back the rest and leaves every folder at its own mode, a read-only one it opened to work in included"
+    name: "when /undo yes cannot remove a file because it can't keep a copy of it, it still puts back the rest and leaves every folder at its own mode, a read-only one it opened to work in included"
     steps:
       - id: key
         do: zest.run
@@ -1903,7 +1903,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "chmod 755 vault && chmod 700 kept && printf 'new\\n' > kept/a.txt && chmod 500 kept && mkdir z && printf 'y\\n' > z/y.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "chmod 755 vault && chmod 700 kept && rm kept/a.txt && chmod 500 kept && mkdir z && printf 'y\\n' > z/y.txt" } } }
             - { anthropic: { text: "Changed uf15 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1938,9 +1938,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Changed uf15 ${run.id}\..*\n / for commands.*' }
+      - id: session-snapshots
+        do: files.tree
+        with: { root: state, path: "keys/uf15-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: kept-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uf15-${run.id}/snapshots/${sid}/kept/0/x", ""] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: lock
         do: zest.run
-        with: { command: fixture, args: [mode, "project/uf15-${run.id}/z", "555"] }
+        with: { command: fixture, args: [mode, "zest-home/keys/uf15-${run.id}/snapshots/${sid}/kept", "500"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: type-undo
         do: zest.run
@@ -1956,7 +1965,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf15 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +kept/a\.txt, vault/\n    Remove  +z/y\.txt\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change uf15 ${run.id}\n    Ran  +[^\n]*\n\n    Restore  +vault/\n    Remove  +z/y\.txt\n    Bring back  +kept/a\.txt\n    /undo\s+yes\s+undoes\s+it\.\s+A\s+path\s+that\s+ends\s+in\s+/\s+is\s+a\s+folder,\s+and\s+only\s+its\s+permissions\s+go\s+back\.\s+Undo\s+covers\s+files.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "f15-${run.id}", "/undo yes"] }
@@ -1971,7 +1980,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✗ the undo of the task "Change uf15 ${run.id}" didn.t finish: removing z/y\.txt: [^\n]*permission denied\n  back as before: kept/a\.txt, vault/\n  still not as before: z/y\.txt\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✗ the undo of the task "Change uf15 ${run.id}" didn.t finish: removing z/y\.txt: it was left alone, since keeping a copy of it failed: permission denied\n  back as before: vault/, kept/a\.txt\n  still not as before: z/y\.txt\n.*' }
       - id: vault-back
         do: files.read
         with: { root: project, path: "uf15-${run.id}/vault" }
@@ -1987,7 +1996,7 @@ scenarios:
       - id: z-left
         do: files.read
         with: { root: project, path: "uf15-${run.id}/z" }
-        expect: { equal: { $.type: "folder", $.mode: "0555" } }
+        expect: { equal: { $.type: "folder", $.mode: "0755" } }
       - id: y-left
         do: files.read
         with: { root: project, path: "uf15-${run.id}/z/y.txt" }
@@ -2004,5 +2013,5 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: unlock-2
         do: zest.run
-        with: { command: fixture, args: [mode, "project/uf15-${run.id}/z", "755"] }
+        with: { command: fixture, args: [mode, "zest-home/keys/uf15-${run.id}/snapshots/${sid}/kept", "700"] }
         expect: { equal: { $.exit_code: 0 } }

@@ -578,11 +578,12 @@ func writeAtomic(target string, data []byte, mode fs.FileMode) error {
 }
 
 func removeLeftovers(dir, pattern string) error {
-	names, err := filepath.Glob(filepath.Join(dir, pattern))
+	names, err := fs.Glob(os.DirFS(dir), pattern)
 	if err != nil {
 		return fmt.Errorf("looking for temporary files an interrupted write left in %s: %w", dir, err)
 	}
 	for _, name := range names {
+		name = filepath.Join(dir, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
