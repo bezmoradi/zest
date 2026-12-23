@@ -39,7 +39,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Telemetry](reference/telemetry.md): OpenTelemetry traces and metrics of each run, model request and tool call, sent to a collector you name.
 - [The trace file](reference/trace.md): what `--trace` writes for debugging Zest: the exact requests, timings, retries, decisions and MCP messages.
 
-## For contributors
+## Working on Zest
 
 - [Development](development.md): build Zest, check a change, run the Proctor specifications, and release.
 - [Core contracts](reference/contracts.md): what each value in the core types and ports means.
