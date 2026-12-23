@@ -38,7 +38,6 @@ type killSwitch struct {
 	leaving    io.Writer
 	offering   bool
 	offered    bool
-	tookOffer  bool
 	noticeErr  error
 	endServers bool
 	exiting    bool
@@ -251,7 +250,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	kills := &killSwitch{}
 	defer func() {
 		kills.awaitExit()
-		if kills.endedByOffer() {
+		if kills.endedServers() {
 			code = agentdomain.ExitInterrupted
 		}
 		if err := kills.wait(stderr); err != nil && code == agentdomain.ExitSuccess {
