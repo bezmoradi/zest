@@ -91,7 +91,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change the files for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    Remove  +made/new\.txt\n    Bring back  +gone\.txt\n    /undo yes undoes it\. Undo covers files in the project folder that git doesn.t ignore\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change the files for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    Remove  +made/new\.txt\n    Bring back  +gone\.txt\n    /undo yes undoes it\. Undo covers files in the project folder that git doesn.t ignore\..*' }
       - id: not-yet
         do: files.read
         with: { root: project, path: "un01-${run.id}/keep.txt" }
@@ -856,7 +856,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Answer for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +hooked\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Answer for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +hooked\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u7-${run.id}", "/undo yes"] }
@@ -1044,7 +1044,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Crash for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Crash for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    Remove  +made\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u9b-${run.id}", "/undo yes"] }
@@ -1181,7 +1181,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Start for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +bg\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Start for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +bg\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u10-${run.id}", "/undo yes"] }
@@ -1399,7 +1399,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make b for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make b for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u11c-${run.id}", "/undo yes"] }
@@ -1624,7 +1624,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    Still running  +Start for ${run.id}, left as it is\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    Still running  +Start for ${run.id}, left as it is\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u13-${run.id}", "/undo yes"] }
@@ -1737,7 +1737,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Block for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +hooked\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Block for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +hooked\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u14-${run.id}", "/undo yes"] }
@@ -1944,7 +1944,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Build for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Build for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Remove  +b\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u16-${run.id}", "/undo yes"] }
@@ -2095,7 +2095,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Second for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +two\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Second for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +two\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u17-${run.id}", "/undo yes"] }
@@ -2133,7 +2133,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +First for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +one\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +First for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +one\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes2
         do: zest.run
         with: { command: tmux, args: [type, "u17-${run.id}", "/undo yes"] }
@@ -2274,7 +2274,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +keep\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u18-${run.id}", "/undo yes"] }
@@ -2479,7 +2479,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change the files for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n    Remove  +new\.txt, z/y\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change the files for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +a\.txt\n    Remove  +new\.txt, z/y\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u20-${run.id}", "/undo yes"] }
@@ -2760,7 +2760,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make the folder for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +p/z/y\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make the folder for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +p/z/y\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u23-${run.id}", "/undo yes"] }
@@ -3032,7 +3032,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Task(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Edit(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+for(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+un25 ${run.id}(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Ran(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+[0-9:]+(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+UTC(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Leave(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+alone(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }
+          matches: { $.stdout_text: '(?s).*Undo(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Task(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Edit(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+for(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+un25 ${run.id}(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Ran(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+[0-9]{4}-[0-9]{2}-[0-9]{2}(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+[0-9:]+(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+UTC(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Leave(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+alone(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a\.txt.*' }
 
   - id: un-26-own-folders-left-out
     name: with Zest's config and state folders beside the session root, through XDG_CONFIG_HOME and XDG_STATE_HOME, snapshots leave Zest's own files out, so /undo plans only the task's change, and /undo yes removes the file the task made while the session journal and the snapshots stay as Zest wrote them
@@ -3098,7 +3098,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u26-${run.id}", "/undo yes"] }
@@ -3495,7 +3495,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Make a for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Remove  +a\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u31-${run.id}", "/undo yes"] }
@@ -3898,7 +3898,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +p\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Restore  +r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n\n  Undo\n    Task  +Change for ${run.id}\n    Ran  +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n\n    Restore  +p\.txt\n\n    No edit of the task touched these\. They changed while it ran, so some may be your own:\n    Restore  +r\.txt\n    Bring back  +q\.txt\n    /undo yes undoes it\..*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u35-${run.id}", "/undo yes"] }

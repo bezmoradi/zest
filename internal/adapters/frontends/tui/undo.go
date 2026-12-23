@@ -106,7 +106,7 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	a := plan.Target
 	head := []reportRow{
 		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
-		m.undoRow("Ran", clockUTC(a.At), m.th.plain),
+		m.undoRow("Ran", a.At.UTC().Format("2006-01-02 15:04:05 UTC"), m.th.plain),
 	}
 	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
 	files := m.undoRows(byEdits)
