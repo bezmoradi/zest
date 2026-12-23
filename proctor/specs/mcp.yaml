@@ -6800,6 +6800,48 @@ scenarios:
               - '"server":"gone","line":"broke-off-here"'
               - '"server":"fake","line":"ended-without-one"'
 
+  - id: mcp-153-one-byte-left-out
+    name: "a result one byte over the limit says 1 byte omitted, not 1 bytes, from an MCP server and from a command"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp153-${run.id}/config.toml", 'schema_version = 1\n\n[shell]\nmax_output_bytes = 1024\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "mcp153-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_output_bytes = 1024" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 1025 } } } }
+                  - { tool_use: { name: bash, input: { command: "head -c 513 /dev/zero | tr '\\0' b" } } }
+            - { anthropic: { text: "One byte for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Call both for ${run.id}"], env: { ZEST_HOME: "${state}/mcp153-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "[... 1 byte omitted ...]"
+            "$.entries[1].body.messages[2].content[1].content": "[... 1 byte omitted ...]"
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

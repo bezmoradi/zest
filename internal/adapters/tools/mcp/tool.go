@@ -366,9 +366,9 @@ func render(res *sdk.CallToolResult) []domain.MCPBlock {
 		case *sdk.TextContent:
 			blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockText, Text: v.Text})
 		case *sdk.ImageContent:
-			other(fmt.Sprintf("[an image, %s, %d bytes, not shown]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[an image, %s, %s, not shown]", v.MIMEType, domain.CountOf(len(v.Data), "byte", "bytes")))
 		case *sdk.AudioContent:
-			other(fmt.Sprintf("[audio, %s, %d bytes, not played]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[audio, %s, %s, not played]", v.MIMEType, domain.CountOf(len(v.Data), "byte", "bytes")))
 		case *sdk.ResourceLink:
 			other(fmt.Sprintf("[a link to the resource %s: %s]", v.Name, v.URI))
 		case *sdk.EmbeddedResource:
@@ -389,7 +389,7 @@ func resource(r *sdk.ResourceContents) string {
 	case utf8.Valid(r.Blob) && len(r.Blob) > 0:
 		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Blob)
 	}
-	return fmt.Sprintf("[the resource %s, %s, %d bytes of binary data, not shown]", r.URI, r.MIMEType, len(r.Blob))
+	return fmt.Sprintf("[the resource %s, %s, %s of binary data, not shown]", r.URI, r.MIMEType, domain.CountOf(len(r.Blob), "byte", "bytes"))
 }
 
 func (t *Tool) withoutKeys(text string) string {
@@ -408,5 +408,5 @@ func (t *Tool) capped(text string) (string, bool) {
 		rest = rest[1:]
 	}
 	omitted := len(text) - len(head) - len(rest)
-	return head + fmt.Sprintf("\n[... %d bytes omitted ...]\n", omitted) + rest, true
+	return head + fmt.Sprintf("\n[... %s omitted ...]\n", domain.CountOf(omitted, "byte", "bytes")) + rest, true
 }

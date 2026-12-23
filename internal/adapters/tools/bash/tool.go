@@ -324,7 +324,7 @@ func (c Config) writeStream(b *strings.Builder, label string, captured execution
 	}
 	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
 	hidden := c.writeSanitized(b, lastFrames(captured.Head))
-	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
+	fmt.Fprintf(b, "[... %s omitted ...]\n", domain.CountOf(int(captured.Total)-len(captured.Head)-len(captured.Tail), "byte", "bytes"))
 	return hidden + c.writeSanitized(b, lastFrames(captured.Tail))
 }
 

@@ -36,8 +36,8 @@ func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []st
 	var notes []string
 	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	if opened.Loaded.DroppedBytes > 0 {
-		notes = append(notes, fmt.Sprintf("session %s: drops an incomplete last line (%d bytes) before its next record; a crash or a failed write, such as on a full disk, cut it off",
-			id, opened.Loaded.DroppedBytes))
+		notes = append(notes, fmt.Sprintf("session %s: drops an incomplete last line (%s) before its next record; a crash or a failed write, such as on a full disk, cut it off",
+			id, agentdomain.CountOf(opened.Loaded.DroppedBytes, "byte", "bytes")))
 	}
 	if hook, ok := opened.Loaded.InterruptedHook(); ok {
 		notes = append(notes, fmt.Sprintf("session %s: the %s hook %s was running when Zest stopped; it may still be running, and what it did is unknown",
