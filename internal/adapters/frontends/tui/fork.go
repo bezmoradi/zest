@@ -18,6 +18,8 @@ const (
 	forkUndo  = "undo"
 )
 
+var errClosing = errors.New("the fork stopped because Zest is closing")
+
 type forkOpening struct {
 	point     session.ForkPoint
 	autopilot bool
@@ -83,8 +85,8 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 	}
 	f := &forkOpening{point: point, from: m.session.Info.ID, model: m.session.Info.Model, autopilot: m.autopilotOn, keptFiles: len(after) > 0 && mode == forkKeep}
 	if mode == forkUndo && len(after) > 0 {
-		undoer, ctx := m.session.Undoer, m.parent
-		return m.startUndoing(hintForking, func() tea.Msg {
+		undoer := m.session.Undoer
+		return m.startPuttingBack(hintForking, func(ctx context.Context) tea.Msg {
 			done, err := undoer.UndoSince(ctx, point.Time)
 			return forkUndoneMsg{fork: f, done: done, err: err}
 		})
@@ -103,7 +105,11 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	f, done := msg.fork, msg.done
 	if msg.err != nil {
 		m.showForkUndoFailure(done, msg.err)
-		return m.wakeIfDue()
+		return m.afterUndo()
+	}
+	if m.quitAfterUndo {
+		m.showForkUndoFailure(done, errClosing)
+		return m.afterUndo()
 	}
 	f.undone, f.left, f.uncovered, f.leftovers, f.kept = done.Changed, done.Left, done.NotCovered, done.NotCleared, session.KeptLines(done.Kept, done.KeptEarlier)
 	if done.Blocked != nil {

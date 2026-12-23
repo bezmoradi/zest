@@ -40,6 +40,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - While *Always allow this command?* doesn't fit its window, its key line says that n and Esc go back; before, it said that they deny.
 - PgDn, PgUp and Space in an approval prompt move by what its window shows less one line; before, in a short window they skipped lines, and `y` could approve lines that were never on screen ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - `/undo` shows the date of the task, not only the time.
+- Closing the window during `/undo` or `/fork <n> undo` stops it as Ctrl+C stops `/undo`: Zest finishes the files it is writing, notes in the session what went back, and leaves no temporary files; the next `/undo` takes back the rest. Before, it was cut off without a word ([commands.md](docs/reference/commands.md#undo)).
 - Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.
 - The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.

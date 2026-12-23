@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -154,11 +156,50 @@ func (m *model) startUndoing(hint string, work tea.Cmd) tea.Cmd {
 	return tea.Batch(work, m.setHint(hint, false))
 }
 
+type puttingBack struct {
+	stop  context.CancelFunc
+	taken atomic.Bool
+	ended chan struct{}
+}
+
+func (m *model) startPuttingBack(hint string, work func(ctx context.Context) tea.Msg) tea.Cmd {
+	ctx, stop := context.WithCancel(m.parent)
+	p := &puttingBack{stop: stop, ended: make(chan struct{})}
+	m.putting = p
+	return m.startUndoing(hint, func() tea.Msg {
+		if p.taken.Swap(true) {
+			return nil
+		}
+		defer close(p.ended)
+		defer stop()
+		return work(ctx)
+	})
+}
+
+func (p *puttingBack) finish(forced <-chan struct{}) {
+	p.stop()
+	if !p.taken.Swap(true) {
+		return
+	}
+	select {
+	case <-p.ended:
+	case <-forced:
+		waitFor(p.ended, shutdownGrace)
+	}
+}
+
 func (m *model) stopUndoing() {
 	if m.hint == m.undoing {
 		m.clearHint()
 	}
-	m.undoing, m.stopUndo = "", nil
+	m.undoing, m.stopUndo, m.putting = "", nil, nil
+}
+
+func (m *model) afterUndo() tea.Cmd {
+	if m.quitAfterUndo {
+		return m.quit(agentdomain.ExitInterrupted)
+	}
+	return m.wakeIfDue()
 }
 
 func (m *model) onUndoPlanned(msg undoPlannedMsg) tea.Cmd {
@@ -279,8 +320,7 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 		m.commitInfo([]span{{undoNoPlan, m.th.muted}})
 		return nil
 	}
-	undoer, ctx, shown := m.session.Undoer, m.parent, *plan
-	ctx, stop := context.WithCancel(ctx)
+	undoer, shown := m.session.Undoer, *plan
 	progress := make(chan undoProgressMsg, 1)
 	var told time.Time
 	tell := func(done, total int) {
@@ -293,13 +333,12 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 		default:
 		}
 	}
-	work := m.startUndoing(hintPutting, func() tea.Msg {
-		defer stop()
+	work := m.startPuttingBack(hintPutting, func(ctx context.Context) tea.Msg {
 		defer close(progress)
 		rec, err := undoer.Undo(ctx, shown, overwrite, tell)
 		return undoneMsg{plan: shown, rec: rec, err: err}
 	})
-	m.stopUndo = stop
+	m.stopUndo = m.putting.stop
 	return tea.Batch(work, waitUndoProgress(progress))
 }
 
@@ -313,10 +352,10 @@ func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 	if isLeftAlone(msg.err) {
 		m.undoPlan = &msg.plan
 		m.commitWrapped(span{"  ", m.th.plain}, msg.err.Error(), m.th.warning)
-		return m.wakeIfDue()
+		return m.afterUndo()
 	}
 	m.showUndone(msg.plan.Target, msg.rec, msg.err)
-	return m.wakeIfDue()
+	return m.afterUndo()
 }
 
 func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err error) {
