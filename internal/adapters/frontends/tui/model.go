@@ -156,6 +156,7 @@ type model struct {
 	haveSize        bool
 	haveProfile     bool
 	haveColors      bool
+	askedColors     bool
 	ready           bool
 	dark            bool
 	convert         func(color.Color) color.Color
@@ -419,7 +420,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.restyle()
 		return m.checkReady()
 	case tea.BackgroundColorMsg:
-		if !m.haveColors {
+		if !m.haveColors || m.askedColors {
+			m.askedColors = false
 			m.dark = msg.IsDark()
 			m.haveColors = true
 			m.restyle()

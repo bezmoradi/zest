@@ -886,3 +886,74 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*Commands.*' }
+
+  - id: th-90-background-asked-again
+    name: "after the terminal's background turns light, /reload takes the default theme's light variant without a restart"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "80", "30", "th90-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: dark
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
+      - id: early
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: light
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "say one"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One."]}}
+      - id: light-shown
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;180;80;14m"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}

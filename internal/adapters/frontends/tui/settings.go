@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
@@ -75,6 +77,11 @@ func (m *model) themeAbout(t ThemeInfo) string {
 		return "built-in, dark and light"
 	}
 	return m.sanitize(t.Appearance)
+}
+
+func (m *model) askColors() tea.Cmd {
+	m.askedColors = true
+	return tea.RequestBackgroundColor
 }
 
 func (m *model) setTheme(t Theme) {

@@ -101,7 +101,7 @@ A theme name is 1 to 64 lowercase letters, digits and hyphens, starting with a l
 
 ## The built-in default
 
-`default` has a dark and a light variant. Zest asks the terminal for its background color when the UI opens and uses the light variant on a light background; when the terminal doesn't answer within 250 ms, it uses the dark one.
+`default` has a dark and a light variant. Zest asks the terminal for its background color when the UI opens and uses the light variant on a light background, and asks again at `/theme` and `/reload`, so after a change of the terminal's colors either one takes the other variant; when the terminal doesn't answer within 250 ms, it uses the dark one.
 
 | Color | Dark | Light |
 |---|---|---|

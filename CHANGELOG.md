@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
 - Starting Zest in your home folder says at once that every command and edit asks there and that autopilot and `/undo` are off.
 - The `@` list says `first 20,000 files only` in a project that has more.
 - An image whose file name holds a tab or a wide space is sent; before, it was left out in silence. When you change a chip's label in the prompt, Zest says that its image or pasted text isn't sent, and Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip alone.

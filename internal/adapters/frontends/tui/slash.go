@@ -77,8 +77,10 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.allowlistDefaultsCommand(args)
 	case "/theme":
 		m.themeCommand(args)
+		return m.askColors()
 	case "/reload":
 		m.reloadCommand(args)
+		return m.askColors()
 	case "/effort":
 		m.effortCommand(args)
 	case "/verbosity":
