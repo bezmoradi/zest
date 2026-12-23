@@ -105,6 +105,7 @@ type Client struct {
 }
 
 type conn struct {
+	private *private
 	session *sdk.ClientSession
 	group   *group
 	once    sync.Once
@@ -173,13 +174,19 @@ func (cn *conn) stop(ctx context.Context) {
 
 func (cn *conn) end(ctx context.Context) error {
 	if cn.group == nil {
-		return closeError(cn.session.Close())
+		return cn.closeSession()
 	}
 	cn.group.watch.Stopping()
 	release := context.AfterFunc(ctx, cn.group.stop)
 	defer release()
-	err := closeError(cn.session.Close())
-	return errors.Join(err, cn.group.ended())
+	return errors.Join(cn.closeSession(), cn.group.ended())
+}
+
+func (cn *conn) closeSession() error {
+	if err := closeError(cn.session.Close()); err != nil {
+		return fmt.Errorf("ending its session: %w", plainError{err: err, private: cn.private})
+	}
+	return nil
 }
 
 func closeError(err error) error {
@@ -231,7 +238,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		}
 		return nil, state
 	}
-	connected := &conn{session: session, group: started}
+	connected := &conn{private: private, session: session, group: started}
 	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 	if err != nil {
 		stopErr := connected.close(start)

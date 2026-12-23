@@ -1238,7 +1238,10 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done with the server for ${run.id}.\n" }
           contains: { $.stderr_text: "MCP server parent: connected" }
-          excludes: { $.stderr_text: "stopping the MCP servers failed" }
+      - id: nothing-logged
+        do: files.read
+        with: { root: state, path: "mcp21-${run.id}/logs/zest.log" }
+        expect: { excludes: { $.text: "stopping the MCP servers failed" } }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -6274,6 +6277,102 @@ scenarios:
         do: files.read
         with: { root: state, path: "mcp107-${run.id}/fake.log" }
         expect: { contains: { $.text: ["answered a call with drop-after:17", "failed with renewal-refused"] }, matches: { $.text: '^(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*call echo [^\n]*\n(?:[^c\n][^\n]*\n|c[^a][^\n]*\n)*$' } }
+
+  - id: mcp-108-failed-stop-hides-the-token
+    name: "when a remote server drops the connection that ends its session, the notice at a session's start, zest mcp list and the log at a session's end say so with the address and never show the token in it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp108-${run.id}/fake.log", "--open", "--session", "--list-fails"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp108-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=SECRETtoken-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Without it for ${run.id}." } }
+            - { anthropic: { text: "With it for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start-fails
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Go on for ${run.id}"], env: { ZEST_HOME: "${state}/mcp108-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Without it for ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server s is off until you start Zest again: it failed to start: no list today", "MCP server s: ending its session: the request to ${url}?… failed: EOF\n"] }
+          excludes: { $.stderr_text: [SECRET, token=] }
+      - id: list-fails
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp108-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "s: off: it failed to start: no list today", $.stderr_text: "stopping the MCP servers: ending its session: the request to ${url}?… failed: EOF\n" }
+          excludes: { $.stdout_text: [SECRET, token=], $.stderr_text: [SECRET, token=] }
+      - id: healthy
+        do: zest.start
+        as: well
+        with: { command: mcp-http, args: ["--log", "${state}/mcp108-${run.id}/well.log", "--open", "--session"] }
+        expect: { equal: { $.started: true } }
+      - id: healthy-listening
+        do: zest.output
+        on: well
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { well: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: healthy-config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp108-${run.id}-well/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${well}?token=SECRETtoken-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-healthy
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp108-${run.id}-well" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "s: connected, ", $.stderr_text: "stopping the MCP servers: ending its session: the request to ${well}?… failed: EOF\n" }
+          excludes: { $.stdout_text: [SECRET, token=], $.stderr_text: [SECRET, token=] }
+      - id: session-ends
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Go on with it for ${run.id}"], env: { ZEST_HOME: "${state}/mcp108-${run.id}-well" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "With it for ${run.id}.\n" }
+          excludes: { $.stderr_text: [SECRET, token=] }
+      - id: end-logged
+        do: files.read
+        with: { root: state, path: "mcp108-${run.id}-well/logs/zest.log" }
+        expect:
+          contains: { $.text: ["stopping the MCP servers failed", "ending its session: the request to ${well}?… failed: EOF"] }
+          excludes: { $.text: [SECRET, token=] }
+      - id: dropped
+        do: files.read
+        with: { root: state, path: "mcp108-${run.id}/fake.log" }
+        expect: { contains: { $.text: "dropped the end of the session" } }
+      - id: dropped-well
+        do: files.read
+        with: { root: state, path: "mcp108-${run.id}/well.log" }
+        expect: { contains: { $.text: "dropped the end of the session" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: mcp-109-program-that-stops-reading
     name: "a program server that stops reading what Zest sends it doesn't hold a long call past its call_timeout_seconds: the model is told that the call never reached it and that the server is off, a later call isn't sent, and Zest ends with no process of the server left"
