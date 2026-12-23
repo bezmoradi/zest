@@ -35,7 +35,7 @@ const (
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
 	undoLeftovers = "couldn't clear what a stopped undo left: "
-	undoOldNames  = "a file that ends in -old is your version: put its folder back or open it and start Zest again, or rename the file yourself"
+	undoOldNames  = "a file that ends in -old is your version: put its folder back or open it and start Zest again, or rename the file yourself; any other is a copy you can delete"
 	hintUndoing   = "/undo is working: wait for it"
 	hintPutting   = "/undo is working; Ctrl+C stops it"
 	hintForking   = "/fork is undoing tasks: wait for it"

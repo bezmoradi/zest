@@ -261,6 +261,12 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 }
 
 func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
+	if err := k.record.preparesParts(batch); err != nil {
+		for _, f := range batch {
+			f.err = errors.Join(f.err, err)
+		}
+		return nil
+	}
 	err := inParallel(ctx, len(batch), func(i int) error {
 		if f := batch[i]; f.err == nil {
 			f.err = k.prepare(f)
@@ -308,6 +314,7 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 		for range mostTries {
 			err := putInto(dir, k.record.part(f.at), base)
 			if err == nil {
+				k.record.clearsPart(f.name)
 				return k.kept.drop(k.project, dir, f.taken)
 			}
 			if !errors.Is(err, fs.ErrExist) {
@@ -329,7 +336,14 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 }
 
 func (k *folderKeeper) removePart(f *putBack) error {
-	err := k.within(f.name, func(dir *os.Root, _ string) error { return dir.Remove(k.record.part(f.at)) })
+	err := k.within(f.name, func(dir *os.Root, _ string) error {
+		err := dir.Remove(k.record.part(f.at))
+		if err == nil || errors.Is(err, fs.ErrNotExist) {
+			k.record.clearsPart(f.name)
+			return nil
+		}
+		return cause(err)
+	})
 	if isGone(err) {
 		return nil
 	}
