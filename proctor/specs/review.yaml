@@ -3862,7 +3862,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› /rev\n", "\n▸ /review "] }
-          matches: { $.stdout_text: '(?s).*\n▸ /review +Review this branch''s change against main with several reviewers at once *\n.*' }
+          matches: { $.stdout_text: '(?s).*\n▸ /review +Review uncommitted work, or else this branch, with several reviewers *\n.*' }
           excludes: { $.stdout_text: "[<focus>]" }
       - id: type-rest
         do: zest.run
@@ -3908,7 +3908,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["/review [<focus>]", "cursor-row=› Ask Zest to do something\n"] }
-          matches: { $.stdout_text: '(?s).*\n */review \[<focus>\] +Review this branch''s change against main with several reviewers at once *\n.*' }
+          matches: { $.stdout_text: '(?s).*\n */review \[<focus>\] +Review uncommitted work, or else this branch, with several reviewers *\n.*' }
       - id: focused
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review look at notes.txt first rv20 ${run.id}"] }
