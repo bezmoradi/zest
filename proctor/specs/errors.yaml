@@ -2722,6 +2722,208 @@ scenarios:
         with: { after: "${mark}", text_contains: "for ${run.id}" }
         expect: { equal: { $.count: 0 } }
 
+  - id: err-85-conflict-sent-again-by-hand
+    name: "with both providers a 409 that every try gets is a conflict, not an invalid request, in the terminal UI, with --print and in an editor, and /retry sends the request again, also in the editor"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: anthropic-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err85-an-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-config-written
+        do: files.read
+        with: { root: state, path: "keys/err85-an-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err85-oa-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-config-written
+        do: files.read
+        with: { root: state, path: "keys/err85-oa-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: anthropic-answers
+        do: anthropic.respond
+        as: anthropic_answers
+        with:
+          route: messages
+          answers:
+            - { status: 409, json: { type: error, error: { type: conflict_error, message: "Conflict err85." } } }
+            - { anthropic: { text: "After the conflict err85." } }
+        expect: { equal: { $.active: true } }
+        save: { anthropic_mark: $.last_seq }
+      - id: anthropic-start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "err85a-${run.id}", "80", "24", "err85-an-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: anthropic-ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "err85a-${run.id}", "Through a conflict err85"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err85a-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ error: conflict (HTTP 409): Conflict err85.\n", "/retry sends the same request again\n", "cursor-row=› "] }
+          excludes: { $.stdout_text: "invalid request" }
+      - id: anthropic-retry
+        do: zest.run
+        with: { command: tmux, args: ["type", "err85a-${run.id}", "/retry"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-retry-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err85a-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After the conflict err85." }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${anthropic_mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: openai-answers
+        do: anthropic.respond
+        as: openai_answers
+        with:
+          route: responses
+          answers:
+            - { status: 409, json: { type: error, error: { type: conflict_error, message: "Conflict err85." } } }
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"After the conflict err85.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "err85o-${run.id}", "80", "24", "err85-oa-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85o-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: openai-ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "err85o-${run.id}", "Through a conflict err85"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err85o-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85o-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ error: conflict (HTTP 409): Conflict err85.\n", "/retry sends the same request again\n", "cursor-row=› "] }
+          excludes: { $.stdout_text: "invalid request" }
+      - id: openai-retry
+        do: zest.run
+        with: { command: tmux, args: ["type", "err85o-${run.id}", "/retry"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-retry-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err85o-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85o-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "After the conflict err85." }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: print-answers
+        do: anthropic.respond
+        as: print_answers
+        with:
+          route: messages
+          answers:
+            - { status: 409, json: { type: error, error: { type: conflict_error, message: "Conflict err85." } } }
+            - { status: 409, json: { type: error, error: { type: conflict_error, message: "Conflict err85." } } }
+            - { anthropic: { text: "In the editor err85." } }
+        expect: { equal: { $.active: true } }
+        save: { print_mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print-home, args: ["Print through a conflict ${run.id}"], env: { ZEST_HOME: "${state}/keys/err85-an-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: run ended: error: conflict (HTTP 409): Conflict err85.\n" }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/err85-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/err85-an-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Edit through a conflict ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "refused", "within_ms": 30000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/retry"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "refused", "as": "retried", "within_ms": 30000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "keys/err85-an-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/keys/err85-an-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/keys/err85-an-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.refused.params.update.stopReason: error, $.stdout_json.got.retried.params.update.stopReason: end_turn }
+          contains: { $.stdout_json.got.refused.params.update.error.message: "conflict (HTTP 409): Conflict err85." }
+          absent: [$.stdout_json.error]
+      - id: print-sent
+        do: anthropic.received
+        with: { after: "${print_mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

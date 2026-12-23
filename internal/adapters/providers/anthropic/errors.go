@@ -49,6 +49,7 @@ var kindsByStatus = map[int]domain.ErrorKind{
 	http.StatusForbidden:             domain.ErrorPermission,
 	http.StatusNotFound:              domain.ErrorNotFound,
 	http.StatusRequestTimeout:        domain.ErrorServer,
+	http.StatusConflict:              domain.ErrorConflict,
 	http.StatusRequestEntityTooLarge: domain.ErrorTooLarge,
 	http.StatusTooManyRequests:       domain.ErrorRateLimit,
 	529:                              domain.ErrorOverloaded,

@@ -513,7 +513,7 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 	case status == http.StatusTooManyRequests:
 		pe.Kind, retry = domain.ErrorRateLimit, true
 	case status == http.StatusConflict:
-		pe.Kind, retry = domain.ErrorInvalidRequest, true
+		pe.Kind, retry = domain.ErrorConflict, true
 	case status == http.StatusRequestTimeout || status >= 500:
 		pe.Kind, retry = domain.ErrorServer, true
 	default:
