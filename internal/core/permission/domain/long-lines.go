@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"strconv"
+	"fmt"
 	"strings"
 )
 
@@ -146,8 +146,8 @@ func notShown(before, after int) string {
 	return NotShownMark + " " + where + ": they stay as they are"
 }
 
-func GroupDigits(n int) string {
-	s := strconv.Itoa(n)
+func GroupDigits[N int | uint64](n N) string {
+	s := fmt.Sprint(n)
 	for i := len(s) - 3; i > 0; i -= 3 {
 		s = s[:i] + "," + s[i:]
 	}

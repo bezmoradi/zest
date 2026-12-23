@@ -494,7 +494,7 @@ func (m *extensionManager) report(verb string, entry configs.Extension, loaded a
 	}
 	fmt.Fprintf(&b, "  kinds      %s\n", useText(entry.Use))
 	fmt.Fprintf(&b, "  doors      %s\n", m.sanitizer.Reveal(doorsText(entry.Grants)))
-	fmt.Fprintf(&b, "  resources  %d MiB, %d s, %s bytes of input\n", d.Resources.MemoryMiB, d.Resources.TimeoutSeconds, thousands(d.Resources.MaxInputBytes))
+	fmt.Fprintf(&b, "  resources  %d MiB, %d s, %s bytes of input\n", d.Resources.MemoryMiB, d.Resources.TimeoutSeconds, permission.GroupDigits(d.Resources.MaxInputBytes))
 	if !copied {
 		if note := m.copyNote(entry.Module); note != "" {
 			b.WriteString(m.wrapped("", note, "") + "\n")
@@ -546,14 +546,6 @@ func doorsText(doors []permission.Door) string {
 		texts[i] = d.String()
 	}
 	return strings.Join(texts, ", ")
-}
-
-func thousands(n int) string {
-	s := fmt.Sprint(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }
 
 const nameRisk = " (and to whatever address that name leads to, including this computer and your local network)"

@@ -208,7 +208,7 @@ func validateResources(r *resourcesWire) (domain.ExtensionResources, error) {
 			return domain.ExtensionResources{}, fmt.Errorf("describe's resources have no %s", field.name)
 		}
 		if *field.value < field.low || *field.value > field.top {
-			return domain.ExtensionResources{}, fmt.Errorf("describe's resources.%s is %d; it must be %s to %s", field.name, *field.value, thousands(uint64(field.low)), thousands(uint64(field.top)))
+			return domain.ExtensionResources{}, fmt.Errorf("describe's resources.%s is %d; it must be %s to %s", field.name, *field.value, permission.GroupDigits(uint64(field.low)), permission.GroupDigits(uint64(field.top)))
 		}
 	}
 	return domain.ExtensionResources{MemoryMiB: *r.MemoryMiB, TimeoutSeconds: *r.TimeoutSeconds, MaxInputBytes: *r.MaxInputBytes}, nil
@@ -275,7 +275,7 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 			return nil, fmt.Errorf("describe names the tool %s twice", *t.Name)
 		}
 		if len(*t.Description) == 0 || len(*t.Description) > domain.MaxExtensionToolText {
-			return nil, fmt.Errorf("describe's tool %s has a description of %d bytes; it must be 1 to %s", *t.Name, len(*t.Description), thousands(domain.MaxExtensionToolText))
+			return nil, fmt.Errorf("describe's tool %s has a description of %d bytes; it must be 1 to %s", *t.Name, len(*t.Description), permission.GroupDigits(domain.MaxExtensionToolText))
 		}
 		if err := validateSchema(*t.Name, t.InputSchema); err != nil {
 			return nil, err
@@ -287,7 +287,7 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 
 func validateSchema(name string, schema jsontext.Value) error {
 	if len(schema) > domain.MaxExtensionToolSchema {
-		return fmt.Errorf("describe's tool %s has an input_schema of %s bytes; it may have at most %s", name, thousands(uint64(len(schema))), thousands(domain.MaxExtensionToolSchema))
+		return fmt.Errorf("describe's tool %s has an input_schema of %s bytes; it may have at most %s", name, permission.GroupDigits(uint64(len(schema))), permission.GroupDigits(domain.MaxExtensionToolSchema))
 	}
 	var top struct {
 		Type string `json:"type"`
