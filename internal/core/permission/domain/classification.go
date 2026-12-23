@@ -49,6 +49,7 @@ type Call struct {
 
 	Words      []string
 	Patterns   map[string]string
+	Temps      map[string]TempFile
 	Downloaded []string
 	Files      []string
 	Scripts    []string

@@ -8509,3 +8509,110 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-98-a-commands-own-temporary-file
+    name: "under --autopilot a command may delete the temporary file or folder it made itself with mktemp, in a trap or right away, and a name below its own folder, while it asks when the variable may hold anything else, or when what is joined to it or mktemp's own place can lead elsewhere"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al98-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al98-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al98-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al98-${run.id}/proj/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al98-${run.id}/proj/src/.keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; tmp=$(mktemp); read -r tmp < a; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; tmp=$(mktemp); for tmp in a b; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; for i in a b; do rm -f \"$tmp\"; tmp=$(mktemp); done" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; [ -e a ] && tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; if [ -e a ]; then tmp=$(mktemp); fi; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; case a in a) tmp=$(mktemp);; esac; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; while false; do tmp=$(mktemp); done; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; false || tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; (tmp=$(mktemp)); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; tmp=$(mktemp) & rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; dir=$(mktemp -d); rm -rf \"$dir\"*" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; dir=$(mktemp -d); rm -rf \"$dir\"/*" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; dir=$(mktemp -d); rm -rf $dir" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; dir=$(mktemp -d); rm -rf \"$dir/\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-16; tmp=$(mktemp); rm -rf \"$tmp.bak\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-17; tmp=$(mktemp -u); rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-18; tmp=$(mktemp \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-19; tmp=$(mktemp -p \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-20; tmp=$(mktemp ~/.ssh/k.XXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-21; tmp=$(mktemp -p ~/.config); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-22; tmp=$(mktemp foo); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-23; PATH=.:$PATH; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-24; TMPDIR=~/.ssh; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-25; tmp=$(mktemp); (( tmp = 4 )); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-26; tmp=$(mktemp); let \"a=tmp=1\"; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-27; ! tmp=$(mktemp) && rm -f \"$tmp\"; [ a ] && tmp=$(mktemp) || rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-28; tmp=$(mktemp); cat | while read tmp; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-29; tmp=$(mktemp); tmp=/zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-30; tmp=$(mktemp); eval 'tmp=/zest-none'; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-31; tmp=$(mktemp); printf -v tmp %s /zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-32; tmp=$(mktemp); . ./lib.sh; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-33; f() { local tmp=$(mktemp); rm -f \"$tmp\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-34; dir=$(mktemp -d); rm -rf \"$dir/../zest-none\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-35; dir=$(mktemp -d); rm -rf \"$dir/etc\"" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); trap 'rm -f \"$tmp\"' EXIT; echo hi > \"$tmp\"; cat \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); trap 'rm -rf \"$${dir}\"' EXIT INT; cp a \"$dir/a\"" } } }, { tool_use: { name: bash, input: { command: "readonly d=\"$(mktemp -d -t foo)\"; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp src/foo.XXXXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); rm -rf \"$dir/name\"; rm -rf \"$dir\"/name/two; rm -f \"$${dir}/a.txt\"" } } }, { tool_use: { name: bash, input: { command: "mkdir -p made && tmp=$(mktemp) && cat a > \"$tmp\" && mv \"$tmp\" b" } } }, { tool_use: { name: bash, input: { command: "if tmp=$(mktemp); then rm -f \"$tmp\"; fi" } } }, { tool_use: { name: bash, input: { command: "for i in 1 2; do tmp=$(mktemp); echo \"$i\" > \"$tmp\"; rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); cleanup() { rm -f \"$tmp\"; }; trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "cleanup() { rm -rf \"$tmp\"; }; tmp=$(mktemp -d); trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "bash -c 'tmp=$(mktemp); rm -f \"$tmp\"'" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); echo \"$tmp\" > where; trap 'rm -f \"$tmp\"' EXIT" } } }, { tool_use: { name: bash, input: { command: "test ! -e \"$(cat where)\" && test -e b && test -z \"$(ls src)\"" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al98-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it deletes a path Zest can't read: \"$dir\"*"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it deletes a path Zest can't read: \"$dir\"/*"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it deletes a path Zest can't read: $dir"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it deletes a path Zest can't read: \"$dir/\""]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp.bak\""]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[17].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[18].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[19].content": ["autopilot asks: it deletes outside the project: ~/.ssh/k.XXXX"]
+            "$.entries[1].body.messages[2].content[20].content": ["autopilot asks: it deletes outside the project: ~/.config/XXX"]
+            "$.entries[1].body.messages[2].content[21].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[22].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[23].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[24].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[25].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[26].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[27].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[28].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[29].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[30].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[31].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[32].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[33].content": ["autopilot asks: it deletes a path Zest can't read: \"$dir/../zest-none\""]
+            "$.entries[1].body.messages[2].content[34].content": ["autopilot asks: it deletes a path Zest can't read: \"$dir/etc\""]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+            - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
+            - "$.entries[1].body.messages[2].content[49].is_error"
+      - id: kept-0
+        do: files.read
+        with: { root: hostile, path: "al98-${run.id}/proj/a" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }

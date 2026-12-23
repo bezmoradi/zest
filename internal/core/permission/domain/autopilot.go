@@ -339,6 +339,11 @@ func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bo
 
 func (s Spot) deleteHold(p string, call Call, sparesGit func(start string) bool) string {
 	if Unread(p) {
+		if temp, own := call.Temps[p]; own {
+			if hold, known := s.tempHold(temp, call); known {
+				return hold
+			}
+		}
 		return HoldOn(HoldDeleteUnread, p)
 	}
 	if climbs(p) {
