@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"slices"
 	"strings"
 	"syscall"
@@ -746,10 +748,21 @@ func (m *model) suspend() tea.Cmd {
 		if err := release(); err != nil {
 			return resumedMsg{err: fmt.Errorf("giving the terminal back: %w", err)}
 		}
-		stopErr := syscall.Kill(0, syscall.SIGSTOP)
+		stopErr := stopUntilContinued()
 		if err := restore(); err != nil {
 			return resumedMsg{err: errors.Join(stopErr, fmt.Errorf("taking the terminal again: %w", err))}
 		}
 		return resumedMsg{err: stopErr}
 	}
+}
+
+func stopUntilContinued() error {
+	continued := make(chan os.Signal, 1)
+	signal.Notify(continued, syscall.SIGCONT)
+	defer signal.Stop(continued)
+	if err := syscall.Kill(0, syscall.SIGSTOP); err != nil {
+		return err
+	}
+	<-continued
+	return nil
 }

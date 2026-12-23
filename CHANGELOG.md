@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Ctrl+Z always gives the terminal back before your shell goes on; before, Zest could take it again in the instant before it stopped, and a shell that doesn't repair that, such as `ash` or `dash`, showed its prompt in the wrong column.
 - News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn that you stopped or that failed ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that comes while `/model` saves its choice starts its turn; before, it could wait for your next message, with the wrong reason. News that comes while a `/resume` or `/fork` you then stop is opening waits for your next message.
 - A watched background command that ends while the `/resume` or `/fork` list is open starts its turn once you close the list; before, the turn ran behind the list, and picking a session broke it off.
