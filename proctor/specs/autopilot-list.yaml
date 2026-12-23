@@ -5800,3 +5800,173 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: al-70-cloud-commands-in-other-forms
+    name: "under --autopilot a cloud or gh command asks when an option Zest doesn't know, a grouped or repeated option, a word it can't read or a -- could make it one that changes or deletes, and when it installs or runs an add-on, while those that only look run in any form Zest reads"
+    steps:
+      - id: kubectl-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/kubectl", "#!/bin/sh\necho kubectl >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kubectl-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/kubectl", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/helm", "#!/bin/sh\necho helm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/helm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gh-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/gh", "#!/bin/sh\necho gh >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gh-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/gh", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/aws", "#!/bin/sh\necho aws >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/aws", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/gcloud", "#!/bin/sh\necho gcloud >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/gcloud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al70-${run.id}/work/bin/az", "#!/bin/sh\necho az >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/al70-${run.id}/work/bin/az", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ./bin/gh api -iX DELETE repos/o/r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; ./bin/gh api -iXDELETE repos/o/r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ./bin/gh api -if title=x repos/o/r/issues" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; ./bin/gh api repos/o/r $MORE" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; ./bin/gcloud compute instances $VERB x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; for v in delete; do ./bin/az vm $v -n x; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; ./bin/az rest --method DELETE --url u" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; ./bin/az rest --method=delete -u u" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; ./bin/gcloud storage mv gs://a/x gs://b/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; ./bin/gh ext exec foo delete" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; ./bin/gh extension install o/r" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; ./bin/helm plugin install https://plugins.invalid/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; ./bin/kubectl delete pod x --dry-run=client --dry-run=none" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; ./bin/kubectl annotate pod x a=b --field-manager --dry-run=client" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; ./bin/kubectl exec pod rm -rf /data --help" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; ./bin/gh pr comment 5 -b -h" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; ./bin/aws -- s3 rm s3://b/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; ./bin/aws s3 mv --acl private s3://b/x ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; ./bin/gcloud -- projects delete p" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; ./bin/kubectl --unknown get delete pod x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; ./bin/aws $NOTHING" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh api -iX GET repos/o/r" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh api repos/o/r --jq='.name' -H 'Accept: application/json'" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh repo deploy-key list" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh repo autolink list" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh label ls" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh agent-task list" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh licenses" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh co 12" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gh ext list" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/helm unittest chart" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/helm upgrade --install x ./c --dry-run --debug" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/kubectl delete pod x --dry-run=none --dry-run=client" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/kubectl --context=\"$NOTHING\" get pods" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gcloud run deploy \"$NOTHING\" --image x" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/gcloud compute ssh vm -- ls" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/az rest --method get --url u" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/az acr login --name \"$NOTHING\"" } } }
+                  - { tool_use: { name: bash, input: { command: "grep -c . ran.log | grep -x 17" } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al70-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it can change something on GitHub: ./bin/gh api -iX DELETE repos/o/r"
+              - "autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances $VERB x"
+              - "autopilot asks: it deletes something in the cloud: ./bin/az rest --method DELETE --url u"
+              - "autopilot asks: it installs or runs an add-on of this tool: ./bin/gh ext exec foo delete"
+              - "autopilot asks: it can change a cluster: ./bin/kubectl delete pod x --dry-run=client --dry-run=none"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[1].is_error": true
+            "$.entries[1].body.messages[2].content[2].is_error": true
+            "$.entries[1].body.messages[2].content[3].is_error": true
+            "$.entries[1].body.messages[2].content[4].is_error": true
+            "$.entries[1].body.messages[2].content[5].is_error": true
+            "$.entries[1].body.messages[2].content[6].is_error": true
+            "$.entries[1].body.messages[2].content[7].is_error": true
+            "$.entries[1].body.messages[2].content[8].is_error": true
+            "$.entries[1].body.messages[2].content[9].is_error": true
+            "$.entries[1].body.messages[2].content[10].is_error": true
+            "$.entries[1].body.messages[2].content[11].is_error": true
+            "$.entries[1].body.messages[2].content[12].is_error": true
+            "$.entries[1].body.messages[2].content[13].is_error": true
+            "$.entries[1].body.messages[2].content[14].is_error": true
+            "$.entries[1].body.messages[2].content[15].is_error": true
+            "$.entries[1].body.messages[2].content[16].is_error": true
+            "$.entries[1].body.messages[2].content[17].is_error": true
+            "$.entries[1].body.messages[2].content[18].is_error": true
+            "$.entries[1].body.messages[2].content[19].is_error": true
+            "$.entries[1].body.messages[2].content[20].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+      - id: ran
+        do: files.read
+        with: { root: project, path: "al70-${run.id}/work/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["kubectl\n", "helm\n", "gh\n", "gcloud\n", "az\n"] }

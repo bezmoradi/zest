@@ -6,48 +6,84 @@ import (
 )
 
 const (
-	HoldTerraform    = autopilotAsks + "it changes or destroys infrastructure"
-	HoldCluster      = autopilotAsks + "it can change a cluster"
-	HoldGitHub       = autopilotAsks + "it can change something on GitHub"
-	HoldCloudDelete  = autopilotAsks + "it deletes something in the cloud"
-	graphqlEndpoint  = "graphql"
-	graphqlMutation  = "mutation"
-	graphqlQueryText = "query="
+	HoldTerraform   = autopilotAsks + "it changes or destroys infrastructure"
+	HoldCluster     = autopilotAsks + "it can change a cluster"
+	HoldGitHub      = autopilotAsks + "it can change something on GitHub"
+	HoldCloudDelete = autopilotAsks + "it deletes something in the cloud"
+	HoldAddOn       = autopilotAsks + "it installs or runs an add-on of this tool"
+	graphqlEndpoint = "graphql"
+	graphqlMutation = "mutation"
+	graphqlQuery    = "query"
+	groupedVerb     = 2
 )
 
 type cloudTool struct {
-	hold   string
-	values []string
-	names  int
-	looks  func(call cloudCall) bool
+	hold     string
+	values   []string
+	flags    []string
+	runsRest []string
+	attached bool
+	groups   bool
+	judge    func(call cloudCall) cloudVerdict
+}
+
+type cloudVerdict int
+
+const (
+	cloudUnclear cloudVerdict = iota
+	cloudReads
+	cloudChanges
+	cloudAddsOn
+)
+
+type cloudWord struct {
+	text     string
+	doubtful bool
+}
+
+func (w cloudWord) certain() bool {
+	return !w.doubtful && !Unread(w.text)
 }
 
 type cloudCall struct {
-	args []string
-	ops  []string
-	fed  bool
+	tool   cloudTool
+	args   []string
+	ops    []cloudWord
+	fed    bool
+	dashed bool
 }
 
 var cloudTools = map[string]cloudTool{
-	"terraform": {hold: HoldTerraform, looks: terraformLooks},
-	"tofu":      {hold: HoldTerraform, looks: terraformLooks},
-	"kubectl": {hold: HoldCluster, looks: kubectlLooks, values: []string{
+	"terraform": {hold: HoldTerraform, attached: true, judge: judgeTerraform},
+	"tofu":      {hold: HoldTerraform, attached: true, judge: judgeTerraform},
+	"kubectl": {hold: HoldCluster, judge: judgeKubectl, runsRest: []string{"exec"}, flags: []string{
+		"--insecure-skip-tls-verify", "--match-server-version", "--warnings-as-errors", "--disable-compression", "-A", "--all-namespaces", "--all", "--force", "--now", "--wait", "-R", "--recursive",
+		"--server-side", "--overwrite", "--force-conflicts", "--prune", "-i", "--stdin", "-t", "--tty", "--rm", "--ignore-not-found", "--save-config",
+	}, values: []string{
 		"-n", "--namespace", "--context", "--cluster", "--kubeconfig", "-s", "--server", "--user", "--username", "--password", "--token", "--as", "--as-group", "--as-uid",
 		"--cache-dir", "--certificate-authority", "--client-certificate", "--client-key", "--request-timeout", "--tls-server-name", "--profile", "--profile-output", "-v", "--v", "--vmodule", "--kuberc",
 	}},
-	"helm": {hold: HoldCluster, looks: helmLooks, values: []string{
+	"helm": {hold: HoldCluster, judge: judgeHelm, flags: []string{
+		"--debug", "--kube-insecure-skip-tls-verify", "-i", "--install", "--wait", "--wait-for-jobs", "--atomic", "--create-namespace", "--reuse-values", "--reset-values", "--reset-then-reuse-values",
+		"--force", "--devel", "--cleanup-on-fail", "--no-hooks", "--dependency-update", "--skip-crds", "-g", "--generate-name", "--hide-secret", "--hide-notes",
+	}, values: []string{
 		"-n", "--namespace", "--kube-context", "--kubeconfig", "--kube-apiserver", "--kube-as-user", "--kube-as-group", "--kube-ca-file", "--kube-token", "--kube-tls-server-name",
 		"--registry-config", "--repository-cache", "--repository-config", "--burst-limit", "--qps", "--content-cache", "--color", "--colour",
 	}},
-	"gh": {hold: HoldGitHub, names: 2, looks: ghLooks, values: []string{"-R", "--repo", "--hostname"}},
-	"aws": {hold: HoldCloudDelete, names: 2, looks: awsLooks, values: []string{
+	"gh": {hold: HoldGitHub, groups: true, judge: judgeGitHub, runsRest: []string{"ssh", "exec"}, flags: []string{"--fill", "--fill-first", "--fill-verbose", "-d", "--draft", "-w", "--web", "--no-maintainer-edit"}, values: []string{"-R", "--repo", "--hostname"}},
+	"aws": {hold: HoldCloudDelete, groups: true, judge: judgeAWS, flags: []string{
+		"--debug", "--no-verify-ssl", "--no-paginate", "--no-sign-request", "--no-cli-pager", "--cli-auto-prompt", "--no-cli-auto-prompt",
+		"--recursive", "--quiet", "--only-show-errors", "--no-progress", "--delete", "--exact-timestamps", "--size-only", "--follow-symlinks", "--no-follow-symlinks", "--force",
+	}, values: []string{
 		"--profile", "--region", "--output", "--endpoint-url", "--query", "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout", "--cli-binary-format",
 	}},
-	"gcloud": {hold: HoldCloudDelete, looks: groupedLooks, values: []string{
+	"gcloud": {hold: HoldCloudDelete, judge: judgeGrouped, runsRest: groupRunsRest, flags: []string{"-q", "--quiet", "--log-http", "--user-output-enabled", "--no-user-output-enabled"}, values: []string{
 		"--project", "--account", "--billing-project", "--configuration", "--flags-file", "--format", "--filter", "--impersonate-service-account", "--access-token-file", "--verbosity", "--trace-token",
 		"--region", "--zone", "--location",
 	}},
-	"az": {hold: HoldCloudDelete, looks: groupedLooks, values: []string{"--subscription", "-o", "--output", "--query", "-n", "--name", "-g", "--resource-group"}},
+	"az": {hold: HoldCloudDelete, judge: judgeAzure, runsRest: groupRunsRest, flags: []string{"--debug", "--verbose", "--only-show-errors", "-y", "--yes", "--no-wait"}, values: []string{
+		"--subscription", "-o", "--output", "--query", "-n", "--name", "-g", "--resource-group",
+	}},
 }
 
 var (
@@ -60,22 +96,52 @@ var (
 	kubectlGroupReads = map[string][]string{"auth": {"can-i", "whoami"}, "rollout": {"status", "history"}, "apply": {"view-last-applied"}}
 	helmReads         = []string{
 		"list", "ls", "get", "status", "history", "hist", "show", "inspect", "search", "template", "lint", "version", "env", "verify", "completion", "help", "diff",
-		"dependency", "dep", "dependencies", "package", "create", "pull", "fetch", "repo", "plugin", "registry",
+		"dependency", "dep", "dependencies", "package", "create", "pull", "fetch", "repo", "registry", "unittest",
 	}
-	dryRuns  = []string{"--dry-run", "--dry-run=client", "--dry-run=server", "--dry-run=true"}
-	ghReads  = []string{"status", "version", "help", "browse", "search", "auth", "config", "alias", "completion", "extension", "extensions", "ext"}
-	ghShared = []string{"list", "ls", "view", "status", "diff", "checks", "watch", "download", "clone", "checkout", "co", "verify", "verify-asset"}
-	ghGroups = map[string][]string{
+	helmPlugins      = []string{"plugin", "plugins"}
+	helmPluginReads  = []string{"list", "ls", "uninstall", "remove", "rm", "package", "verify"}
+	dryRunValues     = []string{"", "client", "server", "true"}
+	ghReads          = []string{"status", "version", "help", "browse", "search", "auth", "config", "alias", "completion", "co", "licenses"}
+	ghExtensions     = []string{"extension", "extensions", "ext"}
+	ghExtensionReads = []string{"list", "ls", "search", "browse", "create", "remove"}
+	ghShared         = []string{"list", "ls", "view", "status", "diff", "checks", "watch", "download", "clone", "checkout", "co", "verify", "verify-asset"}
+	ghGroups         = map[string][]string{
 		"pr": nil, "issue": nil, "repo": {"set-default", "gitignore", "license"}, "run": nil, "release": nil, "gist": nil, "workflow": nil, "cache": nil, "secret": nil, "variable": {"get"},
 		"ruleset": {"check"}, "rs": {"check"}, "org": nil, "project": {"field-list", "item-list"}, "ssh-key": nil, "gpg-key": nil, "attestation": {"trusted-root"}, "at": {"trusted-root"},
 		"codespace": {"ports", "logs"}, "cs": {"ports", "logs"},
 	}
-	ghClones     = []string{"label"}
-	ghSends      = []string{"-f", "-F", "--field", "--raw-field", "--input"}
-	ghGets       = []string{"GET", "HEAD"}
-	awsQuiet     = []string{"describe", "get", "list", "head", "wait", "cancel", "search", "test", "validate"}
-	cloudDeletes = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "rm", "rb"}
-	groupQuiet   = []string{"describe", "list", "show", "help"}
+	ghListed = map[string][]string{"label": {"list", "ls"}, "agent-task": {"list", "view"}, "agent-tasks": {"list", "view"}, "agent": {"list", "view"}, "agents": {"list", "view"}}
+	ghKept   = map[string][]string{"deploy-key": {"list", "ls"}, "autolink": {"list", "ls", "view"}}
+	ghAPI    = options{
+		exact: true,
+		short: table(map[option][]byte{optFlag: []byte("i"), optValue: []byte("Hqpt"), optMethod: []byte("X"), optField: []byte("fF")}),
+		long: table(map[option][]string{
+			optFlag:   {"include", "paginate", "silent", "slurp", "verbose"},
+			optValue:  {"cache", "header", "hostname", "jq", "preview", "template"},
+			optMethod: {"method"},
+			optField:  {"field", "raw-field"},
+			optBody:   {"input"},
+		}),
+	}
+	azRest = options{
+		short: table(map[option][]byte{optValue: []byte("buo"), optMethod: []byte("m")}),
+		long: table(map[option][]string{
+			optFlag:   {"debug", "only-show-errors", "skip-authorization-header", "verbose"},
+			optValue:  {"body", "headers", "output", "output-file", "query", "resource", "subscription", "uri", "uri-parameters", "url", "url-parameters"},
+			optMethod: {"method"},
+		}),
+	}
+	ghGets          = []string{"GET", "HEAD"}
+	awsQuiet        = []string{"describe", "get", "list", "head", "wait", "cancel", "search", "test", "validate"}
+	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "rm", "rb"}
+	groupQuiet      = []string{"describe", "list", "show", "help"}
+	groupStages     = []string{"alpha", "beta", "preview"}
+	groupVerbStarts = []string{"get", "set", "add", "update", "create"}
+	groupVerbs      = []string{
+		"deploy", "submit", "ssh", "scp", "start", "stop", "restart", "start-iap-tunnel", "login", "build", "up", "run", "invoke", "call", "execute", "enable", "disable",
+		"publish", "upload", "download", "upload-batch", "download-batch", "cp", "cat", "ls", "read", "tail", "access", "connect", "wait", "import", "export", "resize", "encrypt", "decrypt", "validate", "what-if", "configure-docker",
+	}
+	groupRunsRest = []string{"ssh", "submit", "start-iap-tunnel", "local-run"}
 )
 
 func cloudHold(name string, call Call) string {
@@ -83,35 +149,61 @@ func cloudHold(name string, call Call) string {
 	if !ok {
 		return ""
 	}
-	args := beforeDashes(call.Words[1:])
-	seen := cloudCall{args: args, ops: operandsAfter(args, tool.values), fed: call.Args.Kind != InputNone}
-	switch {
-	case len(args) > 0 && slices.Contains(helpFlags, args[len(args)-1]), tool.looks(seen):
+	seen := readCloud(tool, call)
+	if seen.asksHelp() {
 		return ""
-	case len(seen.ops) == 0 || seen.fed && len(seen.ops) < tool.names || slices.ContainsFunc(seen.ops[:min(len(seen.ops), 2)], Unread):
-		return HoldOn(HoldUnreadCommand, shown(call.Words))
 	}
-	return HoldOn(tool.hold, shown(call.Words))
+	switch tool.judge(seen) {
+	case cloudReads:
+		return ""
+	case cloudChanges:
+		return HoldOn(tool.hold, shown(call.Words))
+	case cloudAddsOn:
+		return HoldOn(HoldAddOn, shown(call.Words))
+	case cloudUnclear:
+	}
+	return HoldOn(HoldUnreadCommand, shown(call.Words))
 }
 
-func beforeDashes(args []string) []string {
-	if at := slices.Index(args, "--"); at >= 0 {
-		return args[:at]
+func readCloud(tool cloudTool, call Call) cloudCall {
+	c := cloudCall{tool: tool, args: call.Words[1:], fed: call.Args.Kind != InputNone}
+	if at := slices.Index(c.args, "--"); at >= 0 {
+		c.args, c.dashed = c.args[:at], true
 	}
-	return args
-}
-
-func operandsAfter(args, values []string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
-		case Unread(a) || len(a) < 2 || a[0] != '-':
-			out = append(out, readable(a))
-		case slices.Contains(values, a):
+	doubtful := false
+	for i := 0; i < len(c.args); i++ {
+		a := c.args[i]
+		if start := opening(a); len(start) < 2 || start[0] != '-' {
+			c.ops = append(c.ops, cloudWord{text: readable(a), doubtful: doubtful})
+			doubtful = false
+			continue
+		}
+		doubtful = false
+		switch {
+		case tool.standsAlone(a):
+		case Unread(a):
+			c.ops = append(c.ops, cloudWord{text: a})
+		case slices.Contains(tool.values, a):
 			i++
+		default:
+			doubtful = !tool.attached
 		}
 	}
-	return out
+	return c
+}
+
+func (t cloudTool) standsAlone(arg string) bool {
+	text := opening(arg)
+	if Unread(arg) && !oneWord(arg) {
+		return false
+	}
+	if strings.Contains(text, "=") {
+		return true
+	}
+	if len(text) > 2 && text[1] != '-' {
+		return slices.Contains(t.values, text[:2]) || !Unread(arg) && !slices.ContainsFunc([]byte(text[1:]), func(letter byte) bool { return !slices.Contains(t.flags, "-"+string(letter)) })
+	}
+	return !Unread(arg) && slices.Contains(t.flags, arg)
 }
 
 func readable(word string) string {
@@ -123,92 +215,149 @@ func readable(word string) string {
 
 func (c cloudCall) op(at int) string {
 	if at < len(c.ops) {
-		return c.ops[at]
+		return c.ops[at].text
 	}
 	return ""
 }
 
 func (c cloudCall) names(at int, words []string) bool {
-	return slices.Contains(words, c.op(at))
+	return c.certain(at) && slices.Contains(words, c.op(at))
 }
 
-func (c cloudCall) has(words []string) bool {
-	return slices.ContainsFunc(c.args, func(a string) bool { return slices.Contains(words, a) })
+func (c cloudCall) certain(at int) bool {
+	return at < len(c.ops) && !slices.ContainsFunc(c.ops[:at+1], func(w cloudWord) bool { return !w.certain() })
+}
+
+func (c cloudCall) open() bool {
+	return c.fed || c.dashed
 }
 
 func (c cloudCall) empty() bool {
-	return len(c.ops) == 0 && !c.fed
+	return len(c.ops) == 0 && !c.open()
 }
 
-func terraformLooks(c cloudCall) bool {
-	return c.empty() || c.op(0) != "" && !Unread(c.op(0)) && !c.names(0, terraformChanges)
-}
-
-func kubectlLooks(c cloudCall) bool {
-	return c.empty() || c.names(0, kubectlReads) || c.names(1, kubectlGroupReads[c.op(0)]) || c.has(dryRuns)
-}
-
-func helmLooks(c cloudCall) bool {
-	return c.empty() || c.names(0, helmReads) || c.has(dryRuns)
-}
-
-func ghLooks(c cloudCall) bool {
-	group := c.op(0)
-	if group == "api" {
-		return ghAPIReads(c)
+func (c cloudCall) changesUnlessUnread() cloudVerdict {
+	if len(c.ops) == 0 || c.open() && c.tool.groups && len(c.ops) < groupedVerb || !c.certain(0) || Unread(c.op(1)) {
+		return cloudUnclear
 	}
-	if c.empty() || slices.Contains(ghReads, group) || slices.Contains(ghClones, group) && c.op(1) == "list" {
-		return true
-	}
-	if group == "pr" && c.op(1) == "create" && c.has(dryRuns) {
-		return true
-	}
-	own, known := ghGroups[group]
-	return known && (len(c.ops) == 1 && !c.fed || c.names(1, ghShared) || c.names(1, own))
+	return cloudChanges
 }
 
-func ghAPIReads(c cloudCall) bool {
-	method, sends := "", false
+func (c cloudCall) isOption(at int) bool {
+	return at == 0 || !strings.HasPrefix(opening(c.args[at-1]), "-") || c.tool.attached || c.tool.standsAlone(c.args[at-1])
+}
+
+func (c cloudCall) asksHelp() bool {
+	last := len(c.args) - 1
+	if last < 0 || !slices.Contains(helpFlags, c.args[last]) || !c.isOption(last) {
+		return false
+	}
+	at := slices.IndexFunc(c.ops, func(w cloudWord) bool { return slices.Contains(c.tool.runsRest, w.text) })
+	return at < 0 || at == len(c.ops)-1
+}
+
+func (c cloudCall) lastValue(option string) (value string, given bool) {
 	for i, a := range c.args {
-		switch {
-		case Unread(a) && strings.HasPrefix(Written(a), "-"):
-			return false
-		case a == "-X" || a == "--method":
-			method = "?"
-			if i+1 < len(c.args) {
-				method = strings.ToUpper(c.args[i+1])
-			}
-		case strings.HasPrefix(a, "-X"):
-			method = strings.ToUpper(strings.TrimPrefix(strings.TrimPrefix(a, "-X"), "="))
-		case strings.HasPrefix(a, "--method="):
-			method = strings.ToUpper(strings.TrimPrefix(a, "--method="))
-		case sendsField(a):
-			sends = true
+		name, text, _ := strings.Cut(a, "=")
+		if name == option && c.isOption(i) {
+			value, given = text, true
 		}
 	}
-	if slices.Contains(c.ops, graphqlEndpoint) {
-		return graphqlReads(c.args)
+	return value, given
+}
+
+func (c cloudCall) only(option string, values []string) bool {
+	if len(c.ops) == 0 || slices.Contains(c.tool.runsRest, c.op(0)) {
+		return false
 	}
-	return slices.Contains(ghGets, method) || method == "" && !sends
+	value, given := c.lastValue(option)
+	return given && slices.Contains(values, value)
 }
 
-func sendsField(a string) bool {
-	name, _, _ := strings.Cut(a, "=")
-	return slices.Contains(ghSends, name) || len(a) > 2 && slices.Contains(ghSends, a[:2]) && a[1] != '-'
+func judgeTerraform(c cloudCall) cloudVerdict {
+	if c.empty() || c.certain(0) && !c.names(0, terraformChanges) {
+		return cloudReads
+	}
+	return c.changesUnlessUnread()
 }
 
-func graphqlReads(args []string) bool {
+func judgeKubectl(c cloudCall) cloudVerdict {
+	if c.empty() || c.names(0, kubectlReads) || c.names(1, kubectlGroupReads[c.op(0)]) || c.only("--dry-run", dryRunValues) {
+		return cloudReads
+	}
+	return c.changesUnlessUnread()
+}
+
+func judgeHelm(c cloudCall) cloudVerdict {
+	switch {
+	case c.names(0, helmPlugins):
+		return c.addsOnUnless(helmPluginReads)
+	case c.empty(), c.names(0, helmReads), c.only("--dry-run", dryRunValues):
+		return cloudReads
+	}
+	return c.changesUnlessUnread()
+}
+
+func (c cloudCall) addsOnUnless(reads []string) cloudVerdict {
+	if len(c.ops) == 1 && !c.open() || c.names(1, reads) {
+		return cloudReads
+	}
+	return cloudAddsOn
+}
+
+func judgeGitHub(c cloudCall) cloudVerdict {
+	group := c.op(0)
+	own, known := ghGroups[group]
+	switch {
+	case c.names(0, []string{"api"}):
+		return judgeGitHubAPI(c)
+	case c.names(0, ghExtensions):
+		return c.addsOnUnless(ghExtensionReads)
+	case c.empty(), c.names(0, ghReads), c.names(1, ghListed[group]), group == "repo" && c.names(2, ghKept[c.op(1)]),
+		group == "pr" && c.names(1, []string{"create"}) && c.only("--dry-run", dryRunValues),
+		known && c.certain(0) && (len(c.ops) == 1 && !c.open() || c.names(1, ghShared) || c.names(1, own)):
+		return cloudReads
+	}
+	return c.changesUnlessUnread()
+}
+
+func judgeGitHubAPI(c cloudCall) cloudVerdict {
+	read := ghAPI.arguments(c.args)
+	switch endpoints := read.operands[1:]; {
+	case c.dashed, read.has(optUnknown), len(endpoints) > 1 && slices.ContainsFunc(endpoints, Unread):
+		return cloudUnclear
+	case len(endpoints) > 0 && endpoints[0] == graphqlEndpoint:
+		if graphqlReads(read) {
+			return cloudReads
+		}
+	case slices.Contains(ghGets, method(read)), !read.has(optMethod) && !read.has(optField) && !read.has(optBody):
+		return cloudReads
+	}
+	return cloudChanges
+}
+
+func method(read arguments) string {
+	return strings.ToUpper(strings.TrimPrefix(read.last(optMethod), "="))
+}
+
+func graphqlReads(read arguments) bool {
 	asked := false
-	for _, a := range args {
-		_, query, asks := strings.Cut(a, graphqlQueryText)
-		if !asks {
-			if strings.HasPrefix(a, "--input") {
-				return false
-			}
+	for _, option := range read.options {
+		if option.kind == optBody {
+			return false
+		}
+		if option.kind != optField {
+			continue
+		}
+		name, query, named := strings.Cut(strings.TrimPrefix(opening(option.value), "="), "=")
+		switch {
+		case !named && Unread(option.value):
+			return false
+		case name != graphqlQuery:
 			continue
 		}
 		text := strings.TrimSpace(query)
-		if Unread(a) || strings.HasPrefix(text, "@") || strings.Contains(strings.ToLower(text), graphqlMutation) {
+		if Unread(option.value) || strings.HasPrefix(text, "@") || strings.Contains(strings.ToLower(text), graphqlMutation) {
 			return false
 		}
 		asked = true
@@ -216,23 +365,44 @@ func graphqlReads(args []string) bool {
 	return asked
 }
 
-func awsLooks(c cloudCall) bool {
+func judgeAWS(c cloudCall) cloudVerdict {
 	verb := c.op(1)
-	switch {
-	case len(c.ops) < 2 && !c.fed:
-		return true
-	case verb == "" || Unread(verb):
-		return false
-	case c.op(0) != "s3":
-		return !deletesInCloud(verb, awsQuiet)
-	case c.has([]string{"--dryrun"}):
-		return true
-	case verb == "mv":
-		return !strings.HasPrefix(c.op(2), "s3://") && !Unread(c.op(2))
-	case verb == "sync":
-		return !c.has([]string{"--delete"})
+	switch first, _, _ := strings.Cut(verb, "-"); {
+	case c.dashed:
+		return cloudUnclear
+	case len(c.ops) < groupedVerb && !c.fed:
+		if len(c.ops) == 0 || c.certain(0) {
+			return cloudReads
+		}
+	case len(c.ops) < groupedVerb, !c.ops[1].certain():
+	case !c.certain(0) && slices.Contains(awsQuiet, first), c.certain(0) && !awsDeletes(c, verb):
+		return cloudReads
 	}
-	return !deletesInCloud(verb, nil)
+	return c.changesUnlessUnread()
+}
+
+func awsDeletes(c cloudCall, verb string) bool {
+	if c.op(0) != "s3" {
+		return deletesInCloud(verb, awsQuiet)
+	}
+	if _, given := c.lastValue("--dryrun"); given {
+		return false
+	}
+	switch verb {
+	case "mv":
+		return movesFrom(c, 2, "s3://")
+	case "sync":
+		return c.hasDeleteOption()
+	}
+	return deletesInCloud(verb, nil)
+}
+
+func movesFrom(c cloudCall, at int, scheme string) bool {
+	return !c.certain(at) || strings.HasPrefix(c.op(at), scheme)
+}
+
+func (c cloudCall) hasDeleteOption() bool {
+	return slices.ContainsFunc(c.args, func(a string) bool { return strings.HasPrefix(opening(a), "--del") })
 }
 
 func deletesInCloud(verb string, quiet []string) bool {
@@ -240,23 +410,44 @@ func deletesInCloud(verb string, quiet []string) bool {
 	return !slices.Contains(quiet, parts[0]) && (parts[0] == "release" || slices.ContainsFunc(parts, func(p string) bool { return slices.Contains(cloudDeletes, p) }))
 }
 
-func groupedLooks(c cloudCall) bool {
-	if len(c.ops) == 0 {
-		return !c.fed
+func judgeAzure(c cloudCall) cloudVerdict {
+	if !c.names(0, []string{"rest"}) {
+		return judgeGrouped(c)
 	}
-	if Unread(c.ops[0]) {
-		return false
+	read := azRest.arguments(c.args)
+	switch asked := method(read); {
+	case c.open(), read.has(optUnknown), len(read.operands) > 1, Unread(asked):
+		return cloudUnclear
+	case asked == "DELETE":
+		return cloudChanges
 	}
-	for _, op := range c.ops {
-		first, _, _ := strings.Cut(op, "-")
-		switch {
-		case slices.Contains(groupQuiet, op):
-			return true
-		case Unread(op):
+	return cloudReads
+}
+
+func judgeGrouped(c cloudCall) cloudVerdict {
+	known, unread := len(c.ops) == 0 && !c.fed, false
+	for i, op := range c.ops {
+		if Unread(op.text) {
+			unread = unread || !known
 			continue
-		case slices.Contains(cloudDeletes, first):
-			return false
+		}
+		word := strings.ToLower(op.text)
+		first, _, _ := strings.Cut(word, "-")
+		switch {
+		case !unread && !op.doubtful && slices.Contains(groupQuiet, word):
+			return cloudReads
+		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && movesFrom(c, i+1, "gs://"):
+			return cloudChanges
+		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
+		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
+			known = true
 		}
 	}
-	return !slices.ContainsFunc(c.args, func(a string) bool { return strings.HasPrefix(a, "--delete-") })
+	switch {
+	case c.hasDeleteOption():
+		return cloudChanges
+	case unread, c.fed && !known, c.dashed && !slices.ContainsFunc(c.ops, func(w cloudWord) bool { return slices.Contains(groupRunsRest, w.text) }):
+		return cloudUnclear
+	}
+	return cloudReads
 }
