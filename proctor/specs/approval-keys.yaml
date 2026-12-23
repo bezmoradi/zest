@@ -3618,7 +3618,7 @@ scenarios:
       - id: s-again
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["keys", "s-${run.id}", "s", "Enter"] }
+        with: { command: tmux, args: ["press", "s-${run.id}", "120", "s", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: meant-again
         do: zest.run

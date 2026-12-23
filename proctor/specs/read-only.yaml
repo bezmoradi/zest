@@ -1248,6 +1248,7 @@ scenarios:
           excludes: { $.stdout_text: ["read-only: off", "read-only: still on\n\n────────────────────────────────────────\n› ow"] }
       - id: narrow-answers
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: held-y

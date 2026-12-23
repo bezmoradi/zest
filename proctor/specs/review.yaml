@@ -9666,7 +9666,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n Up/Down to pick · s to stop · Tab or Esc to go back  "]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n Up/Down to pick · x to stop · Tab or Esc to go back  "]}}
       - id: resize
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "52", "40"]}
@@ -9675,7 +9675,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{52}\\n Up/Down to pick · s to stop · Tab or Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{52}\\n Up/Down to pick · x to stop · Tab or Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-2
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "51", "40"]}
@@ -9684,7 +9684,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{51}\\n s to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{51}\\n x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-3
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "27", "40"]}
@@ -9693,7 +9693,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{27}\\n s to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{27}\\n x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-4
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "26", "40"]}

@@ -14,6 +14,7 @@ import (
 
 const (
 	letterPause = 400 * time.Millisecond
+	lateLetter  = 100 * time.Millisecond
 	freshDraft  = 10 * time.Second
 )
 
@@ -289,6 +290,9 @@ func (m *model) onLetter(msg letterMsg) tea.Cmd {
 	}
 	if m.typedInput.typesBefore(msg.due) {
 		return letterDue(msg.gen, msg.due)
+	}
+	if time.Since(msg.due) > lateLetter {
+		return letterDue(msg.gen, time.Now().Add(lateLetter))
 	}
 	return m.answerHeld()
 }
