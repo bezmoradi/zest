@@ -113,19 +113,30 @@ func (s *Store) removeSideFile(f sideFile, sessionID string) error {
 }
 
 func (s *Store) removeSideLeftovers(id string) error {
-	entries, err := os.ReadDir(s.dir)
+	leftovers, err := s.sideLeftovers(id)
 	if err != nil {
-		return fmt.Errorf("read the sessions folder: %w", err)
+		return err
 	}
-	for _, entry := range entries {
-		if !unfinishedSideFile(entry.Name(), id) || !entry.Type().IsRegular() {
-			continue
-		}
-		if err := os.Remove(filepath.Join(s.dir, entry.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("delete the unfinished copy %s of session %s: %w", entry.Name(), id, err)
+	for _, path := range leftovers {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("delete the unfinished copy %s of session %s: %w", filepath.Base(path), id, err)
 		}
 	}
 	return nil
+}
+
+func (s *Store) sideLeftovers(id string) ([]string, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("read the sessions folder: %w", err)
+	}
+	var paths []string
+	for _, entry := range entries {
+		if unfinishedSideFile(entry.Name(), id) && entry.Type().IsRegular() {
+			paths = append(paths, filepath.Join(s.dir, entry.Name()))
+		}
+	}
+	return paths, nil
 }
 
 func unfinishedSideFile(name, id string) bool {

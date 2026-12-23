@@ -913,7 +913,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/pc10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n${newer} [^\n]*\n${older} [^\n]*\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n${newer} [^\n]*\n${older} [^\n]*\n$' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
