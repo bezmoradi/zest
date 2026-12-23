@@ -36,11 +36,8 @@ type doorKeeper struct {
 
 var _ ports.DoorKeeper = (*doorKeeper)(nil)
 
-func (rn *run) doorKeeper() *doorKeeper {
-	if rn.doors == nil {
-		rn.doors = &doorKeeper{rn: rn, requests: map[string]*doorRequest{}}
-	}
-	return rn.doors
+func newDoorKeeper(rn *run) *doorKeeper {
+	return &doorKeeper{rn: rn, requests: map[string]*doorRequest{}}
 }
 
 func (rn *run) doorScope(callID, kind, tool string) domain.DoorScope {
@@ -405,9 +402,6 @@ func (k *doorKeeper) emit(scope domain.DoorScope, line domain.DoorLine) error {
 }
 
 func (rn *run) doorsEnded(scope domain.DoorScope, entry string) error {
-	if rn.doors == nil {
-		return nil
-	}
 	k := rn.doors
 	k.mu.Lock()
 	key := requestKey(scope, entry)

@@ -239,8 +239,10 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.base.RoundTrip(req)
 	}
 	sending := deliveryOf(req.Context())
+	sending.begin(req.Context())
 	resp, err := t.base.RoundTrip(sending.following(req))
 	if err != nil {
+		sending.proxy.take(err)
 		return nil, err
 	}
 	sending.status.Store(int64(resp.StatusCode))

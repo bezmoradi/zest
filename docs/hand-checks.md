@@ -993,6 +993,13 @@ The text must arrive in two pieces 12 ms apart, with the pause that follows a le
 - Steps: in a private tmux (`tmux -L check`), with the simulator, a dummy key and a fresh `ZEST_HOME`, start `zest` with a prompt whose reply runs `touch ran`. A second after the approval opens, run `tmux -L check send-keys j \; run-shell -d 0.390 \; send-keys Enter \; run-shell -d 0.012 \; send-keys last \; send-keys Enter`. Do it 16 times, each time with a new session and the first pause between 0.385 and 0.400; then 16 times without the `j` and its pause
 - Expected: the prompt shows `your text: …last` with the `j` and `your text: last` without it, and nothing runs, in at least 14 of each 16
 
+### HC-316: Signing in to an MCP server through a silent SOCKS proxy
+
+The sign-in waits 5 minutes, longer than a step of the specifications may take.
+
+- Steps, with a fresh `ZEST_HOME` whose config file holds `[mcp.servers.far]` and `url = "https://mcp.invalid/mcp"`: run `nc -lk 127.0.0.1 1080` in one terminal, then `HTTPS_PROXY=socks5://127.0.0.1:1080 zest mcp login far` in another, and wait 5 minutes.
+- Expected: exit code 1 and `signing in to far failed: the connection to the proxy the environment names timed out`; nothing about the browser, which was never opened.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

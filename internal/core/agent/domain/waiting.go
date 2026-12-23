@@ -36,7 +36,7 @@ func WaitNotice(cause conversation.ErrorKind, left time.Duration) string {
 		reason = "rate limited"
 	case conversation.ErrorOverloaded:
 		reason = "the API is overloaded"
-	case conversation.ErrorInvalidRequest:
+	case conversation.ErrorConflict, conversation.ErrorInvalidRequest:
 		reason = "the API couldn't take the request yet"
 	}
 	return reason + ", trying again in " + FormatElapsed(left+time.Second-time.Nanosecond)

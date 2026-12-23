@@ -437,7 +437,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if a.background {
 		hooks.Ended = rn.backgroundEnded(a.id)
 	}
-	keeper := rn.doorKeeper()
+	keeper := rn.doors
 	hooks.Doors = domain.DoorHooks{Exec: keeper.Exec, File: keeper.File, Model: keeper.Model, Ask: keeper.Ask, Record: keeper.Record}
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit

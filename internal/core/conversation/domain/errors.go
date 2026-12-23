@@ -32,6 +32,7 @@ const (
 	ErrorThinkingRefused
 	ErrorToolChangeRefused
 	ErrorModelUnavailable
+	ErrorConflict
 )
 
 var errorKindNames = map[ErrorKind]string{
@@ -53,6 +54,7 @@ var errorKindNames = map[ErrorKind]string{
 	ErrorThinkingRefused:   "earlier thinking refused",
 	ErrorToolChangeRefused: "change of tools refused",
 	ErrorModelUnavailable:  "model not available",
+	ErrorConflict:          "conflict",
 }
 
 func (k ErrorKind) String() string {
@@ -109,7 +111,7 @@ func (e *ProviderError) ResendableAfterStreamStart() bool {
 
 func (e *ProviderError) Unavailable() bool {
 	switch e.Kind {
-	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport:
+	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport, ErrorConflict:
 		return true
 	}
 	return false

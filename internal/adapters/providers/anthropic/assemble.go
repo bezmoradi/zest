@@ -223,6 +223,7 @@ type blockState struct {
 
 type assembler struct {
 	onText        domain.OnText
+	clean         func(id string) string
 	started       bool
 	stopped       bool
 	id            string
@@ -301,7 +302,7 @@ func (a *assembler) messageStart(data []byte) error {
 		return malformed("message_start carries content")
 	}
 	a.started = true
-	a.id, a.model = e.Message.ID, e.Message.Model
+	a.id, a.model = a.clean(e.Message.ID), a.clean(e.Message.Model)
 	a.usage.merge(e.Message.Usage)
 	return nil
 }

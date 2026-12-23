@@ -146,7 +146,7 @@ func (c *Client) savedSignIn(server Server, private *private) (*savedSource, err
 		turn:    make(chan struct{}, 1),
 		server:  server.Name,
 		url:     server.URL,
-		client:  renewalClient(notingTransport{base: c.http.Transport, private: private}),
+		client:  renewalClient(proxyWatch{base: notingTransport{base: c.http.Transport, private: private}, note: renewalProxy}),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
 		private: private,

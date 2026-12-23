@@ -28,6 +28,8 @@ const (
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
 	insufficientQuota     = "insufficient_quota"
+	modelNotFound         = "model_not_found"
+	modelParam            = "model"
 	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
 	messageItem           = "message"
@@ -88,10 +90,12 @@ type apiError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    string `json:"code"`
+	Param   any    `json:"param"`
 }
 
 type assembled struct {
 	model      string
+	clean      func(id string) string
 	terminal   string
 	result     *apiResponse
 	deltaBytes int64
@@ -109,12 +113,12 @@ type attemptResult struct {
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
-	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
-	defer cancelAttempt()
+	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
+	defer cancelAttempt(nil)
 	var idle atomic.Bool
 	timer := time.AfterFunc(idleTimeout, func() {
 		idle.Store(true)
-		cancelAttempt()
+		cancelAttempt(wire.Silence{For: idleTimeout})
 	})
 	defer timer.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
@@ -130,16 +134,17 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		pe := interrupted(ctx, reqCtx, idle.Load(), err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID, hide := res.Header.Get("x-request-id"), a.hideIn(key)
+	hidden := a.keysBeside(key)
+	requestID := hidden.ServerID(res.Header.Get("x-request-id"))
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", cerr.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", cerr.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusError(res, requestID, hide)
+		return a.statusError(res, model, requestID, hidden)
 	}
-	asm := &assembled{model: model}
+	asm := &assembled{model: model, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -153,7 +158,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	capped := wire.NewCappedReader(res.Body)
 	answer := bufio.NewReader(&activityReader{r: capped, timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hidden, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	scanner := bufio.NewScanner(answer)
@@ -191,17 +196,15 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	asm.model = hide(asm.model)
-	resp, err := asm.response(hide(requestID), body)
+	resp, err := asm.response(requestID, body)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
-	resp.ID = hide(resp.ID)
-	if detail := hide(resp.Stop.Detail); detail != resp.Stop.Detail {
+	if detail := hidden.Hide(resp.Stop.Detail); detail != resp.Stop.Detail {
 		resp.Stop.Detail = detail
 		resp.Message.Blocks = withHiddenRefusal(resp.Message.Blocks, detail)
 	}
-	resp.Stop.Raw = hide(resp.Stop.Raw)
+	resp.Stop.Raw = hidden.ServerID(resp.Stop.Raw)
 	for _, call := range resp.Web {
 		asm.forwardWeb(call, onText)
 	}
@@ -253,7 +256,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a stream event can't be read: " + wire.JSONProblem(err)}
 	}
 	if event.Response != nil && event.Response.Model != "" {
-		s.model = event.Response.Model
+		s.model = s.clean(event.Response.Model)
 	}
 	switch event.Type {
 	case "response.output_text.delta":
@@ -298,7 +301,7 @@ var kindsByCode = map[string]domain.ErrorKind{
 	"billing_hard_limit_reached":     domain.ErrorBilling,
 	"rate_limit_exceeded":            domain.ErrorRateLimit,
 	"invalid_api_key":                domain.ErrorAuthentication,
-	"model_not_found":                domain.ErrorModelUnavailable,
+	modelNotFound:                    domain.ErrorModelUnavailable,
 	"invalid_prompt":                 domain.ErrorInvalidRequest,
 	"invalid_image":                  domain.ErrorInvalidRequest,
 	"invalid_image_format":           domain.ErrorInvalidRequest,
@@ -340,6 +343,18 @@ func streamFailure(code string, message string) *domain.ProviderError {
 
 func cannotPay(status int, e apiError) bool {
 	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
+}
+
+func missingModel(status int, e apiError, model string) bool {
+	switch {
+	case e.Code == modelNotFound:
+		return true
+	case status != http.StatusNotFound:
+		return false
+	case e.Param != nil:
+		return e.Param == modelParam
+	}
+	return wire.NamesModel(e.Message, model)
 }
 
 func tooLong(code, message string) bool {
@@ -417,7 +432,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	for _, call := range web {
 		usage.CostMicroUSD += call.CostMicroUSD
 	}
-	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.result.ID, RequestID: requestID, Model: s.model, Web: web}, nil
+	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
 func webCall(item outputItem) (domain.WebCall, bool) {
@@ -456,7 +471,7 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
 	case idle:
-		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
+		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
@@ -468,13 +483,14 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 type apiKey interface {
 	Reveal() string
 	Redact(text string) string
+	String() string
 }
 
-func (a *Adapter) hideIn(key apiKey) func(text string) string {
-	return func(text string) string { return a.hideKeys(key.Redact(text)) }
+func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
+	return wire.NewKeyHider(func(text string) string { return a.hideKeys(key.Redact(text)) }, key.String())
 }
 
-func (a *Adapter) statusError(res *http.Response, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
 	var body struct {
 		Error apiError `json:"error"`
@@ -487,19 +503,21 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 	case json.Unmarshal(raw, &body) == nil && body.Error.Message != "":
 		message = body.Error.Message
 	case len(raw) > 0:
-		message += wire.ForeignBodyNote(raw, hide, a.sanitizer.Sanitize)
+		message += wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
 	}
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
 	switch {
 	case status < 400:
-		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hide, a.sanitizer.Sanitize)
+		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	case status == http.StatusUnauthorized:
 		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
 	case (status == http.StatusBadRequest || cannotPay(status, body.Error)) && wire.SaysCreditTooLow(body.Error.Message):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
 	case cannotPay(status, body.Error):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
+	case missingModel(status, body.Error, model):
+		pe.Kind = domain.ErrorModelUnavailable
 	case status == http.StatusForbidden:
 		pe.Kind = domain.ErrorPermission
 	case status == http.StatusNotFound:
@@ -513,7 +531,7 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 	case status == http.StatusTooManyRequests:
 		pe.Kind, retry = domain.ErrorRateLimit, true
 	case status == http.StatusConflict:
-		pe.Kind, retry = domain.ErrorInvalidRequest, true
+		pe.Kind, retry = domain.ErrorConflict, true
 	case status == http.StatusRequestTimeout || status >= 500:
 		pe.Kind, retry = domain.ErrorServer, true
 	default:

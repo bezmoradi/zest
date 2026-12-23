@@ -176,7 +176,7 @@ func (rn *run) checkCall(call conversation.ToolCall, prepared domain.PreparedCal
 				return notRun(domain.NotRunInterrupted), haltFor(err), nil, true
 			}
 			scope := rn.doorScope(call.ID, in.Kind, prepared.Tool)
-			reply, err = rn.deps.Checks.Check(rn.ctx, scope, rn.doorKeeper(), e, in)
+			reply, err = rn.deps.Checks.Check(rn.ctx, scope, rn.doors, e, in)
 			if derr := rn.doorsEnded(scope, e.Name); derr != nil {
 				return notRun(domain.NotRunInterrupted), haltFor(derr), nil, true
 			}
@@ -281,7 +281,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 			}
 			in := domain.FilterInput{Tool: a.prepared.Tool, CallID: a.id, Root: rn.cfg.SessionRoot, Raw: current.ForExtension(rn.cfg.HiddenKeys, f.MaxInputBytes)}
 			scope := rn.doorScope(a.id, domain.KindOutputFilter, a.prepared.Tool)
-			reply, err = rn.deps.Filters.Filter(rn.ctx, scope, rn.doorKeeper(), f, in)
+			reply, err = rn.deps.Filters.Filter(rn.ctx, scope, rn.doors, f, in)
 			if derr := rn.doorsEnded(scope, f.Name); derr != nil {
 				return haltFor(derr)
 			}
