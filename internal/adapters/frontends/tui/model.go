@@ -57,11 +57,6 @@ type (
 	graceMsg          struct{}
 )
 
-type retryWait struct {
-	cause conversation.ErrorKind
-	until time.Time
-}
-
 type activeRun struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
@@ -69,7 +64,7 @@ type activeRun struct {
 	stopping bool
 	label    string
 	hooks    []agentdomain.Hook
-	waiting  retryWait
+	waiting  agentdomain.RetryWait
 
 	startCostMicroUSD int64
 }

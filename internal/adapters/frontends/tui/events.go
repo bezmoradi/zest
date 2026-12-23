@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -157,7 +156,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
 	case agentdomain.EventWaiting:
 		if m.run != nil {
-			m.run.waiting = retryWait{cause: ev.Wait.Cause, until: time.Now().Add(ev.Wait.For)}
+			if wait := agentdomain.NewRetryWait(ev.Wait); wait.Until.After(m.run.waiting.Until) {
+				m.run.waiting = wait
+			}
 		}
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())

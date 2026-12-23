@@ -286,6 +286,12 @@ func (rv *reviewRun) update(id int, change func(*domain.ReviewRow)) {
 	rv.emit(snap)
 }
 
+func (rv *reviewRun) waiting(id int, w conversation.Wait) {
+	if domain.ShowsWait(w) {
+		rv.update(id, func(row *domain.ReviewRow) { row.Waiting = domain.NewRetryWait(w) })
+	}
+}
+
 func (rv *reviewRun) snapshotLocked() reviewSnapshot {
 	rv.seq++
 	return reviewSnapshot{seq: rv.seq, progress: rv.progress.Clone()}
@@ -613,6 +619,7 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		Messages:        []conversation.Message{conversation.UserMessage(domain.MergeBrief(reports), nil)},
 		MaxOutputTokens: rn.maxOutputTokens,
 		Trace:           conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: "review-merge"},
+		OnWait:          func(w conversation.Wait) { rv.waiting(id, w) },
 	}
 	var resp conversation.Response
 	var err error
@@ -758,6 +765,8 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		}
 	case domain.EventAssistantText:
 		s.answer = ev.Text
+	case domain.EventWaiting:
+		s.rv.waiting(s.id, ev.Wait)
 	}
 	return nil
 }

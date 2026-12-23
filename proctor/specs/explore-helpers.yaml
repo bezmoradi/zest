@@ -611,3 +611,87 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[2].content[0].content": "refused eh08 ${run.id}" }
           excludes: { "$.entries[2].body.messages[2].content[0].content": "from explore.model" }
+
+  - id: eh-40-waits-of-helpers-told
+    name: "while an explore helper waits out a rate limit, --print says how long on stderr under the helper's line, JSON Lines say it too, and the working line counts down; of two helpers that wait at once the line shows the longer wait"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh40 ${run.id}?" } } } }
+            - { status: 429, headers: { retry-after: "3" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { anthropic: { text: "Found eh40 ${run.id}." } }
+            - { anthropic: { text: "Printed eh40 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where again eh40 ${run.id}?" } } } }
+            - { status: 529, headers: { retry-after: "2" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Found again eh40." } }
+            - { anthropic: { text: "Recorded eh40 ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: explore, input: { question: "First eh40?" } } }, { tool_use: { name: explore, input: { question: "Second eh40?" } } }] } }
+            - { status: 429, headers: { retry-after: "25" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { delay: 1s, status: 529, headers: { retry-after: "3" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Answer of the short wait eh40." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Print through a helper's wait eh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed eh40 ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*» explore-1 Where eh40 ${run.id}\?\n  zest: rate limited, trying again in 3s\n  completed: explore-1 answered.*' }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl, args: ["Record through a helper's wait eh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "zest: the API is overloaded, trying again in 2s\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "eh40-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "eh40-${run.id}", "Explore two things eh40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "eh40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: longer
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in 1[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "eh40-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+          excludes: { $.stdout_text: "trying again" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 12 } }

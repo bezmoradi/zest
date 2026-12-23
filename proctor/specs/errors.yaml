@@ -2019,6 +2019,108 @@ scenarios:
         expect:
           equal: { $.count: 6, $.unmatched: 0, "$.entries[5].status": 429 }
 
+  - id: err-70-wait-after-a-conflict
+    name: "a wait after a 409, which Zest sends again, doesn't call the request invalid"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 409, headers: { retry-after: "2" }, json: { type: error, error: { type: conflict_error, message: "Conflict err70." } } }
+            - { anthropic: { text: "After the conflict ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Print through a conflict ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "After the conflict ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: the API couldn't take the request yet, trying again in 2s\n" }
+          excludes: { $.stderr_text: invalid }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2 } }
+
+  - id: err-71-wait-of-a-compaction
+    name: "while /compact waits out a rate limit, the working line says so and counts down"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer err71 ${run.id}." } }
+            - { status: 429, headers: { retry-after: "30" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "err71-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["err71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "err71-${run.id}", "Say something err71 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err71-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["err71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ First answer err71", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact
+        do: zest.run
+        with: { command: tmux, args: ["type", "err71-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "err71-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counting
+        do: zest.run
+        with: { command: tmux-screen, args: ["err71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in [12][0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "err71-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["err71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

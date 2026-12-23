@@ -63,3 +63,33 @@ scenarios:
             $.count: 6
             "$.entries[4].body.messages[0].content[0].text": "first ${run.id}"
             "$.entries[5].body.messages[0].content[0].text": "Spend for ${run.id}"
+
+  - id: ext-230-wait-of-a-side-request-told
+    name: "while zest.model waits out a rate limit, --print and JSON Lines say on stderr why and how long, as for a request of the conversation"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "model {\"messages\":[{\"role\":\"user\",\"text\":\"why ${run.id}\"}],\"max_tokens\":64}\n" } } } }
+            - { status: 429, headers: { retry-after: "3" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { anthropic: { text: "flaky ${run.id}" } }
+            - { anthropic: { text: "Classified ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-230-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: side
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-230-${run.id}", project, "Classify for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "zest: rate limited, trying again in 3s\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4 } }

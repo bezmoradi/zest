@@ -29,6 +29,7 @@ type ReviewRow struct {
 	Name         string
 	State        ReviewRowState
 	Doing        string
+	Waiting      RetryWait
 	Started      time.Time
 	Ended        time.Time
 	CostMicroUSD int64
@@ -73,6 +74,15 @@ func (r ReviewRow) Elapsed(now time.Time) time.Duration {
 		return r.Ended.Sub(r.Started)
 	}
 	return now.Sub(r.Started)
+}
+
+func (r ReviewRow) Shown(now time.Time) string {
+	if !r.Finished() {
+		if notice, waiting := r.Waiting.Notice(now); waiting {
+			return notice
+		}
+	}
+	return r.Result()
 }
 
 func (r ReviewRow) Result() string {

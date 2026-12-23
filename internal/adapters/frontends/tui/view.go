@@ -273,8 +273,8 @@ func (m *model) runLines() []string {
 	if len(m.run.hooks) > 0 {
 		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
 	}
-	if left := time.Until(m.run.waiting.until); left > 0 {
-		label = agentdomain.WaitNotice(m.run.waiting.cause, left) + separator
+	if notice, waiting := m.run.waiting.Notice(time.Now()); waiting {
+		label = notice + separator
 	}
 	return m.workingRows(frame, label, m.run.started)
 }
