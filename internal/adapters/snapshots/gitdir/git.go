@@ -29,6 +29,8 @@ const (
 	openPrefix     = "error: open(\""
 	takeTimeout    = 5 * time.Second
 	goneTimeout    = 2 * time.Second
+	goneWait       = 100 * time.Millisecond
+	spareTries     = 2
 	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
@@ -72,6 +74,18 @@ func onlyTooLong(err error) error {
 		return slow
 	}
 	return err
+}
+
+func hasTimeFor(ctx context.Context, work time.Duration) bool {
+	end, limited := ctx.Deadline()
+	return !limited || time.Until(end) > work
+}
+
+func pause(ctx context.Context, wait time.Duration) {
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+	}
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {

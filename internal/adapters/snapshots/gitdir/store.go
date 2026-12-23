@@ -454,15 +454,17 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var closed []string
 	var firstGone time.Time
 	for {
+		started := time.Now()
 		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
 			return unreadable{}, err
 		}
-		if failed && ge.metGoneFile() && (firstGone.IsZero() || time.Since(firstGone) < goneTimeout) {
+		if failed && ge.metGoneFile() && (firstGone.IsZero() || time.Since(firstGone) < goneTimeout) && hasTimeFor(ctx, spareTries*time.Since(started)+goneWait) {
 			if firstGone.IsZero() {
 				firstGone = time.Now()
 			}
+			pause(ctx, goneWait)
 			continue
 		}
 		var unseen unreadable
