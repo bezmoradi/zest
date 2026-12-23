@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
@@ -258,6 +259,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 
 	ui := tui.New(tui.Config{
 		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
+		PlainWrite:    osroot.PlainWrite,
 		In:            in,
 		Out:           out,
 		Sanitizer:     sanitizer,

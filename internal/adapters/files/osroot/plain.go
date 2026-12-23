@@ -17,7 +17,7 @@ func (e *plainError) Error() string { return e.text }
 
 func (e *plainError) Unwrap() error { return e.err }
 
-func plainWrite(err error) error {
+func PlainWrite(err error) error {
 	switch {
 	case errors.Is(err, syscall.ENOSPC):
 		return &plainError{"the disk is full", err}

@@ -93,6 +93,7 @@ type Config struct {
 	Notices       []string
 	Prompt        string
 	HideKeys      func(text string) string
+	PlainWrite    func(err error) error
 	Kill          func()
 	OpeningGrace  time.Duration
 	JobControl    func() error

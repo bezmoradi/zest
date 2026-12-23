@@ -534,7 +534,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "couldn't export the conversation: can't create the folder e5-locked-${run.id}/sub: permission denied" }
+          contains: { $.stdout_text: "couldn't export the conversation: can't create the folder e5-locked-${run.id}/sub: your account has no permission to write in its folder" }
       - id: denied-nothing
         do: files.read
         with: { root: project, path: "e5-locked-${run.id}/sub" }
@@ -554,7 +554,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "couldn't export the conversation: can't create the folder e5-made-${run.id}/../e5-locked-${run.id}/sub: permission denied" }
+          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t create the folder\s+e5-made-${run.id}/\.\./e5-locked-${run.id}/sub:\s+your\s+account\s+has\s+no\s+permission\s+to\s+write\s+in\s+its\s+folder.*' }
       - id: deep-nothing
         do: files.read
         with: { root: project, path: "e5-made-${run.id}" }
@@ -574,7 +574,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: open\s+e5-.*/inner/a+.*file\s+name\s+too\s+long.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t\s+write\s+e5-.*/inner/a+.*file\s+name\s+too\s+long.*' }
       - id: file-fails-nothing
         do: files.read
         with: { root: project, path: "e5-file-${run.id}" }

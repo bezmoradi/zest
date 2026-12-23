@@ -595,6 +595,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In an editor, a command such as `/undo` or `/compact` and a `/<skill>` are recognized also when an attached file, link or image comes before them, and the notice for a command of the terminal session gives advice that fits it: `/exit` and `/new` name what to do in the editor, `/model` its option there, and `/settings` no longer asks you to close the session and says when a change applies ([acp.md](docs/reference/acp.md)).
 - A file that disappears while Zest takes a snapshot, such as a build's temporary file or one of another Zest in the same folder, no longer makes the snapshot fail, which kept the task from being undone: Zest reads the project again.
 - On a Mac without Apple's developer tools, Zest says that git isn't installed, and how to install it, instead of git's own `xcrun: error`; it never opens Apple's install window.
+- `/export` says in plain words why it can't write its file or folder, such as that the disk is full, instead of the system call that failed.
 
 ## 0.4.0 (2026-12-18)
 

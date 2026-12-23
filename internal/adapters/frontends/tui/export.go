@@ -64,11 +64,12 @@ func (m *model) exportCommand(typed string) {
 	}
 	if file == "" {
 		if err := os.MkdirAll(m.cfg.ExportFolder, exportFolderMode); err != nil {
+			err = &folderError{path: m.cfg.ExportFolder, err: m.cfg.PlainWrite(err)}
 			m.commitError("couldn't export the conversation: " + m.sanitize(err.Error()))
 			return
 		}
 	}
-	created, err := writeExport(name, markdown(loaded, m.cfg.Sanitizer, m.exportModelName))
+	created, err := m.writeExport(name, markdown(loaded, m.cfg.Sanitizer, m.exportModelName))
 	_, folderFailed := errors.AsType[*folderError](err)
 	switch {
 	case errors.Is(err, fs.ErrExist) && !folderFailed:
@@ -110,10 +111,10 @@ func withExportExtension(name string) string {
 	return name + exportExtension
 }
 
-func writeExport(name, content string) (string, error) {
-	created, err := createFolders(name)
+func (m *model) writeExport(name, content string) (string, error) {
+	created, err := m.createFolders(name)
 	if err == nil {
-		err = writeNewFile(name, content)
+		err = m.writeNewFile(name, content)
 	}
 	if err != nil {
 		return "", errors.Join(err, removeFolders(created))
@@ -124,7 +125,7 @@ func writeExport(name, content string) (string, error) {
 	return created[len(created)-1], nil
 }
 
-func createFolders(name string) ([]string, error) {
+func (m *model) createFolders(name string) ([]string, error) {
 	var created []string
 	for i := 1; i < len(name); i++ {
 		if name[i] != os.PathSeparator || name[i-1] == os.PathSeparator {
@@ -139,18 +140,11 @@ func createFolders(name string) ([]string, error) {
 			err = os.Mkdir(folder, exportFolderMode)
 		}
 		if err != nil {
-			return created, &folderError{path: folder, err: pathCause(err)}
+			return created, &folderError{path: folder, err: m.cfg.PlainWrite(err)}
 		}
 		created = append(created, folder)
 	}
 	return created, nil
-}
-
-func pathCause(err error) error {
-	if perr, ok := errors.AsType[*fs.PathError](err); ok {
-		return perr.Err
-	}
-	return err
 }
 
 func removeFolders(created []string) error {
@@ -163,20 +157,24 @@ func removeFolders(created []string) error {
 	return errors.Join(errs...)
 }
 
-func writeNewFile(name, content string) error {
+func (m *model) writeNewFile(name, content string) error {
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, exportMode)
 	if err != nil {
-		return err
+		return m.cantWrite(name, err)
 	}
 	_, werr := f.WriteString(content)
 	cerr := f.Close()
 	if err := errors.Join(werr, cerr); err != nil {
 		if rerr := os.Remove(name); rerr != nil {
-			return errors.Join(err, fmt.Errorf("removing the incomplete file: %w", rerr))
+			return errors.Join(m.cantWrite(name, err), fmt.Errorf("removing the incomplete file: %w", rerr))
 		}
-		return err
+		return m.cantWrite(name, err)
 	}
 	return nil
+}
+
+func (m *model) cantWrite(name string, err error) error {
+	return fmt.Errorf("can't write %s: %w", name, m.cfg.PlainWrite(err))
 }
 
 func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) string) string {

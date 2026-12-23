@@ -928,8 +928,8 @@ A search that runs long enough to stop needs a project of hundreds of thousands 
 
 A full disk needs a volume of its own, which a Proctor run can't make on every system.
 
-- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Detach the volume afterwards.
-- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume.
+- Steps: on macOS, make an 8 MB volume with `hdiutil create -size 8m -fs HFS+ -volname zestfull /tmp/zestfull.dmg` and `hdiutil attach /tmp/zestfull.dmg`, fill it with `dd if=/dev/zero of=/Volumes/zestfull/fill bs=4k`, start Zest there with a simulated model that asks for an edit creating a 100 KB file, and approve it. Then run `/export conv.md`. Detach the volume afterwards.
+- Expected: the result says `can't be written: the disk is full`, with no `openat` and no temporary file name, and no temporary file is left on the volume. `/export` says `can't write conv.md: the disk is full` and leaves no `conv.md`.
 
 ### HC-291: A very long command is judged fast, and Ctrl+C stops it
 
