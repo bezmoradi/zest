@@ -26,6 +26,14 @@ session() {
 	esac
 	pane=$1
 }
+gone() {
+	tries=0
+	while kill -0 "$1" 2>/dev/null; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 500 ] || fail "process $1 of the session before $pane is still there after 10 s"
+		sleep 0.02
+	done
+}
 fresh() {
 	tries=0
 	until t list-sessions >/dev/null 2>&1; do
@@ -34,7 +42,12 @@ fresh() {
 		sleep 0.1
 	done
 	if t has-session -t "=$pane" 2>/dev/null; then
+		before=$(t display-message -p -t "=$pane:" '#{pane_pid}')
+		before="$before $(pgrep -P "$before" || true)"
 		t kill-session -t "=$pane"
+		for process in $before; do
+			gone "$process"
+		done
 	fi
 }
 op=${1:-}
