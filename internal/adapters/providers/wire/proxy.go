@@ -26,7 +26,6 @@ const (
 	socksNotAllowed    = "unknown error connection not allowed by ruleset"
 	socksReplyPrefix   = "unknown error "
 	socksScheme        = "socks5"
-	unreadableAnswer   = "malformed "
 	proxyTimedOut      = "the connection to " + environmentProxy + timedOut
 	closedProblem      = environmentProxy + " closed the connection without an answer" + checkProxyKind
 	unreadableProblem  = environmentProxy + " didn't answer like a proxy" + checkProxyKind
@@ -94,10 +93,10 @@ func (n proxyNaming) proxyProblem(req *http.Request, err error, atProxy bool) st
 		return n.socksProblem(req, op)
 	case atProxy && isClosed(err):
 		return closedProblem
-	case atProxy && isUnreadable(err):
-		return unreadableProblem
-	case atProxy:
+	case atProxy && isNetworkFailure(err):
 		return connectionProblem(err, environmentProxy, environmentProxy, "")
+	case atProxy:
+		return unreadableProblem
 	}
 	return ""
 }
@@ -197,10 +196,6 @@ func connectFailed(status string) string {
 
 func isClosed(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.EPIPE)
-}
-
-func isUnreadable(err error) bool {
-	return strings.HasPrefix(err.Error(), unreadableAnswer)
 }
 
 func isNetworkFailure(err error) bool {

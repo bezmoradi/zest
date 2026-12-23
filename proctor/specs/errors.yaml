@@ -3400,6 +3400,7 @@ tables:
       - ["err-77-http-login-refused", "http-login-refused", "anthropic", "doesn't accept the user name and password in its address (HTTP 407); check them"]
       - ["err-77-http-unreachable", "http-unreachable", "openai", "couldn't connect to the server (HTTP 502); to go around it, list the server in NO_PROXY"]
       - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-bad-length", "http-bad-length", "openai", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
       - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
 
   - id: err-78-key-in-a-library-s-log

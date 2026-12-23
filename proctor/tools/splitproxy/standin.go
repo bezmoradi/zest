@@ -49,6 +49,7 @@ var standIns = map[string]standIn{
 	"http-login-refused":  {proxy: "http", login: proxyLogin, answer: overHTTP("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")},
 	"http-unreachable":    {proxy: "http", answer: overHTTP(tunnelRefused)},
 	"http-speaks-junk":    {proxy: "http", answer: overHTTP("HTTP/1.1 \x1b[31m\r\n\r\n")},
+	"http-bad-length":     {proxy: "http", answer: overHTTP("HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n")},
 	"http-fails-once":     {proxy: "http", answer: failsOnce()},
 	"http-hangs-up":       {proxy: "http", answer: overHTTP("")},
 	"api-late-key":        {answer: echoKeyAfterNotModified},
