@@ -1055,3 +1055,127 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "✓ config reloaded\n  applies from the next request: permissions.allow\n" }
+
+tables:
+  - id: rl-31-new-provider-with-its-explore-model
+    name: "after the config file gets another provider and explore.model goes or names a model of that provider, /reload says that both wait for /new, the next /new starts on the new provider, and its explore helper asks for the model the file then names, or for the session's"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl31-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl31-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "rl31-${row.key}-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: switched
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl31-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"${row.explore}\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched-written
+        do: files.read
+        with: { root: state, path: "keys/rl31-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"${row.explore}\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ config reloaded\n  waits for /new: provider.name, explore.model" }
+          excludes: { $.stdout_text: "waits for a restart" }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\":\"Which model rl31?\"}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Helper answer rl31 ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Main answer rl31 ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "couldn't start" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Explore on OpenAI ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Main answer rl31 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.model": gpt-6.2-sol
+            "$.entries[1].body.model": "${row.model}"
+            "$.entries[2].body.model": gpt-6.2-sol
+    columns: [case, key, explore, model]
+    rows:
+      - ["rl-31-gone", "gone", "", "gpt-6.2-sol"]
+      - ["rl-31-named", "named", "\n\n[explore]\nmodel = \"gpt-6.3-astra\"", "gpt-6.3-astra"]

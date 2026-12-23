@@ -229,7 +229,10 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	s.reloadExtensions = s.reloadExtensions || restartExtensions
 	if fresh.Provider != old.Provider {
 		s.nextProvider = fresh.Provider
-		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
+		if slices.Contains(out.Restart, exploreModelKey) {
+			out.NextSession = append([]string{exploreModelKey}, out.NextSession...)
+		}
+		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey || key == exploreModelKey })
 		out.NextSession = append([]string{providerKey}, out.NextSession...)
 	} else {
 		s.nextProvider = ""

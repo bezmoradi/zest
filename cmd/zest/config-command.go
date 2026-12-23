@@ -82,7 +82,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and\nexplore.model must be a model of the provider the file then has, or nothing is\nwritten. Put -- before a value that starts with -.",
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and a new\nexplore.model or provider.name must leave explore.model a model of the\nprovider, or nothing is written. Put -- before a value that starts with -.",
 		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-6"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
@@ -100,7 +100,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "unset <key>",
 		Short: "Remove one key from the config file, so its default applies",
-		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, and explore.model must be a model of the provider it then has, or\nnothing is written.",
+		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, and without provider.name explore.model must be a model of the default\nprovider, or nothing is written.",
 		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return unsetConfig(stdout, exitCode, sources(), args[0])
@@ -225,8 +225,11 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 }
 
 func startableAfter(changed string, cfg configs.Config) error {
-	if err := checkExploreModel(cfg); err == nil || changed == exploreModelKey {
-		return err
+	if changed == exploreModelKey {
+		return checkExploreModel(cfg)
+	}
+	if changed != providerKey || checkExploreModel(cfg) == nil {
+		return nil
 	}
 	return fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
 }

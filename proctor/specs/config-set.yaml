@@ -1282,7 +1282,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "claude-haiku-4-5" } }
 
   - id: cs-60-bad-explore-model-repaired
-    name: "zest config set explore.model replaces a value that keeps Zest from starting, one that isn't a model ID or is a model of the other provider, and another change that would leave such a value is refused"
+    name: "zest config set explore.model replaces a value that keeps Zest from starting, one that isn't a model ID or is a model of the other provider, and a change of another key works while such a value is there"
     steps:
       - id: state
         do: zest.run
@@ -1311,12 +1311,12 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: "zest: explore\\.model \"gpt-6\\.2-sol\" isn't a model of the anthropic provider, so unset explore\\.model first; nothing was written\n" }
-      - id: other-key-unwritten
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in " }
+      - id: other-key-written
         do: files.read
         with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n" } }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n\n[ui]\nverbosity = \"normal\"\n" } }
       - id: repair-other-provider
         do: zest.run
         with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
@@ -1326,7 +1326,62 @@ scenarios:
       - id: repaired-other-provider
         do: files.read
         with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[ui]\nverbosity = \"normal\"\n" } }
+
+  - id: cs-62-two-broken-keys-repaired
+    name: "a config file with a wrong agent.max_turns and an explore.model of the other provider is repaired one key after the other: agent.max_turns first at once, and whoever starts with explore.model is told to correct agent.max_turns, which then works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs62-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: turns-first
+        do: zest.run
+        with: { command: config-set, args: ["agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set agent.max_turns = 5 in " }
+      - id: explore-second
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: repaired
+        do: files.read
+        with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_turns = 5\n\n[explore]\n" } }
+      - id: broken-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs62-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-first
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1; nothing was written\n" }
+      - id: turns-as-told
+        do: zest.run
+        with: { command: config-unset, args: ["agent.max_turns"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed agent.max_turns from " }
+      - id: explore-after
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-again
+        do: files.read
+        with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
 
   - id: cs-61-provider-that-lacks-the-explore-model
     name: "zest config set provider.name, zest config unset provider.name and both rows of /settings that choose the provider refuse a provider that doesn't have explore.model's model, since the next start would, write nothing and say to unset explore.model first; then it works"
