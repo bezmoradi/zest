@@ -26,7 +26,7 @@ func (s Spot) lostBy(call Call) string {
 	case name == "git":
 		return s.gitHold(args, call)
 	case deletesOnly(name, args):
-		return s.removedHold(name, args, call)
+		return s.removedHold(operands(args), removesFolders(name, args), call)
 	case name == "find":
 		return s.findHold(call)
 	}

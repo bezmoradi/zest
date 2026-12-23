@@ -74,8 +74,6 @@ type findCommand struct {
 }
 
 type findRun struct {
-	inside  []string
-	plain   bool
 	removal removal
 	removes bool
 }
@@ -179,20 +177,109 @@ func (s Spot) findHold(call Call) string {
 			}
 		}
 	}
-	if !slices.ContainsFunc(removals, func(r removal) bool { return !r.moves }) {
+	if slices.ContainsFunc(removals, func(r removal) bool { return r.takesFound() && !r.moves }) {
+		if hold := s.ignoredHold(starts, call, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) }); hold != "" {
+			return hold
+		}
+	}
+	if slices.ContainsFunc(removals, removal.buildsPaths) {
+		return s.builtPathsHold(f, starts, call)
+	}
+	return ""
+}
+
+func (s Spot) builtPathsHold(f findCommand, starts []string, call Call) string {
+	if s.WalkFolder == nil {
 		return ""
 	}
-	return s.ignoredHold(starts, call, func(start string) deletesInside { return f.deletesUnder(s.Effort, start) })
+	for _, start := range starts {
+		places, whole := s.matches(s.absolute(start), call.Globs)
+		for _, place := range places {
+			hold, seen := s.builtUnder(f, s.matchedName(start, s.absolute(start), place), place, call)
+			if hold != "" {
+				return hold
+			}
+			whole = whole && seen
+		}
+		if !whole {
+			return HoldOn(HoldDeleteUnchecked, Tilde(start, s.Places.Home))
+		}
+	}
+	return ""
+}
+
+func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold string, whole bool) {
+	itself, each := f.judged(s.Effort, start, s.IsFolder != nil && s.IsFolder(s.deleted(place, start)))
+	built := func(found string, walks ...findWalk) string {
+		for _, w := range walks {
+			for _, r := range w.reached {
+				if hold := s.builtHold(r, found, call); hold != "" {
+					return hold
+				}
+			}
+		}
+		return ""
+	}
+	if startIsFound(f.expr) {
+		if hold := built(path.Clean(start), itself); hold != "" {
+			return hold, true
+		}
+	}
+	whole = s.WalkFolder(s.deleted(place, start), s.Effort, func(rel string, entry fs.DirEntry, _ func() IgnoreFinding) error {
+		if !s.Effort.Spend(1) {
+			return fs.SkipAll
+		}
+		if entry.IsDir() && SameName(entry.Name(), ".git") {
+			return fs.SkipDir
+		}
+		walks, pruned := each(rel, entry)
+		if hold = built(path.Join(start, rel), walks...); hold != "" {
+			return fs.SkipAll
+		}
+		if entry.IsDir() && pruned {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	if hold == "" && s.Effort.Spent() {
+		hold = HoldExhausted
+	}
+	return hold, whole
+}
+
+func (s Spot) builtHold(r removal, found string, call Call) string {
+	for _, target := range r.targets {
+		if target == foundPath || !strings.Contains(target, foundPath) {
+			continue
+		}
+		if !s.Effort.Spend(matchSteps) {
+			return HoldExhausted
+		}
+		written := cleanedPath(strings.ReplaceAll(target, foundPath, found))
+		hold := s.deleteHold(written, call, nil)
+		if hold == "" && !r.moves {
+			hold = s.removedHold([]string{written}, r.folders, call)
+		}
+		if hold != "" {
+			return hold
+		}
+	}
+	return ""
+}
+
+func cleanedPath(written string) string {
+	clean := path.Clean(written)
+	if strings.HasSuffix(written, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean
 }
 
 func (s Spot) gitIsFolder(start string) bool {
 	if s.IsFolder == nil {
 		return false
 	}
-	if !path.IsAbs(start) {
-		start = path.Join(s.Root, start)
-	}
-	return s.IsFolder(path.Join(start, ".git"))
+	return s.IsFolder(path.Join(s.absolute(start), ".git"))
 }
 
 type removal struct {
@@ -201,28 +288,12 @@ type removal struct {
 	moves   bool
 }
 
-func (r removal) namedInside() (names []string, plain bool) {
-	if r.moves {
-		return nil, true
-	}
-	for _, target := range r.targets {
-		if target == foundPath || !strings.Contains(target, foundPath) {
-			continue
-		}
-		name, below := strings.CutPrefix(target, foundPath+"/")
-		if name = path.Clean(name); !below || name == "." || Unread(target) || strings.Contains(name, foundPath) || strings.ContainsAny(name, GlobChars) {
-			return nil, false
-		}
-		names = append(names, name)
-	}
-	return names, true
+func (r removal) takesFound() bool {
+	return len(r.targets) == 0 || slices.Contains(r.targets, foundPath)
 }
 
-func (r removal) namesBeside() bool {
-	return !r.moves && slices.ContainsFunc(r.targets, func(target string) bool {
-		rest, below := strings.CutPrefix(target, foundPath+"/")
-		return strings.Contains(target, foundPath) && target != foundPath && (!below || slices.Contains(strings.Split(rest, "/"), ".."))
-	})
+func (r removal) buildsPaths() bool {
+	return slices.ContainsFunc(r.targets, func(target string) bool { return target != foundPath && strings.Contains(target, foundPath) })
 }
 
 func (f *findCommand) readRuns(effort *Effort) {
@@ -231,7 +302,6 @@ func (f *findCommand) readRuns(effort *Effort) {
 		if slices.Contains(findRunsCommand, f.expr[i]) {
 			run := findRun{}
 			run.removal, run.removes = removedBy(effort, f.expr[i+1:execEnd(f.expr, i+1)])
-			run.inside, run.plain = run.removal.namedInside()
 			f.runs[i] = run
 		}
 	}
@@ -289,8 +359,12 @@ func removedBy(effort *Effort, words []string) (removal, bool) {
 		named := slices.DeleteFunc(strings.FieldsFunc(script.Text, splitsShellWords), func(word string) bool {
 			return !slices.Contains(removers, ProgramKey(word))
 		})
-		if len(named) > 0 {
-			return removal{folders: true, moves: !slices.ContainsFunc(named, func(word string) bool { return ProgramKey(word) != "mv" })}, true
+		switch {
+		case len(named) == 0:
+		case !slices.ContainsFunc(named, func(word string) bool { return ProgramKey(word) != "mv" }):
+			return removal{folders: true, moves: true}, true
+		default:
+			return removal{targets: append(builtPaths(script.Text), foundPath), folders: true}, true
 		}
 	}
 	for _, command := range reached.Commands {
@@ -344,92 +418,51 @@ func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) b
 	return true
 }
 
-func (f findCommand) deletesUnder(effort *Effort, start string) deletesInside {
-	trimmed := strings.TrimRight(start, "/")
-	bases := slices.Compact([]string{trimmed + "/", start + "/"})
+func (f findCommand) judged(effort *Effort, start string, isFolder bool) (itself findWalk, each func(rel string, entry fs.DirEntry) (walks []findWalk, pruned bool)) {
+	bases := slices.Compact([]string{strings.TrimRight(start, "/") + "/", start + "/"})
 	walk := func(at string, entry fs.DirEntry) findWalk {
-		w := findWalk{effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: entry == nil, isFolder: entry == nil || entry.IsDir(), entry: entry}
+		w := findWalk{effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: entry == nil, isFolder: entry == nil && isFolder || entry != nil && entry.IsDir(), entry: entry}
 		w.either(surely)
-		w.deletes = w.deletes || w.next < len(w.words)
+		if w.next < len(w.words) {
+			w.deletes, w.reached = true, f.removals()
+		}
 		return w
 	}
-	whole := walk(start, nil)
-	everything := startIsFound(f.expr) && whole.deletesFolder || slices.ContainsFunc(f.removals(), removal.namesBeside)
-	inside, named := "", namedPaths{}
-	if startIsFound(f.expr) {
-		named.add("", whole)
-	}
-	return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
-		if everything || inside != "" && strings.HasPrefix(rel, inside) || named.covers(rel) {
-			return true, false
-		}
+	itself = walk(start, nil)
+	return itself, func(rel string, entry fs.DirEntry) (walks []findWalk, pruned bool) {
 		below := 1 + strings.Count(rel, "/")
-		if whole.depth > 0 && below > whole.depth {
-			return false, !named.leadsFrom(rel)
+		if itself.depth > 0 && below > itself.depth {
+			return nil, true
 		}
 		pruned = true
 		for _, base := range bases {
 			w := walk(base+rel, entry)
+			pruned = pruned && (w.pruned && !f.depthFirst || below == itself.depth)
+			walks = append(walks, w)
+		}
+		return walks, pruned
+	}
+}
+
+func (f findCommand) deletesUnder(effort *Effort, start string) deletesInside {
+	itself, each := f.judged(effort, start, true)
+	if startIsFound(f.expr) && itself.deletesFolder {
+		return deletesAll
+	}
+	inside := ""
+	return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
+		if inside != "" && strings.HasPrefix(rel, inside) {
+			return true, false
+		}
+		walks, pruned := each(rel, entry)
+		for _, w := range walks {
 			deleted = deleted || w.deletes
-			pruned = pruned && (w.pruned && !f.depthFirst || below == whole.depth)
 			if w.deletesFolder {
 				inside, pruned = rel+"/", false
 			}
-			if len(w.named) > 0 {
-				named.add(rel, w)
-				pruned = false
-			}
 		}
-		return deleted, pruned && !named.leadsFrom(rel)
+		return deleted, pruned
 	}
-}
-
-type namedPaths map[string]namedReach
-
-type namedReach int
-
-const (
-	leadsToNamed namedReach = iota
-	namedItself
-	namedWithAll
-)
-
-func (n namedPaths) add(folder string, w findWalk) {
-	reach := namedItself
-	if w.namesFolders {
-		reach = namedWithAll
-	}
-	for _, name := range w.named {
-		at := FoldName(path.Join(folder, name))
-		n[at] = max(n[at], reach)
-		for at = path.Dir(at); at != "."; at = path.Dir(at) {
-			n[at] = max(n[at], leadsToNamed)
-		}
-	}
-}
-
-func (n namedPaths) covers(rel string) bool {
-	if len(n) == 0 {
-		return false
-	}
-	rel = FoldName(rel)
-	if n[rel] >= namedItself {
-		return true
-	}
-	for at := path.Dir(rel); at != "."; at = path.Dir(at) {
-		if n[at] == namedWithAll {
-			return true
-		}
-	}
-	return false
-}
-
-func (n namedPaths) leadsFrom(rel string) bool {
-	if len(n) == 0 {
-		return false
-	}
-	_, leads := n[FoldName(rel)]
-	return leads
 }
 
 func startIsFound(expr []string) bool {
@@ -454,8 +487,7 @@ type findWalk struct {
 	depth    int
 
 	deletesFolder bool
-	named         []string
-	namesFolders  bool
+	reached       []removal
 }
 
 func (w *findWalk) spend(size int) bool {
@@ -557,12 +589,15 @@ func (w *findWalk) one(reach verdict) verdict {
 	case slices.Contains(findSettings, word):
 		return surely
 	}
-	if run := w.runs[at]; run.removes && (w.entry == nil || !run.removal.moves) {
-		if reach != never && w.isFolder {
-			w.deletesFolder = w.deletesFolder || !run.plain || run.removal.folders && !run.removal.moves && (len(run.inside) == 0 || slices.Contains(run.removal.targets, foundPath))
-			w.named, w.namesFolders = append(w.named, run.inside...), w.namesFolders || run.removal.folders
+	if run := w.runs[at]; run.removes && reach != never {
+		r := run.removal
+		w.reached = append(w.reached, r)
+		if r.takesFound() && !r.moves {
+			w.deletesFolder = w.deletesFolder || w.isFolder && r.folders
 		}
-		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder || run.removal.folders)
+		if w.entry == nil || r.takesFound() && !r.moves {
+			w.deletes = w.deletes || w.isStart || !w.isFolder || r.folders
+		}
 	}
 	return maybe
 }
@@ -739,6 +774,12 @@ func plainEnding(text string) bool {
 
 func splitsShellWords(r rune) bool {
 	return strings.ContainsRune(" \t\n/;|&()`\"'", r)
+}
+
+func builtPaths(script string) []string {
+	return slices.DeleteFunc(strings.FieldsFunc(script, func(r rune) bool { return r != '/' && splitsShellWords(r) }), func(word string) bool {
+		return !strings.Contains(word, foundPath) || strings.Contains(word, "$")
+	})
 }
 
 func pathInGit(pattern, start string) bool {

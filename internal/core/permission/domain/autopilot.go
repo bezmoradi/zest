@@ -227,7 +227,7 @@ func (s Spot) commandHold(name string, call Call) string {
 		if hold := s.deletes(operands(args), call, nil); hold != "" {
 			return hold
 		}
-		return s.removedHold(name, args, call)
+		return s.removedHold(operands(args), removesFolders(name, args), call)
 	case name == "find":
 		return s.findHold(call)
 	case name == "git":
@@ -306,33 +306,44 @@ func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bo
 		if !s.Effort.Spend(deleteSteps) {
 			return HoldExhausted
 		}
-		if Unread(p) {
-			return HoldOn(HoldDeleteUnread, p)
-		}
-		if slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
-			return HoldOn(HoldDeleteUp, Tilde(p, s.Places.Home))
-		}
-		abs := filepath.Clean(p)
-		if !filepath.IsAbs(p) {
-			if call.AfterCd && (!call.Found || !strings.HasPrefix(p, foundPath)) {
-				return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Places.Home))
-			}
-			abs = filepath.Join(s.Root, p)
-		}
-		reached := s.deleted(abs, p)
-		for _, path := range []string{abs, reached} {
-			if root, inside := s.projectOf(path); inside && gitFolder(root, path, call.Globs, func() bool { return sparesGit != nil && sparesGit(p) }) {
-				return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
-			}
-		}
-		if _, inside := s.projectOf(reached); inside {
-			continue
-		}
-		if !slices.ContainsFunc(tempFolders, func(t string) bool { return within(reached, t) && !same(reached, t) }) {
-			return HoldOn(HoldDeleteOutside, Tilde(p, s.Places.Home))
+		if hold := s.deleteHold(p, call, sparesGit); hold != "" {
+			return hold
 		}
 	}
 	return ""
+}
+
+func (s Spot) deleteHold(p string, call Call, sparesGit func(start string) bool) string {
+	if Unread(p) {
+		return HoldOn(HoldDeleteUnread, p)
+	}
+	if slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
+		return HoldOn(HoldDeleteUp, Tilde(p, s.Places.Home))
+	}
+	if !filepath.IsAbs(p) && call.AfterCd && (!call.Found || !strings.HasPrefix(p, foundPath)) {
+		return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Places.Home))
+	}
+	abs := s.absolute(p)
+	reached := s.deleted(abs, p)
+	for _, path := range []string{abs, reached} {
+		if root, inside := s.projectOf(path); inside && gitFolder(root, path, call.Globs, func() bool { return sparesGit != nil && sparesGit(p) }) {
+			return HoldOn(HoldDeleteGit, Tilde(p, s.Places.Home))
+		}
+	}
+	if _, inside := s.projectOf(reached); inside {
+		return ""
+	}
+	if !slices.ContainsFunc(tempFolders, func(t string) bool { return within(reached, t) && !same(reached, t) }) {
+		return HoldOn(HoldDeleteOutside, Tilde(p, s.Places.Home))
+	}
+	return ""
+}
+
+func (s Spot) absolute(written string) string {
+	if filepath.IsAbs(written) {
+		return filepath.Clean(written)
+	}
+	return filepath.Join(s.Root, written)
 }
 
 func (s Spot) deleted(abs, written string) string {

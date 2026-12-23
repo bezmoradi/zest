@@ -39,12 +39,12 @@ func deletesAll(string, fs.DirEntry) (deleted, pruned bool) {
 	return true, false
 }
 
-func (s Spot) removedHold(name string, args []string, call Call) string {
+func (s Spot) removedHold(paths []string, folders bool, call Call) string {
 	var inside func(start string) deletesInside
-	if removesFolders(name, args) {
+	if folders {
 		inside = func(string) deletesInside { return deletesAll }
 	}
-	return s.ignoredHold(operands(args), call, inside)
+	return s.ignoredHold(paths, call, inside)
 }
 
 func removesFolders(name string, args []string) bool {
@@ -61,10 +61,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 		if Unread(written) || call.AfterCd && !filepath.IsAbs(written) {
 			continue
 		}
-		path := filepath.Clean(written)
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(s.Root, path)
-		}
+		path := s.absolute(written)
 		if rebuilt(s.Root, path) {
 			continue
 		}
