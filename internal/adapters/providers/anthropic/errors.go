@@ -49,6 +49,7 @@ var kindsByStatus = map[int]domain.ErrorKind{
 	http.StatusForbidden:             domain.ErrorPermission,
 	http.StatusNotFound:              domain.ErrorNotFound,
 	http.StatusRequestTimeout:        domain.ErrorServer,
+	http.StatusConflict:              domain.ErrorConflict,
 	http.StatusRequestEntityTooLarge: domain.ErrorTooLarge,
 	http.StatusTooManyRequests:       domain.ErrorRateLimit,
 	529:                              domain.ErrorOverloaded,
@@ -83,7 +84,7 @@ func (a *Adapter) hideIn(key apiKey) func(text string) string {
 	return func(text string) string { return a.hideKeys(key.Redact(text)) }
 }
 
-func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide, clean func(string) string) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
@@ -96,7 +97,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		}
 	}
 	if requestID == "" {
-		requestID = body.RequestID
+		requestID = clean(body.RequestID)
 	}
 	status := res.StatusCode
 	pe := &domain.ProviderError{
@@ -127,6 +128,9 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	}
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
+	}
+	if pe.Kind == domain.ErrorNotFound && wire.NamesModel(pe.Message) {
+		pe.Kind = domain.ErrorModelUnavailable
 	}
 	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem

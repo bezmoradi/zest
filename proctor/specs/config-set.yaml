@@ -1246,6 +1246,67 @@ scenarios:
         with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
         expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
 
+  - id: cs-63-unknown-provider-and-wrong-explore-model-repaired
+    name: "a config file with a provider Zest doesn't have, or one that isn't text, and an explore.model of neither provider is repaired one key after the other: whoever starts with explore.model is told to correct provider.name, which then works, set or unset, and so does explore.model after it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"opnai\"\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-first
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "provider.name \"opnai\" is not a provider this Zest has" }
+      - id: provider-as-told
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in " }
+      - id: provider-again
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "anthropic"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider, so unset explore.model first; nothing was written\n" }
+      - id: explore-after
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: repaired
+        do: files.read
+        with: { root: state, path: "keys/cs63-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[explore]\n" } }
+      - id: not-text
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = 5\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-unset
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed provider.name from " }
+      - id: explore-set
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-again
+        do: files.read
+        with: { root: state, path: "keys/cs63-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+
   - id: cs-61-provider-that-lacks-the-explore-model
     name: "zest config set provider.name, zest config unset provider.name and both rows of /settings that choose the provider refuse a provider that doesn't have explore.model's model, since the next start would, write nothing and say to unset explore.model first; then it works"
     steps:

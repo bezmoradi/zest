@@ -54,7 +54,7 @@ func (a *Adapter) modelList(ctx context.Context) (_ []modelInfo, err error) {
 	req.Header.Set("authorization", "Bearer "+key.Reveal())
 	res, err := a.client.Do(req)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return nil, ctxErr
 		}
 		return nil, fmt.Errorf("the model list request failed: %s", key.Redact(wire.ConnectionFailure(err)))

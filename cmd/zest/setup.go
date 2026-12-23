@@ -458,7 +458,7 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	}
 	switched := cfg
 	switched.Provider = name
-	if err := startableAfter(providerKey, switched); err != nil {
+	if err := startableAfter(providerKey, true, switched); err != nil {
 		return false, fmt.Errorf("%w; nothing was written", err)
 	}
 	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)

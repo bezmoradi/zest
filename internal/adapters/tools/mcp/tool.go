@@ -207,7 +207,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	case answered && err != nil:
 		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s answered, but Zest couldn't read all of the answer within %s; the call was carried out", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
 	case err != nil && callCtx.Err() != nil && !sending.sent.Load():
-		return t.stoppedBeforeSending(ctx.Err() != nil, renewing.stopped(), sending.unread.Load()), nil
+		return t.stoppedBeforeSending(ctx.Err() != nil, renewing.stopped(), sending.unread.Load(), sending.atProxy()), nil
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
@@ -241,7 +241,7 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	return out, nil
 }
 
-func (t *Tool) stoppedBeforeSending(cancelled, renewing, unread bool) domain.Outcome {
+func (t *Tool) stoppedBeforeSending(cancelled, renewing, unread bool, proxy string) domain.Outcome {
 	limit := domain.FormatDuration(t.server.CallTimeout)
 	var why string
 	switch {
@@ -252,7 +252,7 @@ func (t *Tool) stoppedBeforeSending(cancelled, renewing, unread bool) domain.Out
 	case renewing:
 		why = fmt.Sprintf("Zest couldn't renew its sign-in to the MCP server %s within %s", t.server.Name, limit)
 	default:
-		why = fmt.Sprintf("the MCP server %s didn't take the call within %s", t.server.Name, limit)
+		why = fmt.Sprintf("the MCP server %s didn't take the call within %s%s", t.server.Name, limit, proxy)
 	}
 	why += ", so the call never reached it"
 	if unread {

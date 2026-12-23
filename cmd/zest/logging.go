@@ -89,7 +89,7 @@ func newLogger(ctx context.Context, cfg configs.Config, stderr io.Writer) (contr
 		return off("can't make the log file private", err)
 	}
 	logger := slog.New(f)
-	sendLibraryLogTo(ctx, logger, cfg)
+	sendLibraryLogTo(ctx, logger)
 	return logger, func() error {
 		muteLibraryLog()
 		if err := f.Close(); err != nil {

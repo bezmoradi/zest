@@ -393,7 +393,9 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, err
 	}
-	if err := holds(src, paths, path, updated, parts, want); err != nil {
+	_, broken := loadable(src, paths, path, data)
+	wasLoadable := broken == nil
+	if err := holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%w; nothing was written", err)
 	}
 	if bytes.Equal(updated, data) {
@@ -407,7 +409,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
 	}
-	if err := holds(src, paths, path, written, parts, want); err != nil {
+	if err := holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
 	return change, nil
@@ -431,18 +433,22 @@ func candidate(path string, data []byte, parts []string, literal *string) ([]byt
 	return updated, err
 }
 
-func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any) error {
+func loadable(src Sources, paths Paths, path string, data []byte) (Config, error) {
 	user, err := DecodeUser(path, data)
 	if err != nil {
-		return err
+		return Config{}, err
 	}
 	user.Found = true
-	cfg, err := settle(src, paths, user)
+	return settle(src, paths, user)
+}
+
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) error {
+	cfg, err := loadable(src, paths, path, data)
 	if err != nil {
 		return err
 	}
 	if src.Startable != nil {
-		if err := src.Startable(strings.Join(parts, "."), cfg); err != nil {
+		if err := src.Startable(strings.Join(parts, "."), wasLoadable, cfg); err != nil {
 			return &ValueError{Problem: err.Error()}
 		}
 	}

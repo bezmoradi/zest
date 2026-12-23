@@ -47,7 +47,6 @@ func New(rawURL string) (*Source, error) {
 	return &Source{
 		url: u.String(),
 		client: &http.Client{
-			Timeout: Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

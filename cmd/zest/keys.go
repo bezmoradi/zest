@@ -106,5 +106,6 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
 			keys = append(keys, key.Reveal())
 		}
 	}
+	keysRead.add(keys...)
 	return keys
 }
