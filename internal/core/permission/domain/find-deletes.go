@@ -503,6 +503,9 @@ func (w *findWalk) both(reach verdict) verdict {
 }
 
 func (w *findWalk) one(reach verdict) verdict {
+	if w.next >= len(w.words) {
+		return maybe
+	}
 	word := w.peek()
 	w.next++
 	switch word {

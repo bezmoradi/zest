@@ -610,8 +610,11 @@ func (w *walker) printedText(stage *syntax.Stmt) string {
 		return ""
 	}
 	words = words[1:]
-	if words[0] == "--" || strings.HasPrefix(words[0], "-") && strings.Trim(words[0][1:], echoFlags) == "" {
+	if words[0] == "--" || len(words[0]) > 1 && words[0][0] == '-' && strings.Trim(words[0][1:], echoFlags) == "" {
 		words = words[1:]
+	}
+	if len(words) == 0 {
+		return ""
 	}
 	if printed, ok := printedStrings(words); ok {
 		return printed

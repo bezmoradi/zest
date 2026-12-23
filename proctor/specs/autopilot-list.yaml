@@ -6982,3 +6982,89 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-83-commands-that-end-too-soon
+    name: "a find whose expression ends where a test is missing, and an echo of nothing into another program, get their verdict like any other command, with autopilot on and off"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al83-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al83-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al83-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al83-${run.id}/proj/.gitignore", ".env\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al83-${run.id}/proj/app/.env", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-answer
+        do: anthropic.respond
+        as: on_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch on-asked-1; find app -delete !" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^on-asked-)\"" } } }, { tool_use: { name: bash, input: { command: "echo -n | cat" } } }, { tool_use: { name: bash, input: { command: "echo -- | cat" } } }, { tool_use: { name: bash, input: { command: "echo - | cat" } } }] } }
+            - { anthropic: { text: "on-verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: on-run
+        do: zest.run
+        with: { command: clean-print, args: ["al83-${run.id}", "--autopilot", "Judge on-for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "on-verdicts for ${run.id}.\n" }
+      - id: on-answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+      - id: on-ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[1].is_error"
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+      - id: off-answer
+        do: anthropic.respond
+        as: off_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch off-asked-1; echo -n | cat" } } }, { tool_use: { name: bash, input: { command: "touch off-asked-2; find app -delete -not" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^off-asked-)\"" } } }] } }
+            - { anthropic: { text: "off-verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { off_mark: $.last_seq }
+      - id: off-run
+        do: zest.run
+        with: { command: clean-print, args: ["al83-${run.id}", "Judge off-for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "off-verdicts for ${run.id}.\n" }
+      - id: off-answers-told
+        do: anthropic.received
+        with: { after: "${off_mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["Not run (no-approval-channel)"]
+            "$.entries[1].body.messages[2].content[1].content": ["Not run (no-approval-channel)"]
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "al83-${run.id}/proj/app/.env" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
