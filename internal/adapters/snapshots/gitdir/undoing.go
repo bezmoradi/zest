@@ -207,6 +207,11 @@ func inodeOf(info fs.FileInfo) uint64 {
 	return id.inode
 }
 
+func isFolderOf(dir *os.Root, inode uint64) (bool, error) {
+	info, err := dir.Lstat(".")
+	return err == nil && inodeOf(info) == inode, err
+}
+
 func (u *undoing) taking(name string) *takenFile {
 	return &takenFile{name: name, aside: u.aside(u.at[name]), record: u}
 }
@@ -226,6 +231,7 @@ func (u *undoing) takes(files []*takenFile) error {
 			continue
 		}
 		u.touches(t.name)
+		t.folder = inodeOf(folder)
 		noted = append(noted, t)
 		fields = append(fields, u.inFolder(takenMark, t.name, folder))
 	}
@@ -272,6 +278,7 @@ func (u *undoing) preparesParts(files []*putBack) error {
 			continue
 		}
 		if folder, err := u.project.root.Lstat(localPath(path.Dir(f.name))); err == nil {
+			f.folder = inodeOf(folder)
 			fields = append(fields, u.inFolder(partMark, f.name, folder))
 		}
 	}

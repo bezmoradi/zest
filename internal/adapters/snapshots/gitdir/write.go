@@ -115,6 +115,7 @@ func (u *undoProgress) add(files int) {
 type putBack struct {
 	name     string
 	at       int
+	folder   uint64
 	taken    *takenFile
 	mode     fs.FileMode
 	stored   storedFile
@@ -338,9 +339,14 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 func (k *folderKeeper) removePart(f *putBack) error {
 	err := k.within(f.name, func(dir *os.Root, _ string) error {
 		err := dir.Remove(k.record.part(f.at))
-		if err == nil || errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) {
+			var same bool
+			if same, err = isFolderOf(dir, f.folder); err == nil && !same {
+				return nil
+			}
+		}
+		if err == nil {
 			k.record.clearsPart(f.name)
-			return nil
 		}
 		return cause(err)
 	})

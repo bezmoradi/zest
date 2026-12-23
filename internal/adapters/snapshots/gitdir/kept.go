@@ -41,6 +41,7 @@ type takenFile struct {
 	name   string
 	aside  string
 	record *undoing
+	folder uint64
 	noted  bool
 	moved  string
 	copied bool
@@ -449,10 +450,16 @@ func (k *keptFolder) drop(p *project, dir *os.Root, t *takenFile) error {
 		if err == nil {
 			err = dir.Remove(t.aside)
 		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		gone := errors.Is(err, fs.ErrNotExist)
+		if err != nil && !gone {
 			return cause(err)
 		}
 		t.copied = false
+		if gone {
+			if same, err := isFolderOf(dir, t.folder); err != nil || !same {
+				return cause(err)
+			}
+		}
 		t.settled()
 		return nil
 	}
