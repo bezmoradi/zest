@@ -228,19 +228,24 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.private.note(req); err != nil {
 		return nil, err
 	}
-	resp, err := t.base.RoundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-	kind := resp.Header.Get("Content-Type")
-	if !succeeded(resp.StatusCode) || answersMCP(kind) || req.URL.String() != sentURL(t.private.address) {
-		return resp, nil
+	if req.URL.String() != sentURL(t.private.address) {
+		return t.base.RoundTrip(req)
 	}
 	asked, err := expectsAnswer(req)
 	if err != nil {
-		return nil, errors.Join(err, resp.Body.Close())
+		return nil, err
 	}
 	if !asked {
+		return t.base.RoundTrip(req)
+	}
+	sending := deliveryOf(req.Context())
+	resp, err := t.base.RoundTrip(sending.following(req))
+	if err != nil {
+		return nil, err
+	}
+	sending.status.Store(int64(resp.StatusCode))
+	kind := resp.Header.Get("Content-Type")
+	if !succeeded(resp.StatusCode) || answersMCP(kind) {
 		return resp, nil
 	}
 	mediaType, _, _ := strings.Cut(kind, ";")

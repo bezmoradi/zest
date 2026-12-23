@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--deaf-after-list] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--answer-call HOW] [--list-fails] [--session] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
@@ -46,6 +46,10 @@ const (
 	openidPath     = "/.well-known/openid-configuration"
 	rootPath       = "/.well-known/oauth-protected-resource"
 	withinPath     = "/mcp-within"
+
+	callPage      = "page"
+	callCutStream = "cut-stream"
+	callDropAfter = "drop-after:"
 
 	failRedirect     = "redirect"
 	failRedirectPath = "redirect-path"
@@ -115,6 +119,7 @@ type fake struct {
 	toolPath   string
 	crashOn    string
 	leaveAfter string
+	deaf       bool
 	leaving    atomic.Bool
 	bulk       int
 	bulkBad    int
@@ -201,6 +206,7 @@ func serveStdio(args []string) int {
 	invalid := flags.Bool("stderr-invalid", false, "write one line to stderr when it starts that holds a byte that isn't valid UTF-8")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	leaveAfter := flags.String("leave-after", "", "exit right after answering a call of this tool")
+	deaf := flags.Bool("deaf-after-list", false, "read nothing more from standard input after tools/list")
 	childPath := flags.String("child", "", "start a child that keeps this server's stderr open, outlives it, and writes term-ended to this file when SIGTERM stops it")
 	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
 	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
@@ -214,7 +220,7 @@ func serveStdio(args []string) int {
 	if _, err := parseSignals(*signals); err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, leaveAfter: *leaveAfter, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, leaveAfter: *leaveAfter, deaf: *deaf, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
 	switch {
 	case *goesOn == "until-killed":
 		signal.Ignore(syscall.SIGTERM)
@@ -302,6 +308,11 @@ func serveStdio(args []string) int {
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
 	for scanner.Scan() {
 		line := append([]byte(nil), scanner.Bytes()...)
+		if f.deaf && asksForList(line) {
+			write(f.handle(line, caller{}))
+			f.note("reads no more")
+			select {}
+		}
 		go func() {
 			if reply := f.handle(line, caller{}); reply != nil {
 				write(reply)
@@ -580,6 +591,11 @@ func (f *fake) goOn() {
 	for end := time.Now().Add(goOnFor); time.Now().Before(end); time.Sleep(goOnEvery) {
 		f.note("still running")
 	}
+}
+
+func asksForList(line []byte) bool {
+	var msg message
+	return json.Unmarshal(line, &msg) == nil && msg.Method == "tools/list"
 }
 
 func (f *fake) handle(line []byte, from caller) []byte {
@@ -890,31 +906,34 @@ type grant struct {
 
 type server struct {
 	*fake
-	open      bool
-	status    int
-	base      string
-	life      time.Duration
-	clientID  string
-	secret    string
-	mu        sync.Mutex
-	issued    int
-	tokens    int
-	clients   map[string]bool
-	codes     map[string]grant
-	access    map[string]time.Time
-	refresh   map[string]bool
-	moved     bool
-	failure   string
-	notified  string
-	repeats   bool
-	paged     bool
-	queried   bool
-	bare      bool
-	described bool
-	query     string
-	metadata  map[string]string
-	atOrigin  bool
-	signInAt  string
+	callAnswer string
+	listFails  bool
+	session    bool
+	open       bool
+	status     int
+	base       string
+	life       time.Duration
+	clientID   string
+	secret     string
+	mu         sync.Mutex
+	issued     int
+	tokens     int
+	clients    map[string]bool
+	codes      map[string]grant
+	access     map[string]time.Time
+	refresh    map[string]bool
+	moved      bool
+	failure    string
+	notified   string
+	repeats    bool
+	paged      bool
+	queried    bool
+	bare       bool
+	described  bool
+	query      string
+	metadata   map[string]string
+	atOrigin   bool
+	signInAt   string
 }
 
 func serveHTTP(args []string) int {
@@ -928,6 +947,9 @@ func serveHTTP(args []string) int {
 	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
+	callAnswer := flags.String("answer-call", "", "carry out each tools/call, then answer it with this HTTP status, with page (a web page), with cut-stream (an event stream that ends after a comment) or with drop-after:SECONDS (an event with an ID, then a dropped connection)")
+	listFails := flags.Bool("list-fails", false, "answer tools/list with an error")
+	session := flags.Bool("session", false, "give the client a session ID, and drop the connection of the DELETE that ends the session")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
 	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token) or redirect-within (redirect an MCP request to another path of this server)")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
@@ -951,26 +973,29 @@ func serveHTTP(args []string) int {
 		return 1
 	}
 	s := &server{
-		fake:     &fake{logPath: *logPath, crashOn: *crashOn},
-		open:     *open,
-		status:   *status,
-		base:     "http://" + listener.Addr().String(),
-		life:     time.Duration(*life) * time.Second,
-		clientID: *clientID,
-		secret:   *secret,
-		clients:  map[string]bool{*clientID: *clientID != ""},
-		codes:    map[string]grant{},
-		access:   map[string]time.Time{},
-		refresh:  map[string]bool{},
-		moved:    *movedRefresh,
-		failure:  *failure,
-		notified: *notified,
-		repeats:  *repeats,
-		queried:  *queried,
-		bare:     *bare,
-		metadata: answers,
-		atOrigin: slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
-		signInAt: "/authorize",
+		fake:       &fake{logPath: *logPath, crashOn: *crashOn},
+		open:       *open,
+		status:     *status,
+		callAnswer: *callAnswer,
+		listFails:  *listFails,
+		session:    *session,
+		base:       "http://" + listener.Addr().String(),
+		life:       time.Duration(*life) * time.Second,
+		clientID:   *clientID,
+		secret:     *secret,
+		clients:    map[string]bool{*clientID: *clientID != ""},
+		codes:      map[string]grant{},
+		access:     map[string]time.Time{},
+		refresh:    map[string]bool{},
+		moved:      *movedRefresh,
+		failure:    *failure,
+		notified:   *notified,
+		repeats:    *repeats,
+		queried:    *queried,
+		bare:       *bare,
+		metadata:   answers,
+		atOrigin:   slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
+		signInAt:   "/authorize",
 	}
 	if *authorizeQuery != "" {
 		s.signInAt += "?" + *authorizeQuery
@@ -1063,6 +1088,10 @@ func longQuery(values int) string {
 }
 
 func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
+	if s.session && r.Method == http.MethodDelete {
+		s.note("dropped the end of the session")
+		panic(http.ErrAbortHandler)
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "only POST", http.StatusMethodNotAllowed)
@@ -1125,6 +1154,21 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		s.answerNotified(w)
 		return
 	}
+	if s.session {
+		w.Header().Set("Mcp-Session-Id", "session-1")
+	}
+	var asked message
+	if err := json.Unmarshal(body, &asked); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	switch {
+	case s.callAnswer != "" && asked.Method == "tools/call":
+		s.answerCall(w, r)
+		return
+	case s.listFails && asked.Method == "tools/list":
+		reply = failure(asked.ID, -32603, "no list today")
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if _, err := w.Write(reply); err != nil {
 		s.note("write reply: %v", err)
@@ -1133,6 +1177,42 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if len(reply) > notedReplyBytes {
 		s.note("sent a long reply")
 	}
+}
+
+func (s *server) answerCall(w http.ResponseWriter, r *http.Request) {
+	s.note("answered a call with %s", s.callAnswer)
+	if s.callAnswer == callPage {
+		s.page(w, "text/html")
+		return
+	}
+	if status, err := strconv.Atoi(s.callAnswer); err == nil {
+		http.Error(w, "failing on purpose", status)
+		return
+	}
+	first := ": working\n\n"
+	seconds, drops := strings.CutPrefix(s.callAnswer, callDropAfter)
+	if drops {
+		first = "id: 1\ndata:\n\n"
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	if _, err := io.WriteString(w, first); err != nil {
+		s.note("write events: %v", err)
+	}
+	if !drops {
+		return
+	}
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		s.note("send events: %v", err)
+	}
+	wait, err := strconv.Atoi(seconds)
+	if err != nil {
+		s.note("no number of seconds: %q", seconds)
+	}
+	select {
+	case <-time.After(time.Duration(min(wait, maxSlowSeconds)) * time.Second):
+	case <-r.Context().Done():
+	}
+	panic(http.ErrAbortHandler)
 }
 
 func (s *server) askFirst(w http.ResponseWriter, body []byte, from caller) bool {
