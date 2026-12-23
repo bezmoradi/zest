@@ -56,8 +56,8 @@ func newReviewChanges(cfg configs.Config) gitrepo.Finder {
 	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds, Git: reviewGit}
 }
 
-func reviewGit(root string) (string, error) {
-	path, trap, err := trustedGit(root)
+func reviewGit(ctx context.Context, root string) (string, error) {
+	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
 		return "", &agentdomain.ReviewRefusal{Text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. " + trap + "."}
 	}

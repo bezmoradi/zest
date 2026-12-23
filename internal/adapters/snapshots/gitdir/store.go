@@ -28,13 +28,13 @@ type Store struct {
 	dir     string
 	env     []string
 	own     []string
-	findGit func(root string) (string, error)
+	findGit func(ctx context.Context, root string) (string, error)
 	left    func(sessionID string, err error)
 
 	movedGit string
 }
 
-func NewStore(dir string, env, own []string, movedGit string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
+func NewStore(dir string, env, own []string, movedGit string, findGit func(ctx context.Context, root string) (string, error), left func(sessionID string, err error)) *Store {
 	return &Store{dir: dir, env: env, own: own, movedGit: movedGit, findGit: findGit, left: left}
 }
 
@@ -86,7 +86,7 @@ type Repo struct {
 	own     []string
 	id      string
 	root    string
-	findGit func(root string) (string, error)
+	findGit func(ctx context.Context, root string) (string, error)
 	left    func(sessionID string, err error)
 
 	movedGit string
@@ -134,9 +134,11 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	if err := os.MkdirAll(r.store, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the snapshots folder: %w", err)
 	}
-	path, err := r.findGit(r.root)
+	path, err := r.findGit(ctx, r.root)
 	if err != nil {
-		r.off = err
+		if !errors.Is(err, ErrGitUnknown) {
+			r.off = err
+		}
 		return nil, err
 	}
 	if !r.cleared {

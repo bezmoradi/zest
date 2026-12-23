@@ -624,6 +624,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When you rename a folder while `/undo` writes in it, the result names the temporary file that is left there, and Zest clears it once the folder has its name back; before, it stayed without a word.
 - When `/undo` can't put a file back or keep it, the reason names the folder to open instead of a system call and a temporary file.
 - Ctrl+C stops a task at once while it waits for the session's first snapshot, such as in a large project or on a slow disk; before, `stopping` stayed until that snapshot was done.
+- On a Mac where `xcode-select` answers late, only that task goes without a snapshot, not the whole session, and Ctrl+C ends the wait.
 - After a kill in the middle of a note in a stopped undo's record, the result of `/undo` no longer names the same file again each time.
 - `/export` says in plain words why it can't write its file or folder, such as that the disk is full, instead of the system call that failed.
 

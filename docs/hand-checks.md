@@ -986,6 +986,13 @@ It needs a certificate that the system trusts, and the specifications have none.
 - Steps, with a dummy key and a fresh `ZEST_HOME`: `ANTHROPIC_BASE_URL=https://wrong.host.badssl.com zest --print hello`
 - Expected: `connection error: the TLS certificate of wrong.host.badssl.com is for another host; check the address`.
 
+### HC-315: xcode-select that answers late
+
+`/usr/bin/xcode-select` has a fixed path, so no specification can slow it down.
+
+- Steps: on a Mac, build Zest with `xcodeSelect` in `cmd/zest/trusted-git.go` pointing at a script that runs `sleep 30` while a file such as `/tmp/slow` exists and otherwise `/usr/bin/xcode-select "$@"`. With a dummy key, a simulator, a fresh `ZEST_HOME` and `/usr/bin` first in `PATH`, make `/tmp/slow`, start `zest --autopilot` in a project with a file `a`, and have the model run `echo y > a; rm /tmp/slow` in one task and `echo z > a` in the next. Then type `/undo yes`.
+- Expected: before the first task's command, Zest says that it couldn't take a snapshot, since xcode-select didn't say within 5s where Apple's developer tools are, and that this task can't be undone; `/undo yes` takes back the second task. With `/tmp/slow` still there, Ctrl+C at the first task ends the wait at once.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

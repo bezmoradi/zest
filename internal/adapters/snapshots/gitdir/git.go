@@ -36,7 +36,10 @@ const (
 	outputLimit    = 4096
 )
 
-var ErrNoGit = errors.New("git isn't installed")
+var (
+	ErrNoGit      = errors.New("git isn't installed")
+	ErrGitUnknown = errors.New("it isn't known which git to run")
+)
 
 var fixedSettings = []string{
 	"core.hooksPath=/dev/null",

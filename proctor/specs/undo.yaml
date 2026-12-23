@@ -3585,7 +3585,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "Answered un32 ${run.id}." } }
+            - { delay: 2s, anthropic: { text: "Answered un32 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
