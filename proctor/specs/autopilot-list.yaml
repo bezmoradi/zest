@@ -3728,7 +3728,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "it runs a download as a program: ./bin/python3 -c \"$(head -5)\""
-              - "it runs a command Zest can't read: ./bin/python3 '*.py'"
+              - "it runs a command Zest can't read: ./bin/python3 *.py"
       - id: verdicts
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
