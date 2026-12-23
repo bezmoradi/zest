@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
@@ -22,32 +23,79 @@ const (
 	xcodeSelect      = "/usr/bin/xcode-select"
 	developerDir     = "DEVELOPER_DIR"
 	xcodeSelectLimit = 5 * time.Second
+	xcodeSelectDrain = 100 * time.Millisecond
 )
 
 var (
 	errNoDeveloperTools = fmt.Errorf("%w; xcode-select --install installs Apple's", gitdir.ErrNoGit)
 
-	appleTools = developerTools{asking: make(chan struct{}, 1)}
+	appleTools developerTools
 )
 
 type developerTools struct {
-	asking chan struct{}
+	mu     sync.Mutex
 	found  bool
+	asking *developerAnswer
+}
+
+type developerAnswer struct {
+	waiting int
+	stop    context.CancelFunc
+	given   chan struct{}
+	err     error
 }
 
 func (d *developerTools) check(ctx context.Context) error {
+	answer := d.ask(ctx)
+	if answer == nil {
+		return nil
+	}
+	defer d.leave(answer)
 	select {
-	case d.asking <- struct{}{}:
+	case <-answer.given:
+		return answer.err
 	case <-ctx.Done():
 		return stoppedAsking(ctx)
 	}
-	defer func() { <-d.asking }()
+}
+
+func (d *developerTools) ask(ctx context.Context) *developerAnswer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.found {
 		return nil
 	}
-	err := findDeveloperGit(ctx)
-	d.found = err == nil
-	return err
+	if d.asking == nil {
+		shared, stop := context.WithCancel(context.WithoutCancel(ctx))
+		d.asking = &developerAnswer{stop: stop, given: make(chan struct{})}
+		go d.answer(shared, d.asking)
+	}
+	d.asking.waiting++
+	return d.asking
+}
+
+func (d *developerTools) answer(ctx context.Context, answer *developerAnswer) {
+	answer.err = findDeveloperGit(ctx)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.found = d.found || answer.err == nil
+	d.forget(answer)
+	close(answer.given)
+}
+
+func (d *developerTools) leave(answer *developerAnswer) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if answer.waiting--; answer.waiting == 0 {
+		answer.stop()
+		d.forget(answer)
+	}
+}
+
+func (d *developerTools) forget(answer *developerAnswer) {
+	if d.asking == answer {
+		d.asking = nil
+	}
 }
 
 func stoppedAsking(ctx context.Context) error {
@@ -81,6 +129,7 @@ func findDeveloperGit(ctx context.Context) error {
 	limited, cancel := context.WithTimeout(ctx, xcodeSelectLimit)
 	defer cancel()
 	ask := exec.CommandContext(limited, xcodeSelect, "--print-path")
+	ask.WaitDelay = xcodeSelectDrain
 	ask.Env = []string{developerDir + "=" + os.Getenv(developerDir)}
 	out, err := ask.Output()
 	switch {
