@@ -1317,3 +1317,27 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[0].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[0].body.messages[4].content[0].type": "server_tool_use", "$.entries[0].body.messages[5].content[0].type": "tool_result", "$.entries[1].body.messages[7].content[0].type": "tool_result", "$.entries[1].body.messages[9]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}}, "length": {"$.entries[0].body.messages": 6, "$.entries[0].body.messages[5].content": 1, "$.entries[1].body.messages": 10}, "contains": {"$.entries[1].body.messages[8].content[0].text": "<web-access>\nThe user turned web access on again"}}
+
+  - id: sh-62-long-web-error-code
+    name: "an error code of a web search or page read that is long, holds a line break or the API key shows on one line, cut and with the key hidden"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"content": [{"block": {"type": "server_tool_use", "id": "srvtoolu_sh62a_${run.id}", "name": "web_search", "input": {"query": "sh62 a ${run.id}"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_sh62a_${run.id}", "content": {"type": "web_search_tool_result_error", "error_code": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeezz tail"}}}, {"block": {"type": "server_tool_use", "id": "srvtoolu_sh62b_${run.id}", "name": "web_search", "input": {"query": "sh62 b ${run.id}"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_sh62b_${run.id}", "content": {"type": "web_search_tool_result_error", "error_code": "bad\nproctor-dummy-key-not-a-secret"}}}, {"block": {"type": "server_tool_use", "id": "srvtoolu_sh62c_${run.id}", "name": "web_search", "input": {"query": "sh62 c ${run.id}"}}}, {"block": {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_sh62c_${run.id}", "content": {"type": "web_search_tool_result_error", "error_code": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff proctor-dummy-key-not-a-secret"}}}, {"text": "Searched sh62 for ${run.id}."}]}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: {"command": "print-auto", "args": ["Search sh62 for ${run.id}"]}
+        expect:
+          equal: {"$.exit_code": 0, "$.stdout_text": "Searched sh62 for ${run.id}.\n"}
+          contains: {"$.stderr_text": ["» web search sh62 a ${run.id} · failed: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeez…\n", "» web search sh62 b ${run.id} · failed: bad [Zest's API key, hidden]\n", "» web search sh62 c ${run.id} · failed: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff…\n"]}
+          excludes: {"$.stderr_text": ["proctor-dummy-key-not-a-secret"]}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}

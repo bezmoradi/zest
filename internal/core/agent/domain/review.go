@@ -98,7 +98,7 @@ func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
 		for cut > 0 && !utf8.RuneStart(newest[cut]) {
 			cut--
 		}
-		return []string{newest[:cut] + "\n[the rest of this prompt is left out]"}, start - 1
+		return []string{newest[:BeforeHiddenKey(newest, cut)] + "\n[the rest of this prompt is left out]"}, start - 1
 	}
 	return prompts[start:], start
 }

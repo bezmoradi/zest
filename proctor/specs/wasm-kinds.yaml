@@ -3053,3 +3053,32 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: sh-63-warning-cut-beside-a-hidden-key
+    name: "where Zest cuts a long warning of an extension inside the note that stands for a hidden API key, it leaves the note out whole"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa proctor-dummy-key-not-a-secret ending words"}}}}
+            - {"anthropic": {"text": "Cut ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["sh-63-${run.id}", "first", "wasm:check-warn", "pin", "command_check = { tools = [\"bash\"] }"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: run
+        do: zest.run
+        with: {"command": "wx-print", "args": ["sh-63-${run.id}", "project", "--autopilot", "Echo it for ${run.id}"]}
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stderr_text": ["⚑ first warns: check-warn warns about echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa …"]}
+          excludes: {"$.stderr_text": ["[…", "[Z…", "[Ze…", "[Zes…", "[Zest…", "[Zest'…", "[Zest's…", "[Zest's …", "[Zest's A…", "[Zest's AP…", "[Zest's API…", "[Zest's API …", "[Zest's API k…", "[Zest's API ke…", "[Zest's API key…", "[Zest's API key,…", "[Zest's API key, …", "[Zest's API key, h…", "[Zest's API key, hi…", "[Zest's API key, hid…", "[Zest's API key, hidd…", "[Zest's API key, hidde…", "[Zest's API key, hidden…"]}
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

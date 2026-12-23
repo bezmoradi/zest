@@ -469,7 +469,8 @@ func keepEnd(s string, room int) string {
 	if len(runes) <= room {
 		return s
 	}
-	return "…" + string(runes[len(runes)-room+1:])
+	from := len(s) - len(string(runes[len(runes)-room+1:]))
+	return "…" + s[AfterHiddenKey(s, from):]
 }
 
 func filesLine(entry string, changed int) string {
@@ -584,7 +585,7 @@ func RecordText(text string) string {
 	size := 0
 	for i, r := range text {
 		if size += recordedRune(r); size > MaxDoorRecordText {
-			return fmt.Sprintf("%s… (%d bytes)", text[:i], len(text))
+			return fmt.Sprintf("%s… (%d bytes)", text[:BeforeHiddenKey(text, i)], len(text))
 		}
 	}
 	return text

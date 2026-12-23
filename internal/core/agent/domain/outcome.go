@@ -8,8 +8,6 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const HiddenKey = "[Zest's API key, hidden]"
-
 type OutcomeStatus int
 
 const (

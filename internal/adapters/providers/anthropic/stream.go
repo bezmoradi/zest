@@ -181,7 +181,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		return a.statusFailure(res, req.Model, requestID, hidden)
 	}
 
-	asm := &assembler{onText: onText, clean: hidden.ServerID}
+	asm := &assembler{onText: onText, clean: hidden.ServerID, web: webTracker{clean: hidden.ServerID}}
 	if err := asm.web.resume(req.Messages); err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
 	}

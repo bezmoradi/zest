@@ -396,8 +396,8 @@ func ExtensionShown(text string) string {
 	if utf8.RuneCountInString(line) <= ExtensionShownChars {
 		return line
 	}
-	runes := []rune(line)
-	return string(runes[:ExtensionShownChars]) + "…"
+	kept := len(string([]rune(line)[:ExtensionShownChars]))
+	return line[:BeforeHiddenKey(line, kept)] + "…"
 }
 
 func (r RawResult) ForExtension(keys []string, maxInput int) RawResult {
@@ -479,10 +479,10 @@ func CutStream(s RawStream, keys []string, share int) RawStream {
 	}
 	half := share / 2
 	if omitted == 0 || len(head) > half {
-		head = head[:utf8Start(head, half)]
+		head = head[:BeforeHiddenKey(head, utf8Start(head, half))]
 	}
 	if len(tail) > share-half {
-		tail = tail[utf8End(tail, len(tail)-(share-half)):]
+		tail = tail[AfterHiddenKey(tail, utf8End(tail, len(tail)-(share-half))):]
 	}
 	return RawStream{Head: head, Tail: tail, Total: total}
 }
