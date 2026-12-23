@@ -655,6 +655,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
 	flushed := m.flushTyped()
+	if m.spillEnds() {
+		m.spill = ""
+	}
 	m.pasted = m.arrived
 	msg.Content = unixLineEndings(msg.Content)
 	if len(msg.Content) >= largePasteBytes {

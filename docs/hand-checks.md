@@ -991,7 +991,7 @@ It needs a certificate that the system trusts, and the specifications have none.
 The text must arrive in two pieces 12 ms apart, with the pause that follows a letter ending between them. A busy machine can stretch the gap past the 20 ms that make them one text, and then Enter rightly answers, so a specification would fail now and then.
 
 - Steps: in a private tmux (`tmux -L check`), with the simulator, a dummy key and a fresh `ZEST_HOME`, start `zest` with a prompt whose reply runs `touch ran`. A second after the approval opens, run `tmux -L check send-keys j \; run-shell -d 0.390 \; send-keys Enter \; run-shell -d 0.012 \; send-keys last \; send-keys Enter`. Do it 16 times, each time with a new session and the first pause between 0.385 and 0.400; then 16 times without the `j` and its pause
-- Expected: the prompt shows `your text: last` and nothing runs in at least 14 of the 16, with the `j` and without it
+- Expected: the prompt shows `your text: …last` with the `j` and `your text: last` without it, and nothing runs, in at least 14 of each 16
 
 ## Results
 
