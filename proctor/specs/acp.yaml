@@ -5383,7 +5383,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3 } }
 
-  - id: acp-101-too-big-for-undo
+  - id: acp-112-too-big-for-undo
     name: "in a project over the 200 MB limit, an editor is told before the first change that Zest takes no snapshots and why, and the change still runs once allowed"
     steps:
       - id: state
