@@ -39,7 +39,7 @@ func NewStore(dir string, env, own []string, movedGit string, findGit func(root 
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, left: s.left}
+	return &Repo{busy: make(chan struct{}, 1), store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, left: s.left}
 }
 
 func (s *Store) Remove(sessionID string) error {
@@ -91,7 +91,8 @@ type Repo struct {
 
 	movedGit string
 
-	mu        sync.Mutex
+	busy      chan struct{}
+	refusing  sync.Mutex
 	off       error
 	stored    map[string]bool
 	modes     map[string]pathModes
@@ -115,6 +116,15 @@ type Repo struct {
 
 	asking     sync.Mutex
 	unanswered error
+}
+
+func (r *Repo) hold(ctx context.Context) (release func(), err error) {
+	select {
+	case r.busy <- struct{}{}:
+		return func() { <-r.busy }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -235,8 +245,11 @@ func excludePattern(rel string) []byte {
 }
 
 func (r *Repo) Take(ctx context.Context) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	if r.off != nil {
 		return "", r.off
 	}
@@ -486,7 +499,7 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 		fresh := len(unseen.special) > 0
 		for _, rel := range ge.refusedPaths() {
 			if !slices.Contains(r.refused, rel) {
-				r.refused = append(r.refused, rel)
+				r.refuse(rel)
 				fresh = true
 			}
 		}
@@ -534,8 +547,11 @@ func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string
 }
 
 func (r *Repo) changed(ctx context.Context, from, to string) (names []string, g *git, err error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
 	defer func() { err = onlyTooLong(err) }()
 	ctx, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()
@@ -557,15 +573,24 @@ func (r *Repo) changed(ctx context.Context, from, to string) (names []string, g 
 	return slices.Sorted(maps.Keys(changes)), g, nil
 }
 
+func (r *Repo) refuse(rel string) {
+	r.refusing.Lock()
+	defer r.refusing.Unlock()
+	r.refused = append(r.refused, rel)
+}
+
 func (r *Repo) LeftOut() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.refusing.Lock()
+	defer r.refusing.Unlock()
 	return slices.Clone(r.refused)
 }
 
 func (r *Repo) Diff(ctx context.Context, from, to, path string) (diff string, err error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	defer func() { err = onlyTooLong(err) }()
 	ctx, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()

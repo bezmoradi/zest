@@ -13,9 +13,12 @@ const (
 )
 
 func (r *Repo) Largest(ctx context.Context) (domain.Largest, error) {
-	r.mu.Lock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return domain.Largest{}, err
+	}
 	g, err := r.open(ctx)
-	r.mu.Unlock()
+	release()
 	if err != nil {
 		return domain.Largest{}, err
 	}

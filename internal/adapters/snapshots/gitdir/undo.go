@@ -180,8 +180,11 @@ func (w *undoWork) unlistedReplacement(p *project, name string) (bool, error) {
 }
 
 func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (plan domain.UndoPlan, err error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return domain.UndoPlan{}, err
+	}
+	defer release()
 	defer func() { err = onlyTooLong(err) }()
 	ctx, cancel := withLimit(ctx, 3*takeTimeout+timeFor(r.written))
 	defer cancel()
@@ -597,8 +600,11 @@ func notPlanned(err error) error {
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	release, err := r.hold(ctx)
+	if err != nil {
+		return domain.UndoRecord{}, err
+	}
+	defer release()
 	asked := ctx
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
 	ctx, cancel := withLimit(ctx, 4*takeTimeout+timeFor(2*files+r.written))
