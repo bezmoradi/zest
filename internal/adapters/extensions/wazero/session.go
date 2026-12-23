@@ -153,7 +153,7 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 	select {
 	case s.loader.slots <- struct{}{}:
 	case <-ctx.Done():
-		return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started"}
+		return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started", BeforeStart: true}
 	}
 	defer func() { <-s.loader.slots }()
 	timeout := time.Duration(k.description.Resources.TimeoutSeconds) * time.Second

@@ -681,7 +681,8 @@
             "failed",
             "timed_out",
             "cancelled",
-            "not_run"
+            "not_run",
+            "outcome_unknown"
           ]
         },
         "not_run_reason": {

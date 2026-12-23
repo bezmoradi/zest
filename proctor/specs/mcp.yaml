@@ -5863,7 +5863,7 @@ scenarios:
         do: zest.run
         with: { command: mcp-jsonl, args: [--autopilot, "Call the server for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[?@.type=='action_result'].status": failed }
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[?@.type=='action_result'].status": outcome_unknown }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
         do: files.read

@@ -681,3 +681,73 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
+  - id: ext-241-tool-that-ran-a-command-and-failed-asks-again
+    name: "an extension tool that ran a command and then failed for another reason than its time limit has an unknown outcome in JSON Lines too, so the same call asks even under --autopilot and the command runs once"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e241-${run.id}.txt; head -c 100000 /dev/zero | tr '\\\\0' a\"]}\n" } } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"sh\",\"-c\",\"echo ran >> e241-${run.id}.txt; head -c 100000 /dev/zero | tr '\\\\0' a\"]}\n" } } } }
+            - { anthropic: { text: "Failed after it acted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-241-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}\n\n[agent]\nautopilot = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-241-${run.id}", project, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: ['"status":"outcome_unknown"', '"status":"not_run"'] }
+      - id: ran-once
+        do: files.read
+        with: { root: project, path: "e241-${run.id}.txt" }
+        expect: { equal: { $.text: "ran\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": ["the tool run of the extension x failed (", "), so it has no result"]
+            "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
+
+  - id: ext-242-stopped-tool-that-cant-act-runs-again
+    name: "a tool of an extension with no door through which it could act, stopped at its time limit, just failed: the same call runs again under --autopilot without asking"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: {} } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: {} } } }
+            - { anthropic: { text: "Stopped twice ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-242-${run.id}", x, "wasm:spin", pin, "tool = {}\n\n[agent]\nautopilot = true"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-242-${run.id}", project, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: ['"status":"failed"'] }
+          excludes: { $.stdout_text: '"status":"outcome_unknown"' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[-1].content[0].content": "the tool run of the extension x failed (timed_out: timed out after 2 s), so it has no result"
