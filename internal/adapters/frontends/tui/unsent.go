@@ -59,14 +59,16 @@ func (m *model) settlePictures() {
 	if m.pictures == 0 {
 		return
 	}
-	stop, text := m.stopPictures, m.pictureText
-	m.forgetPictures()
-	stop()
+	pasted := false
+	for _, job := range m.takePictureJobs() {
+		job.stop()
+		if pasted = job.text != ""; pasted {
+			m.pasteText(job.text)
+		}
+	}
 	behind := slices.DeleteFunc(m.held, func(h heldMsg) bool { return !typedByUser(h.msg) })
 	m.held = nil
-	if text != "" {
-		m.pasteText(text)
-	} else if len(behind) > 0 && m.input.Value() != "" {
+	if !pasted && len(behind) > 0 && m.input.Value() != "" {
 		m.insertTyped("\n")
 	}
 	m.input.Focus()

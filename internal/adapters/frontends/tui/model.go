@@ -249,10 +249,10 @@ type model struct {
 	resumedImages []pastPrompt
 	recalledPaths []string
 	recalledNamed []pastedText
-	pictureText   string
 	pictures      int
 	pictureJobs   int
-	stopPictures  func() tea.Cmd
+	reading       pictureJob
+	morePictures  []pictureJob
 	slowPictures  bool
 	held          []heldMsg
 	arrived       time.Time

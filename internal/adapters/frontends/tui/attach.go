@@ -78,7 +78,7 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 		return nil
 	}
 	attach := m.cfg.Attach
-	reading := m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
+	return m.offLoop(pictureJob{text: content, stop: func() tea.Cmd { return nil }, work: func() func() tea.Cmd {
 		found, err := attach.Dropped(content)
 		return func() tea.Cmd {
 			switch {
@@ -91,9 +91,7 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 			m.pasteText(content)
 			return nil
 		}
-	})
-	m.pictureText = content
-	return reading
+	}})
 }
 
 func (m *model) pasteText(content string) {
@@ -104,6 +102,7 @@ func (m *model) pasteText(content string) {
 
 func (m *model) insertTyped(text string) {
 	m.input.DeleteSelection()
+
 	m.input.InsertString(inputForm.Replace(text))
 }
 

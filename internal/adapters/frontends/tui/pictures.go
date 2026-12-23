@@ -41,6 +41,12 @@ type stillNamed struct {
 	gone  []int
 }
 
+type pictureJob struct {
+	stop func() tea.Cmd
+	work func() func() tea.Cmd
+	text string
+}
+
 type pictureLookup struct {
 	text      string
 	unlabeled []pastedText
@@ -56,25 +62,39 @@ func (l pictureLookup) images() ([]conversation.Image, stillNamed) {
 	return images, allGone
 }
 
-func (m *model) offLoop(stop func() tea.Cmd, work func() func() tea.Cmd) tea.Cmd {
+func (m *model) offLoop(reading pictureJob) tea.Cmd {
+	if m.pictures != 0 {
+		m.morePictures = append(m.morePictures, reading)
+		return nil
+	}
 	m.pictureJobs++
 	job := m.pictureJobs
-	m.pictures, m.stopPictures, m.slowPictures = job, stop, false
+	m.pictures, m.reading, m.slowPictures = job, reading, false
 	return tea.Batch(
-		func() tea.Msg { return picturesMsg{job: job, then: work()} },
+		func() tea.Msg { return picturesMsg{job: job, then: reading.work()} },
 		tea.Tick(slowPictures, func(time.Time) tea.Msg { return slowPicturesMsg{job: job} }),
 	)
 }
 
 func (m *model) onPictures(msg picturesMsg) tea.Cmd {
-	if msg.job != m.pictures {
+	if msg.job != m.pictures || m.quitting {
 		return nil
 	}
 	m.forgetPictures()
-	if m.quitting {
-		return nil
+	done := msg.then()
+	if m.pictures != 0 || len(m.morePictures) == 0 {
+		return done
 	}
-	return msg.then()
+	next := m.morePictures[0]
+	m.morePictures = m.morePictures[1:]
+	return tea.Batch(done, m.offLoop(next))
+}
+
+func (m *model) takePictureJobs() []pictureJob {
+	jobs := append([]pictureJob{m.reading}, m.morePictures...)
+	m.morePictures = nil
+	m.forgetPictures()
+	return jobs
 }
 
 func (m *model) onSlowPictures(msg slowPicturesMsg) {
@@ -93,7 +113,7 @@ func (m *model) standingHint() string {
 }
 
 func (m *model) forgetPictures() {
-	m.pictures, m.stopPictures, m.slowPictures, m.pictureText = 0, nil, false, ""
+	m.pictures, m.reading, m.slowPictures = 0, pictureJob{}, false
 	if m.hint == hintSlowPictures {
 		m.clearHint()
 	}
@@ -108,10 +128,13 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 		if m.approval != nil {
 			return nil, false
 		}
-		if stop := m.stopPictures; msg.Keystroke() == "ctrl+c" {
-			m.forgetPictures()
+		if msg.Keystroke() == "ctrl+c" {
 			m.held = slices.DeleteFunc(m.held, func(h heldMsg) bool { return typedByUser(h.msg) })
-			return stop(), true
+			var stopped []tea.Cmd
+			for _, job := range m.takePictureJobs() {
+				stopped = append(stopped, job.stop())
+			}
+			return tea.Batch(stopped...), true
 		}
 	case tea.PasteMsg:
 		if m.approval != nil {
@@ -160,10 +183,10 @@ func (m *model) readPictures(paths []string, stop func() tea.Cmd, then func(pict
 		return then(pictures{})
 	}
 	attach := m.cfg.Attach
-	return m.offLoop(stop, func() func() tea.Cmd {
+	return m.offLoop(pictureJob{stop: stop, work: func() func() tea.Cmd {
 		found, err := attach.Named(paths)
 		return func() tea.Cmd { return then(pictures{found: found, err: err}) }
-	})
+	}})
 }
 
 func (m *model) promptPaths(text string) []string {
@@ -186,7 +209,7 @@ func (m *model) lookUpPictures(lookups []pictureLookup, then func([]stillNamed) 
 		return then(allGone)
 	}
 	attach := m.cfg.Attach
-	return m.offLoop(func() tea.Cmd { return then(allGone) }, func() func() tea.Cmd {
+	return m.offLoop(pictureJob{stop: func() tea.Cmd { return then(allGone) }, work: func() func() tea.Cmd {
 		found := make([]stillNamed, len(lookups))
 		for i, l := range lookups {
 			if len(images[i]) > 0 {
@@ -194,5 +217,5 @@ func (m *model) lookUpPictures(lookups []pictureLookup, then func([]stillNamed) 
 			}
 		}
 		return func() tea.Cmd { return then(found) }
-	})
+	}})
 }
