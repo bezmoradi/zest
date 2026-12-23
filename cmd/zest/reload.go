@@ -185,33 +185,29 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	listsChanged, err := r.reloadAllowlist(fresh.User)
-	if err != nil {
-		return tui.Reloaded{}, err
-	}
 	if r.flagEffort != "" {
 		fresh.Effort = r.flagEffort
 	}
 	s := r.sessions
 	s.mu.Lock()
-	extensions := extensionsChanged(s.cfg.User, fresh.User)
-	if !reflect.DeepEqual(s.cfg.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(s.extensions.active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) || moduleChanged(fresh.User.Extensions) {
-		s.reloadExtensions = true
-		extensions = append(extensions, "extensions")
+	old, tables, active, root := s.cfg, maps.Clone(s.providerTables), s.extensions.active, s.root
+	s.mu.Unlock()
+	if fresh.Shell != old.Shell {
+		if err := locateShell(fresh.Shell, root); err != nil {
+			return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
+		}
 	}
-	next, out, err := reloadedConfig(s.cfg, fresh)
+	next, out, err := reloadedConfig(old, fresh)
 	if err != nil {
-		s.mu.Unlock()
 		return tui.Reloaded{}, err
 	}
 	out.Provider = fresh.Provider
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		if name == s.cfg.Provider && name == fresh.Provider {
+		if name == old.Provider && name == fresh.Provider {
 			continue
 		}
-		keys, err := changedProviderKeys(name, s.providerTables[name], fresh.User.Providers[name])
+		keys, err := changedProviderKeys(name, tables[name], fresh.User.Providers[name])
 		if err != nil {
-			s.mu.Unlock()
 			return tui.Reloaded{}, err
 		}
 		if name == fresh.Provider {
@@ -220,14 +216,25 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 			out.OnSwitch = append(out.OnSwitch, keys...)
 		}
 	}
-	if fresh.Provider != s.cfg.Provider {
+	extensions := extensionsChanged(old.User, fresh.User)
+	restartExtensions := !reflect.DeepEqual(old.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) || moduleChanged(fresh.User.Extensions)
+	if restartExtensions {
+		extensions = append(extensions, "extensions")
+	}
+	listsChanged, err := r.reloadAllowlist(fresh.User)
+	if err != nil {
+		return tui.Reloaded{}, err
+	}
+	s.mu.Lock()
+	s.reloadExtensions = s.reloadExtensions || restartExtensions
+	if fresh.Provider != old.Provider {
 		s.nextProvider = fresh.Provider
 		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
 		out.NextSession = append([]string{providerKey}, out.NextSession...)
 	} else {
 		s.nextProvider = ""
 	}
-	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == s.cfg.Provider {
+	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == old.Provider {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
 		out.NextSession = append([]string{modelKey}, out.NextSession...)

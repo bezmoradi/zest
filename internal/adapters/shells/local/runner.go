@@ -183,6 +183,11 @@ func (r *Runner) find() (named, path string, err error) {
 	return abs, path, nil
 }
 
+func (r *Runner) Locate() error {
+	_, err := r.resolve()
+	return err
+}
+
 func (r *Runner) CheckBash(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

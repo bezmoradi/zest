@@ -41,6 +41,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `zest config set shell.executable`, `zest config check` and `/settings` refuse a shell that lies inside the project without running it, as starting Zest does; before, they ran the project's program to ask for its bash version.
 - The undo of a folder a task renamed only in letter case, such as `docs` to `Docs`, finishes and gives the folder its old name on a disk that takes both for one name, also when an ignored file such as `.DS_Store` stays in it; before, it never finished.
 - A sign-in page or other web page answered in place of a model's reply is recognized also when it starts with a blank line, a space or a byte order mark; before, such a page still read as a dropped connection.
+- `/reload` refuses a `shell.executable` that is missing or lies inside the project, as starting Zest does, and a refused `/reload` changes nothing; before, the error came at the next `/new`.
 - `/reload` says that a changed setting of the provider not in use applies when you switch to that provider; before, it said the setting waits for a restart of Zest.
 - While `/settings` checks that a new `shell.executable` is bash, the screen stays alive and says so, and Esc stops the check; before, a program that didn't answer froze Zest for 10 seconds. A program that keeps printing is refused at once as not bash.
 - In `/undo`'s plan, a background command that is still running no longer stands under `No edit of the task touched these`.

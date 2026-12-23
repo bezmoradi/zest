@@ -898,3 +898,160 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  waits for a restart of Zest: provider.anthropic.key_source\n"] }
           excludes: { $.stdout_text: ["provider.*"] }
+
+  - id: rl-30-reload-refuses-what-a-start-refuses
+    name: "/reload refuses a shell.executable inside the project, without running it, or one that isn't there, and an explore.model the provider doesn't have, as starting Zest does; nothing changes, the next /new still starts, and a changed allowlist beside such a value isn't applied either"
+    steps:
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rl30-${run.id}/bash", "#!/bin/sh\n: >\"$0.ran\"\necho 5.2.0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/rl30-${run.id}/bash", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "60", "rl30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: shell-inside
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[shell]\nexecutable = \"./rl30-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-inside-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[shell]\nexecutable = \"./rl30-${run.id}/bash\"\n" } }
+      - id: reload-inside
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-inside-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "it is inside the session root" }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: refusing shell[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: never-ran
+        do: files.read
+        with: { root: project, path: "rl30-${run.id}/bash.ran" }
+        expect: { equal: { $.exists: false } }
+      - id: shell-gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"no-such-shell-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-gone-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"no-such-shell-${run.id}\"\n" } }
+      - id: reload-gone
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-gone-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: no\s+program\s+named\s[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: explore
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n" } }
+      - id: reload-explore
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-explore-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*explore\.model "gpt-6\.2-sol" isn.t\s+a\s+model[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: "couldn't start" }
+      - id: good
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: good-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n" } }
+      - id: reload-good
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-good-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: allowlist-applied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ config reloaded\n  applies from the next request: permissions.allow\n" }

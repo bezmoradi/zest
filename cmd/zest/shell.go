@@ -134,6 +134,13 @@ func unusableShell(err error) error {
 	return fmt.Errorf("%s: %w; Zest runs commands with bash: install it, or name one with zest config set %s <path>", shellKey, err, shellKey)
 }
 
+func locateShell(executable, root string) error {
+	if err := local.New(local.Config{Executable: executable, SessionRoot: root}).Locate(); err != nil {
+		return unusableShell(err)
+	}
+	return nil
+}
+
 func checkShell(ctx context.Context, executable string) error {
 	root, err := sessionRoot()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
