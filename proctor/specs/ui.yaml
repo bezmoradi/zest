@@ -1886,9 +1886,15 @@ tables:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
+      - id: before
+        do: zest.stdin
+        on: zest
+        with: { text: "${row.before}" }
+        expect: { equal: { $.closed: false } }
       - id: keys
         do: zest.stdin
         on: zest
+        wait: 300ms
         with: { text: "${row.keys}" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1902,12 +1908,12 @@ tables:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
-    columns: [case, keys]
+    columns: [case, before, keys]
     rows:
-      - [ui-011-slash-exit, "/exit\r"]
-      - [ui-011-ctrl-d, "\x04"]
-      - [ui-011-ctrl-c-twice, "\x03\x03"]
-      - [ui-011-ctrl-c-clears-box, "Never sent draft ${run.id}\x03\r/exit\r"]
+      - [ui-011-slash-exit, "\r", "/exit\r"]
+      - [ui-011-ctrl-d, "\r", "\x04"]
+      - [ui-011-ctrl-c-twice, "\r", "\x03\x03"]
+      - [ui-011-ctrl-c-clears-box, "Never sent draft ${run.id}\x03\r", "/exit\r"]
   - id: ui-014-terminal-refused
     name: a terminal that can't move the cursor (TERM dumb or unset) or a locale whose character set isn't UTF-8 stops the interactive session with exit 2 before the UI opens, naming the problem and zest --print, and nothing reaches the model
     steps:
