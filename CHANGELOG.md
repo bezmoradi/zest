@@ -698,6 +698,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The status line shows an effort you chose beside the model, such as `Opus 5.6 · max`; with the model's own default it stays as it was ([commands.md](docs/reference/commands.md#in-the-session)).
 - `zest sessions list` shows how much disk space each session takes, its undo snapshots included, in a new `SIZE` column ([commands.md](docs/reference/commands.md#zest-sessions)).
 - The question about an edit names the allowlisted commands that run the file, such as `asks: a protected path; make test runs this file without asking` for a `Makefile` ([commands.md](docs/reference/commands.md#why-zest-asks)).
+- When an edit changes part of a very long line, such as in a minified file, the approval shows the change with some of the line on each side and says how many characters it leaves out; everything the edit adds or removes is still shown ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 
 ## 0.4.0 (2026-12-18)
 

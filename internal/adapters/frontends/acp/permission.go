@@ -217,7 +217,7 @@ func (s *sess) editChange(e permission.EditChange) string {
 	parts := []string{e.Diff}
 	var b strings.Builder
 	if e.Diff != "" && e.Location != permission.LocationOutside {
-		b.WriteString("\nThe change:\n" + fenced(reveal(e.Diff)))
+		b.WriteString("\nThe change:\n" + fenced(strings.Join(permission.ShortenLongLines(strings.Split(reveal(e.Diff), "\n")), "\n")))
 	} else {
 		parts = []string{e.OldText, e.NewText}
 		b.WriteString("\nOld text:\n" + fenced(reveal(e.OldText)) + "\nNew text:\n" + fenced(reveal(e.NewText)))

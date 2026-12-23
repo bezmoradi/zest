@@ -445,7 +445,7 @@ func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 		p.lines(&b, "new text", added)
 		return b.String()
 	}
-	p.lines(&b, "diff", domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(domain.EscapeMarks(p.sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n")))
+	p.lines(&b, "diff", domain.ShortenLongLines(domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(domain.EscapeMarks(p.sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n"))))
 	return b.String()
 }
 
