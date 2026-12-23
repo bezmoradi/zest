@@ -1657,6 +1657,52 @@ scenarios:
         with: { root: state, path: "keys/cs16-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n" } }
 
+  - id: cs-64-approval-sees-every-way-to-set-a-variable
+    name: "an approval of a command that changes Zest's config says it may be another file when the command sets, reads or drops a variable that moves Zest's config in any way bash has: a whole assignment in quotes, export through builtin, arithmetic, let, a name Zest can't read, env, exec -c or another account through sudo; it stays certain when other variables are set that way, and says nothing when the command only prints help"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs64-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: standard-path
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/run/home/"] }
+        save: { standard: { from: $.stdout_text, capture: '/run/home(/[^\n]+/config\.toml)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "export \"ZEST_HOME=$X\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export 'XDG_CONFIG_HOME=/x'; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "declare \"HOME=/x\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"ZEST_HOME\"=/x; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "builtin export HOME=/x; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "((HOME=1)); zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "let \"a=1,HOME=1\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"$PAIR\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "read -r \"$NAME\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "env \"ZEST_HOME=$X\" zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "exec -c zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "sudo zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"JAVA_HOME=/x\"; ((n=1)); let n++; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest config set --help" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change them ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs64-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Told for ${run.id}.\n" }
+          contains: { $.stderr_text: ["▶ export \"ZEST_HOME=$X\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export 'XDG_CONFIG_HOME=/x'; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ declare \"HOME=/x\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"ZEST_HOME\"=/x; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ builtin export HOME=/x; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ ((HOME=1)); zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ let \"a=1,HOME=1\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"$PAIR\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ read -r \"$NAME\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ env \"ZEST_HOME=$X\" zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ exec -c zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ sudo zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"JAVA_HOME=/x\"; ((n=1)); let n++; zest config set model.id a\n  denied (no-approval-channel): it changes ~${standard}, not the config file this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ zest config set --help\n  denied (no-approval-channel): asks: "] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: own-kept
+        do: files.read
+        with: { root: state, path: "keys/cs64-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

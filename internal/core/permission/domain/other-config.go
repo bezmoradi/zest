@@ -13,6 +13,8 @@ const (
 	configHomeVariable = "XDG_CONFIG_HOME"
 )
 
+var configVariables = []string{homeVariable, zestHomeVariable, configHomeVariable}
+
 var configChanges = map[string][]string{
 	"config":      {"set", "unset", "add", "remove"},
 	"permissions": {"add", "remove"},
@@ -49,14 +51,17 @@ func (s Spot) addConfig(found *changedConfigs, call Call) {
 	if ProgramKey(call.Words[0]) != zestProgram {
 		return
 	}
-	file, args := configNamed(call.Words[1:])
+	file, args, help := configNamed(call.Words[1:])
+	if help {
+		return
+	}
 	named := file != ""
 	changes, certain := changesConfig(args)
 	if !changes {
 		return
 	}
 	switch {
-	case !certain, !named && call.Values.Changes(homeVariable, zestHomeVariable, configHomeVariable), named && (Unread(file) || !filepath.IsAbs(file) && call.AfterCd):
+	case !certain, !named && call.Values.Changes(configVariables...), named && (Unread(file) || !filepath.IsAbs(file) && call.AfterCd):
 		found.unclear = true
 		return
 	case !named:
@@ -120,11 +125,11 @@ func (s Spot) real(file string) string {
 	return file
 }
 
-func configNamed(words []string) (file string, args []string) {
+func configNamed(words []string) (file string, args []string, help bool) {
 	for i := 0; i < len(words); i++ {
 		word := words[i]
 		if word == "--" {
-			return file, append(args, words[i+1:]...)
+			return file, append(args, words[i+1:]...), help
 		}
 		option, value, attached := strings.Cut(Written(word), "=")
 		switch {
@@ -135,11 +140,13 @@ func configNamed(words []string) (file string, args []string) {
 		case option == zestConfigOption && i+1 < len(words):
 			i++
 			file = words[i]
+		case slices.Contains(helpFlags, word):
+			help = true
 		case !strings.HasPrefix(option, "-"):
 			args = append(args, word)
 		}
 	}
-	return file, args
+	return file, args, help
 }
 
 func (s Spot) shownConfig(file string) string {

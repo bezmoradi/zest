@@ -32,6 +32,7 @@ type wrapper struct {
 
 	assigns  bool
 	dash     bool
+	account  bool
 	operands int
 	verb     string
 }
@@ -65,8 +66,9 @@ var (
 				optValue:  {"chroot", "close-from", "command-timeout", "group", "host", "login-class", "other-user", "prompt", "role", "type", "user"},
 			}),
 			assigns: true,
+			account: true,
 		},
-		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")})},
+		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")}), account: true},
 		"env": {
 			short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
 			long: table(map[option][]string{
@@ -93,7 +95,7 @@ var (
 		"nocorrect": {},
 		"builtin":   {},
 		"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
-		"exec":      {short: table(map[option][]byte{optFlag: []byte("cl"), optValue: []byte("a")})},
+		"exec":      {short: table(map[option][]byte{optFlag: []byte("l"), optClear: []byte("c"), optValue: []byte("a")})},
 		"nohup":     {},
 		"nice": {
 			short: table(map[option][]byte{optValue: []byte("n")}),
@@ -444,6 +446,9 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	if awaitsVerb {
 		return false
 	}
+	if w.account {
+		call.clearsHome()
+	}
 	if w.dash && wordAt(words, i) == loneDash {
 		call.clearsHome()
 		i++
@@ -473,8 +478,18 @@ func (c *Call) clearsHome() {
 	c.Values.Remove(homeVariable)
 }
 
+func AssignedName(word string) (name string, assigns bool) {
+	bare := inputQuotes.Replace(Written(word))
+	name, _, assigns = strings.Cut(bare, "=")
+	name, _, _ = strings.Cut(strings.TrimSuffix(name, "+"), "[")
+	if Unread(word) && (!assigns || strings.ContainsAny(name, expansionChars)) {
+		return UnreadWord(name), !strings.HasPrefix(bare, loneDash)
+	}
+	return name, assigns
+}
+
 func (c *Call) assigns(word string) {
-	name, _, _ := strings.Cut(opening(word), "=")
+	name, _ := AssignedName(word)
 	c.Values.Hold(name, c.origin([]string{word}))
 	c.Values.Change(name)
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)

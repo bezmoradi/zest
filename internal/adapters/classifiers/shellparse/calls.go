@@ -26,10 +26,13 @@ const (
 )
 
 var (
-	folderChanges = []string{"cd", "pushd", "popd"}
-	inShell       = []string{"builtin", "command", "noglob", "nocorrect", "-"}
-	printers      = []string{"echo", "printf"}
-	printfBreaks  = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
+	folderChanges     = []string{"cd", "pushd", "popd"}
+	inShell           = []string{"builtin", "command", "noglob", "nocorrect", "-"}
+	arithmeticAssigns = []syntax.BinAritOperator{
+		syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn, syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn, syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn, syntax.ShlAssgn, syntax.ShrAssgn,
+	}
+	printers     = []string{"echo", "printf"}
+	printfBreaks = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
 )
 
 type visit struct {
@@ -569,8 +572,9 @@ func (w *walker) declare(assigns []*syntax.Assign) {
 	for _, a := range assigns {
 		w.assign(a)
 		if a.Name == nil && a.Value != nil {
-			flags := w.value(a.Value)
-			refers = refers || strings.HasPrefix(flags, "-") && strings.Contains(flags, "n")
+			word := w.value(a.Value)
+			refers = refers || strings.HasPrefix(word, "-") && strings.Contains(word, "n")
+			w.assigned(word, w.origin(a.Value))
 			continue
 		}
 		if !refers || a.Name == nil || a.Value == nil {
@@ -669,20 +673,51 @@ func (w *walker) assign(a *syntax.Assign) {
 	if a.Name == nil {
 		return
 	}
-	if a.Name.Value == homeVariable {
-		w.homeKnown = false
-	}
-	if domain.ShellSettings(a.Name.Value) {
-		w.lastStaysIn = true
-		w.keepTraps(true)
-	}
-	w.expandWith(domain.GlobSettingsFrom(a.Name.Value))
+	w.sets(a.Name.Value)
 	if !a.Naked || w.looped != nil || w.scripts[a.Name.Value] {
 		w.changes(a.Name.Value)
 	}
 	if !a.Naked {
 		w.takesValues(a.Name.Value, a)
 		w.learn(a.Name.Value, w.origin(a))
+	}
+}
+
+func (w *walker) sets(name string) {
+	if name == homeVariable {
+		w.homeKnown = false
+	}
+	if domain.ShellSettings(name) {
+		w.lastStaysIn = true
+		w.keepTraps(true)
+	}
+	w.expandWith(domain.GlobSettingsFrom(name))
+}
+
+func (w *walker) assigned(word string, origin domain.Origin) {
+	if name, assigns := domain.AssignedName(word); assigns {
+		w.sets(name)
+		w.changeTo(name, origin)
+	}
+}
+
+func (w *walker) computed(target syntax.ArithmExpr) {
+	if word, ok := target.(*syntax.Word); ok {
+		name := arrayName(w.value(word))
+		w.sets(name)
+		w.changeTo(name, domain.Origin{})
+	}
+}
+
+func (w *walker) computedText(word *syntax.Word) {
+	text := w.value(word)
+	if domain.Unread(text) {
+		w.changeTo(text, domain.Origin{})
+		return
+	}
+	for _, name := range strings.FieldsFunc(text, func(r rune) bool { return !shellName("_" + string(r)) }) {
+		w.sets(name)
+		w.changeTo(name, domain.Origin{})
 	}
 }
 
@@ -816,6 +851,10 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		w.reads(words[1:], "dinNptu", "REPLY", stdin, w.readInLoop)
 	case "mapfile", "readarray":
 		w.reads(words[1:], "dnOsucC", "MAPFILE", stdin, w.changeTo)
+	case "export", "declare", "typeset", "local", "readonly":
+		for i, word := range words[1:] {
+			w.assigned(word, origins[i+1])
+		}
 	case "unset":
 		for _, word := range words[1:] {
 			w.values.Remove(arrayName(word))
@@ -1066,6 +1105,20 @@ func (w *walker) substitutions(node syntax.Node) {
 		case *syntax.ParamExp:
 			if x.Param != nil && x.Exp != nil && x.Exp.Word != nil && (x.Exp.Op == syntax.AssignUnset || x.Exp.Op == syntax.AssignUnsetOrNull) {
 				w.changeTo(x.Param.Value, w.origin(x.Exp.Word))
+			}
+		case *syntax.LetClause:
+			for _, expr := range x.Exprs {
+				if word, ok := expr.(*syntax.Word); ok {
+					w.computedText(word)
+				}
+			}
+		case *syntax.BinaryArithm:
+			if slices.Contains(arithmeticAssigns, x.Op) {
+				w.computed(x.X)
+			}
+		case *syntax.UnaryArithm:
+			if x.Op == syntax.Inc || x.Op == syntax.Dec {
+				w.computed(x.X)
 			}
 		}
 		return true

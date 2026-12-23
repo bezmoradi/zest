@@ -31,7 +31,13 @@ func (v *Values) Hold(name string, origin Origin) {
 }
 
 func (v *Values) Change(name string) {
-	v.changed[name] = true
+	if !Unread(name) {
+		v.changed[name] = true
+		return
+	}
+	for _, variable := range configVariables {
+		v.changed[variable] = true
+	}
 }
 
 func (v *Values) Remove(name string) {
