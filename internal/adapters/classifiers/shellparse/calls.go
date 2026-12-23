@@ -27,6 +27,7 @@ const (
 
 var (
 	folderChanges = []string{"cd", "pushd", "popd"}
+	inShell       = []string{"builtin", "command", "noglob", "nocorrect", "-"}
 	printers      = []string{"echo", "printf"}
 	printfBreaks  = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
 )
@@ -756,12 +757,12 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 }
 
 func shellWords(words []string) []string {
-	for len(words) > 1 && slices.Contains([]string{"builtin", "command"}, domain.ProgramKey(words[0])) {
+	for len(words) > 1 && slices.Contains(inShell, domain.ProgramKey(words[0])) {
 		rest := words[1:]
 		for len(rest) > 1 && (rest[0] == "-p" || rest[0] == "--") {
 			rest = rest[1:]
 		}
-		if strings.HasPrefix(rest[0], "-") {
+		if len(rest[0]) > 1 && rest[0][0] == '-' {
 			return words
 		}
 		words = rest

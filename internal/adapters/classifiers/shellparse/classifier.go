@@ -290,7 +290,7 @@ func unescape(text string, quoted bool) string {
 }
 
 var (
-	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch"}
+	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch", "noglob", "nocorrect", "-"}
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
 	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}

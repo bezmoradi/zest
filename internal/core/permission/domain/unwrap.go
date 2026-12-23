@@ -22,6 +22,7 @@ type Script struct {
 const (
 	lastStageOption = "lastpipe"
 	xargsProgram    = "xargs"
+	loneDash        = "-"
 	shownPerStep    = 8
 	checkLetters    = "-enuvx"
 )
@@ -87,10 +88,13 @@ var (
 			exact:  true,
 			dashed: true,
 		},
-		"builtin": {},
-		"command": {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
-		"exec":    {short: table(map[option][]byte{optFlag: []byte("cl"), optValue: []byte("a")})},
-		"nohup":   {},
+		"-":         {},
+		"noglob":    {},
+		"nocorrect": {},
+		"builtin":   {},
+		"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
+		"exec":      {short: table(map[option][]byte{optFlag: []byte("cl"), optValue: []byte("a")})},
+		"nohup":     {},
 		"nice": {
 			short: table(map[option][]byte{optValue: []byte("n")}),
 			long:  table(map[option][]string{optValue: {"adjustment"}}),
@@ -371,6 +375,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	for i < len(words) {
 		word := words[i]
+		if word == loneDash && w.dash {
+			call.clearsHome()
+			i++
+			continue
+		}
 		if len(word) < 2 || word[0] != '-' {
 			if !awaitsVerb {
 				break
@@ -435,7 +444,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	if awaitsVerb {
 		return false
 	}
-	if w.dash && wordAt(words, i) == "-" {
+	if w.dash && wordAt(words, i) == loneDash {
 		call.clearsHome()
 		i++
 	}
