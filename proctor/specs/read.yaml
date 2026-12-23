@@ -1039,6 +1039,89 @@ scenarios:
         with: { root: project, path: "bom-empty-${run.id}.cs" }
         expect: { equal: { $.text: "\ufeffclass B {}\n" } }
 
+  - id: rd-76-example-env-files
+    name: .env.example, .env.sample and .env.template are read and searched without asking, in any letter case, while .env, a link with such a name to it, such a name in an .ssh folder, a longer name and an edit of .env.example still ask
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/.env", "RD76=real-secret\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/.env.example", "RD76=example\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/conf/.Env.Sample", "RD76=sample\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/app/.env.template", "RD76=template\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/.env.example.local", "RD76=real-local\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [write, "project/rd76-${run.id}/proj/.ssh/.env.example", "RD76=real-ssh\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: linked
+        do: zest.run
+        with: { command: fixture, args: [link, "project/rd76-${run.id}/proj/linked/.env.example", "../.env"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: read, input: {"path": ".env.example"} } }
+                  - { tool_use: { name: read, input: {"path": "conf/.Env.Sample"} } }
+                  - { tool_use: { name: read, input: {"path": "app/.env.template"} } }
+                  - { tool_use: { name: search, input: {"pattern": "RD76"} } }
+                  - { tool_use: { name: search, input: {"pattern": "RD76", "path": ".env.example"} } }
+                  - { tool_use: { name: read, input: {"path": ".env"} } }
+                  - { tool_use: { name: read, input: {"path": "linked/.env.example"} } }
+                  - { tool_use: { name: read, input: {"path": ".ssh/.env.example"} } }
+                  - { tool_use: { name: read, input: {"path": ".env.example.local"} } }
+                  - { tool_use: { name: edit, input: {"path": ".env.example", "old_text": "example", "new_text": "changed"} } }
+            - { anthropic: { text: "Examples read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["rd76-${run.id}", "Read the example env files for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "1\tRD76=example"
+            "$.entries[1].body.messages[2].content[1].content": "1\tRD76=sample"
+            "$.entries[1].body.messages[2].content[2].content": "1\tRD76=template"
+            "$.entries[1].body.messages[2].content[4].content": ".env.example:1: RD76=example"
+            "$.entries[1].body.messages[2].content[5].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[6].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[7].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[8].content": "Not run (no-approval-channel)"
+            "$.entries[1].body.messages[2].content[9].content": "Not run (no-approval-channel)"
+          matches:
+            "$.entries[1].body.messages[2].content[3].content": '(?s).*RD76=example\n.*RD76=template\n.*RD76=sample\n.*3 matches in 3 files.*Not searched: .*secret-looking name.*'
+          excludes:
+            "$.entries[1].body.messages[2].content[3].content": real-
+      - id: kept
+        do: files.read
+        with: { root: project, path: "rd76-${run.id}/proj/.env.example" }
+        expect: { equal: { $.text: "RD76=example\n" } }
+
 tables:
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model

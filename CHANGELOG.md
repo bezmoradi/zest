@@ -694,6 +694,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - An MCP server's tool descriptions in `zest mcp list`, the last error output of one that didn't start and what a `--trace` file records of it no longer show Zest's own API key when the server repeats it, and a tool whose name holds the key is left out ([keys.md](docs/reference/keys.md#the-keys-other-protections)).
 - A `--trace` file also holds what a local MCP server wrote last on its standard error when no line feed ends it, as when it stopped in the middle of a line ([trace.md](docs/reference/trace.md)).
 - Texts that count bytes say `1 byte`, not `1 bytes`, such as `[... 1 byte omitted ...]` in a long result.
+- `.env.example`, `.env.sample` and `.env.template` are read and searched without asking; `.env`, a link with such a name to it, and an edit of one of the three still ask ([read.md](docs/reference/read.md#when-it-asks)).
 
 ## 0.4.0 (2026-12-18)
 

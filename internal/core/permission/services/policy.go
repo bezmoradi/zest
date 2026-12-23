@@ -272,7 +272,7 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 		return domain.AlsoReadOnly(hold)
 	case domain.ActionRead, domain.ActionSearch:
-		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
+		if req.Action.Read.Secret() {
 			hold := domain.HoldReadSecret
 			if req.Action.Kind == domain.ActionSearch {
 				hold = domain.HoldSearchSecret
@@ -775,7 +775,7 @@ func (p *Policy) usualReason(req domain.ApprovalRequest) string {
 			return domain.AsksHardLink
 		case a.Read.Location == domain.LocationOutside:
 			return domain.AsksOutside
-		case domain.SecretName(a.Read.Path) || domain.SecretName(a.Read.Real):
+		case a.Read.Secret():
 			return domain.AsksSecret
 		case p.cfg.RootHoldsHome:
 			return domain.AsksHomeRoot

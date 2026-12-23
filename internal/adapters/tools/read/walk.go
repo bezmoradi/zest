@@ -272,7 +272,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		}
 	}
 	if r.listing {
-		if permission.SecretName(p) {
+		if permission.SecretToRead(p) {
 			return nil
 		}
 		if len(r.listed) == MaxProjectFiles {
@@ -287,7 +287,7 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		r.files++
 		return nil
 	}
-	if (permission.SecretName(p) || permission.SecretName(filepath.Join(r.base, filepath.FromSlash(p)))) && p != r.start {
+	if (permission.SecretToRead(p) || permission.SecretToRead(filepath.Join(r.base, filepath.FromSlash(p)))) && p != r.start {
 		r.secret++
 		return nil
 	}

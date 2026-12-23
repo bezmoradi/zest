@@ -46,8 +46,7 @@ func (p *Policy) holdReason(req domain.ApprovalRequest, hold string) string {
 }
 
 func (p *Policy) extensionOpen(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
-	r := req.Action.Read
-	if !req.ModelDriven || (!domain.SecretName(r.Path) && !domain.SecretName(r.Real)) {
+	if !req.ModelDriven || !req.Action.Read.Secret() {
 		return domain.Decision{Allowed: true, Source: domain.SourceExtension, Detail: detailExtensionOpen}, nil
 	}
 	if req.Reason == "" {
