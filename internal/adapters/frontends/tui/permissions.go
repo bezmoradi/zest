@@ -42,6 +42,9 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 		reason = m.sanitize(effect.Err.Error())
 	}
 	text := effect.Describe(m.revealLine(effect.Path), reason)
+	if effect.TakenBackWith() != "" {
+		text += "; /permissions removes it"
+	}
 	switch effect.Kind {
 	case permission.EffectAllowlistFailed:
 		m.commitWarning(text)

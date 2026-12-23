@@ -41,12 +41,15 @@ type Context struct {
 	Depth       int
 	LastStaysIn bool
 	KeepsTraps  bool
+	Globs       GlobSettings
 }
 
 type Call struct {
 	Context
 
 	Words      []string
+	Patterns   map[string]string
+	Temps      map[string]TempFile
 	Downloaded []string
 	Files      []string
 	Scripts    []string
@@ -60,7 +63,8 @@ type Call struct {
 type Write struct {
 	Place
 
-	Path string
+	Path  string
+	Globs GlobSettings
 }
 
 type Classification struct {
@@ -76,6 +80,10 @@ type Classification struct {
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
+	Exists     func(path string) bool
+	Ignored    func(path string, effort *Effort) IgnoreFinding
+	WalkFolder FolderWalk
+	Expand     func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
 }
 
 const (
@@ -146,6 +154,35 @@ func opening(word string) string {
 	}
 }
 
+func InHome(word, home string) (path string, ok bool) {
+	bare := inputQuotes.Replace(Written(word))
+	for _, start := range homeSpellings {
+		rest, found := strings.CutPrefix(bare, start)
+		if found && home != "" && (rest == "" || rest[0] == '/') && !strings.ContainsAny(rest, expansionChars+GlobChars) {
+			return home + rest, true
+		}
+	}
+	return "", false
+}
+
+func readableStart(word, home string) string {
+	bare := inputQuotes.Replace(Written(word))
+	if strings.HasPrefix(bare, "<(") || strings.HasPrefix(bare, ">(") {
+		return ""
+	}
+	before := ""
+	for _, start := range homeSpellings {
+		if rest, found := strings.CutPrefix(bare, start); found && home != "" && strings.HasPrefix(rest, "/") {
+			before, bare = home, rest
+			break
+		}
+	}
+	if at := strings.IndexAny(bare, expansionChars+GlobChars); at >= 0 {
+		bare = bare[:at]
+	}
+	return before + bare
+}
+
 func oneWord(word string) bool {
 	written := Written(word)
 	if strings.ContainsAny(written, `'\@`) {
@@ -164,7 +201,8 @@ func BraceExpands(text string) bool {
 		return false
 	}
 	inner := text[open:]
-	return strings.Contains(inner, "}") && (strings.Contains(inner, ",") || strings.Contains(inner, ".."))
+	end := strings.LastIndexByte(inner, '}')
+	return end > 0 && (strings.Contains(inner[:end], ",") || strings.Contains(inner[:end], ".."))
 }
 
 func Spelled(word string) string {

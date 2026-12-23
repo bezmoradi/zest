@@ -65,7 +65,7 @@ func (q *questioner) AskQuestion(ctx context.Context, question agentdomain.DoorQ
 }
 
 func (m *model) onQuestion(msg questionMsg) tea.Cmd {
-	if m.approval != nil {
+	if m.approval != nil && !m.approval.isLocal() {
 		msg.reply <- questionReply{cancelled: true}
 		return nil
 	}

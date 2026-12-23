@@ -2,48 +2,47 @@ package tui
 
 import (
 	"fmt"
-	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
 	readOnlyText     = "read-only"
-	leaveReadOnly    = "Leave read-only mode? The model can then run commands and edit files again, as your approval rules and autopilot allow. y leave · n or Esc stay"
+	leaveTitle       = "Leave read-only mode?"
+	leaveMeans       = "The model can then run commands and edit files again, as your approval rules and autopilot allow."
 	readOnlyUsage    = "usage: /read-only [on|off]"
 	readOnlyCommands = "never run: read-only mode is on, so the model can only read, search and explore"
 	readOnlyEdits    = "never applied: read-only mode is on"
 	readOnlyFixed    = "read-only mode can't be switched in this session"
 )
 
-type leaveAsk int
-
-const (
-	leaveNone leaveAsk = iota
-	leaveCommand
-	leaveSettings
-)
-
-func (m *model) readOnlyCommand(args []string) {
+func (m *model) readOnlyCommand(args []string) tea.Cmd {
 	if len(args) == 0 {
 		m.openPicker(settingReadOnly)
-		return
+		return nil
 	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 		m.commitUsage(readOnlyUsage)
-		return
+		return nil
 	}
 	if m.session.ReadOnly == nil {
 		m.commitError(readOnlyFixed)
-		return
+		return nil
 	}
 	if args[0] == "off" {
 		if !m.readOnly {
 			m.commitDone([]span{{"read-only: off", m.th.plain}})
-			return
+			return nil
 		}
-		m.leaving = leaveCommand
-		return
+		return m.askLeave(false)
 	}
 	m.switchReadOnly(true)
+	return nil
+}
+
+func (m *model) askLeave(fromSettings bool) tea.Cmd {
+	m.localPrompt++
+	return m.openPrompt(&pendingApproval{kind: promptLeave, id: localPromptBase + m.localPrompt, fromSettings: fromSettings})
 }
 
 func (m *model) hooksOffNote() string {
@@ -77,32 +76,19 @@ func (m *model) runningShellsNote() string {
 	}
 }
 
-func (m *model) leavingKey(stroke string) {
-	switch stroke {
-	case "y":
-		from := m.leaving
-		m.leaving = leaveNone
-		if from != leaveSettings {
-			m.switchReadOnly(false)
-			return
-		}
+func (m *model) answerLeave(leave bool) {
+	fromSettings := m.approval.fromSettings
+	m.closeApproval()
+	switch {
+	case !leave:
+		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
+	case !fromSettings:
+		m.switchReadOnly(false)
+	default:
 		if err := m.chooseMode(settingReadOnly, "off"); err != nil {
 			m.commitFailure(err, "")
 		}
-	case "n", "esc", "ctrl+c":
-		m.leaving = leaveNone
-		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
 	}
-}
-
-func (m *model) leavingLines() []string {
-	if m.leaving == leaveNone {
-		return nil
-	}
-	lead := glyphNotice + " "
-	indent := strings.Repeat(" ", len([]rune(lead)))
-	lines := wrapLines(leaveReadOnly, m.width-len([]rune(lead)))
-	return gutter(span{lead, m.th.warning.Bold(true)}, indent, lines, m.th.warning)
 }
 
 func (m *model) carryReadOnly(previous bool) {

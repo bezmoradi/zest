@@ -91,7 +91,11 @@ func markedSpans(row string, marks []spaceMark, style, mark lipgloss.Style) []sp
 		if m.at < done {
 			continue
 		}
-		parts = append(parts, span{row[done:m.at], style}, span{m.glyph, mark})
+		if last := len(parts) - 1; last >= 0 && m.at == done {
+			parts[last].text += m.glyph
+		} else {
+			parts = append(parts, span{row[done:m.at], style}, span{m.glyph, mark})
+		}
 		done = m.at + 1
 	}
 	return append(parts, span{row[done:], style})

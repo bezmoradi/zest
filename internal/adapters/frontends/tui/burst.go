@@ -31,7 +31,7 @@ type typedBurst struct {
 }
 
 func (m *model) typing() bool {
-	return m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && m.leaving == leaveNone && !m.quitting
+	return m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && !m.quitting
 }
 
 func burstText(k tea.KeyPressMsg) (string, bool) {

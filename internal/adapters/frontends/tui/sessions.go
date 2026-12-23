@@ -109,7 +109,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.opening = nil
 	o.cancel()
 	m.frameGen++
-	m.closeApproval()
+	if m.approval != nil && !m.approval.isLocal() {
+		m.closeApproval()
+	}
 	if msg.err != nil {
 		failed := m.openFailed(o, msg.err)
 		if o.stopping {
@@ -135,7 +137,6 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.afterHooks = map[string][]func(){}
 	m.autopilotOn = msg.session.Autopilot != nil && msg.session.Autopilot.Autopilot()
 	m.carryBuilder()
-	m.leaving = leaveNone
 	if o.purpose == openNew || o.purpose == openFork {
 		m.carryReadOnly(m.readOnly)
 	} else {
@@ -300,7 +301,7 @@ func (m *model) commitError(text string) {
 }
 
 func (m *model) onChoice(msg choiceMsg) tea.Cmd {
-	if m.approval != nil {
+	if m.approval != nil && !m.approval.isLocal() {
 		m.answer(permission.ChoiceDeny)
 	}
 	if m.opening == nil || m.opening.stopping || m.quitting {

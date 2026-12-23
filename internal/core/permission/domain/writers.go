@@ -1,9 +1,15 @@
 package domain
 
 import (
+	"io/fs"
+	"iter"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 )
+
+const rsyncValues = "BMTe@"
 
 var (
 	copyLong = map[option][]string{
@@ -43,8 +49,9 @@ var (
 	}
 	rsyncOptions = options{
 		exact: true,
-		short: table(map[option][]byte{optValue: []byte("BMTef@")}),
+		short: table(map[option][]byte{optValue: []byte("BMTef@"), optCheck: []byte("n")}),
 		long: table(map[option][]string{
+			optCheck: {"dry-run"},
 			optValue: {
 				"address", "backup-dir", "block-size", "bwlimit", "checksum-choice", "checksum-seed", "chmod", "chown", "compare-dest", "compress-choice", "compress-level", "contimeout", "copy-as",
 				"copy-dest", "debug", "early-input", "exclude", "exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file",
@@ -55,17 +62,70 @@ var (
 			optExtras:  {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
 		}),
 	}
+	curlOptions = options{
+		short: table(map[option][]byte{optValue: []byte("AbcCdDeEFHKmPQrtTuUwxXyYz"), optTarget: []byte("o"), optMakes: []byte("O")}),
+		long: table(map[option][]string{
+			optFlag:   {"head", "netrc"},
+			optTarget: {"output"},
+			optFolder: {"output-dir"},
+			optMakes:  {"remote-name", "remote-name-all"},
+			optValue: {
+				"cacert", "capath", "cert", "ciphers", "config", "connect-timeout", "connect-to", "continue-at", "cookie", "cookie-jar", "data", "data-ascii", "data-binary", "data-raw",
+				"data-urlencode", "dump-header", "form", "form-string", "header", "interface", "json", "key", "limit-rate", "max-filesize", "max-redirs", "max-time", "netrc-file", "noproxy",
+				"oauth2-bearer", "pass", "proxy", "proxy-header", "proxy-user", "quote", "range", "referer", "request", "resolve", "retry", "retry-delay", "retry-max-time", "speed-limit",
+				"speed-time", "stderr", "time-cond", "trace", "trace-ascii", "unix-socket", "upload-file", "url", "url-query", "user", "user-agent", "write-out",
+			},
+		}),
+	}
+	wgetOptions = options{
+		short: table(map[option][]byte{optValue: []byte("aABDeGiIloQRtTUwX"), optTarget: []byte("O"), optFolder: []byte("P")}),
+		long: table(map[option][]string{
+			optTarget: {"output-document"},
+			optFolder: {"directory-prefix"},
+			optValue: {
+				"accept", "append-output", "base", "body-data", "body-file", "ca-certificate", "certificate", "config", "connect-timeout", "cut-dirs", "dns-timeout", "domains", "exclude-directories",
+				"exclude-domains", "execute", "header", "http-password", "http-user", "include-directories", "input-file", "level", "limit-rate", "load-cookies", "method", "output-file", "password",
+				"post-data", "post-file", "private-key", "quota", "read-timeout", "referer", "reject", "save-cookies", "timeout", "tries", "user", "user-agent", "wait", "waitretry",
+			},
+		}),
+	}
+	tarOptions = options{
+		short: table(map[option][]byte{optValue: []byte("bfgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x")}),
+		long: table(map[option][]string{
+			optMakes:  {"extract", "get"},
+			optFolder: {"cd", "directory"},
+			optValue: {
+				"blocking-factor", "exclude", "exclude-from", "file", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
+				"suffix", "transform", "use-compress-program", "xform",
+			},
+		}),
+	}
+	sortOptions = options{
+		short: table(map[option][]byte{optValue: []byte("kStT"), optTarget: []byte("o")}),
+		long: table(map[option][]string{
+			optTarget: {"output"},
+			optValue:  {"batch-size", "buffer-size", "compress-program", "field-separator", "files0-from", "key", "parallel", "random-source", "temporary-directory"},
+		}),
+	}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"cp":       {copyOptions, moveOptions},
+		"curl":     {curlOptions},
 		"install":  {installOptions, installSuffixOptions},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
 		"rsync":    {rsyncOptions},
+		"sort":     {sortOptions},
+		"tar":      {tarOptions},
 		"tee":      {{}},
 		"truncate": {truncateOptions},
+		"wget":     {wgetOptions},
 	}
 )
+
+func (o options) joinedArguments(args []string) arguments {
+	return o.arguments(o.separated(args))
+}
 
 func (a arguments) destination() (string, []string) {
 	if a.has(optTarget) {
@@ -82,57 +142,191 @@ func deletedBy(name string, args []string) ([]string, bool) {
 	if name != "mv" && name != "rsync" {
 		return nil, false
 	}
-	given := writerReadings[name][0].arguments(args)
-	folder, sources := given.destination()
 	if name == "mv" {
+		_, sources := moveOptions.joinedArguments(args).destination()
 		return sources, true
 	}
-	takes, extras := given.has(optSources), given.has(optExtras)
-	var out []string
-	if takes {
-		out = append(out, sources...)
+	out, emptied := synced(args)
+	if emptied != "" {
+		out = append(slices.Clone(out), emptied)
 	}
-	if extras && folder != "" {
-		out = append(out, folder)
-	}
-	return out, takes || extras
+	given := rsyncOptions.joinedArguments(args)
+	return out, given.has(optSources) || given.has(optExtras)
 }
 
-func writeTargets(name string, args []string) []string {
+func synced(args []string) (taken []string, emptied string) {
+	given := rsyncOptions.joinedArguments(args)
+	folder, sources := given.destination()
+	if given.has(optSources) {
+		taken = sources
+	}
+	if given.has(optExtras) && folder != "" {
+		emptied = folder
+		if !Unread(folder) && !entersFolder(folder) {
+			emptied += "/"
+		}
+	}
+	return taken, emptied
+}
+
+func syncPreviews(args []string) bool {
+	return rsyncOptions.joinedArguments(args).has(optCheck)
+}
+
+func onOtherMachine(place string) bool {
+	host, _, _ := strings.Cut(opening(place), "/")
+	return strings.Contains(host, ":")
+}
+
+func excludedFromSync(args []string) []string {
+	var out []string
+	for i, arg := range args {
+		option, value, attached := strings.Cut(arg, "=")
+		switch {
+		case option == "--delete-excluded", strings.HasPrefix(option, "--include"), option == "--filter", shortFlag(arg, 'f', rsyncValues), shortFlag(arg, 'F', rsyncValues):
+			return nil
+		case option == "--exclude" && !attached:
+			out = append(out, wordAt(args, i+1))
+		case option == "--exclude":
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		pattern, onlyFolders := strings.CutSuffix(pattern, "/")
+		switch {
+		case onlyFolders && !entry.IsDir():
+			return false
+		case strings.Contains(pattern, "/"):
+			return strings.TrimPrefix(pattern, "/") == rel
+		}
+		return namedExactly(pattern, entry.Name()) == surely
+	})
+}
+
+type writtenPath struct {
+	folder string
+	name   string
+}
+
+func (w writtenPath) joined() string {
+	switch {
+	case w.folder == "":
+		return w.name
+	case Unread(w.folder), Unread(w.name):
+		return UnreadWord(Written(w.folder) + "/" + Written(w.name))
+	}
+	if filepath.Clean(w.folder) == "." {
+		return "./" + w.name
+	}
+	return filepath.Join(w.folder, w.name)
+}
+
+func pathsBelow(folder string, names []string) []writtenPath {
+	out := make([]writtenPath, len(names))
+	for i, name := range names {
+		out[i] = writtenPath{folder: folder, name: name}
+	}
+	return out
+}
+
+func writeTargets(name string, args []string) iter.Seq[string] {
+	paths := writtenPaths(name, args)
+	return func(yield func(string) bool) {
+		for _, path := range paths {
+			if !yield(path.joined()) {
+				return
+			}
+		}
+	}
+}
+
+func writtenPaths(name string, args []string) []writtenPath {
 	if name == "sed" || name == "perl" {
 		if inPlace(name, args) {
-			return operands(args)
+			return pathsBelow("", operands(args))
 		}
 		return nil
 	}
-	var targets []string
-	for _, reading := range writerReadings[name] {
-		targets = append(targets, writtenBy(name, reading.arguments(args))...)
+	if name == "tar" {
+		args = tarOptions.withDashes(args)
 	}
-	return targets
+	var paths []writtenPath
+	for _, reading := range writerReadings[name] {
+		paths = append(paths, writtenBy(name, reading.joinedArguments(args))...)
+	}
+	return paths
 }
 
-func writtenBy(name string, given arguments) []string {
-	if name == "tee" || name == "truncate" || given.has(optMakes) {
-		return given.operands
+func writtenBy(name string, given arguments) []writtenPath {
+	switch {
+	case name == "sort":
+		return pathsBelow("", given.values(optTarget))
+	case name == "tar":
+		return unpackedTo(given)
+	case slices.Contains(downloaders, name):
+		return downloadedTo(name, given)
+	case name == "tee", name == "truncate", given.has(optMakes):
+		return pathsBelow("", given.operands)
 	}
 	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
-		return []string{filepath.Base(given.operands[0])}
+		return []writtenPath{{name: filepath.Base(given.operands[0])}}
 	}
 	folder, sources := given.destination()
 	if folder == "" {
 		return nil
 	}
-	targets := []string{folder}
+	paths := []writtenPath{{name: folder}}
 	if Unread(folder) {
-		return targets
+		return paths
 	}
 	for _, source := range sources {
 		if !Unread(source) {
-			targets = append(targets, filepath.Join(folder, filepath.Base(source)))
+			paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
 		}
 	}
-	return targets
+	return paths
+}
+
+func downloadedTo(name string, given arguments) []writtenPath {
+	folder, files := given.last(optFolder), given.values(optTarget)
+	named := len(files) > 0
+	if folder == "" || name == "wget" && named {
+		return pathsBelow("", files)
+	}
+	if name == "wget" || given.has(optMakes) {
+		named = true
+		for _, address := range given.operands {
+			files = append(files, downloadedName(address))
+		}
+	}
+	if !named {
+		return nil
+	}
+	return append([]writtenPath{{name: folder}}, pathsBelow(folder, files)...)
+}
+
+func downloadedName(address string) string {
+	bare := inputQuotes.Replace(Written(address))
+	if at := strings.IndexAny(bare, "?#"); at >= 0 {
+		bare = bare[:at]
+	}
+	name := path.Base(bare)
+	if strings.ContainsAny(name, expansionChars) {
+		return UnreadWord(name)
+	}
+	return name
+}
+
+func unpackedTo(given arguments) []writtenPath {
+	folders := given.values(optFolder)
+	if !given.has(optMakes) || len(folders) == 0 {
+		return nil
+	}
+	return append(pathsBelow("", folders), pathsBelow(folders[len(folders)-1], given.operands)...)
 }
 
 func inPlace(name string, args []string) bool {

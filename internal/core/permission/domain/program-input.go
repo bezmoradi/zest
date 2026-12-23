@@ -88,11 +88,11 @@ func programHold(name string, call Call) string {
 	downloaded := func(word string) bool { return slices.Contains(call.Downloaded, word) }
 	switch {
 	case slices.ContainsFunc(p.code, downloaded), slices.ContainsFunc(p.code, isWebAddress), isWebAddress(p.script):
-		return HoldOn(HoldDownloadProgram, shown(words))
+		return HoldOn(HoldDownloadProgram, call.shown(words))
 	case openFile(p.script), p.fromInput && namesUnclearly(p.script) && call.Stdin.Kind >= InputHidden, Unread(p.script) && (strings.HasPrefix(Written(p.script), "<(") || downloaded(p.script)), p.unfinished && call.Args.Kind != InputNone:
-		return HoldOn(HoldUnreadCommand, shown(words))
+		return HoldOn(HoldUnreadCommand, call.shown(words))
 	case call.Stdin.Kind >= InputHidden && p.fromInput:
-		return HoldOn(HoldStdinProgram, shown(words))
+		return HoldOn(HoldStdinProgram, call.shown(words))
 	}
 	return ""
 }
@@ -106,9 +106,9 @@ func sourceHold(call Call) string {
 	case len(args) == 0:
 		return ""
 	case Unread(args[0]), openFile(args[0]):
-		return HoldOn(HoldUnreadCommand, shown(call.Words))
+		return HoldOn(HoldUnreadCommand, call.shown(call.Words))
 	case call.Stdin.Kind != InputNone && !NamesFile(args[0]):
-		return HoldOn(HoldStdinScript, shown(call.Words))
+		return HoldOn(HoldStdinScript, call.shown(call.Words))
 	}
 	return ""
 }

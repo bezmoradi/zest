@@ -363,9 +363,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files again, as your approval rules and autopilot allow. y leave · n or Esc stay" }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "The model can then run commands and edit files again, as your approval rules and autopilot allow.\n", "y leave · n or Esc stay\n"] }
       - id: say-no
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", n] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept
@@ -419,6 +420,7 @@ scenarios:
           contains: { $.stdout_text: "Leave read-only mode?" }
       - id: say-yes
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", y] }
         expect: { equal: { $.exit_code: 0 } }
       - id: turned-off
@@ -1068,3 +1070,196 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect: { equal: { $.count: 0, $.unmatched: 0 } }
+
+  - id: ro-11-typing-at-the-leave-question
+    name: "text typed at once after /read-only off never answers Leave read-only mode?: it becomes the draft, read-only mode stays on, and only a y that stands alone leaves it, also at 40 columns and from /settings"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Tried for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "ro11-${run.id}", "--read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: off
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/read-only off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-now
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-then-text
+        do: zest.run
+        with: { command: tmux, args: ["type-slowly", "s-${run.id}", "60", "try the tests"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "your text: try the tests\n", "Enter or Esc keep it and answer"] }
+          excludes: { $.stdout_text: ["read-only: off"] }
+      - id: to-answers
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answers
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "y leave · n or Esc stay"] }
+          excludes: { $.stdout_text: ["read-only: off", "keep it and answer", "your text:"] }
+      - id: yes-and-more
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type-slowly", "s-${run.id}", "60", "yes, but later"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yes-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "your text: try the testsyes, but later\n"] }
+          excludes: { $.stdout_text: ["read-only: off"] }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["y leave · n or Esc stay"] }
+          excludes: { $.stdout_text: ["read-only: off"] }
+      - id: enter-alone
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-does-nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "y leave · n or Esc stay"] }
+          excludes: { $.stdout_text: ["read-only: off", "read-only: still on"] }
+      - id: no
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-on
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› try the testsyes, but later\n", " read-only · autopilot off"] }
+          excludes: { $.stdout_text: ["read-only: off"] }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sent
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Tried for ${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          matches: { "$.entries[0].body.messages[-1].content[-1].text": '(?s)<read-only-mode>\n.*</read-only-mode>\n\ntry the testsyes, but later' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: ["resize", "s-${run.id}", "40", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-open
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Read-only"] }
+      - id: row
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "6", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-off
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Up", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: n-text
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "now append it"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-draft
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "your text: now append it\n", "Enter or Esc keep it and answer"] }
+          excludes: { $.stdout_text: ["read-only: off", "read-only: still on\n\n────────────────────────────────────────\n› ow"] }
+      - id: narrow-answers
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: held-y
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› now append it\n", "read-only: off"] }

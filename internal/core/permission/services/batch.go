@@ -4,9 +4,12 @@ import (
 	"context"
 	"maps"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
+
+const batchJudging = 2 * time.Second
 
 type grant struct {
 	reply    string
@@ -70,9 +73,14 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 	if !p.batchable(req) || req.Later == nil || alwaysAsks(req) {
 		return nil
 	}
+	judging, stop := context.WithTimeout(ctx, batchJudging)
+	defer stop()
 	var out []domain.ApprovalRequest
 	for _, other := range req.Later() {
-		other.Shell = p.classify(ctx, other)
+		other.Shell = p.classify(judging, other)
+		if judging.Err() != nil {
+			break
+		}
 		other.Offer, other.Notice, other.Reason, other.Later, other.Batch = domain.Offer{}, "", "", nil, nil
 		if !p.batchable(other) || alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {
 			continue

@@ -359,7 +359,7 @@ scenarios:
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[3].body.messages[2].content[0].is_error"]
 
   - id: al-06-always-allow-prefix
-    name: a, then p twice, then y writes a new config holding the prefix entry of the first two words, and a later run without a terminal runs a different command with that prefix
+    name: a, then p twice, then y writes a new config holding the prefix entry of the first two words, the prompt says that a prefix allows any command that starts with it, the line after it says that /permissions removes the entry, and a later run without a terminal runs a different command with that prefix
     steps:
       - id: state
         do: zest.run
@@ -428,7 +428,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "{ prefix = [\"mkdir\", \"-p\", \"a06-${run.id}/one\"] }" }
+          contains: { $.stdout_text: ["{ prefix = [\"mkdir\", \"-p\", \"a06-${run.id}/one\"] }", "allows any command that starts with mkdir -p a06-${run.id}/one"] }
       - id: prefix-two
         do: zest.stdin
         on: zest
@@ -452,6 +452,12 @@ scenarios:
         with: { root: project, path: "a06-${run.id}/one" }
         eventually: { within: 20s, every: 100ms }
         expect: { equal: { $.exists: true, $.type: folder } }
+      - id: taken-back-with
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*;(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+/permissions(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+removes(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it.*' }
       - id: answer-shown
         do: zest.output
         on: zest

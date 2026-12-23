@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	PrefixCovers       = "any command that starts with "
 	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
 	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
 )
@@ -16,6 +17,13 @@ const (
 type Entry struct {
 	Words  []string
 	Prefix bool
+}
+
+func (e Entry) PrefixMeans() string {
+	if !e.Prefix {
+		return ""
+	}
+	return PrefixCovers + strings.Join(e.Words, " ")
 }
 
 func ExactEntry(words ...string) Entry {
@@ -124,12 +132,14 @@ func AllowEntryWarning(e Entry, ask Asklist) string {
 	return fmt.Sprintf(allowEntryWarning, e, covered)
 }
 
+const maxPrefixWords = 64
+
 func EntryChoices(words []string, ask Asklist) []Entry {
 	if len(words) == 0 {
 		return nil
 	}
 	choices := []Entry{ExactEntry(words...)}
-	for n := len(words); n >= 1; n-- {
+	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
 		if prefix.coversAlwaysAsk(ask) {
 			break

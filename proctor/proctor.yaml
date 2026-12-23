@@ -2777,6 +2777,7 @@ drivers:
               commit) printf '%s\n' "$v" >"$name/$v.txt"; g add "$v.txt"; g commit -q -m "$v";;
               commit-all) g add -A; g commit -q -m "$v";;
               branch) g checkout -q -b "$v";;
+              worktree) g worktree add -q --detach "../$v";;
               rename) g branch -m "$v";;
               conflict) printf 'ours\n' >"$name/$v.txt"; g add -A; g commit -q -m ours; g checkout -q -b other HEAD~1; printf 'theirs\n' >"$name/$v.txt"; g add -A; g commit -q -m theirs;
               if g merge -q -m merged - >/dev/null 2>&1; then echo "git-repo: the merge found no conflict" >&2; exit 65; fi;;

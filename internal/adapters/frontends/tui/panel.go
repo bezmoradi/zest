@@ -556,13 +556,11 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 	case settingReadOnly:
 		if m.panel.direct {
 			m.panelDone()
-			m.readOnlyCommand([]string{value})
-			return nil
+			return m.readOnlyCommand([]string{value})
 		}
 		if value == "off" && m.readOnly {
 			m.panel = nil
-			m.leaving = leaveSettings
-			return nil
+			return m.askLeave(true)
 		}
 	case settingSession:
 		m.panelDone()

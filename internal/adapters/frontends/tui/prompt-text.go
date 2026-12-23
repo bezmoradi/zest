@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,8 +14,13 @@ import (
 
 const (
 	letterPause = 400 * time.Millisecond
+	lateLetter  = 100 * time.Millisecond
 	freshDraft  = 10 * time.Second
 )
+
+var newsFromOutside = []agentdomain.EventKind{
+	agentdomain.EventTextDelta, agentdomain.EventAssistantText, agentdomain.EventUsage, agentdomain.EventDecision, agentdomain.EventActionResult,
+}
 
 type letterMsg struct {
 	gen int
@@ -23,9 +29,51 @@ type letterMsg struct {
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	flushed := m.flushTyped()
+	if m.approval != nil {
+		m.leaveRoom()
+	}
+	m.showPrompt(p)
+	return flushed
+}
+
+func (a *pendingApproval) isLocal() bool {
+	switch a.kind {
+	case promptDefaults, promptLeftovers, promptLeave:
+		return true
+	case promptApproval, promptRecovery, promptQuestion:
+	}
+	return false
+}
+
+func (m *model) leaveRoom() {
+	waiting := m.approval
+	unread := waiting.unread()
+	waiting.held, waiting.stray = nil, ""
+	m.leftTyping = waiting.texting
+	m.approval, m.setAside = nil, slices.Insert(m.setAside, 0, waiting)
+	m.returnUnread(unread)
+}
+
+func (a *pendingApproval) unread() string {
+	if a.held == nil || a.scrollsBy(a.held.Keystroke()) {
+		return a.stray
+	}
+	return a.stray + a.held.Text
+}
+
+func (m *model) returnUnread(text string) {
+	if text != "" && !m.quitting {
+		m.input.Focus()
+		m.insertTyped(text)
+		m.lastTyped = time.Now()
+	}
+}
+
+func (m *model) showPrompt(p *pendingApproval) {
 	p.quiet = time.Now()
+	p.scroll, p.scrolled = 0, false
 	p.draft = strings.TrimSpace(m.input.Value()) != ""
-	p.texting = p.draft && (m.leftTyping || time.Since(m.lastTyped) < freshDraft)
+	p.texting = p.draft && (m.leftTyping || m.draftIsFresh())
 	m.leftTyping = false
 	m.approval = p
 	m.markApprovalSeen()
@@ -34,7 +82,20 @@ func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	} else {
 		m.input.Blur()
 	}
-	return flushed
+}
+
+func (m *model) draftIsFresh() bool {
+	waitedFrom := time.Now()
+	if m.run != nil && !m.run.lastNews.IsZero() {
+		waitedFrom = m.run.lastNews
+	}
+	return waitedFrom.Sub(m.lastTyped) < freshDraft
+}
+
+func (m *model) noteNews(kind agentdomain.EventKind) {
+	if m.run != nil && slices.Contains(newsFromOutside, kind) {
+		m.run.lastNews = time.Now()
+	}
 }
 
 func (m *model) noteEdit(before string) {
@@ -53,10 +114,12 @@ func (a *pendingApproval) answerKeys() string {
 		return "wtc"
 	case a.kind == promptQuestion:
 		return "123456789"[:min(len(a.question.Choices), 9)]
-	case a.kind == promptDefaults, a.kind == promptLeftovers:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptLeave:
 		return "yn"
 	case a.always != nil:
 		return "ynp"
+	case a.session:
+		return "n"
 	case a.batch:
 		return "yno"
 	case a.isEdit():
@@ -143,7 +206,7 @@ func (m *model) letterDoes(k tea.KeyPressMsg) string {
 	case letter == "a" && m.offersAlways():
 		return "shows what to always allow"
 	case letter == "s" && m.offersSession():
-		return "allows it this session"
+		return "says what it allows"
 	}
 	return m.heldElsewhere(letter)
 }
@@ -168,7 +231,9 @@ func (m *model) heldNo() string {
 		return "adds nothing"
 	case a.kind == promptLeftovers:
 		return "leaves them running"
-	case a.always != nil:
+	case a.kind == promptLeave:
+		return "stays in read-only mode"
+	case a.always != nil, a.session:
 		return "goes back"
 	case a.batch:
 		return "denies all of them"
@@ -185,6 +250,8 @@ func (m *model) heldYes() string {
 		return "adds them"
 	case a.kind == promptLeftovers:
 		return "stops them"
+	case a.kind == promptLeave:
+		return "leaves read-only mode"
 	case a.always != nil:
 		return "adds it and runs"
 	case a.batch && !m.batchPathsKnown():
@@ -223,6 +290,9 @@ func (m *model) onLetter(msg letterMsg) tea.Cmd {
 	}
 	if m.typedInput.typesBefore(msg.due) {
 		return letterDue(msg.gen, msg.due)
+	}
+	if time.Since(msg.due) > lateLetter {
+		return letterDue(msg.gen, time.Now().Add(lateLetter))
 	}
 	return m.answerHeld()
 }
@@ -316,15 +386,9 @@ func (m *model) pasteAnswer(pasted string) bool {
 }
 
 func (m *model) withdrawPrompt() {
-	unread := m.approval.stray
-	if held := m.approval.held; held != nil && !m.approval.scrollsBy(held.Keystroke()) {
-		unread += held.Text
-	}
+	unread := m.approval.unread()
+	m.returnUnread(unread)
 	m.closeApproval()
-	if unread != "" && !m.quitting {
-		m.insertTyped(unread)
-		m.lastTyped = time.Now()
-	}
 }
 
 func (m *model) backToAnswers() {

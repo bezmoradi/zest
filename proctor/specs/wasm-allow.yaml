@@ -291,3 +291,48 @@ scenarios:
           equal: { $.exists: true }
           contains: { $.text: ["x_x__run"] }
           excludes: { $.text: [x_gone__run] }
+
+  - id: ext-226-autopilot-says-changed
+    name: "under --autopilot a tool of an extension whose module changed since you allowed it runs, and a line says that it changed and that autopilot runs it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "" } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-226-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stale
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_extension_tools, '{tool = "x_x__run", sha256 = "0000000000000000000000000000000000000000000000000000000000000000"}'], env: { ZEST_HOME: "${state}/wx/ext-226-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-226-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: the extension x changed since you allowed x_x__run: its module's SHA-256 isn't the one saved in permissions.allow_extension_tools; autopilot runs it all the same\n"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "wx/ext-226-${run.id}/config.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["0000000000000000"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

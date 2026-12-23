@@ -27,11 +27,23 @@ func (m *model) reveal(text string) string {
 	return m.cfg.Sanitizer.Reveal(text)
 }
 
+func (m *model) revealExact(text string) string {
+	return m.escapeMarks(m.reveal(text))
+}
+
+func (m *model) escapeMarks(text string) string {
+	if m.colorless {
+		return permission.EscapeMarks(text)
+	}
+	return text
+}
+
 func (m *model) revealLine(text string) string {
 	return m.cfg.Sanitizer.RevealLine(text)
 }
 
 func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
+	m.noteNews(ev.Kind)
 	if m.builderEvent(ev) {
 		return nil
 	}

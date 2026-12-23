@@ -25,6 +25,7 @@ type Places struct {
 	Home      string
 	Own       []string
 	Originals []string
+	Config    ConfigFiles
 }
 
 func (p Places) OwnFolder(path string) bool {

@@ -143,7 +143,7 @@ func NamesFile(word string) bool {
 			return false
 		}
 	}
-	if name == "" || name == "-" || name[0] == '+' || strings.ContainsAny(name, globChars) {
+	if name == "" || name == "-" || name[0] == '+' || strings.ContainsAny(name, GlobChars) {
 		return false
 	}
 	base := path.Base(path.Clean(FoldName(name)))
@@ -151,5 +151,5 @@ func NamesFile(word string) bool {
 }
 
 func namesUnclearly(script string) bool {
-	return Unread(script) || strings.ContainsAny(script, globChars)
+	return Unread(script) || strings.ContainsAny(script, GlobChars)
 }

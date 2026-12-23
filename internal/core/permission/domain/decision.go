@@ -40,6 +40,7 @@ type Decision struct {
 	HardenGit bool
 	Reason    string
 	Prompted  bool
+	Notice    string
 }
 
 func (r ApprovalRequest) RunsIn() string {

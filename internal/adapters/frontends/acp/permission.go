@@ -257,6 +257,9 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 	if text == "" {
 		return nil
 	}
+	if back := effect.TakenBackWith(); back != "" {
+		text += "; " + back
+	}
 	severity := "info"
 	if effect.Kind == permission.EffectAllowlistFailed {
 		severity = "warning"

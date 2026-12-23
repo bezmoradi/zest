@@ -22,6 +22,10 @@ func MCPToolNames(entries []MCPAllowEntry) []string {
 	return names
 }
 
+func RunsChanged(changed string) string {
+	return changed + "; autopilot runs it all the same"
+}
+
 func MCPChangedNotice(tool string) string {
 	return "the MCP tool " + tool + " changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema"
 }

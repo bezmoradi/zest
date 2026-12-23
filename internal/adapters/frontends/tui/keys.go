@@ -44,7 +44,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
-	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && m.leaving == leaveNone
+	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking
 }
 
 func (m *model) lengthenPaste() {
@@ -119,10 +119,6 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if stroke == "ctrl+o" {
 		return m.openDetail()
-	}
-	if m.leaving != leaveNone {
-		m.leavingKey(stroke)
-		return nil
 	}
 	if m.picking {
 		return m.pickKey(stroke)
@@ -267,6 +263,10 @@ func (m *model) endsInBackslash() bool {
 	}
 	line := []rune(lines[row])
 	return col >= 1 && col == len(line) && line[col-1] == '\\'
+}
+
+func (m *model) isStopping() bool {
+	return m.run != nil && m.run.stopping || m.opening != nil && m.opening.stopping
 }
 
 func (m *model) interrupt() tea.Cmd {
@@ -416,7 +416,7 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {
-	if m.approval != nil {
+	if m.approval != nil && !m.approval.isLocal() {
 		m.answer(permission.ChoiceDeny)
 	}
 	if m.run == nil || m.quitting || m.quitAfterRun {
@@ -437,6 +437,13 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	a := m.approval
 	if stroke == "ctrl+c" {
 		a.held = nil
+		switch {
+		case a.isLocal() && m.isStopping():
+			return m.interrupt()
+		case a.isLocal() && m.arrived.Sub(a.quiet) < keyGuard:
+			a.quiet = later(a.quiet, m.arrived)
+			return nil
+		}
 		switch a.kind {
 		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
@@ -445,6 +452,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 			m.answerDefaults(false)
 		case promptLeftovers:
 			return m.answerLeftovers(false)
+		case promptLeave:
+			m.answerLeave(false)
 		default:
 			m.stopRun()
 			m.closeApproval()
@@ -527,9 +536,22 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 			return m.answerLeftovers(false)
 		}
 		return nil
+	case promptLeave:
+		switch stroke {
+		case "y", "shift+y":
+			if m.mayApprove() {
+				m.answerLeave(true)
+			}
+		case "n", "shift+n", "esc":
+			m.answerLeave(false)
+		}
+		return nil
 	}
 	if m.approval.always != nil {
 		return m.alwaysKey(stroke)
+	}
+	if m.approval.session {
+		return m.sessionKey(stroke)
 	}
 	if m.approval.batch {
 		return m.batchKey(stroke)
@@ -553,7 +575,8 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 		}
 	case "s", "shift+s":
 		if m.mayApprove() && m.offersSession() {
-			m.answer(permission.ChoiceAllowSession)
+			m.approval.session = true
+			return m.resetApprovalView()
 		}
 	case "b", "shift+b":
 		return m.openBatch()
@@ -618,6 +641,19 @@ func (m *model) alwaysKey(stroke string) tea.Cmd {
 	return nil
 }
 
+func (m *model) sessionKey(stroke string) tea.Cmd {
+	switch stroke {
+	case "enter":
+		if m.mayApprove() {
+			m.answer(permission.ChoiceAllowSession)
+		}
+	case "n", "shift+n", "esc":
+		m.approval.session = false
+		return m.resetApprovalView()
+	}
+	return nil
+}
+
 var recoveryKeys = map[string]session.RecoveryChoice{
 	"w":       session.ChoiceWait,
 	"shift+w": session.ChoiceWait,
@@ -634,9 +670,9 @@ func (m *model) scrollKey(stroke string) bool {
 	case "down", "j":
 		m.scrollApproval(1)
 	case "pgup":
-		m.scrollApproval(-max(m.height/2, 1))
+		m.pageApproval(-1)
 	case "pgdown", "space":
-		m.scrollApproval(max(m.height/2, 1))
+		m.pageApproval(1)
 	case "home":
 		m.scrollApproval(-1 << 30)
 	case "end":
@@ -662,7 +698,7 @@ func (m *model) answer(choice permission.Choice) {
 	case promptDefaults:
 		m.answerDefaults(false)
 		return
-	case promptLeftovers:
+	case promptLeftovers, promptLeave:
 		m.closeApproval()
 		return
 	case promptQuestion:
@@ -690,6 +726,11 @@ func (m *model) closeApproval() {
 		return
 	}
 	m.input.Focus()
+	if len(m.setAside) > 0 {
+		waiting := m.setAside[0]
+		m.setAside = m.setAside[1:]
+		m.showPrompt(waiting)
+	}
 }
 
 func (m *model) suspend() tea.Cmd {

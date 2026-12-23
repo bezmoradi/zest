@@ -16,8 +16,16 @@ import (
 
 const literalOnlyChars = "\\*?[]{}~#"
 
+type IgnoredFiles interface {
+	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
+	Walk(folder string, effort *domain.Effort, visit domain.FolderVisit) (whole bool)
+}
+
+type OpenIgnoredFiles func(home, configHome string, roots []string) IgnoredFiles
+
 type Classifier struct {
-	env map[string]string
+	env         map[string]string
+	openIgnored OpenIgnoredFiles
 }
 
 var _ ports.Classifier = Classifier{}
@@ -26,14 +34,14 @@ func New() Classifier {
 	return Classifier{}
 }
 
-func ForEnv(environ []string) Classifier {
+func ForEnv(environ []string, openIgnored OpenIgnoredFiles) Classifier {
 	env := make(map[string]string, len(environ))
 	for _, kv := range environ {
 		if name, value, ok := strings.Cut(kv, "="); ok {
 			env[name] = value
 		}
 	}
-	return Classifier{env: env}
+	return Classifier{env: env, openIgnored: openIgnored}
 }
 
 func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
@@ -46,7 +54,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists}
 	home, homeSet := c.home()
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)
@@ -55,6 +63,11 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
+	if c.openIgnored != nil {
+		files := c.openIgnored(home, c.env["XDG_CONFIG_HOME"], []string{filepath.Clean(sessionRoot), out.RealRoot})
+		out.Ignored, out.WalkFolder = files.Ignored, files.Walk
+	}
+	out.Expand = expandPattern
 	words, shape := simpleWords(command, file)
 	switch {
 	case shape == plainCommand && !script.AfterCd:
@@ -277,7 +290,7 @@ func unescape(text string, quoted bool) string {
 }
 
 var (
-	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch"}
+	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch", "noglob", "nocorrect", "-"}
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
 	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}

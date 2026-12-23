@@ -20,8 +20,10 @@ type Script struct {
 }
 
 const (
+	zshLookup       = "="
 	lastStageOption = "lastpipe"
 	xargsProgram    = "xargs"
+	loneDash        = "-"
 	shownPerStep    = 8
 	checkLetters    = "-enuvx"
 )
@@ -30,11 +32,14 @@ type wrapper struct {
 	options
 
 	assigns  bool
+	dash     bool
+	account  bool
 	operands int
 	verb     string
 }
 
 var (
+	homeSpellings   = []string{"~", "$HOME", "${HOME}"}
 	inputQuotes     = strings.NewReplacer(`"`, "", "'", "", `\`, "")
 	exitSignals     = []string{"EXIT", "SIGEXIT", "0"}
 	trapOptions     = []string{"errtrace", "extdebug", "functrace"}
@@ -63,17 +68,20 @@ var (
 				optValue:  {"chroot", "close-from", "command-timeout", "group", "host", "login-class", "other-user", "prompt", "role", "type", "user"},
 			}),
 			assigns: true,
+			account: true,
 		},
-		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")})},
+		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")}), account: true},
 		"env": {
-			short: table(map[option][]byte{optFlag: []byte("0iv"), optValue: []byte("Pu"), optFolder: []byte("C"), optSplit: []byte("S")}),
+			short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
 			long: table(map[option][]string{
-				optFlag:   {"block-signal", "debug", "default-signal", "ignore-environment", "ignore-signal", "list-signal-handling", "null"},
-				optValue:  {"unset"},
+				optFlag:   {"block-signal", "debug", "default-signal", "ignore-signal", "list-signal-handling", "null"},
+				optClear:  {"ignore-environment"},
+				optUnset:  {"unset"},
 				optFolder: {"chdir"},
 				optSplit:  {"split-string"},
 			}),
 			assigns: true,
+			dash:    true,
 		},
 		"arch": {
 			long: table(map[option][]string{
@@ -84,10 +92,14 @@ var (
 			exact:  true,
 			dashed: true,
 		},
-		"builtin": {},
-		"command": {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
-		"exec":    {short: table(map[option][]byte{optFlag: []byte("cl"), optValue: []byte("a")})},
-		"nohup":   {},
+		"-":         {},
+		"noglob":    {},
+		"nocorrect": {},
+		"repeat":    {operands: 1},
+		"builtin":   {},
+		"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
+		"exec":      {short: table(map[option][]byte{optFlag: []byte("l"), optClear: []byte("c"), optValue: []byte("a")})},
+		"nohup":     {},
 		"nice": {
 			short: table(map[option][]byte{optValue: []byte("n")}),
 			long:  table(map[option][]string{optValue: {"adjustment"}}),
@@ -345,6 +357,16 @@ func StaysInShell(words []string) bool {
 	return words[0] == "shopt" && slices.Contains(words, lastStageOption)
 }
 
+func shellSettingWords(args []string) []string {
+	var out []string
+	for i, arg := range args[:max(len(args)-1, 0)] {
+		if arg == "-O" || arg == "-o" {
+			out = append(out, args[i+1])
+		}
+	}
+	return out
+}
+
 func (u *unwrapper) script(s Script) {
 	if strings.TrimSpace(s.Text) != "" {
 		u.out.Scripts = append(u.out.Scripts, s)
@@ -358,6 +380,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	for i < len(words) {
 		word := words[i]
+		if word == loneDash && w.dash {
+			call.clearsHome()
+			i++
+			continue
+		}
 		if len(word) < 2 || word[0] != '-' {
 			if !awaitsVerb {
 				break
@@ -400,6 +427,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			case optAssign:
 				call.Values = call.Values.Over()
 				call.assigns(option.value)
+			case optClear:
+				call.clearsHome()
+			case optUnset:
+				call.Values = call.Values.Over()
+				call.Values.Remove(Written(option.value))
 			case optUnknown:
 				guesses = true
 			}
@@ -416,6 +448,13 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	}
 	if awaitsVerb {
 		return false
+	}
+	if w.account {
+		call.clearsHome()
+	}
+	if w.dash && wordAt(words, i) == loneDash {
+		call.clearsHome()
+		i++
 	}
 	if w.assigns {
 		call.Values = call.Values.Over()
@@ -437,10 +476,27 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	return open
 }
 
+func (c *Call) clearsHome() {
+	c.Values = c.Values.Over()
+	c.Values.Remove(homeVariable)
+}
+
+func AssignedName(word string) (name string, assigns bool) {
+	bare := inputQuotes.Replace(Written(word))
+	name, _, assigns = strings.Cut(bare, "=")
+	name, _, _ = strings.Cut(strings.TrimSuffix(name, "+"), "[")
+	if Unread(word) && (!assigns || strings.ContainsAny(name, expansionChars)) {
+		return UnreadWord(name), !strings.HasPrefix(bare, loneDash)
+	}
+	return name, assigns
+}
+
 func (c *Call) assigns(word string) {
-	name, _, _ := strings.Cut(opening(word), "=")
+	name, _ := AssignedName(word)
 	c.Values.Hold(name, c.origin([]string{word}))
+	c.Values.Change(name)
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
+	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }
 
 type shellRun struct {
@@ -515,6 +571,7 @@ func (u *unwrapper) shell(name string, call Call) {
 	args := call.Words[1:]
 	call.KeepsTraps = call.KeepsTraps || KeepsTraps(args)
 	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(args, lastStageOption)
+	call.Globs = call.Globs.With(globSettingsNamed(shellSettingWords(args))).With(GlobSettings{Recursive: name == "zsh"})
 	run := readShell(name, args)
 	for _, text := range run.texts {
 		u.script(call.script(text))
@@ -665,7 +722,11 @@ func execCloses(words []string, start, i int) bool {
 }
 
 func programName(word string) string {
-	if name := word[strings.LastIndexByte(word, '/')+1:]; name != "" {
+	name := word[strings.LastIndexByte(word, '/')+1:]
+	if found, ok := strings.CutPrefix(name, zshLookup); ok && name == word {
+		name = found
+	}
+	if name != "" {
 		return name
 	}
 	return word

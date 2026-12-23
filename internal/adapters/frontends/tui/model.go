@@ -70,6 +70,7 @@ type activeRun struct {
 	awaitsSnapshot bool
 
 	startCostMicroUSD int64
+	lastNews          time.Time
 }
 
 type promptKind int
@@ -79,34 +80,37 @@ const (
 	promptRecovery
 	promptDefaults
 	promptLeftovers
+	promptLeave
 	promptQuestion
 )
 
 type pendingApproval struct {
-	kind      promptKind
-	id        uint64
-	req       permission.ApprovalRequest
-	reply     chan<- permission.Answer
-	call      session.RunningCall
-	choose    chan<- session.RecoveryChoice
-	quiet     time.Time
-	viewed    time.Time
-	held      *tea.KeyPressMsg
-	heldDoes  string
-	stray     string
-	texting   bool
-	draft     bool
-	sent      bool
-	scroll    int
-	seenAll   bool
-	always    *alwaysChoice
-	batch     bool
-	repaint   bool
-	leftovers []session.Leftover
-	defaults  []permission.Entry
-	question  agentdomain.DoorQuestion
-	answerTo  chan<- questionReply
-	typed     string
+	kind         promptKind
+	id           uint64
+	req          permission.ApprovalRequest
+	reply        chan<- permission.Answer
+	call         session.RunningCall
+	choose       chan<- session.RecoveryChoice
+	quiet        time.Time
+	viewed       time.Time
+	held         *tea.KeyPressMsg
+	heldDoes     string
+	stray        string
+	texting      bool
+	draft        bool
+	sent         bool
+	scroll       int
+	scrolled     bool
+	always       *alwaysChoice
+	session      bool
+	batch        bool
+	repaint      bool
+	leftovers    []session.Leftover
+	fromSettings bool
+	defaults     []permission.Entry
+	question     agentdomain.DoorQuestion
+	answerTo     chan<- questionReply
+	typed        string
 }
 
 type alwaysChoice struct {
@@ -169,6 +173,7 @@ type model struct {
 	dark            bool
 	convert         func(color.Color) color.Color
 	unstyled        bool
+	colorless       bool
 	theme           Theme
 	th              theme
 
@@ -190,6 +195,7 @@ type model struct {
 	live      *liveText
 	liveSplit bool
 	approval  *pendingApproval
+	setAside  []*pendingApproval
 	panel     *settingsPanel
 	opening   *openingSession
 
@@ -228,7 +234,6 @@ type model struct {
 	readOnly      bool
 	builderOn     bool
 	builderChosen bool
-	leaving       leaveAsk
 	localPrompt   uint64
 
 	menuFor      string
@@ -438,7 +443,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.haveSize && !wasNarrow && m.narrowWidth > 0 {
 			redraw = tea.Sequence(tea.Raw(eraseScreen), tea.ClearScreen)
 		}
-		if a := m.approval; a != nil && !a.seenAll && width != m.width {
+		if a := m.approval; a != nil && !a.scrolled && width != m.width {
 			a.scroll = 0
 		}
 		m.width, m.height = width, max(msg.Height, 1)
@@ -450,6 +455,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		profile := msg.Profile
 		m.convert = profile.Convert
 		m.unstyled = profile.String() == "NoTTY"
+		m.colorless = m.unstyled || profile.String() == "Ascii"
 		m.haveProfile = true
 		m.restyle()
 		return m.checkReady()
@@ -793,7 +799,9 @@ func (m *model) onRunDone() tea.Cmd {
 	m.settlePoll()
 	m.commitInterrupted()
 	m.liveSplit = false
-	m.closeApproval()
+	if m.approval != nil && !m.approval.isLocal() {
+		m.closeApproval()
+	}
 	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {

@@ -197,7 +197,7 @@ func (r *searchRun) addIgnore(frame *ignoreFrame, root *os.Root, dir, name strin
 	if failed {
 		r.failed++
 	}
-	return frame.with(dir, data)
+	return frame.with(dir, data, false)
 }
 
 func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string, ignores *ignoreFrame) error {

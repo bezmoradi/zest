@@ -344,6 +344,23 @@ type-slowly)
 	done
 	t "$@"
 	;;
+type-stalled | type-after-stall)
+	[ $# -eq 4 ] || fail "usage: $op SESSION MILLISECONDS SHOWN FIRST REST"
+	number "$1" milliseconds
+	stop=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
+	pid=$(pgrep -P "$(t display-message -p -t "$pane" '#{pane_pid}')") || fail "$pane runs no program below its shell"
+	t send-keys -t "$pane" -l -- "$3"
+	until t capture-pane -p -t "$pane" | grep -qF -- "$2"; do
+		[ $# -lt 24 ] || fail "$pane never showed $2"
+		set -- "$@" waited
+		sleep 0.01
+	done
+	kill -STOP "$pid"
+	[ "$op" = type-after-stall ] || t send-keys -t "$pane" -l -- "$4"
+	sleep "$stop"
+	kill -CONT "$pid"
+	[ "$op" = type-stalled ] || t send-keys -t "$pane" -l -- "$4"
+	;;
 tap)
 	[ $# -eq 3 ] || fail "usage: tap SESSION MILLISECONDS COUNT KEY"
 	number "$1" milliseconds
@@ -371,6 +388,29 @@ press)
 		left=$((left - 1))
 	done
 	t "$@" capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand
+	;;
+pages)
+	[ $# -eq 2 ] || fail "usage: pages SESSION COUNT KEY"
+	number "$1" count
+	left=$1
+	seen=$(t capture-pane -p -t "$pane")
+	while :; do
+		printf '%s\n' "$seen" | LC_ALL=C.UTF-8 expand
+		[ "$left" -gt 0 ] || break
+		left=$((left - 1))
+		t send-keys -t "$pane" -- "$2"
+		tries=0
+		while now=$(t capture-pane -p -t "$pane") && [ "$now" = "$seen" ] && [ "$tries" -lt 60 ]; do
+			tries=$((tries + 1))
+			sleep 0.05
+		done
+		[ "$now" != "$seen" ] || break
+		until [ "$now" = "$seen" ]; do
+			seen=$now
+			sleep 0.05
+			now=$(t capture-pane -p -t "$pane")
+		done
+	done
 	;;
 hex)
 	[ $# -ge 1 ] || fail "usage: hex SESSION BYTE..."
@@ -450,6 +490,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | type-then-stop SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS SHOWN FIRST REST | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | paste-file SESSION FILE | paste-file-plain SESSION FILE | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

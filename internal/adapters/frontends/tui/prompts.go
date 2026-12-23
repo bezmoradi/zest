@@ -19,6 +19,7 @@ const (
 	scrollNoteRows = 1
 
 	glyphEdit  = "✎"
+	sessionAsk = "Run this command now, and don't ask again for this exact command in this session?"
 	repeatNote = "it repeats %s whose outcome is unknown, so it asks even under autopilot; check its effects first"
 )
 
@@ -37,17 +38,17 @@ func (a *pendingApproval) batchCalls() []permission.ApprovalRequest {
 
 func (m *model) offersAlways() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && a.req.Offer.AlwaysAllow && (len(a.req.Shell.Words) > 0 || a.isTool())
 }
 
 func (m *model) offersSession() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
+	return a.kind == promptApproval && !a.batch && !a.session && !a.isEdit() && !a.isTool() && a.req.Offer.AllowSession && len(a.req.Shell.Words) > 0
 }
 
 func (m *model) offersBatch() bool {
 	a := m.approval
-	return a.kind == promptApproval && !a.batch && a.always == nil && len(a.req.Batch) > 0
+	return a.kind == promptApproval && !a.batch && !a.session && a.always == nil && len(a.req.Batch) > 0
 }
 
 func (m *model) batchPathsKnown() bool {
@@ -87,12 +88,16 @@ func (m *model) actionTitle() string {
 		return "Add these to the allowlist?"
 	case a.kind == promptLeftovers:
 		return "Stop these commands a crashed session left running?"
+	case a.kind == promptLeave:
+		return leaveTitle
 	case a.kind == promptQuestion:
 		return "Question from the extension " + m.sanitize(a.question.Entry)
 	case a.batch:
 		return fmt.Sprintf("Allow these %d calls?", len(a.req.Batch)+1)
 	case a.always != nil:
 		return "Always allow this command?"
+	case a.session:
+		return sessionAsk
 	case a.isEdit() && a.req.Action.Edit.Change != "":
 		return "Change this file?"
 	case a.isEdit():
@@ -136,10 +141,16 @@ func (m *model) approvalBody() []bodyLine {
 			add(span{"", th.plain}, l.Command, th.command)
 			add(span{"", th.plain}, fmt.Sprintf("process group %d, session %s", l.Launch.PGID, l.SessionID), th.muted)
 		}
+	case a.kind == promptLeave:
+		prose(span{"", th.plain}, leaveMeans, th.plain)
 	case a.batch:
 		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
-		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
+		entry := a.always.choices[a.always.index]
+		add(span{"adds  ", th.muted}, entry.String(), th.command)
+		if means := entry.PrefixMeans(); means != "" {
+			m.addPrefixMeans(add, prose, "allows "+m.revealLine(means))
+		}
 		add(span{"to    ", th.muted}, m.revealLine(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)
@@ -170,6 +181,16 @@ func (m *model) approvalBody() []bodyLine {
 		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
 	}
 	return out
+}
+
+func (m *model) addPrefixMeans(add, prose func(span, string, lipgloss.Style), means string) {
+	lead := span{"", m.th.plain}
+	words, prefix, _ := strings.Cut(means, permission.PrefixCovers)
+	if cellWidth(means) > m.width-2 {
+		prose(lead, words+strings.TrimSpace(permission.PrefixCovers), m.th.plain)
+		means = prefix
+	}
+	add(lead, means, m.th.plain)
 }
 
 func (m *model) proseLines(lead span, text string, style lipgloss.Style) []bodyLine {
@@ -210,8 +231,8 @@ func (m *model) exactLines(lead span, text string, style lipgloss.Style) []bodyL
 func (m *model) addCommand(add func(span, string, lipgloss.Style), command string) {
 	th := m.th
 	lead := span{glyphCommand + " ", th.command.Bold(true)}
-	for line := range strings.SplitSeq(m.reveal(command), "\n") {
-		add(lead, line, th.command)
+	for line := range strings.SplitSeq(m.revealExact(command), "\n") {
+		add(lead, permission.MarkTabs(line), th.command)
 		lead = span{"  ", th.plain}
 	}
 }
@@ -280,7 +301,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		return
 	}
 	if change.Location == permission.LocationOutside || change.Diff == "" {
-		removed, added := permission.MarkSpacingChanges(strings.Split(m.reveal(change.OldText), "\n"), strings.Split(m.reveal(change.NewText), "\n"))
+		removed, added := permission.MarkSpacingChanges(strings.Split(m.revealExact(change.OldText), "\n"), strings.Split(m.revealExact(change.NewText), "\n"))
 		addText := func(lines []string, style lipgloss.Style) {
 			for _, line := range lines {
 				add(span{"  ", th.plain}, line, style)
@@ -292,7 +313,7 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		addText(added, th.success)
 		return
 	}
-	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path), "\n"), "\n")) {
+	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.escapeMarks(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n")) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
@@ -316,7 +337,7 @@ func (m *model) promptFacts(bar string, inner int) []string {
 	switch {
 	case a.kind == promptRecovery:
 		return m.recoveryInfo(bar, inner)
-	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptQuestion, a.always != nil:
+	case a.kind == promptDefaults, a.kind == promptLeftovers, a.kind == promptLeave, a.kind == promptQuestion, a.always != nil:
 		return nil
 	case a.batch:
 		for _, call := range a.batchCalls() {
@@ -415,13 +436,13 @@ func (m *model) markApprovalSeen() {
 		return
 	}
 	a.scroll = min(max(a.scroll, 0), total-visible)
-	a.seenAll = a.seenAll || a.scroll+visible >= total
+	a.scrolled = a.scrolled || visible < total && a.scroll+visible >= total
 }
 
 func (m *model) resetApprovalView() tea.Cmd {
 	a := m.approval
 	a.scroll = 0
-	a.seenAll = false
+	a.scrolled = false
 	a.repaint = true
 	a.viewed = time.Now()
 	m.markApprovalSeen()
@@ -439,9 +460,18 @@ func (m *model) scrollApproval(delta int) {
 	m.markApprovalSeen()
 }
 
+func (m *model) pageApproval(pages int) {
+	visible, _, _ := m.approvalWindow()
+	m.scrollApproval(pages * max(visible-1, 1))
+}
+
 func (m *model) mayApprove() bool {
-	_, _, tooSmall := m.approvalWindow()
-	return m.approval.seenAll && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && !tooSmall && m.narrowWidth == 0
+	return m.readAll() && !m.approval.repaint && time.Since(m.approval.viewed) >= keyGuard && m.narrowWidth == 0
+}
+
+func (m *model) readAll() bool {
+	visible, total, tooSmall := m.approvalWindow()
+	return !tooSmall && (m.approval.scrolled || visible >= total)
 }
 
 func (m *model) approvalLines(room int) []string {
@@ -484,13 +514,13 @@ func (m *model) approvalLines(room int) []string {
 		at := fmt.Sprintf("lines %d-%d of %d", top+1, top+visible, total)
 		keys := at + separator + "↑ ↓ PgUp PgDn End scroll"
 		notes := []string{keys, at + separator + "↑ ↓ to scroll", at}
-		if !a.seenAll {
+		if !m.readAll() {
 			notes = append([]string{keys + separator + toApprove, at + separator + toApprove}, notes...)
 		}
 		lines = append(lines, bar+th.muted.Render(firstFitting(notes, inner)))
 	}
 	lines = append(lines, m.promptExtras(bar, inner)...)
-	lines = append(lines, barred(bar, keyRows(m.promptKeys(a.seenAll), m.th.rule, inner))...)
+	lines = append(lines, barred(bar, keyRows(m.promptKeys(m.readAll()), m.th.rule, inner))...)
 	return lines
 }
 
@@ -543,6 +573,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 		switch {
 		case a.kind == promptRecovery:
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
+		case a.always != nil, a.session:
+			return join(key("↓", what), no("back"), stop)
 		case a.batch:
 			return join(key("↓", fmt.Sprintf("read all %d first", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 		case a.isEdit():
@@ -555,6 +587,8 @@ func (m *model) promptKeys(seenAll bool) []span {
 			return join(key("↓", "read them all first"), no("don't"))
 		case a.kind == promptLeftovers:
 			return join(key("↓", "read them all first"), no("leave them running"))
+		case a.kind == promptLeave:
+			return join(key("↓", "read all of it first"), no("stay"))
 		}
 		return join(withBatch(all, key("↓", what), no("deny"), stop)...)
 	}
@@ -573,8 +607,12 @@ func (m *model) promptKeys(seenAll bool) []span {
 		return join(yes("add them"), no("don't"))
 	case a.kind == promptLeftovers:
 		return join(yes("stop them"), no("leave them running"))
+	case a.kind == promptLeave:
+		return join(key("y", "leave"), no("stay"))
 	case a.always != nil:
 		return join(yes("add it and run"), key("p", "prefix entry"), no("back"), stop)
+	case a.session:
+		return join(key("Enter", "run it"), no("back"), stop)
 	case a.batch:
 		return join(yes(fmt.Sprintf("allow these %d", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
 	case a.isEdit():

@@ -1,9 +1,6 @@
 package tui
 
 import (
-	"fmt"
-	"strings"
-
 	tea "charm.land/bubbletea/v2"
 
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -38,17 +35,14 @@ func (m *model) onLeftovers(msg leftoversMsg) tea.Cmd {
 		return nil
 	case len(msg.found) == 0 || m.quitting:
 		return nil
-	case m.approval != nil:
-		names := make([]string, 0, len(msg.found))
-		for _, l := range msg.found {
-			names = append(names, fmt.Sprintf("%s (process group %d)", m.sanitize(l.Command), l.Launch.PGID))
-		}
-		m.commitWarning(fmt.Sprintf("%s from a session that crashed still %s, and Zest leaves %s running: %s; stop each with kill -TERM -<process group>",
-			plural(len(msg.found), "background command", "background commands"), runs(len(msg.found)), them(len(msg.found)), strings.Join(names, "; ")))
-		return nil
 	}
 	m.localPrompt++
-	flushed := m.openPrompt(&pendingApproval{kind: promptLeftovers, id: localPromptBase + m.localPrompt, leftovers: msg.found})
+	question := &pendingApproval{kind: promptLeftovers, id: localPromptBase + m.localPrompt, leftovers: msg.found}
+	if m.approval != nil {
+		m.setAside = append(m.setAside, question)
+		return nil
+	}
+	flushed := m.openPrompt(question)
 	m.notify(notifyApproval)
 	return flushed
 }
@@ -73,18 +67,4 @@ func (m *model) onLeftoversStopped(msg leftoversStoppedMsg) {
 		return
 	}
 	m.commitDone([]span{{"stopped " + plural(msg.count, "command", "commands") + " a crashed session left running", m.th.plain}})
-}
-
-func runs(n int) string {
-	if n == 1 {
-		return "runs"
-	}
-	return "run"
-}
-
-func them(n int) string {
-	if n == 1 {
-		return "it"
-	}
-	return "them"
 }

@@ -360,6 +360,11 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if err := rn.emit(domain.Event{Kind: domain.EventDecision, CallID: call.ID, Action: prepared.Action, Decision: decision}); err != nil {
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
 	}
+	if decision.Notice != "" {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, CallID: call.ID, Text: decision.Notice}); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), &halt{end: outputError(err), rest: domain.NotRunInterrupted}
+		}
+	}
 	if !decision.Allowed {
 		switch decision.Source {
 		case permission.SourceNoChannel:

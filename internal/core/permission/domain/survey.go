@@ -5,15 +5,26 @@ type Survey struct {
 
 	Steps      []Step
 	Hold       string
+	LostWork   string
 	AlwaysAsks string
 	Original   bool
 	Exhausted  bool
+
+	OtherConfig string
 }
 
 type Step struct {
 	Reached
 
 	Inner []Survey
+}
+
+func (s Step) surveys() map[string]Survey {
+	out := make(map[string]Survey, len(s.Inner))
+	for i, inner := range s.Inner {
+		out[s.Scripts[i].Text] = inner
+	}
+	return out
 }
 
 func (s Survey) Any(is func(step Step) bool) bool {

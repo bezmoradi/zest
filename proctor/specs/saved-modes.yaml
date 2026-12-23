@@ -444,10 +444,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files again, as your approval rules and autopilot allow. y leave · n or Esc stay" }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "The model can then run commands and edit files again, as your approval rules and autopilot allow.\n", "y leave · n or Esc stay\n"] }
           excludes: { $.stdout_text: "Settings · saved in" }
       - id: leave-yes
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", y] }
         expect: { equal: { $.exit_code: 0 } }
       - id: left
@@ -512,6 +513,7 @@ scenarios:
           contains: { $.stdout_text: "Leave read-only mode?" }
       - id: off-leave-yes
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", y] }
         expect: { equal: { $.exit_code: 0 } }
       - id: off-asked
@@ -578,10 +580,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Leave read-only mode? The model can then run commands and edit files again, as your approval rules and autopilot allow. y leave · n or Esc stay" }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "The model can then run commands and edit files again, as your approval rules and autopilot allow.\n", "y leave · n or Esc stay\n"] }
           excludes: { $.stdout_text: "Settings · saved in" }
       - id: stay
         do: zest.run
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", n] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stayed
