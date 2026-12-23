@@ -49,10 +49,6 @@
             "integration_id": 15368
           },
           {
-            "context": "Proctor on macOS (loopback, not authoritative)",
-            "integration_id": 15368
-          },
-          {
             "context": "Proctor Docker suite (VM, not authoritative)",
             "integration_id": 15368
           },
