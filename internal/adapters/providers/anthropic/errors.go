@@ -40,6 +40,7 @@ var kindsByType = map[string]domain.ErrorKind{
 	"api_error":             domain.ErrorServer,
 	"timeout_error":         domain.ErrorServer,
 	"overloaded_error":      domain.ErrorOverloaded,
+	"conflict_error":        domain.ErrorConflict,
 }
 
 var kindsByStatus = map[int]domain.ErrorKind{

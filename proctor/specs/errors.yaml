@@ -3232,6 +3232,31 @@ scenarios:
         with: { root: state, path: "keys/err93-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
 
+  - id: err-96-conflict-in-a-stream
+    name: "a conflict_error in the middle of Anthropic's stream is a conflict, as a 409 answer is, not a server error, and is sent once more"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"conflict_error\",\"message\":\"Conflict err96.\"}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"conflict_error\",\"message\":\"Conflict err96.\"}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Conflict in a stream for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "conflict: the stream reported an error: conflict_error: Conflict err96." }
+          excludes: { $.stderr_text: "server error" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: err-97-long-stop-reason-cut
     name: "with both providers a stop reason that the server makes very long is cut with … after the API key in it is hidden, never inside the mark for the key"
     steps:
