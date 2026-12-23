@@ -94,7 +94,7 @@ workflows:
 	docker run --rm --network "$$net" -e GH_TOKEN -v "$(CURDIR):/repo:ro" -w /repo $(ZIZMOR_IMAGE) --strict-collection --no-progress --color never $$offline .github
 
 shell:
-	@git ls-files -z '*.sh' | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
+	@git ls-files -z '*.sh' .githooks | xargs -0 docker run --rm --network none -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) -S warning
 
 markdown:
 	@git ls-files -z '*.md' | xargs -0 docker run --rm --network none -v "$(CURDIR):/workdir:ro" -w /workdir $(MARKDOWNLINT_IMAGE)

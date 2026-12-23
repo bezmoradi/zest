@@ -160,7 +160,7 @@ func commentCheck(path string) (func(string, []byte) []string, bool) {
 		return gitConfigSyntax.comments, true
 	case base == "Makefile":
 		return makefileComments, true
-	case ext == ".sh", strings.HasPrefix(base, "Dockerfile"):
+	case ext == ".sh", base == "pre-commit", strings.HasPrefix(base, "Dockerfile"):
 		return shellSyntax.comments, true
 	case base == ".gitignore", base == ".dockerignore", base == "CODEOWNERS", base == ".gitattributes":
 		return plainSyntax.comments, true

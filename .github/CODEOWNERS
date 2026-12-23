@@ -12,6 +12,7 @@
 /docs/CODEOWNERS @bezmoradi
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
+/.githooks/ @bezmoradi
 .markdownlint* @bezmoradi
 .typos.toml @bezmoradi
 _typos.toml @bezmoradi

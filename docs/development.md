@@ -6,6 +6,13 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 
 - Go at the version in `go.mod` (1.27.5). With `GOTOOLCHAIN=auto`, an older Go downloads it on first build.
 - git, and for the specs, a Proctor 0.24 release (`proctor version`) and Docker.
+- The Git hook, once per clone, which its worktrees share:
+
+  ```sh
+  git config core.hooksPath .githooks
+  ```
+
+  Before each commit it runs `make comments`, the comment check that CI also runs through `make check`, and stops the commit when the check fails or can't run, for example without Go. It reads the files in the working tree, not the staged ones, so a comment that is staged but no longer in the file is caught only by CI. Git doesn't run it for `git commit --no-verify`, nor for a merge that makes its own commit.
 - For `make audit`, Docker and [typos](https://github.com/crate-ci/typos/releases) 1.53.0 on your `PATH`; `make spelling` refuses another version, so it agrees with CI.
 
 ```text
