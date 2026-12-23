@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -147,8 +149,35 @@ func (m *model) fileLines(items []string, room int) []string {
 		}
 		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
 	}
+	var parts []string
 	if more := len(items) - rows; more > 0 {
-		lines = append(lines, th.muted.Render(droppingParts([]string{"  " + plural(more, "more file", "more files"), "Tab completes", "Esc closes"}, m.width)))
+		parts = append(parts, plural(more, "more file", "more files"))
 	}
-	return lines
+	if m.filesCut() {
+		parts = append(parts, m.cutListText())
+	}
+	if len(parts) == 0 {
+		return lines
+	}
+	parts[0] = "  " + parts[0]
+	return append(lines, th.muted.Render(droppingParts(append(parts, "Tab completes", "Esc closes"), m.width)))
+}
+
+func (m *model) filesCut() bool {
+	return m.cfg.MaxProjectFiles > 0 && len(m.at.files) >= m.cfg.MaxProjectFiles
+}
+
+func (m *model) cutListText() string {
+	return "first " + conversation.GroupDigits(int64(m.cfg.MaxProjectFiles)) + " files only"
+}
+
+func (m *model) noFileLines() []string {
+	if !m.fileListOpen() || !m.filesCut() {
+		return nil
+	}
+	token, _ := m.atToken()
+	if slices.ContainsFunc(m.at.files, func(f string) bool { return agentdomain.Mention(f) == token }) {
+		return nil
+	}
+	return []string{m.th.muted.Render(droppingParts([]string{"  no match", m.cutListText()}, m.width))}
 }

@@ -306,6 +306,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ProjectFiles: func(ctx context.Context) ([]string, error) {
 			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
 		},
+		MaxProjectFiles: read.MaxProjectFiles,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})

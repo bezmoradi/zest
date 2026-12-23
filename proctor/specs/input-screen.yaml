@@ -6203,3 +6203,80 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 3}}
+
+  - id: ins-76-cut-file-list-says-so
+    name: "in a project of more than 20,000 files the @ list says that it holds only the first 20,000, under its matches and when nothing matches, at 80 and 40 columns, and Zest takes the first prompt"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ins76-${run.id}/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "ins76-${run.id}/a.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "a\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "mkdir many && cd many && seq 1 20010 | xargs touch && echo made"}}}}, {"anthropic": {"text": "Made."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s-${run.id}", "80", "30", "ins76-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: make
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "make them"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: made
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 60s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Made.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: list
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "look at @many/1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  [0-9,]+ more files · first 20,000 files only · Tab completes · Esc closes(?s:\n.*)"}}
+      - id: none
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "zz"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: no-match
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  no match · first 20,000 files only\n"]}}
+      - id: narrow
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "40", "30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrowed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)─{40}\\n(?s:.*)  no match · first 20,000 files only(?s:\n.*)"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}

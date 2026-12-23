@@ -122,6 +122,9 @@ type Config struct {
 	Extensions    Extensions
 	ProjectFiles  func(context.Context) ([]string, error)
 	SymbolWidth   int
+
+	MaxProjectFiles int
+
 	Verbosity     string
 	Web           bool
 	Display       Display

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-const maxProjectFiles = 20_000
+const MaxProjectFiles = 20_000
 
 func ProjectFiles(ctx context.Context, root string, guarded []string) ([]string, error) {
 	t := &Tool{cfg: Config{Guarded: guarded}}

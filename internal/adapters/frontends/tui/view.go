@@ -194,6 +194,8 @@ func (m *model) bottomLines() ([]string, int) {
 		lines = append(lines, m.menuLines(items, m.frameRows()-len(lines)-3)...)
 	} else if items := m.fileItems(); len(items) > 0 {
 		lines = append(lines, m.fileLines(items, m.frameRows()-len(lines)-4)...)
+	} else {
+		lines = append(lines, m.noFileLines()...)
 	}
 	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
 	return lines, inputAt
