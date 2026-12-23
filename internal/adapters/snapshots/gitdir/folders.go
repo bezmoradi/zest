@@ -568,6 +568,10 @@ func deepestFirst(names iter.Seq[string]) []string {
 	return slices.SortedFunc(names, func(a, b string) int { return strings.Compare(depthKey(b), depthKey(a)) })
 }
 
+func topFirst(names []string) []string {
+	return slices.SortedFunc(slices.Values(names), func(a, b string) int { return strings.Compare(depthKey(a), depthKey(b)) })
+}
+
 func depthKey(folder string) string {
 	return strings.TrimPrefix(folder, rootFolder)
 }

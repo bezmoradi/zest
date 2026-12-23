@@ -2333,3 +2333,355 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: uf-19-same-plan-each-time
+    name: "when a task opens a folder you had made read-only, rewrites its files, and you make it read-only again, each /undo shows the same plan, with all of them under Leave alone and the folder under Closed now, and /undo yes takes back the rest"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/1", "1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/2", "2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/3", "3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/4", "4\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/5", "5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/6", "6\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/7", "7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/x/8", "8\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf19-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-10
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf19-${run.id}/x", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "chmod 755 x; for i in 1 2 3 4 5 6 7 8; do echo z > x/$i; done; echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for uf19-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uf19-${run.id}", "100", "60", "uf19-${run.id}", "uf19-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf19-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf19-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: set-11
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf19-${run.id}/x", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf19-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Leave alone  +x/1, x/2, x/3, x/4, x/5, x/6, x/7, x/8\n    Closed now  +x/\s+\(open\s+it\s+and\s+run\s+/undo\s+again\s+to\s+take\s+back\s+what\s+is\s+in\s+it\)\n.*' } }
+      - id: type-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf19-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Leave alone  +x/1, x/2, x/3, x/4, x/5, x/6, x/7, x/8\n    Closed now  +x/\s+\(open\s+it\s+and\s+run\s+/undo\s+again\s+to\s+take\s+back\s+what\s+is\s+in\s+it\)\n.*\n    Restore  +k\n    Leave alone  +x/1, x/2, x/3, x/4, x/5, x/6, x/7, x/8\n    Closed now  +x/\s+\(open\s+it\s+and\s+run\s+/undo\s+again\s+to\s+take\s+back\s+what\s+is\s+in\s+it\)\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf19-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*back as before: k\n.*' }, excludes: { $.stdout_text: ["the files changed since", "finish"] } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uf19-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./k = k \n./x/1 = z \n./x/2 = z \n./x/3 = z \n./x/4 = z \n./x/5 = z \n./x/6 = z \n./x/7 = z \n./x/8 = z \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf19-${run.id}/x", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+  - id: uf-20-read-only-after-a-new-mode
+    name: "when a task changed a folder's mode and a file in it, and you then made the folder read-only, the plan lists both under Leave alone and names the folder under Closed now, and once it has the task's mode again /undo yes takes both back"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf20-${run.id}/x/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf20-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "chmod 750 x; echo z > x/a; echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for uf20-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uf20-${run.id}", "100", "60", "uf20-${run.id}", "uf20-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf20-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf20-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf20-${run.id}/x", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf20-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Leave alone  +x/, x/a\n    Closed now  +x/\s+\(open\s+it\s+and\s+run\s+/undo\s+again\s+to\s+take\s+back\s+what\s+is\s+in\s+it\)\n.*' } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf20-${run.id}/x", "750"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf20-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Closed now.*\n    Restore  +k, x/, x/a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf20-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf20-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k, x/, x/a\n"] } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uf20-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./k = k \n./x/a = a \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf20-${run.id}/x", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+  - id: uf-21-closed-after-a-new-mode
+    name: "when a task changed a folder's mode and a file in it, and you then closed the folder, the plan lists both under Leave alone and names the folder under Closed now, and once it has the task's mode again /undo yes takes both back"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf21-${run.id}/x/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf21-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "chmod 750 x; echo z > x/a; echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for uf21-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uf21-${run.id}", "100", "60", "uf21-${run.id}", "uf21-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf21-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf21-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf21-${run.id}/x", "000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf21-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Leave alone  +x/, x/a\n    Closed now  +x/\s+\(open\s+it\s+and\s+run\s+/undo\s+again\s+to\s+take\s+back\s+what\s+is\s+in\s+it\)\n.*' } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf21-${run.id}/x", "750"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf21-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*Closed now.*\n    Restore  +k, x/, x/a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf21-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf21-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k, x/, x/a\n"] } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uf21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./k = k \n./x/a = a \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/uf21-${run.id}/x", "755"] }
+        expect: { equal: { $.exit_code: 0 } }

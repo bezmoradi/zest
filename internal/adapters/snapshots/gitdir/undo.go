@@ -355,7 +355,9 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 		if err != nil {
 			return err
 		}
-		w.since[w.key(name)] = info == nil || fingerprint(info) != w.after.modes[name].print
+		if info == nil || fingerprint(info) != w.after.modes[name].print {
+			w.since[w.key(name)] = true
+		}
 	}
 	return nil
 }
@@ -395,7 +397,7 @@ func (w *undoWork) judge(p *project) error {
 }
 
 func (w *undoWork) settle(p *project) ([]string, error) {
-	if err := w.compareFolders(p); err != nil {
+	if err := w.comparePaths(p); err != nil {
 		return nil, err
 	}
 	same, err := w.keepSameFiles(p)
@@ -429,63 +431,96 @@ func (w *undoWork) inRepository(p *project, name string) (bool, error) {
 	return false, nil
 }
 
-func (w *undoWork) compareFolders(p *project) error {
+func (w *undoWork) comparePaths(p *project) error {
+	var folders, files []string
 	for name := range w.paths {
 		if domain.IsFolder(name) {
-			state, err := p.folder(name)
-			if err != nil {
-				return err
-			}
-			if state.kind == folderReal && state.mode == w.before.modes.of(name) {
-				delete(w.paths, name)
-				continue
-			}
-			shut, err := w.shutAbove(p, name)
-			if err != nil {
-				return err
-			}
-			if shut || state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
-				w.since[w.key(name)] = true
-			}
-			continue
-		}
-		above, err := p.replacedAbove(name)
-		if err != nil {
-			return err
-		}
-		if above != "" {
-			if key := w.key(above); !w.listed[key] || w.since[key] {
-				w.since[w.key(name)] = true
-			}
-			continue
-		}
-		shut, err := w.shutAbove(p, name)
-		if err != nil {
-			return err
-		}
-		if back, err := w.reappeared(p, name); err != nil {
-			return err
-		} else if back || shut {
-			w.since[w.key(name)] = true
+			folders = append(folders, name)
+		} else {
+			files = append(files, name)
 		}
 	}
+	emptied, err := w.emptiedFolders(p)
+	if err != nil {
+		return err
+	}
+	for _, name := range topFirst(append(folders, emptied...)) {
+		if err := w.compareFolder(p, name); err != nil {
+			return err
+		}
+	}
+	slices.Sort(files)
+	for _, name := range files {
+		if err := w.compareFile(p, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (w *undoWork) emptiedFolders(p *project) ([]string, error) {
+	var emptied []string
 	for name := range w.before.folders {
 		if w.after.has(name) {
 			continue
 		}
 		if inside, err := w.inRepository(p, name); err != nil {
-			return err
+			return nil, err
 		} else if inside {
 			continue
 		}
 		state, err := p.folder(name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if state.kind == folderReal && state.mode != w.before.modes.of(name) {
 			w.paths[name] = domain.PathChange{}
-			w.since[w.key(name)] = w.now.has(name)
+			emptied = append(emptied, name)
 		}
+	}
+	return emptied, nil
+}
+
+func (w *undoWork) compareFolder(p *project, name string) error {
+	state, err := p.folder(name)
+	if err != nil {
+		return err
+	}
+	if state.kind == folderReal && state.mode == w.before.modes.of(name) {
+		delete(w.paths, name)
+		return nil
+	}
+	shut, err := w.shutAbove(p, name)
+	if err != nil {
+		return err
+	}
+	if shut || state.kind != folderHidden && (state.kind != folderReal || !w.asTheTaskLeftIt(name, state.mode)) {
+		w.since[w.key(name)] = true
+	}
+	return nil
+}
+
+func (w *undoWork) compareFile(p *project, name string) error {
+	above, err := p.replacedAbove(name)
+	if err != nil {
+		return err
+	}
+	if above != "" {
+		if key := w.key(above); !w.listed[key] || w.since[key] {
+			w.since[w.key(name)] = true
+		}
+		return nil
+	}
+	shut, err := w.shutAbove(p, name)
+	if err != nil {
+		return err
+	}
+	back, err := w.reappeared(p, name)
+	if err != nil {
+		return err
+	}
+	if back || shut {
+		w.since[w.key(name)] = true
 	}
 	return nil
 }
@@ -509,7 +544,7 @@ func (w *undoWork) closedAbove(p *project, name string) (string, error) {
 		there = append(there, realFolder{name: folder, mode: state.mode})
 	}
 	for i, folder := range there {
-		if _, listed := w.paths[folder.name]; listed || w.asTheTaskLeftIt(folder.name, folder.mode) {
+		if _, listed := w.paths[folder.name]; listed && !w.since[w.key(folder.name)] || w.asTheTaskLeftIt(folder.name, folder.mode) {
 			continue
 		}
 		need := mayRead | mayEnter
@@ -543,6 +578,7 @@ func (w *undoWork) reappeared(p *project, name string) (bool, error) {
 }
 
 func (w *undoWork) keepFilledFolders(p *project) error {
+	var occupied []string
 	for name, c := range w.paths {
 		if domain.IsFolder(name) || c.WasAbsent || w.since[w.key(name)] {
 			continue
@@ -555,8 +591,11 @@ func (w *undoWork) keepFilledFolders(p *project) error {
 			return err
 		}
 		if filled {
-			w.since[w.key(name)] = true
+			occupied = append(occupied, name)
 		}
+	}
+	for _, name := range occupied {
+		w.since[w.key(name)] = true
 	}
 	return nil
 }

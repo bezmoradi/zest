@@ -625,6 +625,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` puts a file back at the first try when the task left a folder above it open to enter but not to read, such as after `chmod 311`; before, a file two levels below stayed changed until the next `/undo`.
 - `/undo`'s plan names another Zest session that worked in the folder while the task ran also while that session is still open; before, it said that Zest couldn't tell.
 - When you closed a folder further up than a file since the task, `/undo`'s plan lists the file under Leave alone and names the closed folder; before, it offered the file and then failed on it.
+- When a task changed a folder's mode and you then closed the folder or made it read-only, `/undo` shows the same plan each time, with the files in it under Leave alone and the folder under Closed now; before, the plan offered some of them, a different set each time, and `/undo yes` refused with `the files changed` though none had, or failed on them.
 - When you rename a folder while `/undo` writes in it, the result names the temporary file that is left there, and Zest clears it once the folder has its name back; before, it stayed without a word.
 - When `/undo` can't put a file back or keep it, the reason names the folder to open instead of a system call and a temporary file.
 - Ctrl+C stops a task at once while it waits for the session's first snapshot, such as in a large project or on a slow disk; before, `stopping` stayed until that snapshot was done.
