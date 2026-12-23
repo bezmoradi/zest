@@ -717,15 +717,17 @@ func replaceClasses(pattern string, with func(class string) string) string {
 		return pattern
 	}
 	var b strings.Builder
-	for rest := []rune(pattern); len(rest) > 0; {
-		class := globReading{}.class(rest)
-		if class.width == 0 {
-			b.WriteRune(rest[0])
-			rest = rest[1:]
-			continue
+	read := globReading{}.over([]rune(pattern))
+	for at := 0; at < len(read.text); {
+		if read.text[at] == '[' {
+			if class := read.class(at); class.width > 0 {
+				b.WriteString(with(string(read.text[at+1 : at+class.width-1])))
+				at += class.width
+				continue
+			}
 		}
-		b.WriteString(with(string(rest[1 : class.width-1])))
-		rest = rest[class.width:]
+		b.WriteRune(read.text[at])
+		at++
 	}
 	return b.String()
 }

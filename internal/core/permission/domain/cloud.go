@@ -464,15 +464,15 @@ func awsDeletes(c cloudCall, verb string) bool {
 	}
 	switch verb {
 	case "mv":
-		return movesFrom(c, 2, "s3://")
+		return c.movesFrom(2, c.certain(1), "s3://")
 	case "sync":
 		return c.hasOption(func(name string) bool { return strings.HasPrefix(name, "--del") })
 	}
 	return deletesInCloud(verb, nil)
 }
 
-func movesFrom(c cloudCall, at int, scheme string) bool {
-	return !c.certain(at) || strings.HasPrefix(c.op(at), scheme)
+func (c cloudCall) movesFrom(at int, settled bool, scheme string) bool {
+	return !settled || at >= len(c.ops) || !c.ops[at].certain() || strings.HasPrefix(c.op(at), scheme)
 }
 
 func (c cloudCall) hasOption(named func(name string) bool) bool {
@@ -506,8 +506,9 @@ func judgeAzure(c cloudCall) cloudVerdict {
 }
 
 func judgeGrouped(c cloudCall) cloudVerdict {
-	known, unread := len(c.ops) == 0 && !c.fed || c.names(0, groupFirstVerbs), false
+	known, unread, settled := len(c.ops) == 0 && !c.fed || c.names(0, groupFirstVerbs), false, true
 	for i, op := range c.ops {
+		settled = settled && op.certain()
 		if Unread(op.text) || !known && patternMayBeVerb(op.text) {
 			unread = unread || !known && !isArgument(op.text)
 			continue
@@ -517,7 +518,7 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		switch {
 		case !unread && !op.doubtful && slices.Contains(groupQuiet, word):
 			return cloudReads
-		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && movesFrom(c, i+1, "gs://"):
+		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
 		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
 		case slices.Contains(groupVerbs, word):

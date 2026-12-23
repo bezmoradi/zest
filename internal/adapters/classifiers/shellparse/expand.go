@@ -81,6 +81,7 @@ func (e *expansion) entries(folder string, visit func(entry os.DirEntry)) {
 	}
 	slices.SortFunc(all, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
 	for _, entry := range all {
+		e.cut = e.cut || !e.effort.MayLook()
 		if e.cut || e.effort.Spent() {
 			return
 		}
