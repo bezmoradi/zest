@@ -198,6 +198,9 @@ func (r *Repo) forgetIndex() {
 
 func (r *Repo) leaveOut(g *git) error {
 	r.shut = r.stillShut()
+	if err := r.keepRefused(); err != nil {
+		return err
+	}
 	return r.writeExclude(g.gitDir)
 }
 
@@ -592,6 +595,41 @@ func (r *Repo) refuse(rel string) {
 	r.refusing.Lock()
 	defer r.refusing.Unlock()
 	r.refused = append(r.refused, rel)
+}
+
+func (r *Repo) keepRefused() error {
+	r.refusing.Lock()
+	defer r.refusing.Unlock()
+	still := make([]string, 0, len(r.refused))
+	for _, rel := range r.refused {
+		refused, err := r.stillRefused(rel)
+		if err != nil {
+			return err
+		}
+		if refused {
+			still = append(still, rel)
+		}
+	}
+	r.refused = still
+	return nil
+}
+
+func (r *Repo) stillRefused(rel string) (bool, error) {
+	info, err := lstatIn(r.root, rel)
+	if errors.Is(err, fs.ErrPermission) {
+		return true, nil
+	}
+	if err != nil || info == nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return true, nil
+	}
+	git, err := lstatIn(r.root, rel+"/"+gitFolder)
+	if errors.Is(err, fs.ErrPermission) {
+		return true, nil
+	}
+	return git != nil, err
 }
 
 func (r *Repo) LeftOut() []string {
