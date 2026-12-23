@@ -20,6 +20,7 @@ type waitingKeys struct {
 	keys     []keyAt
 	scrolled int
 	ticking  bool
+	behind   []heldMsg
 }
 
 type waitedMsg struct{}
@@ -58,25 +59,62 @@ func (m *model) inBurst() bool {
 }
 
 func (m *model) gather(msg tea.Msg) (tea.Cmd, bool) {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
-		if m.spillEnds() {
-			flushed := m.flushTyped()
-			m.spill = ""
-			return tea.Batch(flushed, m.update(msg)), true
-		}
+	k, key := msg.(tea.KeyPressMsg)
+	switch {
+	case key && m.spillEnds():
+		flushed := m.flushTyped()
+		m.spill = ""
+		return tea.Batch(flushed, m.update(msg)), true
+	case key:
 		return m.gatherKey(k)
-	}
-	if len(m.waiting.keys) == 0 {
+	case len(m.waiting.keys) == 0 || m.quitting || actsAtOnce(msg):
 		return nil, false
+	case len(m.waiting.behind) == 0 && !settlesKeys(msg):
+		return nil, false
+	case !typedByUser(msg) && m.keysComeBefore(m.waiting.last().Add(burstGap)):
+		m.waiting.behind = append(m.waiting.behind, heldMsg{msg: msg, at: m.arrived})
+		return nil, true
 	}
+	return m.settleThen(msg), true
+}
+
+func settlesKeys(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.PasteMsg, clipboardMsg, letterMsg, sessionMsg, suspendMsg, contextDoneMsg, leftoversMsg,
+	case tea.PasteMsg, clipboardMsg, letterMsg, sessionMsg, suspendMsg, leftoversMsg,
 		approvalMsg, questionMsg, choiceMsg, approvalGoneMsg, questionGoneMsg, choiceGoneMsg,
 		runDoneMsg, compactDoneMsg, reviewDoneMsg:
-		settled := m.settleKeys()
-		return tea.Batch(settled, m.update(msg)), true
+		return true
 	}
-	return nil, false
+	return false
+}
+
+func actsAtOnce(msg tea.Msg) bool {
+	switch msg.(type) {
+	case waitedMsg, contextDoneMsg, graceMsg, awayMsg, handledMsg, tea.WindowSizeMsg:
+		return true
+	}
+	return false
+}
+
+func (m *model) settleThen(msg tea.Msg) tea.Cmd {
+	settled := m.settleKeys()
+	came := m.releaseBehind()
+	return tea.Batch(settled, came, m.update(msg))
+}
+
+func (m *model) releaseBehind() tea.Cmd {
+	if len(m.waiting.keys) > 0 && !m.quitting {
+		return nil
+	}
+	behind, now := m.waiting.behind, m.arrived
+	m.waiting.behind = nil
+	cmds := make([]tea.Cmd, 0, len(behind))
+	for _, b := range behind {
+		m.arrived = b.at
+		cmds = append(cmds, m.update(b.msg))
+	}
+	m.arrived = now
+	return tea.Batch(cmds...)
 }
 
 func (m *model) spillEnds() bool {
@@ -94,8 +132,7 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		return tea.Batch(waiting, m.typeWaiting()), true
 	case len(m.waiting.keys) > 0:
-		settled := m.settleKeys()
-		return tea.Batch(settled, m.update(k)), true
+		return m.settleThen(k), true
 	case !types || !atPrompt && !m.typing():
 		return nil, false
 	case !atPrompt && text != "\r" && m.inBurst():
@@ -117,7 +154,7 @@ func (m *model) followsWaiting(k tea.KeyPressMsg) bool {
 
 func (m *model) addsToBurst(k tea.KeyPressMsg) bool {
 	_, types := burstText(k)
-	if m.spillEnds() || m.approval == nil && m.pictures != 0 {
+	if len(m.waiting.behind) > 0 || m.spillEnds() || m.approval == nil && m.pictures != 0 {
 		return false
 	}
 	return m.followsWaiting(k) || types && len(m.waiting.keys) == 0 && m.typing() && m.inBurst()

@@ -396,7 +396,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	before := m.input.Value()
-	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld())
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()

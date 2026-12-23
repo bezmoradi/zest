@@ -161,7 +161,7 @@ func typedByUser(msg tea.Msg) bool {
 	return false
 }
 
-func (m *model) releaseHeld() []tea.Cmd {
+func (m *model) releaseHeld() tea.Cmd {
 	var cmds []tea.Cmd
 	m.replaying = true
 	defer func() { m.replaying = false }()
@@ -175,7 +175,7 @@ func (m *model) releaseHeld() []tea.Cmd {
 		m.arrived, m.reheld = h.at, 0
 		cmds = append(cmds, m.update(h.msg))
 	}
-	return cmds
+	return tea.Batch(cmds...)
 }
 
 func (m *model) readPictures(paths []string, stop func() tea.Cmd, then func(pictures) tea.Cmd) tea.Cmd {
