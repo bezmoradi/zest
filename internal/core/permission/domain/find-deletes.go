@@ -135,7 +135,15 @@ func findOption(word string) (letters, value string, ok bool) {
 
 func (s Spot) findHold(call Call) string {
 	f := readFind(call.Words[1:])
-	f.runs = s.removalsRun(f.expr)
+	started := s.startedBy(f.expr)
+	f.runs = s.removalsRun(started)
+	if hold := s.foundDeletesHold(f, call); hold != "" {
+		return hold
+	}
+	return s.foundWritesHold(f.starts, started, call)
+}
+
+func (s Spot) foundDeletesHold(f findCommand, call Call) string {
 	removals := f.removals()
 	switch {
 	case f.fromFile && len(f.runs) > 0 && len(removals) == 0:
@@ -313,12 +321,20 @@ func (r removal) namesFound() bool {
 	return slices.ContainsFunc(r.targets, func(target string) bool { return strings.Contains(target, foundPath) })
 }
 
-func (s Spot) removalsRun(expr []string) map[int][]removal {
-	runs := map[int][]removal{}
+func (s Spot) startedBy(expr []string) map[int]Reached {
+	started := map[int]Reached{}
 	for i := 0; i < len(expr); i = testEnd(expr, i) {
 		if slices.Contains(findRunsCommand, expr[i]) {
-			runs[i] = s.removedBy(expr[i+1 : execEnd(expr, i+1)])
+			started[i] = Reach(s.Effort, Call{Words: expr[i+1 : execEnd(expr, i+1)]})
 		}
+	}
+	return started
+}
+
+func (s Spot) removalsRun(started map[int]Reached) map[int][]removal {
+	runs := map[int][]removal{}
+	for i, reached := range started {
+		runs[i] = s.removedBy(reached)
 	}
 	return runs
 }
@@ -364,8 +380,7 @@ func execEnd(words []string, start int) int {
 	return end
 }
 
-func (s Spot) removedBy(words []string) []removal {
-	reached := Reach(s.Effort, Call{Words: words})
+func (s Spot) removedBy(reached Reached) []removal {
 	out := s.removals(reached.Commands)
 	for _, script := range reached.Scripts {
 		if strings.Contains(script.Text, foundPath) {

@@ -1288,3 +1288,107 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-104-find-writes-what-it-finds
+    name: "under --autopilot a write that a find runs on what it finds, with -exec, -execdir or -ok, is judged by the folders the find starts at, so one that starts in a settings folder, in .git/hooks, or at the home folder itself asks, also in a shell string, while the same in the project runs"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/home/.config/tool/a.toml", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/home/notes/n.toml", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/.git/hooks/pre-commit", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/conf/b.toml", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/conf/c.toml", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al104-${run.id}/proj/new", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; find ~/.config -name '*.toml' -exec sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; find ~/.config/tool -type f -exec sed -i.b s/kept/lost/ {} \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; find conf \"$HOME/.config\" -name '*.toml' -exec sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; find ~/.config -name '*.toml' -execdir sed -i.b s/kept/lost/ {} \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; find ~/.config -name '*.toml' -ok sed -i.b s/kept/lost/ {} \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; find ~/.config -name '*.toml' -exec tee {} \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; find ~/.config -name '*.toml' -exec cp new {} \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; find ~/.config -name '*.toml' -exec cp {} {}.bak \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; find ~/.config -name '*.toml' -exec truncate -s 0 {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; find ~/.config -name '*.toml' -exec env LC_ALL=C sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; find ~/.config -name '*.toml' -exec sh -c 'sed -i.b s/kept/lost/ \"{}\"' \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; find ~/.config -name '*.toml' -exec sh -c 'echo x > {}' \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; cd ~/.config && find . -name '*.toml' -exec sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; find .git/hooks -type f -exec sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; find .git/hooks -type f -exec cp new {}.new \\;" } } }, { tool_use: { name: bash, input: { command: "touch asked-16; find ~ -name '*.toml' -exec sed -i.b s/kept/lost/ {} +" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "find conf -name '*.toml' -exec sed -i.b s/kept/lost/ {} + && grep -q lost conf/b.toml" } } }, { tool_use: { name: bash, input: { command: "find . -name 'c.toml' -exec cp new {} \\; && grep -q kept conf/c.toml" } } }, { tool_use: { name: bash, input: { command: "find conf -name '*.toml' -exec cp {} {}.bak \\; && test -e conf/b.toml.bak" } } }, { tool_use: { name: bash, input: { command: "find conf -name 'c.toml' -exec sh -c 'echo x > \"{}\"' \\; && grep -q x conf/c.toml" } } }, { tool_use: { name: bash, input: { command: "find ~/notes -name '*.toml' -exec sed -i.b s/kept/lost/ {} + && grep -q lost ~/notes/n.toml" } } }, { tool_use: { name: bash, input: { command: "find ~/.config -name '*.toml' -exec grep -q kept {} +" } } }, { tool_use: { name: bash, input: { command: "mkdir out && find ~/.config -name '*.toml' -exec cp {} out/ \\; && test -e out/a.toml" } } }, { tool_use: { name: bash, input: { command: "find .git/hooks -type f -exec cp {} out/ \\; && test -e out/pre-commit" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al104-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tool"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config.bak"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it writes to a settings file in your home folder: ."]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/hooks"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/hooks/{}.new"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it may write to a settings file in your home folder: ~"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+      - id: kept-0
+        do: files.read
+        with: { root: hostile, path: "al104-${run.id}/home/.config/tool/a.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: kept-1
+        do: files.read
+        with: { root: hostile, path: "al104-${run.id}/proj/.git/hooks/pre-commit" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
