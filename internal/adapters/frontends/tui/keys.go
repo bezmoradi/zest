@@ -457,8 +457,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	if erasesBack(stroke) {
 		a.stray = ""
 	}
-	if time.Since(a.quiet) < keyGuard {
-		a.quiet = time.Now()
+	if m.arrived.Sub(a.quiet) < keyGuard {
+		a.quiet = later(a.quiet, m.arrived)
 		switch {
 		case printable(k) && m.input.Value() == "" && a.stray == "":
 			a.stray = k.Text
@@ -468,8 +468,8 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if stroke == "enter" && time.Since(a.viewed) < keyGuard {
-		a.viewed = time.Now()
+	if stroke == "enter" && m.arrived.Sub(a.viewed) < keyGuard {
+		a.viewed = later(a.viewed, m.arrived)
 		return nil
 	}
 	if a.takesWords() {
@@ -484,6 +484,13 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	a.held = nil
 	return m.promptAction(stroke)
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 func (m *model) promptAction(stroke string) tea.Cmd {

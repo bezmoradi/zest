@@ -86,6 +86,15 @@ func (l *leftDrafts) replace(drafts []session.Draft) (bool, error) {
 
 func (m *model) unsent() []draft {
 	m.flushTyped()
+	waiting := make([]heldMsg, 0, len(m.waiting.keys))
+	for _, k := range m.waiting.keys {
+		waiting = append(waiting, heldMsg{msg: k.key, at: k.at})
+	}
+	m.waiting.keys = nil
+	m.typeBehind(waiting)
+	m.settlePictures()
+	m.typeBehind(m.late)
+	m.late = nil
 	m.unsteered()
 	if len(m.queued) > 0 {
 		found := make([]stillNamed, 0, len(m.queued))
@@ -114,27 +123,56 @@ func (m *model) settlePictures() {
 	if !pasted && len(behind) > 0 && m.input.Value() != "" {
 		m.insertTyped("\n")
 	}
-	m.input.Focus()
-	for _, h := range behind {
-		switch msg := h.msg.(type) {
-		case tea.PasteMsg:
-			m.pasteText(unixLineEndings(msg.Content))
-		case tea.KeyPressMsg:
-			m.typeUnsent(msg)
-		}
-	}
+	m.typeBehind(behind)
 }
 
-func (m *model) typeUnsent(k tea.KeyPressMsg) {
-	stroke := k.Keystroke()
-	switch {
-	case stroke == "enter" || stroke == "alt+enter":
-		m.insertTyped("\n")
-	case k.Text != "" && k.Mod&^tea.ModShift == 0:
-		m.insertTyped(k.Text)
-	case !m.deletes(stroke):
-		m.input, _ = m.input.Update(k)
+func (m *model) typeBehind(typed []heldMsg) {
+	m.input.Focus()
+	var text strings.Builder
+	write := func() {
+		behind := unixLineEndings(text.String())
+		text.Reset()
+		if m.input.Value() == "" {
+			behind = strings.TrimLeft(behind, "\n")
+		}
+		if behind != "" {
+			m.insertTyped(behind)
+		}
 	}
+	for i, h := range typed {
+		switch msg := h.msg.(type) {
+		case tea.PasteMsg:
+			write()
+			m.pasteText(unixLineEndings(msg.Content))
+		case tea.KeyPressMsg:
+			if typedText, ok := unsentText(typed, i); ok {
+				text.WriteString(typedText)
+				continue
+			}
+			write()
+			if !m.deletes(msg.Keystroke()) {
+				m.input, _ = m.input.Update(msg)
+			}
+		}
+	}
+	write()
+}
+
+func unsentText(typed []heldMsg, i int) (string, bool) {
+	k, ok := typed[i].msg.(tea.KeyPressMsg)
+	if !ok {
+		return "", false
+	}
+	switch k.Keystroke() {
+	case "alt+enter":
+		return "\n", true
+	case "tab":
+		if i > 0 && typed[i].at.Sub(typed[i-1].at) < burstGap || i+1 < len(typed) && typed[i+1].at.Sub(typed[i].at) < burstGap {
+			return "\t", true
+		}
+		return "", true
+	}
+	return burstText(k)
 }
 
 func (m *model) waitingTexts() []draft {

@@ -137,6 +137,7 @@ type UI struct {
 	cfg       Config
 	mu        sync.Mutex
 	program   *tea.Program
+	typed     *typedInput
 	done      chan struct{}
 	approvals atomic.Uint64
 	forced    atomic.Bool
@@ -182,7 +183,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if u.cfg.In != nil {
 		m.typedInput = newTypedInput(u.cfg.In)
-		opts = append(opts, tea.WithInput(m.typedInput))
+		opts = append(opts, tea.WithInput(m.typedInput), tea.WithFilter(fromTypedInput))
 	}
 	if u.cfg.Out != nil {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
@@ -190,7 +191,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	p := tea.NewProgram(m, opts...)
 	m.holdTerminal(p)
 	u.mu.Lock()
-	u.program = p
+	u.program, u.typed = p, m.typedInput
 	u.mu.Unlock()
 
 	if m.typedInput != nil {
@@ -216,8 +217,11 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}()
 	final, runErr := p.Run()
+	var left []heldMsg
 	if m.typedInput != nil {
-		runErr = errors.Join(runErr, m.typedInput.close())
+		var leftErr error
+		left, leftErr = m.typedInput.close()
+		runErr = errors.Join(runErr, leftErr)
 	}
 	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	close(watchDone)
@@ -226,6 +230,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	if fm, ok := final.(*model); ok {
 		m = fm
 	}
+	m.late = append(m.late, left...)
 	code := m.exitCode
 	if m.run != nil {
 		m.run.cancel()
@@ -274,6 +279,7 @@ func (u *UI) Done() <-chan struct{} {
 func (u *UI) ForceQuit() {
 	u.mu.Lock()
 	p := u.program
+	u.typed.release()
 	u.mu.Unlock()
 	u.forced.Store(true)
 	if p != nil {

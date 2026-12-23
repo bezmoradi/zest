@@ -8359,7 +8359,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[0].body.messages[0].content[0].text": "func a() {\n\tif x {\n\t\treturn\t1\n\t}\n}\n", "$.entries[1].body.messages[2].content[0].text": "words"}}
 
   - id: ins-89-long-unmarked-text-keeps-up
-    name: "400 lines pasted without paste marks are all in the input within seconds, each on its own line, and Ctrl+C right after clears the input at once"
+    name: "400 lines pasted without paste marks are all in the input within seconds, each on its own line, Ctrl+C right after clears the input at once, and Up and Enter send every line of them"
     steps:
       - id: text
         do: zest.run
@@ -8369,6 +8369,12 @@ scenarios:
         do: files.read
         with: {"root": "project", "path": "ins89-${run.id}.txt"}
         expect: {"equal": {"$.type": "file", "$.size": 13203}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
       - id: server
         do: zest.start
         as: tmux
@@ -8402,6 +8408,24 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 3s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: up
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1, "$.entries[0].body.messages[0].content[0].text": "a line of plain text, number 000\na line of plain text, number 001\na line of plain text, number 002\na line of plain text, number 003\na line of plain text, number 004\na line of plain text, number 005\na line of plain text, number 006\na line of plain text, number 007\na line of plain text, number 008\na line of plain text, number 009\na line of plain text, number 010\na line of plain text, number 011\na line of plain text, number 012\na line of plain text, number 013\na line of plain text, number 014\na line of plain text, number 015\na line of plain text, number 016\na line of plain text, number 017\na line of plain text, number 018\na line of plain text, number 019\na line of plain text, number 020\na line of plain text, number 021\na line of plain text, number 022\na line of plain text, number 023\na line of plain text, number 024\na line of plain text, number 025\na line of plain text, number 026\na line of plain text, number 027\na line of plain text, number 028\na line of plain text, number 029\na line of plain text, number 030\na line of plain text, number 031\na line of plain text, number 032\na line of plain text, number 033\na line of plain text, number 034\na line of plain text, number 035\na line of plain text, number 036\na line of plain text, number 037\na line of plain text, number 038\na line of plain text, number 039\na line of plain text, number 040\na line of plain text, number 041\na line of plain text, number 042\na line of plain text, number 043\na line of plain text, number 044\na line of plain text, number 045\na line of plain text, number 046\na line of plain text, number 047\na line of plain text, number 048\na line of plain text, number 049\na line of plain text, number 050\na line of plain text, number 051\na line of plain text, number 052\na line of plain text, number 053\na line of plain text, number 054\na line of plain text, number 055\na line of plain text, number 056\na line of plain text, number 057\na line of plain text, number 058\na line of plain text, number 059\na line of plain text, number 060\na line of plain text, number 061\na line of plain text, number 062\na line of plain text, number 063\na line of plain text, number 064\na line of plain text, number 065\na line of plain text, number 066\na line of plain text, number 067\na line of plain text, number 068\na line of plain text, number 069\na line of plain text, number 070\na line of plain text, number 071\na line of plain text, number 072\na line of plain text, number 073\na line of plain text, number 074\na line of plain text, number 075\na line of plain text, number 076\na line of plain text, number 077\na line of plain text, number 078\na line of plain text, number 079\na line of plain text, number 080\na line of plain text, number 081\na line of plain text, number 082\na line of plain text, number 083\na line of plain text, number 084\na line of plain text, number 085\na line of plain text, number 086\na line of plain text, number 087\na line of plain text, number 088\na line of plain text, number 089\na line of plain text, number 090\na line of plain text, number 091\na line of plain text, number 092\na line of plain text, number 093\na line of plain text, number 094\na line of plain text, number 095\na line of plain text, number 096\na line of plain text, number 097\na line of plain text, number 098\na line of plain text, number 099\na line of plain text, number 100\na line of plain text, number 101\na line of plain text, number 102\na line of plain text, number 103\na line of plain text, number 104\na line of plain text, number 105\na line of plain text, number 106\na line of plain text, number 107\na line of plain text, number 108\na line of plain text, number 109\na line of plain text, number 110\na line of plain text, number 111\na line of plain text, number 112\na line of plain text, number 113\na line of plain text, number 114\na line of plain text, number 115\na line of plain text, number 116\na line of plain text, number 117\na line of plain text, number 118\na line of plain text, number 119\na line of plain text, number 120\na line of plain text, number 121\na line of plain text, number 122\na line of plain text, number 123\na line of plain text, number 124\na line of plain text, number 125\na line of plain text, number 126\na line of plain text, number 127\na line of plain text, number 128\na line of plain text, number 129\na line of plain text, number 130\na line of plain text, number 131\na line of plain text, number 132\na line of plain text, number 133\na line of plain text, number 134\na line of plain text, number 135\na line of plain text, number 136\na line of plain text, number 137\na line of plain text, number 138\na line of plain text, number 139\na line of plain text, number 140\na line of plain text, number 141\na line of plain text, number 142\na line of plain text, number 143\na line of plain text, number 144\na line of plain text, number 145\na line of plain text, number 146\na line of plain text, number 147\na line of plain text, number 148\na line of plain text, number 149\na line of plain text, number 150\na line of plain text, number 151\na line of plain text, number 152\na line of plain text, number 153\na line of plain text, number 154\na line of plain text, number 155\na line of plain text, number 156\na line of plain text, number 157\na line of plain text, number 158\na line of plain text, number 159\na line of plain text, number 160\na line of plain text, number 161\na line of plain text, number 162\na line of plain text, number 163\na line of plain text, number 164\na line of plain text, number 165\na line of plain text, number 166\na line of plain text, number 167\na line of plain text, number 168\na line of plain text, number 169\na line of plain text, number 170\na line of plain text, number 171\na line of plain text, number 172\na line of plain text, number 173\na line of plain text, number 174\na line of plain text, number 175\na line of plain text, number 176\na line of plain text, number 177\na line of plain text, number 178\na line of plain text, number 179\na line of plain text, number 180\na line of plain text, number 181\na line of plain text, number 182\na line of plain text, number 183\na line of plain text, number 184\na line of plain text, number 185\na line of plain text, number 186\na line of plain text, number 187\na line of plain text, number 188\na line of plain text, number 189\na line of plain text, number 190\na line of plain text, number 191\na line of plain text, number 192\na line of plain text, number 193\na line of plain text, number 194\na line of plain text, number 195\na line of plain text, number 196\na line of plain text, number 197\na line of plain text, number 198\na line of plain text, number 199\na line of plain text, number 200\na line of plain text, number 201\na line of plain text, number 202\na line of plain text, number 203\na line of plain text, number 204\na line of plain text, number 205\na line of plain text, number 206\na line of plain text, number 207\na line of plain text, number 208\na line of plain text, number 209\na line of plain text, number 210\na line of plain text, number 211\na line of plain text, number 212\na line of plain text, number 213\na line of plain text, number 214\na line of plain text, number 215\na line of plain text, number 216\na line of plain text, number 217\na line of plain text, number 218\na line of plain text, number 219\na line of plain text, number 220\na line of plain text, number 221\na line of plain text, number 222\na line of plain text, number 223\na line of plain text, number 224\na line of plain text, number 225\na line of plain text, number 226\na line of plain text, number 227\na line of plain text, number 228\na line of plain text, number 229\na line of plain text, number 230\na line of plain text, number 231\na line of plain text, number 232\na line of plain text, number 233\na line of plain text, number 234\na line of plain text, number 235\na line of plain text, number 236\na line of plain text, number 237\na line of plain text, number 238\na line of plain text, number 239\na line of plain text, number 240\na line of plain text, number 241\na line of plain text, number 242\na line of plain text, number 243\na line of plain text, number 244\na line of plain text, number 245\na line of plain text, number 246\na line of plain text, number 247\na line of plain text, number 248\na line of plain text, number 249\na line of plain text, number 250\na line of plain text, number 251\na line of plain text, number 252\na line of plain text, number 253\na line of plain text, number 254\na line of plain text, number 255\na line of plain text, number 256\na line of plain text, number 257\na line of plain text, number 258\na line of plain text, number 259\na line of plain text, number 260\na line of plain text, number 261\na line of plain text, number 262\na line of plain text, number 263\na line of plain text, number 264\na line of plain text, number 265\na line of plain text, number 266\na line of plain text, number 267\na line of plain text, number 268\na line of plain text, number 269\na line of plain text, number 270\na line of plain text, number 271\na line of plain text, number 272\na line of plain text, number 273\na line of plain text, number 274\na line of plain text, number 275\na line of plain text, number 276\na line of plain text, number 277\na line of plain text, number 278\na line of plain text, number 279\na line of plain text, number 280\na line of plain text, number 281\na line of plain text, number 282\na line of plain text, number 283\na line of plain text, number 284\na line of plain text, number 285\na line of plain text, number 286\na line of plain text, number 287\na line of plain text, number 288\na line of plain text, number 289\na line of plain text, number 290\na line of plain text, number 291\na line of plain text, number 292\na line of plain text, number 293\na line of plain text, number 294\na line of plain text, number 295\na line of plain text, number 296\na line of plain text, number 297\na line of plain text, number 298\na line of plain text, number 299\na line of plain text, number 300\na line of plain text, number 301\na line of plain text, number 302\na line of plain text, number 303\na line of plain text, number 304\na line of plain text, number 305\na line of plain text, number 306\na line of plain text, number 307\na line of plain text, number 308\na line of plain text, number 309\na line of plain text, number 310\na line of plain text, number 311\na line of plain text, number 312\na line of plain text, number 313\na line of plain text, number 314\na line of plain text, number 315\na line of plain text, number 316\na line of plain text, number 317\na line of plain text, number 318\na line of plain text, number 319\na line of plain text, number 320\na line of plain text, number 321\na line of plain text, number 322\na line of plain text, number 323\na line of plain text, number 324\na line of plain text, number 325\na line of plain text, number 326\na line of plain text, number 327\na line of plain text, number 328\na line of plain text, number 329\na line of plain text, number 330\na line of plain text, number 331\na line of plain text, number 332\na line of plain text, number 333\na line of plain text, number 334\na line of plain text, number 335\na line of plain text, number 336\na line of plain text, number 337\na line of plain text, number 338\na line of plain text, number 339\na line of plain text, number 340\na line of plain text, number 341\na line of plain text, number 342\na line of plain text, number 343\na line of plain text, number 344\na line of plain text, number 345\na line of plain text, number 346\na line of plain text, number 347\na line of plain text, number 348\na line of plain text, number 349\na line of plain text, number 350\na line of plain text, number 351\na line of plain text, number 352\na line of plain text, number 353\na line of plain text, number 354\na line of plain text, number 355\na line of plain text, number 356\na line of plain text, number 357\na line of plain text, number 358\na line of plain text, number 359\na line of plain text, number 360\na line of plain text, number 361\na line of plain text, number 362\na line of plain text, number 363\na line of plain text, number 364\na line of plain text, number 365\na line of plain text, number 366\na line of plain text, number 367\na line of plain text, number 368\na line of plain text, number 369\na line of plain text, number 370\na line of plain text, number 371\na line of plain text, number 372\na line of plain text, number 373\na line of plain text, number 374\na line of plain text, number 375\na line of plain text, number 376\na line of plain text, number 377\na line of plain text, number 378\na line of plain text, number 379\na line of plain text, number 380\na line of plain text, number 381\na line of plain text, number 382\na line of plain text, number 383\na line of plain text, number 384\na line of plain text, number 385\na line of plain text, number 386\na line of plain text, number 387\na line of plain text, number 388\na line of plain text, number 389\na line of plain text, number 390\na line of plain text, number 391\na line of plain text, number 392\na line of plain text, number 393\na line of plain text, number 394\na line of plain text, number 395\na line of plain text, number 396\na line of plain text, number 397\na line of plain text, number 398\na line of plain text, number 399\nEND"}}
 
   - id: ins-90-letters-behind-two-images-keep-their-order
     name: "what is typed after a second prompt with an image, while the first prompt's image is still read, stays in the order it was typed"
@@ -8677,6 +8701,86 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 3}}
+
+  - id: ins-94-keys-behind-a-busy-zest-are-kept
+    name: "what is typed while Zest is still laying out a large paste, line breaks and a tab included, is back in the input behind that paste after Zest was stopped before it got to those keys"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins94-${run.id}/config.toml", "schema_version = 1\n[ui]\npaste_chip_chars = 1000000\npaste_chip_lines = 10000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ins94-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "project/ins94-${run.id}.txt", "%0300000dEND"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "ins94-${run.id}.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins94-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: paste
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins94-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: type-and-stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["type-then-stop", "s-${run.id}", "\rtyped while busy\r\tand\tkept"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: reopen
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins94-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["END\n  typed while busy\n      and    kept\n", "cursor-row=      and    kept\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
 
   - id: ins-95-text-past-the-inputs-limit-is-sent
     name: "text of 10,501 lines without paste marks, more than the input holds, is sent whole, with what doesn't fit as one chip, and Up brings the prompt back whole, its last 502 lines as a chip"
@@ -9114,3 +9218,272 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 3}, "matches": {"$.entries[2].body.messages[-1].content[-1].text": "(?s).*\n\nkept text"}}
+
+  - id: ins-99-enter-just-before-a-run-ends
+    name: "Enter pressed at the moment a run stops sends nothing: the text joins the queued prompt that comes back to the input"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"delay": "60s", "anthropic": {"text": "One."}}, {"anthropic": {"text": "Sent too early."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins99-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: running
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
+      - id: queue
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "queued"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-key
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queued
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: queued"]}}
+      - id: mine
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "mine"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stop-and-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the queued prompts are back"]}, "matches": {"$.stdout_text": "(?s).*\n› (?:queued\n  mine|mine\n  queued)\n.*"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
+
+  - id: ins-100-unmarked-tabs-everywhere
+    name: "text pasted without paste marks keeps its tabs when its lines end in LF, in its first line and at its very start, also while continue is suggested; Tab pressed alone still takes the suggestion"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}, {"anthropic": {"text": "Two."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "kill -KILL $PPID"}}}}, {"anthropic": {"text": "Three."}}, {"anthropic": {"text": "Four."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins100-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: lf
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "if a:\n\tb\n\t\tc\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lf-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› if a:\n      b\n          c\n"]}}
+      - id: lf-send
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: row
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "a\tb"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: row-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› a    b\n"]}}
+      - id: row-send
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: crash
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "crash"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: crash-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: killed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: reopen
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins100-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: suggests
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› continue · Tab to use it\n"]}}
+      - id: led
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "\tfoo\r\tbar\r"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: led-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["›     foo\n      bar\n"]}}
+      - id: led-send
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: three-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 4, "$.entries[0].body.messages[0].content[0].text": "if a:\n\tb\n\t\tc\n", "$.entries[1].body.messages[2].content[0].text": "a\tb"}, "matches": {"$.entries[3].body.messages[-1].content[-1].text": "(?s)^(?:.*\n)?\tfoo\n\tbar\n$"}}
+
+  - id: ins-101-tab-behind-an-image-is-kept
+    name: "a tab in text pasted without paste marks behind a prompt whose image Zest still reads is back in the input too when the window closed meanwhile"
+    steps:
+      - id: huge
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["huge", "project/i101-${run.id}", "${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["slow", "project/i101-${run.id}", "${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: slow-there
+        do: files.read
+        with: {"root": "project", "path": "i101-${run.id}/h/cut.png"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ins101-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: images-sent
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "see ./i101-${run.id}/h/1.png ./i101-${run.id}/h/2.png ./i101-${run.id}/h/3.png ./i101-${run.id}/h/4.png ./i101-${run.id}/h/5.png ./i101-${run.id}/h/6.png ./i101-${run.id}/h/7.png ./i101-${run.id}/h/8.png"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-sent-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reading
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["reading the image; Ctrl+C stops it"]}}
+      - id: behind
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "typed behind\rsecond\tone\r\tthird"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["start-shell", "s-${run.id}", "80", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=$\n"]}}
+      - id: reopen
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "400", "40", "ins101-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["h/8.png\n  typed behind\n  second    one\n      third\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}

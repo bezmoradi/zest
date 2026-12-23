@@ -19,7 +19,7 @@ const (
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
 func (m *model) View() tea.View {
-	if len(m.typed) > 0 && m.shownView != nil {
+	if (len(m.typed) > 0 || len(m.waiting.keys) > m.waiting.scrolled) && m.shownView != nil {
 		return *m.shownView
 	}
 	v := m.view()

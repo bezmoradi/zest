@@ -136,7 +136,7 @@ type model struct {
 	leftTyping   bool
 	letterGen    int
 	typed        []byte
-	enters       waitingEnters
+	waiting      waitingKeys
 	replaying    bool
 	reheld       int
 	burst        typedBurst
@@ -262,6 +262,7 @@ type model struct {
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
+	late          []heldMsg
 	spill         string
 	cleared       []draft
 	runs          int
@@ -381,9 +382,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.arrived = time.Now()
 	if typed, ok := msg.(typedAt); ok {
 		msg, m.arrived = typed.msg, typed.at
+		m.typedInput.took(typed.seq)
 	}
-	if k, ok := msg.(tea.KeyPressMsg); ok && m.pictures == 0 && !m.quitting && len(m.enters.at) == 0 && m.typeable(k) {
-		return m, m.bufferTyped(k.Text)
+	if k, ok := msg.(tea.KeyPressMsg); ok && !m.quitting {
+		switch {
+		case m.approval != nil && m.followsWaiting(k):
+			return m, m.waitWith(k)
+		case m.pictures == 0 && len(m.waiting.keys) == 0 && m.typeable(k):
+			return m, m.bufferTyped(k.Text)
+		}
 	}
 	before := m.input.Value()
 	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
@@ -396,10 +403,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if m.quitting && typedByUser(msg) {
+		m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		return nil
+	}
 	if cmd, held := m.hold(msg); held {
 		return cmd
 	}
-	if cmd, done := m.behindEnters(msg); done {
+	if cmd, done := m.gather(msg); done {
 		return cmd
 	}
 	switch msg := msg.(type) {
@@ -465,12 +476,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		if m.stopsUpdate(msg) {
 			return nil
-		}
-		if text, ok := burstText(msg); ok && m.inBurst() && m.typing() {
-			return m.typeBurst(text)
-		}
-		if msg.Keystroke() == "enter" && m.typing() {
-			return m.holdEnter()
 		}
 		return m.onKey(msg)
 	case tea.PasteMsg:
@@ -606,12 +611,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.frame++
 		return m.nextFrame()
-	case enterMsg:
-		return m.onEnterTick()
+	case waitedMsg:
+		return m.onWaited()
 	case typedMsg:
 		return m.onTypedTick()
 	case letterMsg:
-		return m.onLetter(msg.gen)
+		return m.onLetter(msg)
 	case hintMsg:
 		if msg.gen == m.hintGen {
 			m.hint, m.hintWarn = m.standingHint(), false
@@ -682,6 +687,7 @@ func (m *model) flush() tea.Cmd {
 	}
 	if len(m.queue) == 0 || !m.ready {
 		if m.quitting {
+			m.typedInput.release()
 			return tea.Quit
 		}
 		if len(m.queue) == 0 {
