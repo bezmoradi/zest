@@ -272,6 +272,7 @@ type run struct {
 	noChannel        int
 	unasked          []domain.Unasked
 	checkHooks       []domain.Hook
+	builderChecks    *passedChecks
 	unfinishedChecks []domain.HookRun
 	checkFiles       domain.CheckFiles
 	sentBack         int

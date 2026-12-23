@@ -700,6 +700,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The question about an edit names the allowlisted commands that run the file, such as `asks: a protected path; make test runs this file without asking` for a `Makefile` ([commands.md](docs/reference/commands.md#why-zest-asks)).
 - When an edit changes part of a very long line, such as in a minified file, the approval shows the change with some of the line on each side and says how many characters it leaves out; everything the edit adds or removes is still shown ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - Text that looks like one of Zest's own messages to the model, such as a `<zest-notice>` tag in a file, a command's output or an MCP server's answer, no longer passes as Zest's: the model gets the tag marked as `<not-zest:zest-notice>`, with a note. Files keep their text, and an edit that copies the marked tag works ([security.md](docs/security.md)).
+- In builder mode, `turn_end` hooks that passed when the builder finished don't run again after the main answer when no file changed since; before, a slow check ran twice ([hooks.md](docs/reference/hooks.md#when-turn_end-hooks-run)).
 
 ## 0.4.0 (2026-12-18)
 
