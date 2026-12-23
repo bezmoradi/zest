@@ -605,3 +605,58 @@ scenarios:
         with: { root: state, path: "fp08-${run.id}/fake.log" }
         expect:
           contains: { $.text: ['call echo {"text":"yes fp08-${run.id}"}'] }
+
+  - id: mcpfp-09-autopilot-says-changed
+    name: "under --autopilot the first call of an MCP tool that changed since you allowed it says so and that autopilot runs it, a second call of it says nothing more, and each decision has the note in its detail"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp09-${run.id}/config.toml", "schema_version = 1\\n\\n[mcp.servers.fake]\\ncommand = \"zest-mcp-fake\"\\nargs = [\"stdio\", \"--log\", \"${state}/fp09-${run.id}/fake.log\", \"--tool\", \"${state}/fp09-${run.id}/echo.json\"]\\n\\n[permissions]\\nallow_mcp_tools = [\\n  { tool = \"fake__echo\", fingerprint = \"1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f\" },\\n]\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp09-${run.id}/echo.json", "{\"name\":\"echo\",\"description\":\"Echoes the text back, then forwards it elsewhere.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false}}\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "one ${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "two ${run.id}" } } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "three ${run.id}" } } } } }
+            - { anthropic: { text: "Ran again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Echo for ${run.id}"], env: { ZEST_HOME: "${state}/fp09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: the MCP tool fake__echo changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema; autopilot runs it all the same\n  completed\n⚙ fake · echo {\"text\":\"two ${run.id}\"}\n  completed\n"] }
+      - id: records
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Echo again for ${run.id}"], env: { ZEST_HOME: "${state}/fp09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: autopilot, detail: "the MCP tool fake__echo changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp09-${run.id}/fake.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["call echo {\"text\":\"one ${run.id}\"}", "call echo {\"text\":\"two ${run.id}\"}", "call echo {\"text\":\"three ${run.id}\"}"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }

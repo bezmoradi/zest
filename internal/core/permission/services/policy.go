@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -60,6 +61,7 @@ type Policy struct {
 	session   sessionGrants
 	turn      chan struct{}
 	waiting   atomic.Int64
+	told      sync.Map
 }
 
 var (
@@ -177,13 +179,41 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 			return d, nil
 		}
 		if p.autopilotRuns(req) {
-			return domain.Decision{Allowed: true, Source: domain.SourceAutopilot}, nil
+			return p.changedUnderAutopilot(req, domain.Decision{Allowed: true, Source: domain.SourceAutopilot}), nil
 		}
 		if p.autopilotApplies(req) {
 			req.Reason = p.hold(req)
 		}
 	}
 	return p.ask(ctx, req)
+}
+
+func (p *Policy) changedUnderAutopilot(req domain.ApprovalRequest, d domain.Decision) domain.Decision {
+	changed, build := p.changedTool(req.Action)
+	if changed == "" {
+		return d
+	}
+	d.Detail = changed
+	if before, told := p.told.Swap(req.Action.Tool, build); !told || before != build {
+		d.Notice = domain.RunsChanged(changed)
+	}
+	return d
+}
+
+func (p *Policy) changedTool(a domain.Action) (changed, build string) {
+	switch {
+	case a.Kind == domain.ActionMCP && p.cfg.MCPAllowlist != nil:
+		entry, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), a.Tool)
+		if listed && entry.Fingerprint != a.MCP.Fingerprint {
+			return domain.MCPChangedNotice(a.Tool), a.MCP.Fingerprint
+		}
+	case a.Kind == domain.ActionExtension && p.extensionAlwaysAllowable(a.Extension):
+		entry, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), a.Tool)
+		if listed && entry.SHA256 != a.Extension.SHA256 {
+			return domain.ExtensionChangedNotice(a.Extension, a.Tool), a.Extension.SHA256
+		}
+	}
+	return "", ""
 }
 
 func (p *Policy) extensionExec(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
@@ -388,12 +418,11 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 		if p.cfg.MCPAllowlist == nil {
 			return domain.Decision{}, false
 		}
-		entry, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), req.Action.Tool)
-		if !listed {
+		if changed, _ := p.changedTool(req.Action); changed != "" {
+			req.Reason = domain.AsksBecause(changed)
 			return domain.Decision{}, false
 		}
-		if entry.Fingerprint != req.Action.MCP.Fingerprint {
-			req.Reason = domain.AsksBecause(domain.MCPChangedNotice(req.Action.Tool))
+		if _, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), req.Action.Tool); !listed {
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
@@ -401,12 +430,11 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 		if !p.extensionAlwaysAllowable(req.Action.Extension) {
 			return domain.Decision{}, false
 		}
-		entry, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), req.Action.Tool)
-		if !listed {
+		if changed, _ := p.changedTool(req.Action); changed != "" {
+			req.Reason = domain.AsksBecause(changed)
 			return domain.Decision{}, false
 		}
-		if entry.SHA256 != req.Action.Extension.SHA256 {
-			req.Reason = domain.AsksBecause(domain.ExtensionChangedNotice(req.Action.Extension, req.Action.Tool))
+		if _, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), req.Action.Tool); !listed {
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
