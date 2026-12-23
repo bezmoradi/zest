@@ -22,7 +22,11 @@ const (
 	fatalPrefix    = "fatal: "
 	addFailed      = fatalPrefix + "adding files failed"
 	deniedSuffix   = ": Permission denied"
+	goneSuffix     = ": No such file or directory"
+	statPrefix     = "fatal: unable to stat '"
+	openPrefix     = "error: open(\""
 	takeTimeout    = 5 * time.Second
+	goneTimeout    = 2 * time.Second
 	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
@@ -176,6 +180,15 @@ func (e *gitError) onlyUnreadable() bool {
 
 func unreadableLine(line string) bool {
 	return !strings.HasPrefix(line, fatalPrefix) && strings.HasSuffix(line, deniedSuffix) || strings.HasPrefix(line, "error: unable to index file ")
+}
+
+func (e *gitError) metGoneFile() bool {
+	met, gone := false, false
+	for line := range strings.SplitSeq(strings.TrimSpace(e.stderr), "\n") {
+		met = met || strings.HasPrefix(line, statPrefix) || strings.HasPrefix(line, openPrefix)
+		gone = gone || met && strings.HasSuffix(line, goneSuffix)
+	}
+	return gone
 }
 
 func (e *gitError) refusedPaths() []string {

@@ -535,3 +535,121 @@ scenarios:
         with: { root: project, path: "sg07-${run.id}/big.bin" }
         eventually: { within: 10s, every: 200ms }
         expect: { equal: { $.exists: false } }
+  - id: sgit-08-file-gone-while-git-reads
+    name: "a file that goes away while git reads the project for a snapshot, such as a build's temporary file, costs the task neither its snapshot nor its /undo"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit08-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit08-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\nPATH=$(printf %s \"$PATH\" | cut -d: -f2-)\ncase \" $* \" in\n*\" add \"*)\n\tif [ -e \"$here/gone\" ]; then\n\t\trm \"$here/gone\"\n\t\techo \"fatal: unable to stat 'build/tmp': No such file or directory\" >&2\n\t\texit 128\n\tfi\n\tif [ -e \"$here/going\" ]; then\n\t\trm \"$here/going\"\n\t\techo \"error: open(\\\"build/tmp\\\"): No such file or directory\" >&2\n\t\techo \"error: unable to index file 'build/tmp'\" >&2\n\t\texit 1\n\tfi\n\t;;\nesac\nexec git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit08-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 1 for sgit08-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "sgit08-${run.id}", "100", "60", "sgit08-${run.id}", "sgit08-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/sgit08-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: indexed
+        do: files.read
+        with: { root: state, path: "keys/sgit08-${run.id}/snapshots/${sid}/index" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit08-${run.id}.tools/gone", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit08-${run.id}.tools/going", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit08-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit08-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: met-one
+        do: files.read
+        with: { root: project, path: "sgit08-${run.id}.tools/gone" }
+        expect: { equal: { $.exists: false } }
+      - id: met-the-other
+        do: files.read
+        with: { root: project, path: "sgit08-${run.id}.tools/going" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit08-${run.id}."] }, excludes: { $.stdout_text: ["couldn't take a snapshot"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit08-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit08-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: a\n"] } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-text, args: ["sgit08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a = a \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

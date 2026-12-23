@@ -455,11 +455,18 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 
 func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var closed []string
+	var firstGone time.Time
 	for {
 		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
 			return unreadable{}, err
+		}
+		if failed && ge.metGoneFile() && (firstGone.IsZero() || time.Since(firstGone) < goneTimeout) {
+			if firstGone.IsZero() {
+				firstGone = time.Now()
+			}
+			continue
 		}
 		var unseen unreadable
 		if messages != "" || len(closed) > 0 {
