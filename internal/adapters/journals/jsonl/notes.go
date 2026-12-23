@@ -22,7 +22,8 @@ func (s *Store) BuilderNotes() BuilderNotes {
 }
 
 func (b BuilderNotes) Notes(sessionID string) (string, error) {
-	return b.store.readSideFile(builderNotes, sessionID)
+	text, _, err := b.store.readSideFile(builderNotes, sessionID)
+	return text, err
 }
 
 func (b BuilderNotes) SetNotes(sessionID, text string) error {
@@ -38,7 +39,8 @@ func (b BuilderNotes) Copy(from, to string) error {
 }
 
 func (s *Store) Notes(sessionID string) (string, error) {
-	return s.readSideFile(mainNotes, sessionID)
+	text, _, err := s.readSideFile(mainNotes, sessionID)
+	return text, err
 }
 
 func (s *Store) SetNotes(sessionID, text string) error {

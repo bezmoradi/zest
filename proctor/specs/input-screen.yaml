@@ -7775,7 +7775,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
 
   - id: ins-85-damaged-unsent-text
-    name: "a file of unsent text that Zest can't read is named in plain words, with what to do about it, and nothing of it reaches the input: broken JSON, an unknown field, a draft without its text and a pasted text without its label"
+    name: "a file of unsent text that Zest can't read is named in plain words, with what to do about it, and nothing of it reaches the input: broken JSON, an unknown field, a draft without its text, a pasted text without its label, an empty file and null"
     steps:
       - id: answer
         do: anthropic.respond
@@ -7890,6 +7890,40 @@ scenarios:
         with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "400", "40", "ins85-${run.id}", "--continue"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: said-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s).*\\n! couldn't bring back what you hadn't sent: its file is damaged\\. Delete /[^\\n]*/${id}\\.drafts\\.json to stop this message\\n.*"}, "excludes": {"$.stdout_text": ["json:", "jsonl", "is back in the input"]}}
+      - id: damage-5
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins85-${run.id}/sessions/${id}.drafts.json", ""]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: damaged-5
+        do: files.read
+        with: {"root": "state", "path": "keys/ins85-${run.id}/sessions/${id}.drafts.json"}
+        expect: {"equal": {"$.exists": true, "$.text": ""}}
+      - id: reopen-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "400", "40", "ins85-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s).*\\n! couldn't bring back what you hadn't sent: its file is damaged\\. Delete /[^\\n]*/${id}\\.drafts\\.json to stop this message\\n.*"}, "excludes": {"$.stdout_text": ["json:", "jsonl", "is back in the input"]}}
+      - id: damage-6
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins85-${run.id}/sessions/${id}.drafts.json", "null"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: damaged-6
+        do: files.read
+        with: {"root": "state", "path": "keys/ins85-${run.id}/sessions/${id}.drafts.json"}
+        expect: {"equal": {"$.text": "null"}}
+      - id: reopen-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "400", "40", "ins85-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: said-6
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }

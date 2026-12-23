@@ -68,6 +68,9 @@ func decodeDrafts(text string) ([]domain.Draft, error) {
 	if err := json.Unmarshal([]byte(text), &wire, json.RejectUnknownMembers(true)); err != nil {
 		return nil, err
 	}
+	if len(wire) == 0 {
+		return nil, errors.New("it holds no draft")
+	}
 	drafts := make([]domain.Draft, 0, len(wire))
 	for _, w := range wire {
 		if err := w.check(); err != nil {
@@ -107,8 +110,8 @@ func (s *Store) Drafts(sessionID string) ([]domain.Draft, error) {
 	if err != nil {
 		return nil, err
 	}
-	text, err := s.readSideFile(draftsFile, sessionID)
-	if err != nil || text == "" {
+	text, exists, err := s.readSideFile(draftsFile, sessionID)
+	if err != nil || !exists {
 		return nil, err
 	}
 	drafts, err := decodeDrafts(text)

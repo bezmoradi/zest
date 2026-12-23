@@ -39,36 +39,36 @@ func (s *Store) sidePath(f sideFile, sessionID string) (string, error) {
 	return filepath.Join(s.real, sessionID+f.suffix), nil
 }
 
-func (s *Store) readSideFile(f sideFile, sessionID string) (string, error) {
+func (s *Store) readSideFile(f sideFile, sessionID string) (string, bool, error) {
 	path, err := s.sidePath(f, sessionID)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("open the %s %s: %w", f.name, path, err)
+		return "", false, fmt.Errorf("open the %s %s: %w", f.name, path, err)
 	}
 	info, err := file.Stat()
 	if err != nil {
-		return "", fmt.Errorf("check the %s %s: %w", f.name, path, closeAfter(file, err))
+		return "", false, fmt.Errorf("check the %s %s: %w", f.name, path, closeAfter(file, err))
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("the %s %s: %w", f.name, path, closeAfter(file, errors.New("not a regular file")))
+		return "", false, fmt.Errorf("the %s %s: %w", f.name, path, closeAfter(file, errors.New("not a regular file")))
 	}
 	data, err := io.ReadAll(io.LimitReader(file, f.limit+1))
 	if err != nil {
-		return "", fmt.Errorf("read the %s %s: %w", f.name, path, closeAfter(file, err))
+		return "", false, fmt.Errorf("read the %s %s: %w", f.name, path, closeAfter(file, err))
 	}
 	if err := file.Close(); err != nil {
-		return "", fmt.Errorf("close the %s %s: %w", f.name, path, err)
+		return "", false, fmt.Errorf("close the %s %s: %w", f.name, path, err)
 	}
 	if int64(len(data)) > f.limit || !utf8.Valid(data) {
-		return "", fmt.Errorf("the %s %s: over %s, or not UTF-8", f.name, path, f.limitText())
+		return "", false, fmt.Errorf("the %s %s: over %s, or not UTF-8", f.name, path, f.limitText())
 	}
-	return string(data), nil
+	return string(data), true, nil
 }
 
 func (s *Store) writeSideFile(f sideFile, sessionID, text string) error {
