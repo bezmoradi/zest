@@ -580,6 +580,49 @@ scenarios:
             "$.entries[2].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
             "$.entries[4].body.messages[-1].content[0].content": "Not run (no-approval-channel)"
 
+  - id: ext-228-key-across-the-cuts-of-a-tool-s-error
+    name: "an extension tool that prints an API key and fails shows no part of the key where Zest cuts its error at 200 characters, or its standard error at 4 KiB, neither to the user, nor to the model, nor in the session file"
+    steps:
+      - id: spaces
+        do: zest.run
+        with: { command: fixture, args: [format, "project/e228-${run.id}.txt", "%4086s"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaces-there
+        do: files.read
+        with: { root: project, path: "e228-${run.id}.txt" }
+        expect: { equal: { $.size: 4086 } }
+        save: { spaces: $.text }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { say: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa THE-KEY" } } } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { say: "${spaces}THE-KEY" } } } }
+            - { anthropic: { text: "Failed twice ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-228-${run.id}", x, "wasm:say-exit3", pin, "tool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-228-${run.id}", project, "Fail twice for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stdout_text: "it exited with code 3; it printed: aaaa" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[2].body.messages[-1].content[0].content": "the tool run of the extension x failed (exit_code: it exited with code 3), so it has no result"
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "aaaa [Zest's AP…), so it has no result" }
+          excludes: { "$.entries[1].body.messages[-1].content[0].content": proctor }
+
   - id: ext-229-timed-out-tool-in-the-prompt
     name: "in the terminal session, the approval of a call that repeats an extension tool stopped at its time limit says so, naming it as an extension's tool call, under --autopilot too"
     steps:

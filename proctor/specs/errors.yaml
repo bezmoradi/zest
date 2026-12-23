@@ -1819,6 +1819,90 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
 
+  - id: err-57-key-across-the-limit-of-an-error-body
+    name: "an API error whose body is longer than the 64 KiB Zest reads, with the key across that limit after white space only, shows no part of the key, with either provider, on stderr or in the session file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/err57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: spaces
+        do: zest.run
+        with: { command: fixture, args: [format, "project/err57-${run.id}/spaces.txt", "%32763s"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaces-there
+        do: files.read
+        with: { root: project, path: "err57-${run.id}/spaces.txt" }
+        expect: { equal: { $.size: 32763 } }
+        save: { half: $.text }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/err57o-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-answer
+        do: anthropic.respond
+        as: anthropic
+        with:
+          route: messages
+          answers:
+            - { status: 400, text: "${half}${half}proctor-dummy-key-not-a-secret and more" }
+        expect: { equal: { $.active: true } }
+        save: { anthropic_mark: $.last_seq }
+      - id: anthropic-failed
+        do: zest.run
+        with: { command: print-at-home, args: ["err57-${run.id}", "Fail"], env: { ZEST_HOME: "${home}/../err57-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "(the body isn't the API's error format)" }
+          excludes: { $.stderr_text: proctor-d }
+      - id: anthropic-sessions
+        do: files.tree
+        with: { root: state, path: "keys/err57-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)" } }
+        save: { anthropic_sid: { from: "$.entries[0].path", capture: "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})" } }
+      - id: anthropic-journal
+        do: files.read
+        with: { root: state, path: "keys/err57-${run.id}/sessions/${anthropic_sid}.jsonl" }
+        expect:
+          contains: { $.text: "the body isn't the API's error format" }
+          excludes: { $.text: proctor-d }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${anthropic_mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 400, text: "${half}${half}proctor-dummy-key-not-a-secret and more" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-failed
+        do: zest.run
+        with: { command: openai-home, args: ["in:err57o-${run.id}", zest, --print, "Fail"], env: { ZEST_HOME: "${home}/../err57o-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "(the body isn't the API's error format)" }
+          excludes: { $.stderr_text: proctor-d }
+      - id: openai-sessions
+        do: files.tree
+        with: { root: state, path: "keys/err57o-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)" } }
+        save: { openai_sid: { from: "$.entries[0].path", capture: "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})" } }
+      - id: openai-journal
+        do: files.read
+        with: { root: state, path: "keys/err57o-${run.id}/sessions/${openai_sid}.jsonl" }
+        expect:
+          contains: { $.text: "the body isn't the API's error format" }
+          excludes: { $.text: proctor-d }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

@@ -102,7 +102,7 @@ type request struct {
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "say-exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -360,6 +360,16 @@ func replacement(source, text string) map[string]any {
 func runTool(req request) {
 	t := req.Tool
 	switch variant {
+	case "say-exit3":
+		var in struct {
+			Say string `json:"say"`
+		}
+		if err := json.Unmarshal(t.Input, &in); err != nil {
+			fmt.Fprintln(os.Stderr, "decoding the input:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, strings.ReplaceAll(in.Say, "THE-KEY", dummyKey))
+		os.Exit(3)
 	case "echo-input":
 		respond("tool", map[string]any{"text": "input=" + string(t.Input), "is_error": false})
 	case "too-long":
