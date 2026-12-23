@@ -417,7 +417,7 @@ func (k *folderKeeper) reach(name string, removing bool) error {
 		if state.kind != folderReal {
 			return nil
 		}
-		need := ownerSearch
+		need := ownerRead | ownerSearch
 		if i == len(above)-1 && !domain.IsFolder(name) {
 			need = ownerAll
 		}
