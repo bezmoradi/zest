@@ -526,11 +526,14 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	if p.prompter == nil {
 		return noChannel(req, p.autopilotWouldRun(req)), nil
 	}
-	if !p.waitTurn(ctx) {
+	turn := p.waitTurn(ctx)
+	if turn == turnCancelled {
 		return cancelled(req.Reason), nil
 	}
 	defer func() { <-p.turn }()
-	req.Shell = p.classify(ctx, req)
+	if turn == turnAfterOthers {
+		req.Shell = p.classify(ctx, req)
+	}
 	if d, ok := p.allowedMeanwhile(ctx, req); ok {
 		return d, nil
 	}
@@ -600,14 +603,27 @@ func (p *Policy) answered(ctx context.Context, req domain.ApprovalRequest, answe
 	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
 }
 
-func (p *Policy) waitTurn(ctx context.Context) bool {
+type turn int
+
+const (
+	turnAtOnce turn = iota
+	turnAfterOthers
+	turnCancelled
+)
+
+func (p *Policy) waitTurn(ctx context.Context) turn {
 	p.waiting.Add(1)
 	defer p.waiting.Add(-1)
 	select {
 	case p.turn <- struct{}{}:
-		return true
+		return turnAtOnce
+	default:
+	}
+	select {
+	case p.turn <- struct{}{}:
+		return turnAfterOthers
 	case <-ctx.Done():
-		return false
+		return turnCancelled
 	}
 }
 
