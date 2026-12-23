@@ -18,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -51,6 +52,7 @@ type window struct {
 	cutLines bool
 	cutToFit bool
 	maxLines int
+	marked   bool
 }
 
 func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead, raw bool) domain.Outcome {
@@ -66,7 +68,8 @@ func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read perm
 	if bytes.IndexByte(head, 0) >= 0 {
 		return t.failure(read.Shown + " looks binary: it has a NUL byte in its first 8 KiB")
 	}
-	return t.text(ctx, hide.NewReader(io.MultiReader(bytes.NewReader(head), f), t.cfg.Secrets, domain.HiddenKey), read, raw)
+	head, marked := bytes.CutPrefix(head, []byte(execution.ByteOrderMark))
+	return t.text(ctx, hide.NewReader(io.MultiReader(bytes.NewReader(head), f), t.cfg.Secrets, domain.HiddenKey), read, window{marked: marked}, raw)
 }
 
 func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.FileRead) domain.Outcome {
@@ -102,10 +105,10 @@ func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.
 	}
 }
 
-func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, raw bool) domain.Outcome {
+func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, w window, raw bool) domain.Outcome {
 	br := bufio.NewReaderSize(r, readBuffer)
 	var body, selected strings.Builder
-	w := window{first: max(read.Offset, 1), maxLines: t.cfg.MaxLines}
+	w.first, w.maxLines = max(read.Offset, 1), t.cfg.MaxLines
 	line := 0
 	for {
 		text, cut, err := readLine(ctx, br, t.cfg.MaxLineChars)
@@ -195,6 +198,8 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 		unit = "line"
 	}
 	switch {
+	case w.total == 0 && w.marked:
+		return "[the file is empty but for a byte order mark]", "empty file"
 	case w.total == 0:
 		return "[the file is empty]", "empty file"
 	case w.last == 0:
@@ -222,6 +227,9 @@ func (w window) describe(body string, offset, lineChars int) (string, string) {
 	}
 	if w.cutToFit {
 		footer += fmt.Sprintf("; line %d was cut to fit in 64 KiB", w.first)
+	}
+	if w.marked && w.first == 1 {
+		footer += "; the file starts with a byte order mark, not shown here, which an edit keeps"
 	}
 	return body + "\n[" + footer + "]", lines
 }
