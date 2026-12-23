@@ -5934,6 +5934,59 @@ scenarios:
         with: { root: state, path: "mcp100-${run.id}/fake.log" }
         expect: { contains: { $.text: "sent the parent terminated" } }
 
+  - id: mcp-101-escape-before-a-credential
+    name: "an escape sequence that swallows the first letter of a credential in a server's reply or error doesn't leave the rest of the credential: the model and the session file get … in its place"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp101-${run.id}/fake.log", "--open", "--repeat"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp101-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=abcdefSECRET-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__repeat, arguments: { how: swallow } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__repeat, arguments: { how: swallow-rpc } } } } }
+            - { anthropic: { text: "Swallowed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["--autopilot", "Swallow it for ${run.id}"], env: { ZEST_HOME: "${state}/mcp101-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.messages[-1].content[0].content": "swallow …"
+            "$.entries[2].body.messages[-1].content[0].content": "the MCP server s failed the call to repeat: swallow …"
+      - id: journal
+        do: files.read
+        with: { root: state, path: "mcp101-${run.id}/sessions/${sid}.jsonl" }
+        expect: { contains: { $.text: "swallow " }, excludes: { $.text: bcdefSECRET } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

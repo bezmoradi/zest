@@ -15,13 +15,17 @@ type Writer struct {
 }
 
 func NewWriter(secrets []string, mark string, keep func([]byte)) *Writer {
-	w := &Writer{mark: []byte(mark), keep: keep}
+	return &Writer{secrets: known(secrets), mark: []byte(mark), keep: keep}
+}
+
+func known(secrets []string) [][]byte {
+	var out [][]byte
 	for _, s := range secrets {
 		if s != "" {
-			w.secrets = append(w.secrets, []byte(s))
+			out = append(out, []byte(s))
 		}
 	}
-	return w
+	return out
 }
 
 func (w *Writer) Write(p []byte) {
@@ -29,14 +33,12 @@ func (w *Writer) Write(p []byte) {
 		w.keep(p)
 		return
 	}
-	data := append(w.held, p...)
-	for _, s := range w.secrets {
-		data = bytes.ReplaceAll(data, s, w.mark)
-	}
-	ready := len(data) - w.unfinished(data)
-	w.held = append([]byte(nil), data[ready:]...)
-	if ready > 0 {
-		w.keep(data[:ready])
+	data := replaceWhole(append(w.held, p...), w.secrets, w.mark)
+	data, held := replaceSplit(data, w.secrets, w.mark)
+	held = min(held, len(data)-w.unfinished(data))
+	w.held = append([]byte(nil), data[held:]...)
+	if held > 0 {
+		w.keep(data[:held])
 	}
 }
 
@@ -61,9 +63,43 @@ func (w *Writer) Flush() {
 }
 
 func Bytes(data []byte, secrets []string, mark string) []byte {
+	list := known(secrets)
+	data, _ = replaceSplit(replaceWhole(data, list, []byte(mark)), list, []byte(mark))
+	return data
+}
+
+func Longest(secrets []string) int {
+	longest := longestSplit
 	for _, s := range secrets {
-		if s != "" && bytes.Contains(data, []byte(s)) {
-			data = bytes.ReplaceAll(data, []byte(s), []byte(mark))
+		longest = max(longest, len(s))
+	}
+	return longest
+}
+
+func Before(data []byte, limit int, secrets []string) int {
+	if len(data) <= limit {
+		return len(data)
+	}
+	cut := limit
+	for _, s := range known(secrets) {
+		from := max(limit-len(s)+1, 0)
+		if at := bytes.Index(data[from:], s); at >= 0 {
+			cut = min(cut, from+at)
+		}
+		found, _ := splits(data, s)
+		for _, split := range found {
+			if split.start < limit && split.end > limit {
+				cut = min(cut, split.start)
+			}
+		}
+	}
+	return cut
+}
+
+func replaceWhole(data []byte, secrets [][]byte, mark []byte) []byte {
+	for _, s := range secrets {
+		if bytes.Contains(data, s) {
+			data = bytes.ReplaceAll(data, s, mark)
 		}
 	}
 	return data

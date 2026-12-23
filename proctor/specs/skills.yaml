@@ -990,3 +990,37 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: skl-17-split-key-across-the-cut-of-a-skill-file
+    name: "a skill's file longer than Zest reads, with an API key a terminal escape splits across the place where it is cut, shows no part of the key to the model"
+    steps:
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl17-${run.id}/home/.agents/skills/big/SKILL.md", "---\nname: big\ndescription: Holds a big file.\n---\nSee big.md.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "hostile/skl17-${run.id}/home/.agents/skills/big/big.md", "%065526dproctor\\033[0m-dummy-key-not-a-secret tail\\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: proj
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl17-${run.id}/proj/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big-there
+        do: files.read
+        with: {"root": "hostile", "path": "skl17-${run.id}/home/.agents/skills/big/SKILL.md"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "skill", "input": {"name": "big", "file": "big.md"}}}}, {"anthropic": {"text": "Read ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "skills-jsonl", "args": ["skl17-${run.id}", "Read the big file"]}
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": "0proctor"}, "contains": {"$.stdout_text": "stopped reading here"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

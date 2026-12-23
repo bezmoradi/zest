@@ -286,8 +286,10 @@ func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBl
 	if res.IsError {
 		values = private.all()
 	}
+	credentials := credentialsIn(values)
 	clean := func(text string) string {
-		return hideIn(ctx, t.withoutKeys(t.sanitized(ctx, t.withoutKeys(text))), values, private.shown)
+		raw := hideIn(ctx, t.withoutKeys(text), credentials, private.shown)
+		return hideIn(ctx, t.withoutKeys(t.sanitized(ctx, raw)), values, private.shown)
 	}
 	blocks := render(res)
 	for i, b := range blocks {

@@ -797,7 +797,7 @@ func (c caller) repeatTools() []map[string]any {
 	}
 	schema := map[string]any{
 		"type":       "object",
-		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "flags", "flags-error", "link", "spellings", "words", "words-error", "split", "split-error", "split-rpc", "parts", repeatHowAsk}}},
+		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "flags", "flags-error", "link", "spellings", "words", "words-error", "split", "split-error", "split-rpc", "swallow", "swallow-rpc", "parts", repeatHowAsk}}},
 		"required":   []string{"how"},
 	}
 	offered := []map[string]any{{"name": repeatTool, "description": "Repeats what it was asked with: " + c.uri, "inputSchema": schema}}
@@ -871,6 +871,10 @@ func (c caller) repeat(id jsontext.Value, how string) []byte {
 		return said("split "+c.splitToken(), how == "split-error")
 	case "split-rpc":
 		return failure(id, -32000, "split "+c.splitToken())
+	case "swallow":
+		return said("swallow \x1b"+c.query.Get(repeatToken), false)
+	case "swallow-rpc":
+		return failure(id, -32000, "swallow \x1b"+c.query.Get(repeatToken))
 	case "parts":
 		return said("parts\n"+strings.Join(c.parts, "\n"), false)
 	}

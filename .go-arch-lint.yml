@@ -158,7 +158,7 @@ deps:
   acp:
     mayDependOn: [agent-domain, agent-ports, conversation-domain, permission-domain, permission-ports, session-domain, instructions-domain, contracts]
   instructions:
-    mayDependOn: [instructions-domain, instructions-ports]
+    mayDependOn: [hide, instructions-domain, instructions-ports]
   attachments:
     mayDependOn: [agent-ports, conversation-domain]
   extensions:

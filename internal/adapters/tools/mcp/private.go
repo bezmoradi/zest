@@ -207,6 +207,7 @@ func (p *private) hide(text string, values []sentValue) string {
 	if len(values) == 0 {
 		return text
 	}
+	text = hideIn(context.Background(), text, credentialsIn(values), p.shown)
 	clean := p.sanitizer.Sanitize(text)
 	if hidden := hideIn(context.Background(), clean, values, p.shown); hidden != clean {
 		return hidden

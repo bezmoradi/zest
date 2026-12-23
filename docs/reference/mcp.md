@@ -119,7 +119,7 @@ The name decides, so `sort_key` and `project_key` count as credentials, and a ke
 How they are found:
 
 - **Length.** A credential is hidden wherever it stands, also inside a longer word: `?token=dark` hides the start of `darkness`. Any other value is hidden where it stands as a word or number of its own: `?env=local` hides `local` but not `localhost` or `local_time`, and `?v=1` hides `1` but not `1.5`.
-- **Spelling.** A value is found as Zest sends it, percent-encoded in capitals or small letters, and with JSON's escapes, such as `\/` and `\u00e9`, and an escape sequence inside it doesn't keep it from being found. A server that changes it in another way, such as with HTML's `&amp;`, `\x26`, JSON inside JSON or base64, that puts an invisible character such as a zero-width space inside it, or that splits it over two blocks of a result, gets it past Zest.
+- **Spelling.** A value is found as Zest sends it, percent-encoded in capitals or small letters, and with JSON's escapes, such as `\/` and `\u00e9`, and an escape sequence inside it, or one before it that swallows its first letter, doesn't keep it from being found. A server that changes it in another way, such as with HTML's `&amp;`, `\x26`, JSON inside JSON or base64, that puts an invisible character such as a zero-width space inside it, or that splits it over two blocks of a result, gets it past Zest.
 - **The address.** Errors show the server's own scheme, host and path in full, and `…` for its query, also when a value of the query is a word of them. A key in the path is shown.
 - **Names.** A tool whose name holds a credential is left out, with a notice.
 
