@@ -653,3 +653,80 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: sgit-09-apple-git-without-developer-tools
+    name: "where no git is installed, such as on a Mac whose git is only Apple's stand-in for the developer tools, Zest starts no git, says in plain words that git isn't installed, and /undo gives that as the reason"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit09-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit09-${run.id}.tools/zest", "#!/bin/sh\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\nzest=$(PATH=$(printf %s \"$PATH\" | cut -d: -f2-) && command -v zest)\nif [ \"$(uname -s)\" = Darwin ]; then\n\texec env PATH=/usr/bin:/bin DEVELOPER_DIR=\"$here/none\" \"$zest\" \"$@\"\nfi\nmkdir -p \"$here/only\"\nln -sf \"$(command -v bash)\" \"$here/only/bash\"\nexec env PATH=\"$here/only\" \"$zest\" \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit09-${run.id}.tools/zest", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 1 for sgit09-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "sgit09-${run.id}", "100", "60", "sgit09-${run.id}", "sgit09-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit09-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit09-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(git\s+isn.t\s+installed.*' }, excludes: { $.stdout_text: ["xcrun", "developer path"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit09-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(git\s+isn.t\s+installed.*' } }
+      - id: kept-tree
+        do: zest.run
+        with: { command: tree-text, args: ["sgit09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./a = z \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
