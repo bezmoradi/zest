@@ -31,6 +31,7 @@ const (
 	ErrorCancelled
 	ErrorThinkingRefused
 	ErrorToolChangeRefused
+	ErrorModelUnavailable
 )
 
 var errorKindNames = map[ErrorKind]string{
@@ -51,6 +52,7 @@ var errorKindNames = map[ErrorKind]string{
 	ErrorCancelled:         "cancelled",
 	ErrorThinkingRefused:   "earlier thinking refused",
 	ErrorToolChangeRefused: "change of tools refused",
+	ErrorModelUnavailable:  "model not available",
 }
 
 func (k ErrorKind) String() string {

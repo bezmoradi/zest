@@ -10,6 +10,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -59,7 +60,7 @@ func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, ro
 	if !iso.isolate {
 		return newShell(ctx, cfg, root, kills, logger)
 	}
-	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
+	host := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey, Escapes: ansi.NextInEscape})
 	sh := shell{isolated: true, forget: []func(){kills.add(host.KillActive)}}
 	runner, err := startContainer(ctx, iso, cfg, root, host, tell)
 	if err != nil {

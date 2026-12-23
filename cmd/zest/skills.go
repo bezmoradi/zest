@@ -10,6 +10,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/agentsmd"
 	"github.com/bezmoradi/zest/internal/adapters/instructions/skills"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/skill"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -28,7 +29,7 @@ func findSkills(ctx context.Context, root string, rules instructionRules) instru
 	if err != nil {
 		notices = append(notices, fmt.Sprintf("not looking for your own skills: %v", err))
 	}
-	found := instructions.FindSkills(ctx, skills.New(nil), rules, home, project)
+	found := instructions.FindSkills(ctx, skills.New(skill.KeysToHide(nil, ansi.NextInEscape)), rules, home, project)
 	found.Notices = append(notices, found.Notices...)
 	return found
 }
@@ -52,7 +53,7 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 			Command:     s.Typable() && !tui.BuiltIn(s.Name),
 		})
 	}
-	src := skills.New(secrets)
+	src := skills.New(skill.KeysToHide(secrets, ansi.NextInEscape))
 	commands := skillCommands{found: found, src: src}
 	names := found.Names()
 	if len(names) == 0 {

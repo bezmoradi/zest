@@ -37,7 +37,7 @@ type Session struct {
 	loader    *Loader
 	mu        sync.Mutex
 	kept      map[string]*kept
-	transport *http.Transport
+	transport http.RoundTripper
 	hidden    hiddenFolders
 	folders   map[string]*grantTop
 	isolation map[string]isolation
@@ -51,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(l.proxy),
+		loader: l, kept: map[string]*kept{}, transport: l.named(newHTTPTransport(l.proxy)),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
@@ -153,7 +153,7 @@ func (s *Session) run(ctx context.Context, scope domain.DoorScope, doors ports.D
 	select {
 	case s.loader.slots <- struct{}{}:
 	case <-ctx.Done():
-		return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started"}
+		return nil, &domain.RunError{Reason: domain.ReasonCancelled, Detail: "it was cancelled before it started", BeforeStart: true}
 	}
 	defer func() { <-s.loader.slots }()
 	timeout := time.Duration(k.description.Resources.TimeoutSeconds) * time.Second

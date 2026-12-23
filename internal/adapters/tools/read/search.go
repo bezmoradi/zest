@@ -210,7 +210,7 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, hooks do
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside, secrets: s.read.cfg.Secrets}
+	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside, keys: s.read.cfg.keys()}
 	run.guarded = func(rel string) bool {
 		p := filepath.Join(base, filepath.FromSlash(rel))
 		return s.read.guardedByName(p) || ownProcess(p)

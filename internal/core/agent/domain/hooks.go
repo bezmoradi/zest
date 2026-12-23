@@ -88,7 +88,7 @@ func (r HookRun) Describe() string {
 	case HookFailed:
 		return fmt.Sprintf("failed: exit code %d", r.ExitCode)
 	case HookTimedOut:
-		return "couldn't run: timed out after " + FormatDuration(r.Hook.Timeout)
+		return "couldn't run: timed out after " + FormatDuration(r.Hook.Timeout) + ", the limit in its timeout_seconds"
 	case HookNotStarted:
 		return "couldn't run: " + r.Why
 	case HookKilled:
@@ -146,7 +146,7 @@ func (r HookRun) Warning() string {
 	}
 	fix := "fix the hook or its config"
 	if r.Status == HookTimedOut {
-		fix = "make the hook faster, or raise its timeout_seconds in the config file"
+		fix = "make the hook faster, or raise that limit in the config file"
 	}
 	return fmt.Sprintf("warning: %s %s, so %s; %s", r.Hook, r.Describe(), consequence, fix)
 }

@@ -33,6 +33,8 @@ const (
 	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	answeredNo       = 1
 	statusDeleted    = "deleted"
+
+	outsideRepository = "fatal: not a git repository (or any"
 )
 
 var repositoryConfigs = map[string]string{"local": ".git/config", "worktree": ".git/config.worktree"}
@@ -72,13 +74,13 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	g := git{path: path, dir: root, env: env}
-	top, code, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	g := git{path: path, dir: root, env: append(env, "LC_ALL=C", "LANGUAGE=")}
+	top, said, code, err := g.output(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
 	if code != 0 {
-		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
+		return domain.ReviewChange{}, g.unusable(said, code)
 	}
 	g.dir = strings.TrimRight(top, "\n")
 	if _, err := f.Git(g.dir); err != nil {
@@ -123,6 +125,17 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review found nothing to review: the commits this branch has leave every file as it is on main, and nothing is uncommitted or new."}
 	}
 	return c.ReviewChange, nil
+}
+
+func (g git) unusable(said string, code int) error {
+	if strings.HasPrefix(said, outsideRepository) {
+		return &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
+	}
+	reason, _, _ := strings.Cut(strings.TrimPrefix(said, "fatal: "), "\n")
+	if reason == "" {
+		return g.failed("rev-parse --show-toplevel", code)
+	}
+	return &domain.ReviewRefusal{Text: "/review can't use this folder's git repository; git says: " + reason}
 }
 
 func (g git) refuseFilters(ctx context.Context) error {
@@ -608,6 +621,11 @@ func fileHash(path string) string {
 }
 
 func (g git) run(ctx context.Context, args ...string) (string, int, error) {
+	out, _, code, err := g.output(ctx, args...)
+	return out, code, err
+}
+
+func (g git) output(ctx context.Context, args ...string) (stdout, said string, code int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	full := append([]string{"-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false"}, args...)
@@ -617,33 +635,33 @@ func (g git) run(ctx context.Context, args ...string) (string, int, error) {
 	cmd.WaitDelay = waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: maxErrorBytes}
-	stdout, err := cmd.StdoutPipe()
+	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", 0, fmt.Errorf("run git: %w", err)
+		return "", "", 0, fmt.Errorf("run git: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return "", 0, fmt.Errorf("run git: %w", err)
+		return "", "", 0, fmt.Errorf("run git: %w", err)
 	}
-	out, readErr := io.ReadAll(io.LimitReader(stdout, maxOutputBytes+1))
+	out, readErr := io.ReadAll(io.LimitReader(pipe, maxOutputBytes+1))
 	if len(out) > maxOutputBytes {
 		cancel()
 	}
 	waitErr := cmd.Wait()
 	switch {
 	case len(out) > maxOutputBytes:
-		return "", 0, fmt.Errorf("git %s printed more than %d MiB, more than /review reads", args[0], maxOutputBytes>>20)
+		return "", "", 0, fmt.Errorf("git %s printed more than %d MiB, more than /review reads", args[0], maxOutputBytes>>20)
 	case readErr != nil:
-		return "", 0, fmt.Errorf("read git's output: %w", readErr)
+		return "", "", 0, fmt.Errorf("read git's output: %w", readErr)
 	case ctx.Err() != nil:
-		return "", 0, fmt.Errorf("git %s: %w", args[0], ctx.Err())
+		return "", "", 0, fmt.Errorf("git %s: %w", args[0], ctx.Err())
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](waitErr); ok {
-		return string(out), exit.ExitCode(), nil
+		return string(out), stderr.String(), exit.ExitCode(), nil
 	}
 	if waitErr != nil {
-		return "", 0, fmt.Errorf("git %s failed: %w", args[0], waitErr)
+		return "", "", 0, fmt.Errorf("git %s failed: %w", args[0], waitErr)
 	}
-	return string(out), 0, nil
+	return string(out), stderr.String(), 0, nil
 }
 
 type limitedWriter struct {

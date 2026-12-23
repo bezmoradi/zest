@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -16,15 +17,13 @@ import (
 )
 
 const (
-	idleTimeout       = 90 * time.Second
-	requestTimeout    = 60 * time.Minute
-	apiVersion        = "2026-10-21"
-	betaFeatures      = "thinking-binding-controls-2026-08-01"
-	DefaultMaxRetries = 2
-	MaxRetries        = 10
-	minBackoff        = 500 * time.Millisecond
-	maxBackoff        = 8 * time.Second
-	maxRetryAfter     = 60 * time.Second
+	idleTimeout    = 90 * time.Second
+	requestTimeout = 60 * time.Minute
+	apiVersion     = "2026-10-21"
+	betaFeatures   = "thinking-binding-controls-2026-08-01"
+	minBackoff     = 500 * time.Millisecond
+	maxBackoff     = 8 * time.Second
+	maxRetryAfter  = 60 * time.Second
 )
 
 type Config struct {
@@ -85,8 +84,8 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.CompactAt < MinCompactAtTokens {
 		return nil, fmt.Errorf("anthropic provider: the compaction trigger must be at least %d tokens, got %d", MinCompactAtTokens, cfg.CompactAt)
 	}
-	if cfg.MaxRetries < 0 || cfg.MaxRetries > MaxRetries {
-		return nil, fmt.Errorf("anthropic provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
+	if cfg.MaxRetries < 0 || cfg.MaxRetries > wire.MaxRetries {
+		return nil, fmt.Errorf("anthropic provider: the retry count must be from 0 to %d, got %d", wire.MaxRetries, cfg.MaxRetries)
 	}
 	a := &Adapter{
 		server:   server,

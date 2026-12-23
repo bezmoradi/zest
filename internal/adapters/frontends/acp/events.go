@@ -53,6 +53,8 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 		s.usage(ev.Usage)
 	case agentdomain.EventNotice:
 		s.notice("info", ev.Text)
+	case agentdomain.EventWaiting:
+		s.notice("info", agentdomain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
 	case agentdomain.EventExtensionRun:

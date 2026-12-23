@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	DefaultModel           = "claude-opus-5-5"
+	DefaultModel           = "claude-opus-5-6"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
 	DefaultShell           = "bash"
@@ -153,6 +153,7 @@ type Sources struct {
 	Providers  map[string]ProviderDecoder
 	KeySources []string
 	OwnTools   []string
+	Startable  func(changed string, cfg Config) error
 }
 
 func Locate(src Sources) (Paths, error) {

@@ -6,29 +6,31 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"syscall"
+	"time"
 )
 
 func ConnectionFailure(err error) string {
-	host := ""
+	if proxy, ok := errors.AsType[*ProxyError](err); ok {
+		return proxy.Error()
+	}
+	subject := "the API endpoint"
+	at := subject
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
-		if u, perr := url.Parse(urlErr.URL); perr == nil {
-			host = u.Host
+		if u, perr := url.Parse(urlErr.URL); perr == nil && u.Host != "" {
+			at = u.Host
+			subject += " " + at
 		}
 	}
-	at := ""
-	if host != "" {
-		at = " " + host
+	return connectionProblem(err, subject, at, "")
+}
+
+func connectionProblem(err error, subject, at, lookedUp string) string {
+	if refused, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return "the TLS certificate of " + at + " " + certificateProblem(refused)
 	}
-	subject, lookedUp := "the API endpoint"+at, ""
-	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "proxyconnect" {
-		subject, lookedUp = "the proxy the environment names", ", which is the proxy the environment names"
-		at = " " + subject
-	}
-	var unknownAuthority x509.UnknownAuthorityError
-	var hostname x509.HostnameError
-	var invalid x509.CertificateInvalidError
 	var record tls.RecordHeaderError
 	var dns *net.DNSError
 	switch {
@@ -38,22 +40,40 @@ func ConnectionFailure(err error) string {
 		}
 		return "looking up the host " + dns.Name + " failed" + lookedUp
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "nothing accepted the connection at" + orElse(at, " the API endpoint")
+		return "nothing accepted the connection at " + at
 	case errors.Is(err, syscall.ECONNRESET):
-		return "the connection to" + orElse(at, " the API endpoint") + " was reset"
+		return "the connection to " + at + " was reset"
 	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
-		return "the network can't reach" + orElse(at, " the API endpoint")
+		return "the network can't reach " + at
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
 		return "the connection closed before the response was complete"
-	case errors.As(err, &unknownAuthority), errors.As(err, &hostname), errors.As(err, &invalid):
-		return "the TLS certificate of" + orElse(at, " the API endpoint") + " isn't trusted"
-	case errors.As(err, &record):
+	case errors.As(err, &record), errors.Is(err, http.ErrSchemeMismatch):
 		return subject + " didn't answer with TLS; check whether its address starts with http or https"
 	}
 	if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
-		return "the connection to" + orElse(at, " the API endpoint") + " timed out"
+		return "the connection to " + at + " timed out"
 	}
-	return "the connection to" + orElse(at, " the API endpoint") + " failed: " + innermost(err).Error()
+	return "the connection to " + at + " failed: " + innermost(err).Error()
+}
+
+func certificateProblem(refused *tls.CertificateVerificationError) string {
+	invalid, isInvalid := errors.AsType[x509.CertificateInvalidError](refused.Err)
+	_, isHostname := errors.AsType[x509.HostnameError](refused.Err)
+	switch {
+	case isInvalid && invalid.Reason == x509.Expired, outdated(refused.UnverifiedCertificates):
+		return "has expired or isn't valid yet; if it should be valid, check this computer's clock"
+	case isHostname:
+		return "is for another host; check the address"
+	}
+	return "isn't trusted; if you know who issued it, add that issuer to this computer's trusted certificates"
+}
+
+func outdated(sent []*x509.Certificate) bool {
+	if len(sent) == 0 {
+		return false
+	}
+	now, leaf := time.Now(), sent[0]
+	return now.Before(leaf.NotBefore) || now.After(leaf.NotAfter)
 }
 
 func innermost(err error) error {
@@ -64,11 +84,4 @@ func innermost(err error) error {
 		}
 		err = next
 	}
-}
-
-func orElse(s, fallback string) string {
-	if s != "" {
-		return s
-	}
-	return fallback
 }

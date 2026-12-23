@@ -193,7 +193,7 @@ tables:
         with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions/${journal}" }
         expect:
           matches:
-            $.text: '(?s).*\n\{[^\n]*"type":"extension_io",[^\n]*"door":\{"entry":"x","kind":"tool","door":"net\.listen",[^\n]*"op":"listen",[^\n]*"ended":"request_end"\}\}\n(.*\n)?\{[^\n]*"type":"extension_run",[^\n]*"extension":\{"entry":"x",[^\n]*"kind":"tool","status":"failed","reason":"cancelled","detail":"it was cancelled","duration_ms":([4-9][0-9]{3}|[0-9]{5,}),[^\n]*\n\{[^\n]*"type":"tool_completed",[^\n]*"status":"failed",[^\n]*\n\{[^\n]*"type":"run_cancelled",[^\n]*"reason":"cancelled","exit_code":130,[^\n]*\n.*'
+            $.text: '(?s).*\n\{[^\n]*"type":"extension_io",[^\n]*"door":\{"entry":"x","kind":"tool","door":"net\.listen",[^\n]*"op":"listen",[^\n]*"ended":"request_end"\}\}\n(.*\n)?\{[^\n]*"type":"extension_run",[^\n]*"extension":\{"entry":"x",[^\n]*"kind":"tool","status":"failed","reason":"cancelled","detail":"it was cancelled","duration_ms":([4-9][0-9]{3}|[0-9]{5,}),[^\n]*\n\{[^\n]*"type":"tool_completed",[^\n]*"status":"outcome_unknown",[^\n]*\n\{[^\n]*"type":"run_cancelled",[^\n]*"reason":"cancelled","exit_code":130,[^\n]*\n.*'
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -256,7 +256,7 @@ tables:
         save: { extension: "$.spans[0].span_id" }
       - id: chat-span
         do: otel.spans
-        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        with: { trace_id: "${trace}", name: chat claude-opus-5-6, attributes: { zest.request.purpose: extension } }
         expect: { equal: { $.count: 1 } }
         save: { chat: "$.spans[0].span_id" }
       - id: exec-span
@@ -366,7 +366,7 @@ tables:
         save: { extension: "$.spans[0].span_id" }
       - id: chat-span
         do: otel.spans
-        with: { trace_id: "${trace}", name: chat claude-opus-5-5, attributes: { zest.request.purpose: extension } }
+        with: { trace_id: "${trace}", name: chat claude-opus-5-6, attributes: { zest.request.purpose: extension } }
         expect: { equal: { $.count: 1 } }
         save: { chat: "$.spans[0].span_id" }
       - id: exec-span

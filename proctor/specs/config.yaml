@@ -89,7 +89,7 @@ scenarios:
           equal:
             $.count: 1
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[0].body.max_tokens": 64000
           absent: ["$.entries[0].body.context_management"]
 
@@ -1100,7 +1100,7 @@ scenarios:
         do: zest.run
         with: { command: config-home, args: [get, model.id], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "\"claude-opus-5-5\"\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "\"claude-opus-5-6\"\n" }
       - id: unset-again
         do: zest.run
         with: { command: config-unset, args: [model.id], env: { ZEST_HOME: "${state}/cfg/c22-${run.id}" } }
@@ -1173,6 +1173,108 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/cfg31-${run.id}/gone.toml" }
         expect: { equal: { $.exists: true } }
+
+  - id: cfg-32-number-too-large
+    name: "a whole number too large for 64 bits is refused with its line, its column and the name of its key, in a table, in an inline table and as a hexadecimal number"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: table
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c32-${run.id}-a/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 99999999999999999999\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inline
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/c32-${run.id}-b/config.toml", "schema_version = 1\nui = { theme = \"default\", prompt_history = 0xffffffffffffffffff }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: table-refused
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c32-${run.id}-a" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/config\.toml: line 4, column 13: agent\.max_turns holds a number too large for any setting\n' }
+      - id: inline-refused
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/c32-${run.id}-b" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/config\.toml: line 2, column 44: ui\.prompt_history holds a number too large for any setting\n' }
+      - id: table-kept
+        do: files.read
+        with: { root: state, path: "cfg/c32-${run.id}-a/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "99999999999999999999" } }
+      - id: inline-kept
+        do: files.read
+        with: { root: state, path: "cfg/c32-${run.id}-b/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "0xffffffffffffffffff" } }
+
+  - id: cfg-40-too-large-numbers-named
+    name: "a number too large for any setting is refused with the name of its key also when another one follows, when the key is repeated later, when it is a number of dollars, and when it is in a list"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: write-two
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg40-two-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 99999999999999999999\nmax_tool_calls = 99999999999999999999\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-two
+        do: files.read
+        with: { root: state, path: "keys/cfg40-two-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: check-two
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg40-two-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: config /[^\\n]*/config\\.toml: line 4, column 13: agent\\.max_turns holds a number too large for any setting\n" }
+      - id: write-repeated
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg40-repeated-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 99999999999999999999\nmax_turns = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-repeated
+        do: files.read
+        with: { root: state, path: "keys/cfg40-repeated-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: check-repeated
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg40-repeated-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: config /[^\\n]*/config\\.toml: line 4, column 13: agent\\.max_turns holds a number too large for any setting\n" }
+      - id: write-dollars
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg40-dollars-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 1e999\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-dollars
+        do: files.read
+        with: { root: state, path: "keys/cfg40-dollars-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: check-dollars
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg40-dollars-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: config /[^\\n]*/config\\.toml: line 4, column 20: agent\\.max_run_cost_usd holds a number too large for any setting\n" }
+      - id: write-in-a-list
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cfg40-in-a-list-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  [\"\u00e9\", 99999999999999999999],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-in-a-list
+        do: files.read
+        with: { root: state, path: "keys/cfg40-in-a-list-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: check-in-a-list
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cfg40-in-a-list-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: config /[^\\n]*/config\\.toml: line 5, column 10: permissions\\.allow holds a number too large for any setting\n" }
 
 tables:
   - id: cfg-11-bad-values

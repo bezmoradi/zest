@@ -24,18 +24,19 @@ import (
 )
 
 const (
-	modelKey      = "model.id"
-	costKey       = "agent.max_run_cost_usd"
-	themeKey      = "ui.theme"
-	shellKey      = "shell.executable"
-	notifyKey     = "ui.notify"
-	providerKey   = "provider.name"
-	webKey        = "web.enabled"
-	setupNoTTY    = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
-	setupDone     = "Setup is done."
-	setupSettings = "Change these later with /settings."
-	keyFileName   = "the key file"
-	keychainName  = "the system keychain"
+	modelKey        = "model.id"
+	costKey         = "agent.max_run_cost_usd"
+	themeKey        = "ui.theme"
+	shellKey        = "shell.executable"
+	exploreModelKey = "explore.model"
+	notifyKey       = "ui.notify"
+	providerKey     = "provider.name"
+	webKey          = "web.enabled"
+	setupNoTTY      = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
+	setupDone       = "Setup is done."
+	setupSettings   = "Change these later with /settings."
+	keyFileName     = "the key file"
+	keychainName    = "the system keychain"
 )
 
 func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
@@ -454,6 +455,11 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	wiring, ok := providerWirings[name]
 	if !ok {
 		return false, fmt.Errorf("%q isn't a provider this Zest has", name)
+	}
+	switched := cfg
+	switched.Provider = name
+	if err := startableAfter(providerKey, switched); err != nil {
+		return false, fmt.Errorf("%w; nothing was written", err)
 	}
 	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)
 	if err != nil {

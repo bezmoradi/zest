@@ -166,6 +166,12 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			break
 		}
 		m.commitNotice(m.sanitize(m.shortFolders(ev.Text)))
+	case agentdomain.EventWaiting:
+		if m.run != nil {
+			if wait := agentdomain.NewRetryWait(ev.Wait); wait.Until.After(m.run.waiting.Until) {
+				m.run.waiting = wait
+			}
+		}
 	case agentdomain.EventOutputLimitContinue:
 		m.commitNotice(ev.Continue.Notice())
 	case agentdomain.EventReview:

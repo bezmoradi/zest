@@ -273,7 +273,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: first-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
@@ -311,7 +311,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: on" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
@@ -376,7 +376,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: still on" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: settings
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
@@ -430,7 +430,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: off" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: third-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Third for ${run.id}"] }
@@ -579,7 +579,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

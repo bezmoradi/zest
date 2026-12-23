@@ -134,7 +134,7 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 		{reviewGap, th.plain},
 		{padLeft(rowElapsed(r, now), cols.elapsed), th.muted},
 	}
-	if result := r.Result(); result != "" {
+	if result := r.Shown(now); result != "" {
 		parts = append(parts, span{reviewGap, th.plain}, span{m.sanitize(result), style})
 	}
 	return parts

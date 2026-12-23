@@ -215,9 +215,9 @@ scenarios:
         expect:
           contains:
             $.text:
-              - "- Model: Opus 5.5\n"
+              - "- Model: Opus 5.6\n"
               - "## You\n\nFirst fork01 ${run.id}\n"
-              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.5\n\nForked answer fork01 ${run.id}.\n"
+              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.6\n\nForked answer fork01 ${run.id}.\n"
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }
@@ -1785,10 +1785,15 @@ scenarios:
         with: { root: "project", path: "fork22-${run.id}/s/a.txt" }
         expect:
           equal: { $.exists: true, $.text: "a\n" }
+      - id: file-2
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork22-${run.id}/b.txt", "b\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
       - id: answer
         do: anthropic.respond
         as: answer
-        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > b.txt && echo made > s/$(printf %s proctor-dummy-key- not-a-secret).txt" } } } }, { anthropic: { text: "Made fork22 ${run.id}." } }, { anthropic: { text: "Again fork22 ${run.id}." } }] }
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "rm b.txt && echo made > s/$(printf %s proctor-dummy-key- not-a-secret).txt" } } } }, { anthropic: { text: "Made fork22 ${run.id}." } }, { anthropic: { text: "Again fork22 ${run.id}." } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }
@@ -1800,7 +1805,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "fork22-${run.id}", "--autopilot"] }
+        with: { command: "tmux", args: ["start-in-home", "s-${run.id}", "200", "50", "fork22-${run.id}", "fork22-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: start-ready
@@ -1828,9 +1833,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Made fork22 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: session-snapshots
+        do: files.tree
+        with: { root: "state", path: "keys/fork22-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { snapshots: "$.entries[0].path" }
+      - id: kept-folder
+        do: zest.run
+        with: { command: "fixture", args: ["write", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept/0/x", ""] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: lock
         do: zest.run
-        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "500"] }
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "500"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: locked
@@ -1855,7 +1869,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Remove", "This can't be undone.", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Remove", "Bring back", "This can't be undone.", "cursor-row=› Ask Zest to do something\n"] }
       - id: undo
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
@@ -1896,7 +1910,7 @@ scenarios:
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: unlock
         do: zest.run
-        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "700"] }
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "700"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: still-there
@@ -1939,12 +1953,12 @@ scenarios:
           contains: { $.stdout_text: ["Again fork22 ${run.id}."] }
       - id: journal
         do: files.read
-        with: { root: "state", path: "sessions/${sid}.jsonl" }
+        with: { root: "state", path: "keys/fork22-${run.id}/sessions/${sid}.jsonl" }
         expect:
           contains: { $.text: ["the undo didn't finish.", "s/[Zest's API key, hidden].txt."] }
       - id: fork-journal
         do: files.read
-        with: { root: "state", path: "sessions/${fork}.jsonl" }
+        with: { root: "state", path: "keys/fork22-${run.id}/sessions/${fork}.jsonl" }
         expect:
           contains: { $.text: ["this conversation was forked from another session", "s/[Zest's API key, hidden].txt"] }
           excludes: { $.text: "proctor-dummy-key-not-a-secret" }
@@ -1957,6 +1971,6 @@ scenarios:
     cleanup:
       - id: open-folder
         do: zest.run
-        with: { command: "fixture", args: ["mode", "project/fork22-${run.id}/s", "700"] }
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "700"] }
         expect:
           equal: { $.exit_code: 0 }

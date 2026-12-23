@@ -215,32 +215,33 @@ func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execut
 	case execution.FileOther:
 		return execution.EditPlan{}, path + " is not a regular file"
 	}
+	mark, content := cutMark(state.Content)
+	oldText, newText = strings.TrimPrefix(oldText, mark), strings.TrimPrefix(newText, mark)
 	switch {
 	case state.TooLarge:
 		return execution.EditPlan{}, path + " is larger than 1 MiB"
 	case state.Links > 1:
 		return execution.EditPlan{}, fmt.Sprintf("%s has %d hard links, and an edit replaces the file with a new one, which would leave the other names with the old text; change it in place with a bash command instead", path, state.Links)
-	case oldText == "" && len(state.Content) > 0:
+	case oldText == "" && content != "":
 		return execution.EditPlan{}, path + " already exists; to change it, give old_text from its content"
 	case oldText == "":
-		if len(newText) > maxFileBytes {
+		if len(mark)+len(newText) > maxFileBytes {
 			return execution.EditPlan{}, path + " would be larger than 1 MiB"
 		}
-		return execution.EditPlan{Location: loc, Expect: state, Content: []byte(newText)}, ""
+		return execution.EditPlan{Location: loc, Expect: state, Content: []byte(mark + newText)}, ""
 	case bytes.IndexByte(state.Content, 0) >= 0:
 		return execution.EditPlan{}, path + " contains NUL bytes"
 	case !utf8.Valid(state.Content):
 		return execution.EditPlan{}, path + " is not valid UTF-8"
 	}
-	text := string(state.Content)
-	oldText, newText, n := match(text, oldText, newText)
+	oldText, newText, n := match(content, oldText, newText)
 	switch {
 	case n == 0:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched nothing in %s; read it again and copy old_text exactly, without the line numbers read adds", path)
 	case n > 1:
 		return execution.EditPlan{}, fmt.Sprintf("old_text matched more than once in %s; add nearby lines to old_text so it matches once", path)
 	}
-	result := replaceOnce(text, oldText, newText)
+	result := mark + replaceOnce(content, oldText, newText)
 	if len(result) > maxFileBytes {
 		return execution.EditPlan{}, path + " would be larger than 1 MiB"
 	}

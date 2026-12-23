@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -73,7 +74,7 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal(raw, &kind); err != nil {
-		return domain.WebCall{}, false, fmt.Errorf("a block's type can't be decoded: %w", err)
+		return domain.WebCall{}, false, fmt.Errorf("a block's type can't be decoded: %s", wire.JSONProblem(err))
 	}
 	webKind, isResult := webResultKinds[kind.Type]
 	if kind.Type != serverToolUseBlock && !isResult {
@@ -88,13 +89,13 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 		Content   jsontext.Value `json:"content"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
-		return domain.WebCall{}, false, fmt.Errorf("a %s block can't be decoded: %w", kind.Type, err)
+		return domain.WebCall{}, false, fmt.Errorf("a %s block can't be decoded: %s", kind.Type, wire.JSONProblem(err))
 	}
 	if !isResult {
 		c := serverCall{name: head.Name}
 		if len(head.Input) > 0 {
 			if err := json.Unmarshal(head.Input, &c.input); err != nil {
-				return domain.WebCall{}, false, fmt.Errorf("a %s block's input can't be decoded: %w", serverToolUseBlock, err)
+				return domain.WebCall{}, false, fmt.Errorf("a %s block's input can't be decoded: %s", serverToolUseBlock, wire.JSONProblem(err))
 			}
 		}
 		if t.calls == nil {
@@ -113,7 +114,7 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 			ErrorCode string `json:"error_code"`
 		}
 		if err := json.Unmarshal(head.Content, &failure); err != nil {
-			return domain.WebCall{}, false, fmt.Errorf("a %s block's content can't be decoded: %w", kind.Type, err)
+			return domain.WebCall{}, false, fmt.Errorf("a %s block's content can't be decoded: %s", kind.Type, wire.JSONProblem(err))
 		}
 		call.Error = failure.ErrorCode
 	}

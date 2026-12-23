@@ -25,23 +25,22 @@ var (
 	errRunAtLimit       = errors.New("nothing to retry: the last run stopped at a limit")
 	errJustCompacted    = errors.New("nothing to retry: the conversation was just compacted")
 	errRunUnfinished    = errors.New("nothing to retry: the last run was interrupted before it ended")
-	errNoLongerFits     = errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way; summarize it with /compact, or start a new session (/new)")
 	errCompactedAlready = errors.New("nothing to compact yet: nothing was said since the last compaction")
 	ErrNothingToCompact = errors.New("nothing to compact yet")
 	ErrCallsPending     = errors.New("a tool call is waiting for its result; /compact works once the run has ended")
 	ErrBusy             = errors.New("a run is active")
 )
 
-func contextLimitMessage(detail string) string {
+func (rn *run) contextLimitMessage(detail string) string {
 	msg := "the conversation no longer fits the model's context window; no tool ran"
 	if detail != "" {
 		msg += "; " + detail
 	}
-	return msg + ". Summarize it with /compact in an interactive session, or start a new session (/new)"
+	return msg + rn.cfg.WaysOn.FullContext
 }
 
-func onDemandFailedMessage(stop conversation.StopReason) string {
-	return "the compaction came back without a summary" + noSummaryDetail(stop) + "; the conversation is unchanged. Carry on, or start a new session (/new)"
+func (rn *run) onDemandFailedMessage(stop conversation.StopReason) string {
+	return "the compaction came back without a summary" + noSummaryDetail(stop) + "; the conversation is unchanged. Carry on, or " + rn.cfg.WaysOn.NewSession
 }
 
 func autoOnDemandFailedMessage(stop conversation.StopReason) string {
@@ -108,7 +107,7 @@ func (r *Runner) nothingToRetry() error {
 	case domain.EndLimit.String():
 		return errRunAtLimit
 	case domain.EndContextLimit.String():
-		return errNoLongerFits
+		return errors.New("nothing to retry: the conversation no longer fits the model's context window, so sending it again would fail the same way" + r.cfg.WaysOn.FullContext)
 	case "":
 		if r.resendBlocks {
 			return errJustCompacted
@@ -167,6 +166,7 @@ func (rn *run) compactionRequest() conversation.Request {
 		MaxOutputTokens: rn.maxOutputTokens,
 		Web:             rn.cfg.WebDeclared,
 		Trace:           rn.scope(),
+		OnWait:          rn.emitWait,
 	}
 }
 
@@ -233,16 +233,16 @@ func (rn *run) compact(focus string) domain.RunEnd {
 	resp, leftOut, err := rn.requestCompaction(focus)
 	if err != nil {
 		if errors.Is(err, conversation.ErrUnsupported) {
-			return domain.RunEnd{Reason: domain.EndError, Message: "this provider can't compact a conversation; start a new session (/new)"}
+			return domain.RunEnd{Reason: domain.EndError, Message: "this provider can't compact a conversation; " + rn.cfg.WaysOn.NewSession}
 		}
 		if end, ok := rn.compactionFailed(err); !ok {
 			return end
 		}
 		msg := "the compaction request failed: " + err.Error() + "; the conversation is unchanged"
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
-			msg += refusalHint(perr)
+			msg += rn.refusalHint(perr)
 			if maybeToolChange(perr) {
-				msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
+				msg += rn.toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
 			}
 		}
 		return domain.RunEnd{Reason: domain.EndError, Message: msg}
@@ -254,7 +254,7 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 			return journalEnd(err)
 		}
-		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: onDemandFailedMessage(resp.Stop)}
+		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: rn.onDemandFailedMessage(resp.Stop)}
 	}
 	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err)

@@ -2,9 +2,143 @@ package wire
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
+
+const (
+	DefaultMaxRetries = 2
+	MaxRetries        = 10
+	fromFile          = "the config file"
+	maxKeyEnvBytes    = 128
+)
+
+var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort", "max_retries"}
+
+type Settings struct {
+	APIKeyEnv   string
+	KeySource   string
+	BaseURL     string
+	BaseURLFrom string
+	Effort      string
+	MaxRetries  int
+}
+
+type SettingsReader struct {
+	Provider      string
+	APIKeyEnv     string
+	BaseURL       string
+	BaseURLEnv    string
+	CheckBaseURL  func(base string) error
+	EffortProblem func(level string) string
+}
+
+type BaseURLEnvError struct {
+	name string
+	err  error
+}
+
+func (e *BaseURLEnvError) Error() string { return e.name + " is not usable: " + e.err.Error() }
+
+func (e *BaseURLEnvError) Unwrap() error { return e.err }
+
+func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (Settings, error) {
+	s := Settings{APIKeyEnv: r.APIKeyEnv, BaseURL: r.BaseURL, MaxRetries: DefaultMaxRetries}
+	if err := r.checkKeys(table); err != nil {
+		return Settings{}, err
+	}
+	keyEnv, err := r.text(table, "api_key_env", keyEnvProblem)
+	if err != nil {
+		return Settings{}, err
+	}
+	if keyEnv != "" {
+		s.APIKeyEnv = keyEnv
+	}
+	if s.KeySource, err = r.text(table, "key_source", anyText); err != nil {
+		return Settings{}, err
+	}
+	base, err := r.text(table, "base_url", anyText)
+	if err != nil {
+		return Settings{}, err
+	}
+	if _, ok := table["base_url"]; ok {
+		if err := r.CheckBaseURL(base); err != nil {
+			return Settings{}, fmt.Errorf("provider.%s.base_url is not usable: %w", r.Provider, err)
+		}
+		s.BaseURL, s.BaseURLFrom = base, fromFile
+	}
+	if s.Effort, err = r.text(table, "effort", r.EffortProblem); err != nil {
+		return Settings{}, err
+	}
+	if raw, ok := table["max_retries"]; ok {
+		n, isInt := raw.(int64)
+		if !isInt || n < 0 || n > MaxRetries {
+			return Settings{}, fmt.Errorf("provider.%s.max_retries must be a whole number of retries from 0 (no retry) to %d, got %s", r.Provider, MaxRetries, Written(raw))
+		}
+		s.MaxRetries = int(n)
+	}
+	if base := getenv(r.BaseURLEnv); base != "" {
+		if err := r.CheckBaseURL(base); err != nil {
+			return Settings{}, &BaseURLEnvError{name: r.BaseURLEnv, err: err}
+		}
+		s.BaseURL, s.BaseURLFrom = base, r.BaseURLEnv
+	}
+	return s, nil
+}
+
+func (r SettingsReader) checkKeys(table map[string]any) error {
+	keys := make([]string, 0, len(table))
+	for k := range table {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if slices.Contains(settingKeys, k) {
+			continue
+		}
+		for _, known := range settingKeys {
+			if strings.EqualFold(known, k) {
+				return fmt.Errorf("unknown key %q in [provider.%s]; keys are case-sensitive: did you mean %q?", k, r.Provider, known)
+			}
+		}
+		return fmt.Errorf("unknown key %q in [provider.%s]; it takes api_key_env, key_source, base_url, effort and max_retries", k, r.Provider)
+	}
+	return nil
+}
+
+func (r SettingsReader) text(table map[string]any, key string, problem func(string) string) (string, error) {
+	raw, ok := table[key]
+	if !ok {
+		return "", nil
+	}
+	value, isString := raw.(string)
+	if !isString {
+		return "", fmt.Errorf("provider.%s.%s must be a string, got %s", r.Provider, key, Written(raw))
+	}
+	if p := problem(value); p != "" {
+		return "", fmt.Errorf("provider.%s.%s %s, got %q", r.Provider, key, p, value)
+	}
+	return value, nil
+}
+
+func keyEnvProblem(name string) string {
+	if name == "" || len(name) > maxKeyEnvBytes {
+		return fmt.Sprintf("must be an environment variable name of 1 to %d bytes", maxKeyEnvBytes)
+	}
+	for i, r := range name {
+		letter := r == '_' || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z')
+		if !letter && (i == 0 || r < '0' || r > '9') {
+			return "must be an environment variable name: letters, digits and underscores, not starting with a digit"
+		}
+	}
+	return ""
+}
+
+func anyText(string) string {
+	return ""
+}
 
 func Written(raw any) string {
 	switch v := raw.(type) {

@@ -63,13 +63,14 @@ func lockFile(f *os.File) error {
 	}
 }
 
-func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() error, error) {
+func newLogger(ctx context.Context, cfg configs.Config, stderr io.Writer) (contracts.Logger, func() error, error) {
 	off := func(reason string, err error) (contracts.Logger, func() error, error) {
 		if werr := printNotice(stderr, fmt.Sprintf("%s, logging is off: %v", reason, err)); werr != nil {
 			return nil, nil, werr
 		}
 		return slog.New(io.Discard), func() error { return nil }, nil
 	}
+	paths := cfg.Paths
 	if err := configs.EnsureDir(paths.Logs()); err != nil {
 		return off("can't create the log folder", err)
 	}
@@ -87,7 +88,10 @@ func newLogger(paths configs.Paths, stderr io.Writer) (contracts.Logger, func() 
 		}
 		return off("can't make the log file private", err)
 	}
-	return slog.New(f), func() error {
+	logger := slog.New(f)
+	sendLibraryLogTo(ctx, logger, cfg)
+	return logger, func() error {
+		muteLibraryLog()
 		if err := f.Close(); err != nil {
 			return fmt.Errorf("closing the log file %s: %w", path, err)
 		}

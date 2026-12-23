@@ -33,12 +33,13 @@ type Loader struct {
 	late     error
 	slots    chan struct{}
 	proxy    ProxyFunc
+	named    ProxyNaming
 }
 
 var _ ports.ExtensionLoader = (*Loader)(nil)
 
-func New(proxy ProxyFunc) *Loader {
-	return &Loader{proxy: proxy, compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
+func New(proxy ProxyFunc, named ProxyNaming) *Loader {
+	return &Loader{proxy: proxy, named: named, compiles: make(chan struct{}, 1), slots: make(chan struct{}, instancesAtOnce)}
 }
 
 func runtimeConfig() wazero.RuntimeConfig {

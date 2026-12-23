@@ -270,7 +270,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
           excludes: { $.stdout_text: "commands and edits run without asking" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.5 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 · [^\n]+\n.*' }
       - id: settings
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /settings] }

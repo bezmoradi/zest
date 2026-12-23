@@ -55,6 +55,73 @@ tables:
       - [s17-closed-terminal, closed-terminal, HUP, "(until [ -e m17-closed-terminal-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-closed-terminal-${run.id}) & touch m17-closed-terminal-started-${run.id}; exec sleep 50"]
       - [s17-terminated, terminated, TERM, "(until [ -e m17-terminated-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-terminated-${run.id}) & touch m17-terminated-started-${run.id}; exec sleep 50"]
 
+  - id: s36-signal-while-it-starts
+    name: "one SIGTERM or SIGINT that comes while Zest asks the shell for its version ends --print, the terminal UI and zest config set with exit code 130 and the word interrupted, without telling you to install bash, and nothing is sent or written"
+    steps:
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: [path, home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: shell
+        do: zest.run
+        with: { command: fixture, args: [write, "home/s36-${row.signal}-${run.id}/slow", "#!/bin/sh\nkill -${row.signal} \"$PPID\"\nexec sleep 5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "home/s36-${row.signal}-${run.id}/slow", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/s36-${row.signal}-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"${home}/s36-${row.signal}-${run.id}/slow\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print-home, args: ["Never sent for ${row.signal} ${run.id}"], env: { ZEST_HOME: "${zest}/s36-${row.signal}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: interrupted\n$' }
+          excludes: { $.stderr_text: "Zest runs commands with bash" }
+      - id: ui
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Never sent for ${row.signal} ${run.id}"], env: { ZEST_HOME: "${zest}/s36-${row.signal}-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ui-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "zest: interrupted" }
+          excludes: { $.stdout_text: "Zest runs commands with bash" }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [shell.executable, "${home}/s36-${row.signal}-${run.id}/slow"], env: { ZEST_HOME: "${zest}/s36-set-${row.signal}-${run.id}" } }
+        expect: { equal: { $.exit_code: 130, $.stdout_text: "", $.stderr_text: "zest: interrupted\n" } }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "s36-set-${row.signal}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, signal]
+    rows:
+      - [s36-terminated, TERM]
+      - [s36-interrupted, INT]
+
 scenarios:
   - id: s17-timeout
     name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run at once, by the times Zest's own trace gives

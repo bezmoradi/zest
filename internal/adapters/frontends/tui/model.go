@@ -64,6 +64,7 @@ type activeRun struct {
 	stopping bool
 	label    string
 	hooks    []agentdomain.Hook
+	waiting  agentdomain.RetryWait
 
 	startCostMicroUSD int64
 	lastNews          time.Time

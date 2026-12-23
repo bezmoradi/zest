@@ -126,7 +126,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	rn.usageMu.Unlock()
 	h.runner.SetLimits(rn.maxOutputTokens, limits)
 	h.runner.nestUnder(callID)
-	h.sink.start()
+	h.sink.start(callID)
 	started := time.Now()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
 	if end.ModelNotFound && rn.cfg.ExploreModel != "" {
@@ -147,6 +147,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 
 type exploreSink struct {
 	outer      *run
+	callID     string
 	answer     string
 	calls      []string
 	cost       int64
@@ -155,7 +156,8 @@ type exploreSink struct {
 	journalErr error
 }
 
-func (s *exploreSink) start() {
+func (s *exploreSink) start(callID string) {
+	s.callID = callID
 	s.answer, s.calls, s.cost, s.events, s.err, s.journalErr = "", nil, 0, nil, nil, nil
 }
 
@@ -195,8 +197,18 @@ func (s *exploreSink) Emit(ev domain.Event) error {
 		s.answer = ev.Text
 	case domain.EventExtensionRun, domain.EventExtensionIO, domain.EventDoorLine:
 		s.events = append(s.events, ev)
+	case domain.EventWaiting:
+		ev.ParentCallID = s.callID
+		s.err = s.outer.emitBesideHelpers(ev)
+		return s.err
 	}
 	return nil
+}
+
+func (rn *run) emitBesideHelpers(ev domain.Event) error {
+	rn.usageMu.Lock()
+	defer rn.usageMu.Unlock()
+	return rn.emit(ev)
 }
 
 func (s *exploreSink) count(ev domain.Event) error {

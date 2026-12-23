@@ -241,7 +241,7 @@ scenarios:
           args:
             - write
             - "zest-home/sessions/ses05-${run.id}.jsonl"
-            - "{\"schema_version\":5,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses05-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses05-${run.id}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses05.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses05.\"}\n"
+            - "{\"schema_version\":5,\"type\":\"header\",\"web_access\":true,\"session_id\":\"ses05-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"/nonexistent/ses05-${run.id}\",\"model\":\"claude-opus-5-6\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"container\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ses05.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ses05.\"}\n"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
@@ -264,7 +264,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: Opus 5.5 }
+          contains: { $.stdout_text: Opus 5.6 }
       - id: resume
         do: zest.stdin
         on: zest

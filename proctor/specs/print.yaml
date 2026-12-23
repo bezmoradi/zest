@@ -24,7 +24,7 @@ scenarios:
           equal:
             $.count: 1
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[0].body.stream": true
             "$.entries[0].body.cache_control.type": ephemeral
             "$.entries[0].body.system[-1].cache_control.type": ephemeral
@@ -259,7 +259,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "prt08-${run.id}/logs/zest.log" }
         expect:
-          matches: { $.text: '(?s)time=[^\n]* level=INFO msg="session started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} provider=anthropic model=claude-opus-5-5\n(.*\n)?time=[^\n]* level=INFO msg="run started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} images=0\n.*\ntime=[^\n]* level=INFO msg="session resumed" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} model=claude-opus-5-5\n(.*\n)?time=[^\n]* level=INFO msg="run started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} images=0\n.*' }
+          matches: { $.text: '(?s)time=[^\n]* level=INFO msg="session started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} provider=anthropic model=claude-opus-5-6\n(.*\n)?time=[^\n]* level=INFO msg="run started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} images=0\n.*\ntime=[^\n]* level=INFO msg="session resumed" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} model=claude-opus-5-6\n(.*\n)?time=[^\n]* level=INFO msg="run started" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} images=0\n.*' }
           excludes: { $.text: "resumed=" }
 
   - id: prt-07-fresh-shell-no-stdin

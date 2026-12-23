@@ -16,8 +16,10 @@ const (
 	LongestRetryAfter = 24 * time.Hour
 	MaxReplyBytes     = 64 << 20
 	maxExcerptRunes   = 300
+	maxMessageRunes   = 2 * maxExcerptRunes
 	cutWordDropped    = 4 << 10
 	excerptCut        = "…"
+	checkBaseURL      = "; check that base_url leads to the API"
 )
 
 var ErrReplyTooLarge = fmt.Errorf("the reply is larger than %d MiB, more than any reply within the output limit", MaxReplyBytes>>20)
@@ -87,6 +89,21 @@ func ReadBody(r io.Reader, limit int64) ([]byte, error) {
 	return raw, err
 }
 
+func UnexpectedStatus(res *http.Response, hide, sanitize func(string) string) string {
+	if res.StatusCode < http.StatusMultipleChoices || res.StatusCode == http.StatusNotModified {
+		return "the API answered without a reply" + checkBaseURL
+	}
+	target := ""
+	if location, err := res.Location(); err == nil && location.Host != "" {
+		target = " to " + bodyExcerpt([]byte(location.Host), hide, sanitize)
+	}
+	return "the API answered with a redirect" + target + ", which Zest doesn't follow" + checkBaseURL
+}
+
+func CutMessage(text string) string {
+	return cutRunes(text, maxMessageRunes)
+}
+
 func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 	excerpt := bodyExcerpt(raw, hide, sanitize)
 	if excerpt == "" {
@@ -98,9 +115,12 @@ func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 func bodyExcerpt(raw []byte, hide, sanitize func(string) string) string {
 	text := strings.Join(strings.Fields(hide(string(raw))), " ")
 	text = strings.Join(strings.Fields(sanitize(text)), " ")
-	if utf8.RuneCountInString(text) <= maxExcerptRunes {
+	return cutRunes(text, maxExcerptRunes)
+}
+
+func cutRunes(text string, limit int) string {
+	if utf8.RuneCountInString(text) <= limit {
 		return text
 	}
-	runes := []rune(text)
-	return strings.TrimSpace(string(runes[:maxExcerptRunes])) + excerptCut
+	return strings.TrimSpace(string([]rune(text)[:limit])) + excerptCut
 }

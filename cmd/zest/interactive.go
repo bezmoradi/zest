@@ -98,7 +98,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
 		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
 	}
-	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	logger, closeLog, err := newLogger(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}

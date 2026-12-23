@@ -19,6 +19,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -64,6 +65,7 @@ type Config struct {
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
 	Secrets        []string
+	Escapes        hide.Escapes
 	Version        string
 	Tracer         contracts.Tracer
 	Started        func(position int, server string, kill func() error) Watch
@@ -91,6 +93,7 @@ type State struct {
 	Tools   []*Tool
 	Skipped []string
 	Err     error
+	StopErr error
 }
 
 type Client struct {
@@ -102,6 +105,7 @@ type Client struct {
 }
 
 type conn struct {
+	private *private
 	session *sdk.ClientSession
 	group   *group
 	once    sync.Once
@@ -137,6 +141,14 @@ func (c *Client) States() []State {
 	return append([]State(nil), c.states...)
 }
 
+func (c *Client) NotStopped() error {
+	var errs []error
+	for _, state := range c.States() {
+		errs = append(errs, state.StopErr)
+	}
+	return errors.Join(errs...)
+}
+
 func (c *Client) Close(ctx context.Context) error {
 	c.mu.Lock()
 	conns := c.conns
@@ -162,13 +174,19 @@ func (cn *conn) stop(ctx context.Context) {
 
 func (cn *conn) end(ctx context.Context) error {
 	if cn.group == nil {
-		return closeError(cn.session.Close())
+		return cn.closeSession()
 	}
 	cn.group.watch.Stopping()
 	release := context.AfterFunc(ctx, cn.group.stop)
 	defer release()
-	err := closeError(cn.session.Close())
-	return errors.Join(err, cn.group.ended())
+	return errors.Join(cn.closeSession(), cn.group.ended())
+}
+
+func (cn *conn) closeSession() error {
+	if err := closeError(cn.session.Close()); err != nil {
+		return fmt.Errorf("ending its session: %w", plainError{err: err, private: cn.private})
+	}
+	return nil
 }
 
 func closeError(err error) error {
@@ -216,17 +234,15 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		state.Err = startError(start, server, private, renewing, err, stderr, stray)
 		if started != nil {
 			started.watch.Stopping()
-			state.Err = errors.Join(state.Err, started.ended())
+			state.StopErr = started.ended()
 		}
 		return nil, state
 	}
-	connected := &conn{session: session, group: started}
+	connected := &conn{private: private, session: session, group: started}
 	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 	if err != nil {
-		if cerr := connected.close(start); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
-		}
-		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray)}
+		stopErr := connected.close(start)
+		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray), StopErr: stopErr}
 	}
 	if started != nil {
 		started.serving.Store(true)
@@ -239,6 +255,8 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		return signIn
 	}
 	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		err = errors.New("it was stopped while it started")
 	case stray.printed():
 		err = errors.New(straysOnStdout)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
