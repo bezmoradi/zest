@@ -219,8 +219,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.auto {
 		notices = append(notices, autopilotNotice(opts.autoSet, opts.readOnly))
 	}
-	if homeNotice != "" {
+	switch {
+	case homeNotice != "":
 		notices = append(notices, homeNotice)
+	case rootHoldsHome(root):
+		notices = append(notices, homeFolderNotice)
 	}
 	if opts.clean {
 		notices = append(notices, cleanNotice)

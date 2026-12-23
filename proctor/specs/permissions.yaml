@@ -1085,3 +1085,47 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n✓ added \["npm", "test"\] to permissions\.allow\n[^!].*' }
+
+  - id: pm-90-home-folder-said-at-start
+    name: "starting Zest in the home folder says at once that every command and edit asks there and that autopilot and /undo are off, at 80 and 40 columns, and a project folder below it gets no such notice"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/pm90-${run.id}/work/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "pm90-${run.id}/work/a.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "a\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: home-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", "."]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: home-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+every\\s+command\\s+and\\s+edit\\s+asks\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+      - id: home-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "40", "40", "pm90-${run.id}", "."]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: home-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+every\\s+command\\s+and\\s+edit\\s+asks\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+      - id: work
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", "work"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["home folder"]}}
