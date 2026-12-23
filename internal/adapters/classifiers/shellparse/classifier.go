@@ -56,7 +56,8 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
-	out.Ignored = ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), filepath.Clean(sessionRoot), out.RealRoot).Ignored
+	disk := ignore.NewDisk(ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), filepath.Clean(sessionRoot), out.RealRoot)
+	out.Ignored, out.WalkFolder = disk.Ignored, disk.Walk
 	words, shape := simpleWords(command, file)
 	switch {
 	case shape == plainCommand && !script.AfterCd:
