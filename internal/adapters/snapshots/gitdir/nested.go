@@ -134,13 +134,13 @@ func (p *project) blobID(name string, info fs.FileInfo) (id string, err error) {
 	case info.Mode()&fs.ModeSymlink != 0:
 		to, err := p.root.Readlink(localPath(name))
 		if err != nil {
-			return "", fmt.Errorf("reading the link %s: %w", name, err)
+			return "", fmt.Errorf("reading the link %s: %w", name, cause(err))
 		}
 		content, size = strings.NewReader(to), int64(len(to))
 	case info.Mode().IsRegular():
 		f, err := p.root.Open(localPath(name))
 		if err != nil {
-			return "", fmt.Errorf("reading %s: %w", name, err)
+			return "", fmt.Errorf("reading %s: %w", name, cause(err))
 		}
 		defer func() { err = errors.Join(err, f.Close()) }()
 		content = f
@@ -149,7 +149,7 @@ func (p *project) blobID(name string, info fs.FileInfo) (id string, err error) {
 	}
 	h := sha1.New()
 	if _, err := io.Copy(h, io.MultiReader(strings.NewReader(fmt.Sprintf("blob %d\x00", size)), content)); err != nil {
-		return "", fmt.Errorf("reading %s: %w", name, err)
+		return "", fmt.Errorf("reading %s: %w", name, cause(err))
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

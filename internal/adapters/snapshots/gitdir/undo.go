@@ -339,7 +339,7 @@ func (w *undoWork) sort(p *project, name string, changed, different map[string]c
 		if closedAs := w.after.modes[folder]; closedAs.shut {
 			info, err := p.root.Lstat(localPath(folder))
 			if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
-				return fmt.Errorf("reading the folder %s: %w", folder, err)
+				return fmt.Errorf("reading the folder %s: %w", folder, cause(err))
 			}
 			if err != nil || fingerprint(info) != closedAs.print {
 				w.since[w.key(name)] = true
@@ -569,7 +569,7 @@ func (p *project) holds(folder string, stays func(name string) bool) (bool, erro
 			found = true
 			return fs.SkipAll
 		case err != nil:
-			return fmt.Errorf("reading the folder %s: %w", name, err)
+			return fmt.Errorf("reading the folder %s: %w", name, cause(err))
 		}
 		return nil
 	})
@@ -791,7 +791,7 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 		errs = append(errs, err)
 		for _, f := range files {
 			if f.err != nil {
-				errs = append(errs, fmt.Errorf("removing %s: %w", f.name, f.err))
+				errs = append(errs, fmt.Errorf("removing %s: %w", f.name, k.withAdvice(f.name, f.err)))
 				continue
 			}
 			removed[f.name] = true
@@ -810,11 +810,11 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 			continue
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, err))
+			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, cause(err)))
 			continue
 		}
 		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, err))
+			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, k.withAdvice(dir, cause(err))))
 		}
 	}
 	return removed, fewErrors(errs)

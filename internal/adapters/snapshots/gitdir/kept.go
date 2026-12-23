@@ -79,14 +79,14 @@ func nextKeptNumber(gitDir string, last int) (int, error) {
 		return last + 1, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("looking at the folder for the files undo keeps: %w", err)
+		return 0, fmt.Errorf("undo keeps what it removes in %s, which Zest can't look at: %w; open its folder, then run /undo again", all, cause(err))
 	}
 	if !info.IsDir() {
 		return 0, fmt.Errorf("undo keeps what it removes in %s, which isn't a folder now; delete or move what is there, then run /undo again", all)
 	}
 	used, err := os.ReadDir(all)
 	if err != nil {
-		return 0, fmt.Errorf("listing the files earlier undos kept: %w", err)
+		return 0, fmt.Errorf("undo keeps what it removes in %s, which Zest can't read: %w; open that folder, then run /undo again", all, cause(err))
 	}
 	for _, e := range used {
 		if n, err := strconv.Atoi(e.Name()); err == nil {
@@ -113,7 +113,7 @@ func (k *keptFolder) count() (int, error) {
 		return err
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, fmt.Errorf("counting the files an earlier undo kept: %w", err)
+		return 0, fmt.Errorf("counting the files undo kept in %s: %w", k.path, cause(err))
 	}
 	return files, nil
 }
@@ -267,11 +267,11 @@ func (k *keptFolder) removeEmpty() (gone bool, err error) {
 		return err
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("looking for the empty folders an earlier undo left: %w", err)
+		return false, fmt.Errorf("looking for the empty folders an earlier undo left: %w", cause(err))
 	}
 	for _, folder := range slices.Backward(folders) {
 		if err := syscall.Rmdir(folder); err != nil && !isFilled(err) {
-			return false, fmt.Errorf("removing the empty folder %s: %w", folder, err)
+			return false, fmt.Errorf("removing the empty folder %s: %w", folder, cause(err))
 		}
 	}
 	there, err := isAt(k.path)
@@ -405,7 +405,7 @@ func (k *keptFolder) giveBack(p *project, dir *os.Root, t *takenFile, base strin
 		return nil
 	}
 	if err := os.Remove(t.moved); err != nil {
-		return fmt.Errorf("removing the copy of %s that isn't needed: %w", t.name, err)
+		return fmt.Errorf("removing the copy of %s that isn't needed: %w", t.name, cause(err))
 	}
 	return nil
 }
@@ -435,7 +435,7 @@ func (k *keptFolder) drop(p *project, dir *os.Root, t *takenFile) error {
 		now, err := dir.Lstat(t.aside)
 		if err == nil && !unchanged(t.asRead, now) {
 			if err := k.move(p, dir, t); err != nil {
-				return err
+				return cause(err)
 			}
 			if err := k.flush([]*takenFile{t}); err != nil {
 				return err
@@ -446,7 +446,7 @@ func (k *keptFolder) drop(p *project, dir *os.Root, t *takenFile) error {
 			err = dir.Remove(t.aside)
 		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return cause(err)
 		}
 		t.copied = false
 		t.settled()

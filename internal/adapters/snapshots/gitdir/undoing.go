@@ -144,7 +144,7 @@ func appendTo(file *os.File, fields ...string) error {
 		}
 	}
 	if _, err := io.WriteString(file, record(fields...)); err != nil {
-		return errors.Join(fmt.Errorf("writing an undo's record: %w", err), file.Truncate(end))
+		return errors.Join(fmt.Errorf("writing an undo's record: %w", cause(err)), file.Truncate(end))
 	}
 	return nil
 }
@@ -241,7 +241,7 @@ func (u *undoing) takes(files []*takenFile) error {
 
 func (u *undoing) handToDisk() error {
 	if err := u.project.handFoldersToDisk(slices.Collect(maps.Keys(u.touched))); err != nil {
-		u.diskErr = fmt.Errorf("handing the folders the undo wrote in to the disk: %w", err)
+		u.diskErr = fmt.Errorf("handing the folders the undo wrote in to the disk: %w", cause(err))
 	}
 	return u.diskErr
 }

@@ -619,6 +619,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A damaged session file stands in `/undo`'s plan only when it changed since the task began, and then with the command that deletes the session; before, one damaged file added a warning to every `/undo` in the folder for good.
 - An `/undo` after a killed one finishes also when you closed the folder that holds the killed one's kept files, or put a link in its place: it keeps its files in a new folder. Before, it failed on every file.
 - `/undo` puts a file back at the first try when the task left a folder above it open to enter but not to read, such as after `chmod 311`; before, a file two levels below stayed changed until the next `/undo`.
+- When `/undo` can't put a file back or keep it, the reason names the folder to open instead of a system call and a temporary file.
 - After a kill in the middle of a note in a stopped undo's record, the result of `/undo` no longer names the same file again each time.
 - `/export` says in plain words why it can't write its file or folder, such as that the disk is full, instead of the system call that failed.
 

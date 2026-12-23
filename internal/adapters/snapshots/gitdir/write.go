@@ -155,7 +155,7 @@ func (r *Repo) restore(ctx context.Context, g *git, k *folderKeeper, names []str
 	for i := range files {
 		switch f := &files[i]; {
 		case f.err != nil:
-			errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, f.err))
+			errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, k.withAdvice(f.name, f.err)))
 		case f.asBefore:
 			written[f.name] = true
 		default:
@@ -202,7 +202,7 @@ func (r *Repo) writeMissing(ctx context.Context, g *git, k *folderKeeper, missin
 		for _, f := range batch {
 			f.content = nil
 			if f.err != nil {
-				errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, f.err))
+				errs = append(errs, fmt.Errorf("putting back %s: %w", f.name, k.withAdvice(f.name, f.err)))
 			} else if f.asBefore {
 				written[f.name] = true
 			}
@@ -219,7 +219,7 @@ func (p *project) holdsStored(f putBack) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, cause(err)
 	}
 	if (info.Mode()&fs.ModeSymlink != 0) != (f.stored.mode == linkEntry) {
 		return false, nil
@@ -238,7 +238,7 @@ func (p *project) holdsStored(f putBack) (bool, error) {
 		return false, nil
 	}
 	if err != nil || id != f.stored.id {
-		return false, err
+		return false, cause(err)
 	}
 	if f.stored.mode == linkEntry {
 		return true, nil
@@ -249,7 +249,7 @@ func (p *project) holdsStored(f putBack) (bool, error) {
 func (p *project) setFileMode(name string, mode fs.FileMode) error {
 	info, err := p.root.Lstat(localPath(name))
 	if err != nil {
-		return err
+		return cause(err)
 	}
 	if !info.Mode().IsRegular() || info.Mode()&keptModeBits == mode {
 		return nil
@@ -257,7 +257,7 @@ func (p *project) setFileMode(name string, mode fs.FileMode) error {
 	if hasOtherNames(info) {
 		return errOtherNames
 	}
-	return p.root.Chmod(localPath(name), mode)
+	return cause(p.root.Chmod(localPath(name), mode))
 }
 
 func (k *folderKeeper) replace(ctx context.Context, batch []*putBack) error {
@@ -311,7 +311,7 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 				return k.kept.drop(k.project, dir, f.taken)
 			}
 			if !errors.Is(err, fs.ErrExist) {
-				return errors.Join(err, k.kept.giveBack(k.project, dir, f.taken, base))
+				return errors.Join(cause(err), k.kept.giveBack(k.project, dir, f.taken, base))
 			}
 			if err := k.kept.drop(k.project, dir, f.taken); err != nil {
 				return err
@@ -321,7 +321,7 @@ func (k *folderKeeper) putInPlace(f *putBack, flushErr error) error {
 				return err
 			}
 			if err := k.kept.flush([]*takenFile{f.taken}); err != nil {
-				return errors.Join(err, k.kept.giveBack(k.project, dir, f.taken, base))
+				return errors.Join(cause(err), k.kept.giveBack(k.project, dir, f.taken, base))
 			}
 		}
 		return errors.Join(errComesBack, k.kept.giveBack(k.project, dir, f.taken, base))
@@ -343,11 +343,11 @@ func (k *folderKeeper) writePart(f *putBack) error {
 		if err == nil {
 			k.record.touches(f.name)
 		}
-		return err
+		return cause(err)
 	}
 	file, err := k.root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_EXCL, looseFileMode|ownerWrite)
 	if err != nil {
-		return err
+		return cause(err)
 	}
 	k.record.touches(f.name)
 	_, err = file.Write(f.content)
@@ -357,7 +357,7 @@ func (k *folderKeeper) writePart(f *putBack) error {
 	if err == nil {
 		err = handToDisk(file)
 	}
-	return errors.Join(err, file.Close())
+	return errors.Join(cause(err), cause(file.Close()))
 }
 
 func (p *project) removeEmptyFolder(name string) error {
@@ -366,7 +366,7 @@ func (p *project) removeEmptyFolder(name string) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return cause(err)
 	}
 	inside, err := p.entries(name)
 	if err != nil {

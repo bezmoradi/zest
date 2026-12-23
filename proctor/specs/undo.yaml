@@ -2788,7 +2788,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo yes\n✗ the undo of the task "Make the folder for ${run.id}" didn.t finish: removing the empty folder p/z: [^\n]*permission denied\n  back as before: p/z/y\.txt\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo yes\n✗ the undo of the task "Make the folder for ${run.id}" didn.t finish: removing the empty folder p/z: permission denied; open the folder p/, then run /undo again\n  back as before: p/z/y\.txt\n.*' }
       - id: y-removed
         do: files.read
         with: { root: project, path: "un23-${run.id}/p/z/y.txt" }
