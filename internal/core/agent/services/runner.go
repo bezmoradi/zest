@@ -681,9 +681,6 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	if perr != nil && perr.DoesNotFit() {
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
 	}
-	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}
-	}
 	msg := err.Error()
 	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
 		msg += keyRefusedHint
@@ -700,6 +697,9 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		msg += rn.toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
 	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest:
 		msg += webGatewayHint
+	}
+	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg}
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
 }

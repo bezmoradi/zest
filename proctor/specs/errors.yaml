@@ -2289,25 +2289,25 @@ scenarios:
         with: { command: print, args: ["Cut short for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "malformed response: a stream event isn't valid JSON: it ends too early" }
+          contains: { $.stderr_text: "malformed response: a stream event can't be read: it ends too early" }
       - id: anthropic-queued
         do: zest.run
         with: { command: print, args: ["Queued for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply" }
+          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply; check that base_url leads to the API" }
       - id: openai-cut
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "Cut short for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err76-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "malformed response: a stream event isn't valid JSON: it ends too early" }
+          contains: { $.stderr_text: "malformed response: a stream event can't be read: it ends too early" }
       - id: openai-queued
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "Queued for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err76-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply" }
+          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply; check that base_url leads to the API" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2316,6 +2316,238 @@ scenarios:
         do: anthropic.received
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: err-79-steps-with-both-providers
+    name: "with both providers a redirect names the host it leads to and nothing else of the address, and asks to check base_url; an account that can't pay, by HTTP 402, a quota that is used up or a low credit balance, is a billing error with what to do, sent once"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err79-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err79-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: claude
+        do: anthropic.respond
+        as: claude
+        with:
+          route: messages
+          answers:
+            - { status: 307, headers: { location: "https://user:hidden-word@gateway.example/path-word?token=query-word" } }
+            - { status: 402, json: { error: { type: billing_error, message: "Payment is due err79." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: anthropic-redirect
+        do: zest.run
+        with: { command: print, args: ["anthropic redirect ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 307): the API answered with a redirect to gateway.example, which Zest doesn't follow; check that base_url leads to the API\n" }
+          excludes: { $.stderr_text: ["hidden-word", "path-word", "query-word"] }
+      - id: anthropic-unpaid
+        do: zest.run
+        with: { command: print, args: ["anthropic unpaid ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "billing (HTTP 402): the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: openai
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 307, headers: { location: "https://user:hidden-word@gateway.example/path-word?token=query-word" } }
+            - { status: 402, json: { error: { type: billing_error, message: "Payment is due err79." } } }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"insufficient_quota\",\"message\":\"You exceeded your quota err79.\"}\n\n" }
+            - { status: 400, json: { error: { type: invalid_request_error, message: "Your credit balance is too low to access the API." } } }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-redirect
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai redirect ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 307): the API answered with a redirect to gateway.example, which Zest doesn't follow; check that base_url leads to the API\n" }
+          excludes: { $.stderr_text: ["hidden-word", "path-word", "query-word"] }
+      - id: openai-unpaid
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai unpaid ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "billing (HTTP 402): the account behind this API key can't pay for this request; check its plan and billing: Payment is due err79.\n" }
+      - id: openai-quota
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai quota ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "billing: the account behind this API key can't pay for this request; check its plan and billing: the stream reported an error: insufficient_quota: You exceeded your quota err79.\n" }
+          excludes: { $.stderr_text: ["server error", "once more"] }
+      - id: openai-credit
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai credit ${run.id}"], env: { ZEST_HOME: "${state}/keys/err79-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "billing (HTTP 400): the credit balance of the account behind this API key is too low, so nothing was answered; add credits\n" }
+          excludes: { $.stderr_text: ["web tools", "Claude Console"] }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: err-80-named-codes-of-an-openai-stream
+    name: "with OpenAI, an error in the middle of a stream that names a refused key, a missing model or a refused prompt gets the kind an HTTP answer with that cause gets and is sent once, and a rate limit is named and sent once more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err80-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err80-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: openai
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"invalid_api_key\",\"message\":\"No such key err80.\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"model_not_found\",\"message\":\"No such model err80.\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"invalid_prompt\",\"message\":\"Bad prompt err80.\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"rate_limit_exceeded\",\"message\":\"Slow down err80.\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"rate_limit_exceeded\",\"message\":\"Slow down err80.\"}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: key
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "key ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "authentication: the stream reported an error: invalid_api_key: No such key err80." }
+      - id: model
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "model ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err80.; --model picks another\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "prompt ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "invalid request: the stream reported an error: invalid_prompt: Bad prompt err80.\n" }
+      - id: rate
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "rate ${run.id}"], env: { ZEST_HOME: "${state}/keys/err80-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "rate limit: the stream reported an error: rate_limit_exceeded: Slow down err80." }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: err-81-long-texts-of-an-error-cut
+    name: "with both providers an error message and a field name that a server makes very long are cut with …, after the API key in them is hidden, also where the key lies across the cut, and a field name with / and ~ is shown as it was sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err81-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err81-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: anthropic-answers
+        do: anthropic.respond
+        as: anthropic_answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { error: { type: invalid_request_error, message: "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppproctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } } }
+            - { headers: { content-type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":1,\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":2}\n\n" }
+            - { headers: { content-type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"a/b~c\":1,\"a/b~c\":2}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: anthropic-message
+        do: zest.run
+        with: { command: print, args: ["anthropic message ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "[Zest's API key…" }
+          excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxx"] }
+      - id: anthropic-field
+        do: zest.run
+        with: { command: print, args: ["anthropic field ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "a stream event can't be read: it has the field \"[Zest's API key, hidden]xxx" }
+          excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] }
+      - id: anthropic-escaped
+        do: zest.run
+        with: { command: print, args: ["anthropic escaped ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "a stream event can't be read: it has the field \"a/b~c\" twice" }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+      - id: openai-answers
+        do: anthropic.respond
+        as: openai_answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, json: { error: { type: invalid_request_error, message: "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppproctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } } }
+            - { headers: { content-type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":1,\"proctor-dummy-key-not-a-secretxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\":2}\n\n" }
+            - { headers: { content-type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"a/b~c\":1,\"a/b~c\":2}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-message
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai message ${run.id}"], env: { ZEST_HOME: "${state}/keys/err81-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "[Zest's API key…" }
+          excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxx"] }
+      - id: openai-field
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai field ${run.id}"], env: { ZEST_HOME: "${state}/keys/err81-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "a stream event can't be read: it has the field \"[Zest's API key, hidden]xxx" }
+          excludes: { $.stderr_text: ["proctor-dummy-key", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] }
+      - id: openai-escaped
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai escaped ${run.id}"], env: { ZEST_HOME: "${state}/keys/err81-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "a stream event can't be read: it has the field \"a/b~c\" twice" }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
   - id: err-82-untrusted-beside-an-expired-certificate
     name: "a server whose own certificate is valid but from an unknown issuer, sent beside an expired one that has nothing to do with it, is named as not trusted with what to do, not as expired"
@@ -2336,6 +2568,43 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", text_contains: "for ${run.id}" }
         expect: { equal: { $.count: 0 } }
+
+  - id: err-83-openai-wait-after-a-conflict
+    name: "with OpenAI, the wait after a 409 says that the API couldn't take the request yet, as with Anthropic"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 409, headers: { retry-after: "2" }, json: { error: { type: conflict_error, message: "Conflict err83." } } }
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"After the conflict err83.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err83-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err83-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "openai" } }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Through a conflict ${run.id}"], env: { ZEST_HOME: "${state}/keys/err83-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "After the conflict err83.\n" }
+          contains: { $.stderr_text: "zest: the API couldn't take the request yet, trying again in 2s\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: err-84-proxy-named-for-telemetry
     name: "telemetry that a proxy keeps from its collector says that it went through the proxy the environment names"

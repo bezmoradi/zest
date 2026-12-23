@@ -248,7 +248,7 @@ func (a *assembler) handle(ev sseEvent) error {
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal(ev.data, &env); err != nil {
-		return malformed("a stream event isn't valid JSON: %s", wire.JSONProblem(err))
+		return malformed("a stream event can't be read: %s", wire.JSONProblem(err))
 	}
 	if ev.name != "" && env.Type != "" && ev.name != env.Type {
 		return malformed("event %q carries data of type %q", ev.name, env.Type)

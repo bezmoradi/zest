@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -29,5 +30,5 @@ func JSONProblem(err error) string {
 }
 
 func fieldName(pointer jsontext.Pointer) string {
-	return strings.ReplaceAll(strings.TrimPrefix(string(pointer), "/"), "/", ".")
+	return strings.Join(slices.Collect(pointer.Tokens()), ".")
 }

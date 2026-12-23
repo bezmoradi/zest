@@ -216,7 +216,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r, nil
 		}
-		pe.Message, pe.RequestID = key.Redact(a.hideKeys(pe.Message)), key.Redact(a.hideKeys(pe.RequestID))
+		pe.Message, pe.RequestID = wire.CutMessage(key.Redact(a.hideKeys(pe.Message))), key.Redact(a.hideKeys(pe.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"

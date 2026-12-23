@@ -109,7 +109,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message, r.err.RequestID = key.Redact(a.hideKeys(r.err.Message)), key.Redact(a.hideKeys(r.err.RequestID))
+		r.err.Message, r.err.RequestID = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message))), key.Redact(a.hideKeys(r.err.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -259,6 +259,9 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}
+		if pe.Kind == domain.ErrorBilling {
+			pe.Message = wire.BillingProblem(pe.Message)
+		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}
 	default:

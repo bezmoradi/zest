@@ -48,6 +48,7 @@ var kindsByStatus = map[int]domain.ErrorKind{
 	http.StatusPaymentRequired:       domain.ErrorBilling,
 	http.StatusForbidden:             domain.ErrorPermission,
 	http.StatusNotFound:              domain.ErrorNotFound,
+	http.StatusRequestTimeout:        domain.ErrorServer,
 	http.StatusRequestEntityTooLarge: domain.ErrorTooLarge,
 	http.StatusTooManyRequests:       domain.ErrorRateLimit,
 	529:                              domain.ErrorOverloaded,
@@ -109,7 +110,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		pe.Message = http.StatusText(status) + bodyNote
 	}
 	if status < 400 {
-		pe.Message = wire.UnexpectedStatus(status)
+		pe.Message = wire.UnexpectedStatus(res, hide, a.sanitizer.Sanitize)
 	}
 	retry := status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500
 	switch res.Header.Get("x-should-retry") {
@@ -130,8 +131,11 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
 	}
-	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), creditTooLow) {
-		pe.Kind, pe.Message = domain.ErrorBilling, addCredits
+	switch {
+	case (status == http.StatusBadRequest || pe.Kind == domain.ErrorBilling) && wire.SaysCreditTooLow(body.Error.Message):
+		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow+whereToAddCredits
+	case pe.Kind == domain.ErrorBilling:
+		pe.Message = wire.BillingProblem(pe.Message)
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

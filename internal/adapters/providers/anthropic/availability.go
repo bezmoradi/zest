@@ -10,8 +10,7 @@ const (
 	retentionRequired     = "must have data retention enabled"
 	adaptiveNotSupported  = "adaptive thinking is not supported on this model"
 	withoutRetentionModel = "claude-opus-5-5"
-	creditTooLow          = "credit balance is too low"
-	addCredits            = "the credit balance of the account behind this API key is too low, so nothing was answered; add credits in the Claude Console, under Plans & Billing"
+	whereToAddCredits     = " in the Claude Console, under Plans & Billing"
 )
 
 var withoutAdaptiveThinking = regexp.MustCompile(`^claude-(3-.+|(opus|sonnet|haiku)-4(-[015])?(-[0-9]{8})?)$`)
