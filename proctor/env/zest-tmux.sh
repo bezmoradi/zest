@@ -326,8 +326,8 @@ type-slowly)
 	done
 	t "$@"
 	;;
-type-stalled)
-	[ $# -eq 4 ] || fail "usage: type-stalled SESSION MILLISECONDS SHOWN FIRST REST"
+type-stalled | type-after-stall)
+	[ $# -eq 4 ] || fail "usage: $op SESSION MILLISECONDS SHOWN FIRST REST"
 	number "$1" milliseconds
 	stop=$(printf '%d.%03d' $(($1 / 1000)) $(($1 % 1000)))
 	pid=$(pgrep -P "$(t display-message -p -t "$pane" '#{pane_pid}')") || fail "$pane runs no program below its shell"
@@ -338,9 +338,10 @@ type-stalled)
 		sleep 0.01
 	done
 	kill -STOP "$pid"
-	t send-keys -t "$pane" -l -- "$4"
+	[ "$op" = type-after-stall ] || t send-keys -t "$pane" -l -- "$4"
 	sleep "$stop"
 	kill -CONT "$pid"
+	[ "$op" = type-stalled ] || t send-keys -t "$pane" -l -- "$4"
 	;;
 tap)
 	[ $# -eq 3 ] || fail "usage: tap SESSION MILLISECONDS COUNT KEY"

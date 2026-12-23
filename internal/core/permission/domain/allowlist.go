@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	PrefixCovers       = "any command that starts with "
 	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
 	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
 )
@@ -22,7 +23,7 @@ func (e Entry) PrefixMeans() string {
 	if !e.Prefix {
 		return ""
 	}
-	return "any command that starts with " + strings.Join(e.Words, " ")
+	return PrefixCovers + strings.Join(e.Words, " ")
 }
 
 func ExactEntry(words ...string) Entry {

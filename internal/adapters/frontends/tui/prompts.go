@@ -149,7 +149,7 @@ func (m *model) approvalBody() []bodyLine {
 		entry := a.always.choices[a.always.index]
 		add(span{"adds  ", th.muted}, entry.String(), th.command)
 		if means := entry.PrefixMeans(); means != "" {
-			add(span{"", th.plain}, m.revealLine("allows "+means), th.plain)
+			m.addPrefixMeans(add, prose, "allows "+m.revealLine(means))
 		}
 		add(span{"to    ", th.muted}, m.revealLine(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
@@ -181,6 +181,16 @@ func (m *model) approvalBody() []bodyLine {
 		prose(span{"", th.plain}, m.sanitize(a.req.Reason), th.muted)
 	}
 	return out
+}
+
+func (m *model) addPrefixMeans(add, prose func(span, string, lipgloss.Style), means string) {
+	lead := span{"", m.th.plain}
+	words, prefix, _ := strings.Cut(means, permission.PrefixCovers)
+	if cellWidth(means) > m.width-2 {
+		prose(lead, words+strings.TrimSpace(permission.PrefixCovers), m.th.plain)
+		means = prefix
+	}
+	add(lead, means, m.th.plain)
 }
 
 func (m *model) proseLines(lead span, text string, style lipgloss.Style) []bodyLine {
@@ -563,7 +573,7 @@ func (m *model) promptKeys(seenAll bool) []span {
 		switch {
 		case a.kind == promptRecovery:
 			return join(key("↓", what), key("Ctrl+C", "don't resume"))
-		case a.session:
+		case a.always != nil, a.session:
 			return join(key("↓", what), no("back"), stop)
 		case a.batch:
 			return join(key("↓", fmt.Sprintf("read all %d first", calls)), no(fmt.Sprintf("deny all %d", calls)), key("o", "one at a time"), stop)
