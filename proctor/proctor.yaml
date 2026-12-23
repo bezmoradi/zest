@@ -65,12 +65,26 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        print-expired-tls:
+        broken-network:
           program: /bin/sh
-          args: [-c, 'set -eu; case $1 in "" | . | .. | *[!A-Za-z0-9._-]*) echo "print-expired-tls: not a folder name: $1" >&2; exit 64;; esac; TLS_FOLDER="$TLS_FOLDERS/$1"; export TLS_FOLDER; shift; exec zest-tls-echo --expired "$TLS_FOLDER" -- /bin/sh -c "ANTHROPIC_BASE_URL=https://127.0.0.1:\$(cat \"\$TLS_FOLDER/port\"); export ANTHROPIC_BASE_URL; exec zest --print \"\$@\"" expired-tls "$@"', print-expired-tls]
+          args: [-c, 'set -eu; [ "$2" = zest ] || { echo "broken-network: runs only zest, not $2" >&2; exit 64; }; kind=$1; shift; exec zest-split-proxy --stand-in "$kind" -- "$@"', broken-network]
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 6
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-broken-tls:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in expired | untrusted) kind=$1;; *) echo "print-broken-tls: not a kind: $1" >&2; exit 64;; esac; case $2 in "" | . | .. | *[!A-Za-z0-9._-]*) echo "print-broken-tls: not a folder name: $2" >&2; exit 64;; esac; TLS_FOLDER="$TLS_FOLDERS/$2"; export TLS_FOLDER; shift 2; exec zest-tls-echo "--$kind" "$TLS_FOLDER" -- /bin/sh -c "ANTHROPIC_BASE_URL=https://127.0.0.1:\$(cat \"\$TLS_FOLDER/port\"); export ANTHROPIC_BASE_URL; exec zest --print \"\$@\"" broken-tls "$@"', print-broken-tls]
+          kind: act
+          targets: [model]
+          extra_args: 3
           dir: "${instance.dir}/run/project"
           timeout: 60s
           fixed_env:
@@ -3579,6 +3593,7 @@ drivers:
               ZEST_HOME="$WX_HOMES/$1"; export ZEST_HOME; mkdir -p "$ZEST_HOME"; shift;
               map() { case $1 in wasm:*) printf '%s' "$WX_WASM/$${1#wasm:}.wasm";; run:*) printf '%s' "$WX_RUN/$${1#run:}";; *) printf '%s' "$1";; esac; };
               case $1 in project) cd "$WX_RUN/project";; config) mkdir -p "$ZEST_HOME/inside"; cd "$ZEST_HOME/inside";; root) cd /;; *) mkdir -p "$(map "$1")"; cd "$(map "$1")";; esac;
+              if [ -n "$${TESTED_HTTPS_PROXY-}" ]; then HTTPS_PROXY=$TESTED_HTTPS_PROXY; export HTTPS_PROXY; fi;
               shift; exec zest --print "$@"
             - zest-wx-print
           kind: act
@@ -3586,6 +3601,8 @@ drivers:
           extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
+          env: [NO_PROXY]
+          step_env: [TESTED_HTTPS_PROXY]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             GITHUB_TOKEN: wx-github-token-dummy

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -202,11 +204,27 @@ func plainFailure(detail string) string {
 func (e *Exporter) failed(where string, err error) {
 	first := e.failures.Add(1) == 1
 	detail := plainFailure(strings.Join(strings.Fields(err.Error()), " "))
+	if e.sentThroughProxy(err) {
+		where += " through the proxy the environment names"
+	}
 	if e.exiting.Load() {
 		e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed as Zest exited, so some of it is lost: %s", where, detail), first)
 		return
 	}
 	e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed, so some of it is lost; the session goes on: %s", where, detail), first)
+}
+
+func (e *Exporter) sentThroughProxy(err error) bool {
+	unanswered, ok := errors.AsType[*url.Error](err)
+	if !ok {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodPost, unanswered.URL, nil)
+	if err != nil {
+		return false
+	}
+	proxy, err := e.settings.Proxy(req)
+	return err == nil && proxy != nil
 }
 
 func (e *Exporter) Shutdown(ctx context.Context) {

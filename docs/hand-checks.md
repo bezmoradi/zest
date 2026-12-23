@@ -979,14 +979,12 @@ The simulator answers for any model. Whether the real API takes what Zest sends 
   6. If the key's organization has zero data retention, run `zest --print hello` in a workspace without 30-day retention.
 - Expected: the status line names Opus 5.6 from the start; no request fails and none is sent twice because of a silence; the trace's `response` lines name the model that was asked for; the cost matches the Console's to the cent, and no notice says a price is assumed; Haiku 4.5 is refused before a request; without retention the error says that Anthropic keeps what is sent to `claude-opus-5-6` for 30 days, what an admin can enable and that `claude-opus-5-5` works without it. If the API's words differ, so that the error isn't put in plain words, note them.
 
-### HC-313: A certificate for another host, and a proxy that wants a password
+### HC-313: A certificate for another host
 
-The first needs a certificate the system trusts and the second a proxy with accounts, and the specifications have neither.
+It needs a certificate that the system trusts, and the specifications have none.
 
-- Steps, with a dummy key and a fresh `ZEST_HOME`:
-  1. `ANTHROPIC_BASE_URL=https://wrong.host.badssl.com zest --print hello`
-  2. `HTTPS_PROXY=http://<a proxy that asks for a password> zest --print hello`
-- Expected: `connection error: the TLS certificate of wrong.host.badssl.com is for another host`, then `connection error: the proxy the environment names asks for a user name and password (HTTP 407)`.
+- Steps, with a dummy key and a fresh `ZEST_HOME`: `ANTHROPIC_BASE_URL=https://wrong.host.badssl.com zest --print hello`
+- Expected: `connection error: the TLS certificate of wrong.host.badssl.com is for another host; check the address`.
 
 ## Results
 

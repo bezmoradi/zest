@@ -14,6 +14,6 @@ func checkProxyOfEveryRequest() error {
 		return fmt.Errorf("the default HTTP transport is a %T, so Zest can't check the proxy of its requests", http.DefaultTransport)
 	}
 	transport.Proxy = configs.Proxy
-	transport.OnProxyConnectResponse = wire.CheckProxyAnswer
+	http.DefaultTransport = wire.NameProxy(transport)
 	return nil
 }

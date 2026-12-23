@@ -2233,7 +2233,7 @@ scenarios:
           contains: { $.stderr_text: "connection error: the API endpoint 127.0.0.1:${port} didn't answer with TLS; check whether its address starts with http or https\n" }
       - id: expired
         do: zest.run
-        with: { command: print-expired-tls, args: ["err75-tls-${run.id}", "Expired for ${run.id}"] }
+        with: { command: print-broken-tls, args: [expired, "err75-tls-${run.id}", "Expired for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "has expired or isn't valid yet; if it should be valid, check this computer's clock\n" }
@@ -2317,7 +2317,104 @@ scenarios:
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
+  - id: err-82-untrusted-beside-an-expired-certificate
+    name: "a server whose own certificate is valid but from an unknown issuer, sent beside an expired one that has nothing to do with it, is named as not trusted with what to do, not as expired"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-broken-tls, args: [untrusted, "err82-tls-${run.id}", "Untrusted for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "isn't trusted; if you know who issued it, add that issuer to this computer's trusted certificates\n" }
+          excludes: { $.stderr_text: expired }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-84-proxy-named-for-telemetry
+    name: "telemetry that a proxy keeps from its collector says that it went through the proxy the environment names"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err84-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n\n[telemetry]\nendpoint = \"https://collector.invalid\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err84-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "collector.invalid" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["http-wants-login", "zest", "--print", "Telemetry for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err84-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: telemetry: sending telemetry to https://collector\.invalid/v1/(?:traces|metrics) through the proxy the environment names failed as Zest exited, so some of it is lost: [^\n]*Proxy Authentication Required\n.*' }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
 tables:
+  - id: err-77-proxy-named-with-a-step
+    name: "a SOCKS or HTTP proxy that refuses the login, wants one, may not or can't connect, hangs up or isn't a proxy of its kind is named as the cause with what to do, never the API endpoint, the network library's words or the user name and password in the proxy's address"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err77-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err77-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["${row.key}", "zest", "--print", "Through ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err77-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the proxy the environment names ${row.problem}\n" }
+          excludes: { $.stderr_text: ["connection to api.invalid", "stand-in-user", "stand-in-password"] }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, key, provider, problem]
+    rows:
+      - ["err-77-socks-login-refused", "socks-login-refused", "anthropic", "doesn't accept the user name and password in its address; check them"]
+      - ["err-77-socks-wants-login", "socks-wants-login", "openai", "asks for a user name and password; put them in HTTPS_PROXY as socks5://user:password@host:port"]
+      - ["err-77-socks-not-allowed", "socks-not-allowed", "anthropic", "refused to connect to the server; to go around it, list the server in NO_PROXY"]
+      - ["err-77-socks-unreachable", "socks-unreachable", "openai", "couldn't connect to the server; to go around it, list the server in NO_PROXY"]
+      - ["err-77-socks-speaks-http", "socks-speaks-http", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-wants-login", "http-wants-login", "openai", "asks for a user name and password (HTTP 407); put them in HTTPS_PROXY as http://user:password@host:port"]
+      - ["err-77-http-login-refused", "http-login-refused", "anthropic", "doesn't accept the user name and password in its address (HTTP 407); check them"]
+      - ["err-77-http-unreachable", "http-unreachable", "openai", "couldn't connect to the server (HTTP 502); to go around it, list the server in NO_PROXY"]
+      - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
+
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
     steps:

@@ -23,16 +23,18 @@ import (
 )
 
 const (
-	toolFailed   = 125
-	echoALPN     = "zest-echo"
-	httpALPN     = "http/1.1"
-	serverName   = "tlsecho.test"
-	echoPrefix   = "echo:"
-	certLife     = 24 * time.Hour
-	serialBits   = 128
-	caFileName   = "ca.pem"
-	portFileName = "port"
-	expiredFlag  = "--expired"
+	toolFailed    = 125
+	echoALPN      = "zest-echo"
+	httpALPN      = "http/1.1"
+	serverName    = "tlsecho.test"
+	echoPrefix    = "echo:"
+	certLife      = 24 * time.Hour
+	serialBits    = 128
+	caFileName    = "ca.pem"
+	portFileName  = "port"
+	expiredFlag   = "--expired"
+	untrustedFlag = "--untrusted"
+	expiredEnd    = -time.Minute
 )
 
 func main() {
@@ -40,17 +42,29 @@ func main() {
 }
 
 func run(args []string) int {
-	leafEnd, protocol := certLife, echoALPN
-	if len(args) > 0 && args[0] == expiredFlag {
-		leafEnd, protocol, args = -time.Minute, httpALPN, args[1:]
+	leafEnd, protocol, expiredExtra := certLife, echoALPN, false
+	if len(args) > 0 {
+		switch args[0] {
+		case expiredFlag:
+			leafEnd, protocol, args = expiredEnd, httpALPN, args[1:]
+		case untrustedFlag:
+			protocol, expiredExtra, args = httpALPN, true, args[1:]
+		}
 	}
 	if len(args) < 3 || args[0] == "" || args[1] != "--" {
-		return fail(errors.New("usage: zest-tls-echo [--expired] FOLDER -- PROGRAM [ARGUMENTS...]"))
+		return fail(errors.New("usage: zest-tls-echo [--expired | --untrusted] FOLDER -- PROGRAM [ARGUMENTS...]"))
 	}
 	folder, program := args[0], args[2:]
 	caPEM, leaf, err := certificates(leafEnd)
 	if err != nil {
 		return fail(err)
+	}
+	if expiredExtra {
+		_, extra, err := certificates(expiredEnd)
+		if err != nil {
+			return fail(err)
+		}
+		leaf.Certificate = append(leaf.Certificate, extra.Certificate...)
 	}
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12, NextProtos: []string{protocol}})
 	if err != nil {

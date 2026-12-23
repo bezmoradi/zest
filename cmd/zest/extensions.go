@@ -14,6 +14,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -231,7 +232,7 @@ func realOr(dir string) string {
 	return dir
 }
 
-var processExtensionLoader = sync.OnceValue(func() *wazero.Loader { return wazero.New(configs.Proxy) })
+var processExtensionLoader = sync.OnceValue(func() *wazero.Loader { return wazero.New(configs.Proxy, wire.NameProxy) })
 
 var processExtensions = sync.OnceValue(func() *wazero.Session { return processExtensionLoader().NewSession() })
 

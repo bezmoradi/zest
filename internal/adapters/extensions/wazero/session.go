@@ -37,7 +37,7 @@ type Session struct {
 	loader    *Loader
 	mu        sync.Mutex
 	kept      map[string]*kept
-	transport *http.Transport
+	transport http.RoundTripper
 	hidden    hiddenFolders
 	folders   map[string]*grantTop
 	isolation map[string]isolation
@@ -51,7 +51,7 @@ var (
 
 func (l *Loader) NewSession() *Session {
 	return &Session{
-		loader: l, kept: map[string]*kept{}, transport: newHTTPTransport(l.proxy),
+		loader: l, kept: map[string]*kept{}, transport: l.named(newHTTPTransport(l.proxy)),
 		folders: map[string]*grantTop{}, isolation: map[string]isolation{},
 	}
 }
