@@ -468,12 +468,12 @@ func (e Entry) ResultRecord() bool {
 	return false
 }
 
-func (r Result) ToolResult(callID string) conversation.ToolResult {
-	content := r.Content
+func (r Result) ToolResult(call conversation.ToolCall) conversation.ToolResult {
+	sent := conversation.ToolResult{CallID: call.ID, Content: r.Content, IsError: r.IsError, Images: r.Images}.Marked(call.Name)
 	if r.Instructions.Block != "" {
-		content += "\n\n" + r.Instructions.Block
+		sent.Content += "\n\n" + r.Instructions.Block
 	}
-	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
+	return sent
 }
 
 func (e Entry) Prompt(stripInstructions func(message string) string) string {

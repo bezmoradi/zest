@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -189,8 +190,8 @@ func ReportSentBack(gaps ReportGaps, tasks []permission.BuildTask) string {
 }
 
 func ReportMissingPrompt(tasks []permission.BuildTask) string {
-	return "<builder-report>\nYou ended without calling " + BuildReportTool + ", so Zest sent you back once. Call it now: give every task of this build, " + taskIDs(tasks) +
-		", its status, done, not_done or blocked, with its evidence, and list your decisions, the problems you found and any changes outside the tasks. Zest takes the next report as it is.\n</builder-report>"
+	return conversation.OpenTag(conversation.TagBuilderReport) + "\nYou ended without calling " + BuildReportTool + ", so Zest sent you back once. Call it now: give every task of this build, " + taskIDs(tasks) +
+		", its status, done, not_done or blocked, with its evidence, and list your decisions, the problems you found and any changes outside the tasks. Zest takes the next report as it is.\n" + conversation.CloseTag(conversation.TagBuilderReport)
 }
 
 func taskIDs(tasks []permission.BuildTask) string {

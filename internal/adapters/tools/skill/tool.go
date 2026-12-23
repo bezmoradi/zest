@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Name          = "skill"
+	Name          = conversation.SkillTool
 	maxInputBytes = 64 << 10
 	schemaFormat  = `{"type":"object","properties":{"name":{"type":"string","enum":%s},"file":{"type":"string"}},"required":["name"],"additionalProperties":false}`
 	description   = "Loads an installed skill, a folder of instructions, and sometimes scripts and other files, for a particular task; `name` is the skill's name. " +
