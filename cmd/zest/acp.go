@@ -676,7 +676,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Usage:         w.State.Usage,
 		Notices:       append(notices, w.notices...),
 		Close: func() error {
-			shellsErr := sh.stopBackground()
+			_, shellsErr := sh.stopBackground()
 			forgetBackground()
 			var mcpErr error
 			if client != nil {

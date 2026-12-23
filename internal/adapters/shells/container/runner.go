@@ -240,6 +240,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		})
 	}
 	result, err := r.cfg.Host.Run(ctx, host, launched)
+	result.StoppedLeftovers = false
 	if !stopCancel() {
 		<-cancelled
 	}

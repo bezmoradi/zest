@@ -26,8 +26,8 @@ func processStartTime(pid int) (time.Time, error) {
 	return time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)), nil
 }
 
-func killAdopted(bool, bool) error {
-	return nil
+func killAdopted(bool, bool) (bool, error) {
+	return false, nil
 }
 
 func newPipe() ([2]int, error) {

@@ -62,6 +62,8 @@ type RunResult struct {
 	TimedOut  bool
 	Cancelled bool
 	Duration  time.Duration
+
+	StoppedLeftovers bool
 }
 
 type ShellInfo struct {

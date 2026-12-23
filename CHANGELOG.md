@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When a command leaves a process running, such as a server started with `&` or `nohup`, its result now tells the model that Zest stopped that process; before, the model could report a dead server as running ([commands.md](docs/reference/commands.md#exit-codes)).
+- Leaving Zest, `/fork`, `/new`, `/resume` and the end of `--print` say how many background shells they stopped, such as `stopped 1 background shell` ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn that you stopped or that failed ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that comes while `/model` saves its choice starts its turn; before, it could wait for your next message, with the wrong reason. News that comes while a `/resume` or `/fork` you then stop is opening waits for your next message.
 - A watched background command that ends while the `/resume` or `/fork` list is open starts its turn once you close the list; before, the turn ran behind the list, and picking a session broke it off.
