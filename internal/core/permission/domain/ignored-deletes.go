@@ -9,10 +9,12 @@ import (
 )
 
 const (
-	HoldDeleteIgnored   = autopilotAsks + "it deletes what git ignores, which /undo can't bring back"
-	HoldDeleteUnchecked = autopilotAsks + "it deletes files in a folder Zest couldn't look through in full for what git ignores"
-	HoldIgnoreUnread    = autopilotAsks + "Zest can't read an ignore file in full, so it can't tell whether git ignores what this deletes"
-	matchSteps          = 20
+	HoldDeleteIgnored    = autopilotAsks + "it deletes what git ignores, which /undo can't bring back"
+	HoldDeleteUnchecked  = autopilotAsks + "it deletes files in a folder Zest couldn't look through in full for what git ignores"
+	HoldIgnoreUnread     = autopilotAsks + "Zest can't read an ignore file in full, so it can't tell whether git ignores what this deletes"
+	HoldDeleteRepository = autopilotAsks + "it deletes a folder that is its own git repository, which /undo can't bring back"
+	matchSteps           = 20
+	eggInfo              = ".egg-info"
 )
 
 var rebuiltFolders = []string{
@@ -23,6 +25,10 @@ var rebuiltFolders = []string{
 }
 
 var rebuiltFiles = []string{".DS_Store", "Thumbs.db", "*.pyc", "*.pyo", "*.class", "*.o", "*.tsbuildinfo", ".eslintcache"}
+
+func rebuiltFolder(name string) bool {
+	return slices.Contains(rebuiltFolders, name) || strings.HasSuffix(name, eggInfo)
+}
 
 type IgnoreFinding struct {
 	Ignored bool
@@ -62,7 +68,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 			continue
 		}
 		path := s.absolute(written)
-		if rebuilt(s.Root, path) {
+		if s.rebuilt(s.Root, path) {
 			continue
 		}
 		targets, whole := s.matches(path, call.Globs)
@@ -76,8 +82,12 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 			}
 			reached := s.deleted(target, written)
 			root, inProject := s.projectOf(reached)
-			if !inProject || rebuilt(root, reached) {
+			if !inProject || s.rebuilt(root, reached) {
 				continue
+			}
+			name := s.matchedName(written, path, target)
+			if (inside != nil || SameName(filepath.Base(reached), ".git")) && s.inRepository(root, reached) {
+				return HoldOn(HoldDeleteRepository, Tilde(name, s.Places.Home))
 			}
 			if !same(root, reached) {
 				if hold := s.findingHold(s.Ignored(reached, s.Effort), written); hold != "" {
@@ -87,7 +97,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 			if inside == nil {
 				continue
 			}
-			if hold := s.insideHold(s.matchedName(written, path, target), reached, inside(written)); hold != "" {
+			if hold := s.insideHold(name, reached, inside(written)); hold != "" {
 				return hold
 			}
 		}
@@ -115,13 +125,20 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 	if s.WalkFolder == nil {
 		return ""
 	}
-	lost, found := "", IgnoreFinding{}
+	lost, repository, found := "", "", IgnoreFinding{}
 	whole := s.WalkFolder(folder, s.Effort, func(rel string, entry fs.DirEntry, ignored func() IgnoreFinding) error {
 		if !s.Effort.Spend(1) {
 			return fs.SkipAll
 		}
+		if SameName(entry.Name(), ".git") {
+			if deleted, _ := reaches(rel, entry); deleted && !s.isRoot(path.Join(folder, path.Dir(rel))) {
+				repository = path.Dir(rel)
+				return fs.SkipAll
+			}
+			return fs.SkipDir
+		}
 		if entry.IsDir() {
-			if slices.Contains(rebuiltFolders, entry.Name()) || SameName(entry.Name(), ".git") {
+			if rebuiltFolder(entry.Name()) {
 				return fs.SkipDir
 			}
 			if _, pruned := reaches(rel, entry); pruned {
@@ -140,6 +157,8 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 		return fs.SkipAll
 	})
 	switch {
+	case repository != "":
+		return HoldOn(HoldDeleteRepository, Tilde(cleanedPath(path.Join(filepath.ToSlash(written), repository)), s.Places.Home))
 	case lost != "":
 		return s.findingHold(found, path.Join(filepath.ToSlash(written), lost))
 	case s.Effort.Spent():
@@ -167,10 +186,52 @@ func (s Spot) matches(path string, settings GlobSettings) (targets []string, who
 		return []string{path}, true
 	}
 	found, whole := s.Expand(path, settings, s.Effort)
-	return append([]string{path}, slices.DeleteFunc(found, func(target string) bool { return same(target, s.Root) })...), whole
+	named := s.Exists != nil && !strings.ContainsAny(filepath.Base(path), GlobChars)
+	found = slices.DeleteFunc(found, func(target string) bool {
+		if named && !s.Effort.MayLook() {
+			named, whole = false, false
+		}
+		return same(target, s.Root) || named && !s.Exists(target)
+	})
+	return append([]string{path}, found...), whole
 }
 
-func rebuilt(root, path string) bool {
+func (s Spot) rebuilt(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
-	return err == nil && slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), func(part string) bool { return slices.Contains(rebuiltFolders, part) })
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	last := len(parts) - 1
+	return slices.ContainsFunc(parts[:last], rebuiltFolder) || slices.Contains(rebuiltFolders, parts[last]) || strings.HasSuffix(parts[last], eggInfo) && s.IsFolder != nil && s.IsFolder(path)
+}
+
+func (s Spot) isRoot(folder string) bool {
+	return same(folder, s.Root) || s.RealRoot != "" && same(folder, s.RealRoot)
+}
+
+func (s Spot) inRepository(root, reached string) bool {
+	rel, err := filepath.Rel(root, reached)
+	if err != nil || s.Exists == nil {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	at := slices.IndexFunc(parts, func(part string) bool { return SameName(part, ".git") })
+	return at > 0 && s.Exists(filepath.Join(root, filepath.Join(parts[:at+1]...)))
+}
+
+func (s Spot) syncedHold(args []string, call Call) string {
+	if keepsRepositories(args) {
+		return ""
+	}
+	s.Ignored = func(string, *Effort) IgnoreFinding { return IgnoreFinding{} }
+	if walk := s.WalkFolder; walk != nil {
+		s.WalkFolder = func(folder string, effort *Effort, visit FolderVisit) bool {
+			return walk(folder, effort, func(rel string, entry fs.DirEntry, _ func() IgnoreFinding) error {
+				return visit(rel, entry, func() IgnoreFinding { return IgnoreFinding{} })
+			})
+		}
+	}
+	deleted, _ := deletedBy("rsync", args)
+	return s.removedHold(deleted, true, call)
 }

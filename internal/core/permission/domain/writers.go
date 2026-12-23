@@ -3,6 +3,7 @@ package domain
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 var (
@@ -99,6 +100,23 @@ func deletedBy(name string, args []string) ([]string, bool) {
 		out = append(out, folder)
 	}
 	return out, takes || extras
+}
+
+func keepsRepositories(args []string) bool {
+	kept := false
+	for i, arg := range args {
+		option, value, attached := strings.Cut(arg, "=")
+		switch {
+		case option == "--delete-excluded", strings.HasPrefix(option, "--include"), option == "--filter", shortFlag(arg, 'f', "BMTe@"), shortFlag(arg, 'F', "BMTe@"):
+			return false
+		case option == "--exclude" && !attached:
+			value = wordAt(args, i+1)
+			fallthrough
+		case option == "--exclude":
+			kept = kept || strings.TrimSuffix(value, "/") == ".git"
+		}
+	}
+	return kept
 }
 
 func writeTargets(name string, args []string) []string {

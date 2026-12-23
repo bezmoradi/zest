@@ -91,6 +91,7 @@ type Spot struct {
 	Effort   *Effort
 	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
+	Exists   func(path string) bool
 	Ignored  func(path string, effort *Effort) IgnoreFinding
 	Expand   func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
 
@@ -106,7 +107,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Exists: seen.Exists, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -257,6 +258,11 @@ func (s Spot) commandHold(name string, call Call) string {
 		}
 		if hold := s.deletes(deleted, call, nil); hold != "" {
 			return hold
+		}
+		if name == "rsync" {
+			if hold := s.syncedHold(args, call); hold != "" {
+				return hold
+			}
 		}
 		return s.writesHold(writeTargets(name, args), call)
 	case slices.Contains(shells, name):
@@ -895,7 +901,7 @@ func AutopilotAlwaysAsks() []string {
 
 func autopilotHolds() []string {
 	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteUnchecked, HoldIgnoreUnread,
+		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,

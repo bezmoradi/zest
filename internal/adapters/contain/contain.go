@@ -66,6 +66,11 @@ func RealPath(path string) (string, bool) {
 	return NewResolver().RealPath(path)
 }
 
+func Exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
 func IsFolder(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.IsDir()

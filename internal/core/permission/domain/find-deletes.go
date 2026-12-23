@@ -416,29 +416,43 @@ func (s Spot) removals(commands []Call) []removal {
 }
 
 func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) bool {
-	names := map[string]bool{}
-	walk := func(at string, isStart, isFolder bool) findWalk {
-		w := findWalk{names: names, effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: isStart, isFolder: isFolder}
-		w.either(surely)
-		if w.next < len(w.words) {
-			w.deletes = true
-		}
-		return w
-	}
-	if path.Clean(start) != "." && startIsFound(f.expr) && walk(start, true, true).deletes {
+	p := gitProbe{find: f, effort: effort, names: map[string]bool{}, start: start}
+	if path.Clean(start) != "." && startIsFound(f.expr) && p.walk(start, start, true, true).deletes {
 		return false
 	}
-	depth := walk(start, true, true).depth
-	for _, folder := range gitFoldersFrom(start) {
+	return p.spares(".git", gitIsFolder)
+}
+
+type gitProbe struct {
+	find   findCommand
+	effort *Effort
+	names  map[string]bool
+	start  string
+}
+
+func (p gitProbe) walk(top, at string, isStart, isFolder bool) findWalk {
+	w := findWalk{names: p.names, effort: p.effort, runs: p.find.runs, words: p.find.expr, start: top, at: at, isStart: isStart, isFolder: isFolder}
+	w.either(surely)
+	if w.next < len(w.words) {
+		w.deletes = true
+	}
+	return w
+}
+
+func (p gitProbe) spares(git string, isFolder bool) bool {
+	depth := p.walk(p.start, p.start, true, true).depth
+	for _, base := range basesOf(p.start) {
+		folder := base + git
+		top := folder[:strings.LastIndexByte(folder, '/')]
 		for _, probe := range gitProbes {
-			if depth > 0 && 1+strings.Count(probe, "/") > depth {
+			if depth > 0 && 1+strings.Count(git+probe, "/") > depth {
 				continue
 			}
-			w := walk(folder+probe, false, probe == "" && gitIsFolder)
+			w := p.walk(top, folder+probe, false, probe == "" && isFolder)
 			if w.deletes {
 				return false
 			}
-			if probe == "" && w.pruned && !f.depthFirst {
+			if probe == "" && w.pruned && !p.find.depthFirst {
 				break
 			}
 		}
@@ -446,8 +460,12 @@ func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) b
 	return true
 }
 
+func basesOf(start string) []string {
+	return slices.Compact([]string{strings.TrimRight(start, "/") + "/", start + "/"})
+}
+
 func (f findCommand) judged(effort *Effort, start string, isFolder bool) (itself findWalk, each func(rel string, entry fs.DirEntry) (walks []findWalk, pruned bool)) {
-	bases := slices.Compact([]string{strings.TrimRight(start, "/") + "/", start + "/"})
+	bases := basesOf(start)
 	walk := func(at string, entry fs.DirEntry) findWalk {
 		w := findWalk{effort: effort, runs: f.runs, words: f.expr, start: start, at: at, isStart: entry == nil, isFolder: entry == nil && isFolder || entry != nil && entry.IsDir(), entry: entry}
 		w.either(surely)
@@ -478,9 +496,13 @@ func (f findCommand) deletesUnder(effort *Effort, start string) deletesInside {
 		return deletesAll
 	}
 	inside := ""
+	repositories := gitProbe{find: f, effort: effort, names: map[string]bool{}, start: start}
 	return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
 		if inside != "" && strings.HasPrefix(rel, inside) {
 			return true, false
+		}
+		if SameName(entry.Name(), ".git") {
+			return !repositories.spares(rel, entry.IsDir()), false
 		}
 		walks, pruned := each(rel, entry)
 		for _, w := range walks {

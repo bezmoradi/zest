@@ -54,7 +54,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder}
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists}
 	home, homeSet := c.home()
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)

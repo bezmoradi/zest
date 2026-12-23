@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-var losses = []string{HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldDeleteIgnored}
+var losses = []string{HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldDeleteIgnored, HoldDeleteRepository}
 
 func LosesWork(hold string) bool {
 	return slices.ContainsFunc(losses, func(loss string) bool { return strings.HasPrefix(hold, loss) })
@@ -30,6 +30,8 @@ func (s Spot) lostBy(call Call) string {
 		return s.removedHold(operands(args), removesFolders(name, args), call)
 	case name == "find":
 		return s.findHold(call)
+	case name == "rsync":
+		return s.syncedHold(args, call)
 	}
 	return ""
 }
