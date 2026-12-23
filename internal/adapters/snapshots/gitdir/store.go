@@ -260,9 +260,6 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	defer cancel()
 	snap, err := r.take(limited, g)
 	if err != nil {
-		if left, ok := errors.AsType[*leftError](err); ok {
-			r.left(r.id, left)
-		}
 		return "", r.stopOnTimeout(ctx, limited, g, err)
 	}
 	if err := r.checkIndexed(snap.index); err != nil {
@@ -382,7 +379,7 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 			return
 		}
 		if leftErr := errors.Join(removeLock(g.gitDir), removePartialPacks(g.gitDir)); leftErr != nil {
-			err = errors.Join(err, &leftError{leftErr})
+			r.left(r.id, leftErr)
 		}
 	}()
 	index := filepath.Join(g.gitDir, "index")
@@ -592,12 +589,6 @@ func (r *Repo) Diff(ctx context.Context, from, to, path string) (diff string, er
 	}
 	return string(out), nil
 }
-
-type leftError struct{ err error }
-
-func (e *leftError) Error() string { return e.err.Error() }
-
-func (e *leftError) Unwrap() error { return e.err }
 
 func removeLock(gitDir string) error {
 	if err := os.Remove(filepath.Join(gitDir, "index.lock")); err != nil && !errors.Is(err, fs.ErrNotExist) {
