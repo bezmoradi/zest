@@ -3896,7 +3896,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-2
         do: zest.run
-        with: { command: fixture, args: ["write", "project/ks33-${run.id}.tools/git", "#!/bin/sh\nstate=$(dirname \"$0\")/../../zest-home/keys/ks33-${run.id}/snapshots\nheld=$(dirname \"$0\")/held\ncase \" $* \" in\n*\" diff-tree \"*)\n  for record in \"$state\"/*/undoing-ABCDEFGH; do\n    [ -e \"$record\" ] || continue\n    [ ! -e \"$held\" ] || continue\n    if command -v flock >/dev/null 2>&1; then\n      flock \"$record\" sh -c 'touch \"$1\"; sleep 20' hold \"$held\" </dev/null >/dev/null 2>&1 &\n    else\n      perl -MFcntl=:flock -e 'open(my $f, \"<\", shift) or die; flock($f, LOCK_EX) or die; open(my $h, \">\", shift) or die; sleep 20' \"$record\" \"$held\" </dev/null >/dev/null 2>&1 &\n    fi\n    while [ ! -e \"$held\" ]; do sleep 0.1; done\n  done\n  ;;\nesac\nexec /usr/bin/git \"$@\"\n"] }
+        with: { command: fixture, args: ["write", "project/ks33-${run.id}.tools/git", "#!/bin/sh\nstate=$(dirname \"$0\")/../../zest-home/keys/ks33-${run.id}/snapshots\nheld=$(dirname \"$0\")/held\ncase \" $* \" in\n*\" diff-tree \"*)\n  for record in \"$state\"/*/undoing-ABCDEFGH; do\n    [ -e \"$record\" ] || continue\n    [ ! -e \"$held\" ] || continue\n    if command -v flock >/dev/null 2>&1; then\n      flock \"$record\" sh -c 'touch \"$1\"; n=0; until [ -e \"$1-enough\" ] || [ $((n+=1)) -gt 1200 ]; do sleep 0.1; done' hold \"$held\" </dev/null >/dev/null 2>&1 &\n    else\n      perl -MFcntl=:flock -e 'open(my $f, \"<\", shift) or die; flock($f, LOCK_EX) or die; my $held = shift; open(my $h, \">\", $held) or die; for (1..1200) { last if -e \"$held-enough\"; select(undef, undef, undef, 0.1) }' \"$record\" \"$held\" </dev/null >/dev/null 2>&1 &\n    fi\n    n=0; until [ -e \"$held\" ] || [ $((n+=1)) -gt 100 ]; do sleep 0.1; done\n  done\n  ;;\nesac\nexec /usr/bin/git \"$@\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
@@ -4009,6 +4009,14 @@ scenarios:
         do: zest.run
         with: { command: tree-text, args: ["../zest-home/keys/ks33-${run.id}/snapshots/${sid}/kept"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "./2/k = z \nlisted\n" } }
+      - id: let-go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks33-${run.id}.tools/held-enough", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: let-go-seen
+        do: files.read
+        with: { root: project, path: "ks33-${run.id}.tools/held-enough" }
+        expect: { equal: { $.exists: true } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4099,7 +4107,7 @@ scenarios:
       - id: nothing-stopped
         do: zest.run
         with: { command: tmux-screen, args: ["ks34-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "d/a" }, excludes: { $.stdout_text: "a stopped undo" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\n  still not as before: d/a\n" }, excludes: { $.stdout_text: "a stopped undo" } }
       - id: record
         do: zest.run
         with: { command: tree-modes, args: ["../zest-home/keys/ks34-${run.id}/snapshots/${sid}"] }
