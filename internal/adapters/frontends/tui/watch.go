@@ -20,6 +20,7 @@ func (m *model) listenWatch() tea.Cmd {
 		m.watchStop = nil
 	}
 	m.releaseNews()
+	m.wakeAfterList = false
 	watch := m.session.Watch
 	if watch == nil {
 		return nil
@@ -51,6 +52,10 @@ func (m *model) wakeIfDue() tea.Cmd {
 	if !m.wakeDue() {
 		return nil
 	}
+	if m.choosingSession() {
+		m.wakeAfterList = true
+		return nil
+	}
 	if refusal := m.session.Runner.WakeRefusal(); refusal != "" {
 		m.holdNews(refusal)
 		return nil
@@ -65,6 +70,19 @@ func (m *model) wakeDue() bool {
 func (m *model) canWake() bool {
 	watch := m.session.Watch
 	return watch != nil && m.run == nil && m.opening == nil && m.undoing == "" && !m.quitting && watch.Pending()
+}
+
+func (m *model) choosingSession() bool {
+	p := m.panel
+	return p != nil && p.direct && (p.kind == settingSession || p.kind == settingFork)
+}
+
+func (m *model) wakeAfterTheList() tea.Cmd {
+	if !m.wakeAfterList || m.choosingSession() {
+		return nil
+	}
+	m.wakeAfterList = false
+	return m.wakeIfDue()
 }
 
 func (m *model) wake() tea.Cmd {

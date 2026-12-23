@@ -161,6 +161,7 @@ type model struct {
 	watchStop       chan struct{}
 	heldFor         string
 	heldAfterStop   bool
+	wakeAfterList   bool
 	unicode         unicodeMode
 	away            bool
 	releaseTerminal func() error
@@ -402,7 +403,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	before := m.input.Value()
-	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted())
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList())
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()

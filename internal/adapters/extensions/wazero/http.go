@@ -78,13 +78,17 @@ func normalizeHost(host string) (string, error) {
 		return "", errors.New("an empty host")
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
-		addr = addr.Unmap()
-		if addr.Is4() {
-			return addr.String(), nil
-		}
-		return "[" + addr.String() + "]", nil
+		return addressHost(addr), nil
 	}
 	return host, nil
+}
+
+func addressHost(addr netip.Addr) string {
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	return "[" + addr.String() + "]"
 }
 
 func hostGranted(host string, doors []permission.Door, kind permission.DoorKind) bool {

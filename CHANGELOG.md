@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn that you stopped or that failed ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that comes while `/model` saves its choice starts its turn; before, it could wait for your next message, with the wrong reason. News that comes while a `/resume` or `/fork` you then stop is opening waits for your next message.
+- A watched background command that ends while the `/resume` or `/fork` list is open starts its turn once you close the list; before, the turn ran behind the list, and picking a session broke it off.
 - `zest --print` can no longer exit without the news of a watched background command that ends at the very moment it checks whether one still runs.
 - The part of an answer that arrived before the connection dropped, or before an error in the stream, stays on the screen, marked `(interrupted)`; before, it disappeared.
 - Text you type at an approval no longer counts as an answer when Zest stood still while you typed it, as on an overloaded machine: the `y` of `yes please` could run the command. A draft you typed just before the model asked also stays fresh however long a snapshot or a hook then takes, so Enter sends it as a steer; before, after 10 seconds Enter ran the command ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).

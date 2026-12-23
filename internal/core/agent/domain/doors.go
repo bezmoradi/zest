@@ -322,9 +322,6 @@ func (n DoorNet) target() string {
 }
 
 func HostPort(host string, port int) string {
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
-	}
 	return host + ":" + strconv.Itoa(port)
 }
 

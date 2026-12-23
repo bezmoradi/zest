@@ -194,9 +194,6 @@ func (s *sess) switchEffort(choice string) error {
 
 func (s *sess) applyEffort(choice string) error {
 	level := effortValue(choice)
-	if level == "" {
-		return nil
-	}
 	if err := s.host.Effort.SetEffort(level); err != nil {
 		return err
 	}

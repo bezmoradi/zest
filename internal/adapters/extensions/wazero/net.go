@@ -403,7 +403,7 @@ func (d *doorCall) netListen(ctx context.Context, req netRequest) doorAnswer {
 	if err != nil || addr.Zone() != "" {
 		return refused(domain.DoorBadRequest, "address must be a literal IP address without a zone")
 	}
-	address := addr.Unmap().String()
+	address := addressHost(addr)
 	var config *tls.Config
 	if req.TLS != nil {
 		if protocol != domain.NetTCP {
@@ -619,9 +619,9 @@ func (d *doorCall) netWriteTo(ctx context.Context, h *netHandle, to string, data
 		return refused(domain.DoorBadRequest, "to must be ip:port: %s", firstLine(err.Error()))
 	}
 	target = netip.AddrPortFrom(target.Addr().Unmap(), target.Port())
-	if !h.peers[target] && !hostGranted(target.Addr().String(), d.ext.Doors, permission.DoorNetConnect) {
+	if !h.peers[target] && !hostGranted(addressHost(target.Addr()), d.ext.Doors, permission.DoorNetConnect) {
 		use := domain.DoorUse{Door: permission.DoorNetListen, Error: domain.DoorDenied, Message: "the address " + target.String() + " sent nothing to this socket and isn't granted",
-			Net: domain.DoorNet{Op: h.use.Net.Op, Protocol: domain.NetUDP, Host: target.Addr().String(), Port: int(target.Port())}}
+			Net: domain.DoorNet{Op: h.use.Net.Op, Protocol: domain.NetUDP, Host: addressHost(target.Addr()), Port: int(target.Port())}}
 		return d.refuse(ctx, use)
 	}
 	done, err := waitOn(ctx, h.packets.SetWriteDeadline, timeout)
