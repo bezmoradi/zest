@@ -13,6 +13,8 @@ The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest 
 
 ## What a line holds
 
+When Zest ends, its last line names the trace file and says that it holds your prompts and the contents of the files the model read: read it before you attach it to an issue.
+
 Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call it answers (a follow-up's own call), so the helper's work sits under that call. A record from inside a [`/review`](review.md) has `parent_call_id` too, though no call has that ID: `review-<n>` for the reviewer or adjudicator on row `<n>` of the review's panel, counting from 1, and `review-merge` for the merge. A message several of them send, such as a reviewer brief, is written once, under the first that sent it.
 
 | `kind` | Written | Fields |
@@ -38,7 +40,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `extension_io` | each time an extension's door use is recorded, as the journal's `extension_io` record | `call_id`, `extension`, `kind`, `door`, `grant` (the grant that allowed it, empty when refused before it started or ambiguous), `error`, `duration_ms`, `sent_bytes`, `received_bytes`; for `http` `status`, `transport`, `url` and `remote`; for `net` `op`, `transport`, `host`, `port`, `local`, `remote` and `tls_version`; for `exec` `argv` and `exit_code` when it ran to its end; for `user` `op`; for `model` `input_tokens` and `output_tokens`; `paths` for `files` |
 | `extension_run` | after each run of an extension, as the journal's `extension_run` record | `call_id`, `extension`, `kind`, `status`, `reason`, `duration_ms` |
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
-| `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message) |
+| `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message, with `…` for each [value of its address or headers a remote server repeats, and each token](mcp.md#secrets-a-remote-server-repeats)) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |
 | `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
 | `trace_error` | when a request body can't be split into messages, or a record can't be written | `error`; after a body that can't be split, the `request` record that follows keeps the whole body, messages included |

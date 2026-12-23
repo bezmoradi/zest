@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type Hint string
 
@@ -11,16 +14,53 @@ const (
 	HintProjectCode   Hint = "runs project code"
 )
 
+type Input int
+
+const (
+	InputNone Input = iota
+	InputShown
+	InputHidden
+	InputUntold
+	InputDownload
+)
+
+type Origin struct {
+	Kind Input
+	By   string
+	Text string
+}
+
+type Context struct {
+	Place
+
+	Found       bool
+	Stdin       Origin
+	Values      *Values
+	Replaced    []string
+	Functions   *Definitions
+	Depth       int
+	LastStaysIn bool
+	KeepsTraps  bool
+}
+
 type Call struct {
-	Words   []string
-	AfterCd bool
-	Pipe    int
-	Stdin   bool
+	Context
+
+	Words      []string
+	Downloaded []string
+	Files      []string
+	Scripts    []string
+	Args       Origin
+	Wrapper    []string
+	OneByOne   bool
+	Open       bool
+	Read       bool
 }
 
 type Write struct {
-	Path    string
-	AfterCd bool
+	Place
+
+	Path string
 }
 
 type Classification struct {
@@ -31,22 +71,117 @@ type Classification struct {
 	PathTrap   string
 	Unreadable bool
 	Calls      []Call
+	TooDeep    bool
 	Writes     []Write
-	Folders    []string
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
+	IsFolder   func(path string) bool
 }
 
-const unreadMark = "\x00"
+const (
+	PositionalValues = "@"
+	ReplacedValues   = "{"
+	openFileValue    = "&"
+)
+
+func (s Origin) Or(other Origin) Origin {
+	if other.Kind > s.Kind {
+		return other
+	}
+	return s
+}
+
+func (c Context) Holding(name string, value Origin) Context {
+	c.Values = c.Values.Over()
+	c.Values.Hold(name, value)
+	return c
+}
+
+func (c Context) HoldsReplaced(text string) bool {
+	return slices.ContainsFunc(c.Replaced, func(r string) bool { return strings.Contains(text, r) })
+}
+
+const (
+	unreadMark = "\x00"
+	addedMark  = unreadMark + "\x01"
+
+	escapedInQuotes = "$`\"\\"
+	expansionChars  = "$`{\"'\\"
+)
 
 func UnreadWord(written string) string {
 	return unreadMark + written
+}
+
+func AddedWord(written string) string {
+	return addedMark + written
 }
 
 func Unread(word string) bool {
 	return strings.HasPrefix(word, unreadMark)
 }
 
+func added(word string) bool {
+	return strings.HasPrefix(word, addedMark)
+}
+
 func Written(word string) string {
+	if added(word) {
+		return word[len(addedMark):]
+	}
 	return strings.TrimPrefix(word, unreadMark)
+}
+
+func opening(word string) string {
+	if !Unread(word) {
+		return word
+	}
+	word = Written(word)
+	for {
+		rest := strings.TrimPrefix(word, "$")
+		if rest == "" || rest[0] != '"' && rest[0] != '\'' {
+			return word
+		}
+		word = rest[1:]
+	}
+}
+
+func oneWord(word string) bool {
+	written := Written(word)
+	if strings.ContainsAny(written, `'\@`) {
+		return false
+	}
+	quoted := false
+	return !slices.ContainsFunc(strings.Split(written, `"`), func(part string) bool {
+		quoted = !quoted
+		return quoted && strings.ContainsAny(part, "$`{")
+	})
+}
+
+func BraceExpands(text string) bool {
+	open := strings.IndexByte(text, '{')
+	if open < 0 {
+		return false
+	}
+	inner := text[open:]
+	return strings.Contains(inner, "}") && (strings.Contains(inner, ",") || strings.Contains(inner, ".."))
+}
+
+func Spelled(word string) string {
+	written := Written(word)
+	if !Unread(word) || len(written) < 2 || written[0] != '"' || written[len(written)-1] != '"' {
+		return written
+	}
+	var b strings.Builder
+	inner := written[1 : len(written)-1]
+	for i := 0; i < len(inner); i++ {
+		switch {
+		case inner[i] == '"':
+			return written
+		case inner[i] == '\\' && i+1 < len(inner) && strings.IndexByte(escapedInQuotes, inner[i+1]) >= 0:
+			i++
+		}
+		b.WriteByte(inner[i])
+	}
+	return b.String()
 }

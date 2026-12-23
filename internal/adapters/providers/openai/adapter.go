@@ -41,6 +41,7 @@ type Config struct {
 	CompactAt  int
 	AutoOff    bool
 	Sanitizer  contracts.Sanitizer
+	HideKeys   func(text string) string
 }
 
 type Adapter struct {
@@ -55,6 +56,7 @@ type Adapter struct {
 	compactAt int
 	autoOff   bool
 	sanitizer contracts.Sanitizer
+	hideKeys  func(text string) string
 	custom    bool
 	retries   int
 }
@@ -67,6 +69,9 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("openai provider: no sanitizer")
+	}
+	if cfg.HideKeys == nil {
+		return nil, errors.New("openai provider: no way to hide keys")
 	}
 	endpoint, server, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
@@ -98,6 +103,7 @@ func New(cfg Config) (*Adapter, error) {
 		compactAt: min(cfg.CompactAt, contextWindow-1),
 		autoOff:   cfg.AutoOff,
 		sanitizer: cfg.Sanitizer,
+		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
 		retries:   cfg.MaxRetries,
 	}
@@ -203,6 +209,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
 		r := a.attempt(ctx, reqCtx, model, body, key, onText, t)
+		r.resp.RequestID = key.Redact(r.resp.RequestID)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {
@@ -210,6 +217,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r, nil
 		}
+		pe.Message, pe.RequestID = key.Redact(a.hideKeys(pe.Message)), key.Redact(a.hideKeys(pe.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"

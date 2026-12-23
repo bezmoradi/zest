@@ -28,7 +28,7 @@ func (m *model) addExtensionCall(add func(span, string, lipgloss.Style), action 
 	if doors := action.Extension.OpenDoors(); len(doors) > 0 {
 		add(span{"doors ", m.th.muted}, m.reveal(permission.DoorNames(doors)), m.th.plain)
 	}
-	for line := range strings.SplitSeq(expandTabs(m.reveal(action.Extension.Input)), "\n") {
+	for line := range strings.SplitSeq(m.reveal(action.Extension.Input), "\n") {
 		add(span{"  ", m.th.plain}, line, m.th.plain)
 	}
 }
@@ -51,7 +51,7 @@ func (m *model) commitMCPCall(callID string, call permission.MCPCall) {
 
 func (m *model) addMCPCall(add func(span, string, lipgloss.Style), call permission.MCPCall) {
 	add(span{glyphMCP + " ", m.th.command.Bold(true)}, m.reveal(call.Server)+separator+m.reveal(call.Tool), m.th.command)
-	for line := range strings.SplitSeq(expandTabs(m.reveal(call.Arguments)), "\n") {
+	for line := range strings.SplitSeq(m.reveal(call.Arguments), "\n") {
 		add(span{"  ", m.th.plain}, line, m.th.plain)
 	}
 }
@@ -71,11 +71,11 @@ func (m *model) takeMCPResult(callID string, o agentdomain.Outcome) bool {
 		m.commitWrapped(lead, "the tool reported an error: "+reason, m.th.danger)
 		return true
 	}
-	lines := 0
-	if o.Content != "" {
-		lines = strings.Count(strings.TrimSuffix(o.Content, "\n"), "\n") + 1
+	own, lines := o.OwnContent(), 0
+	if own != "" {
+		lines = strings.Count(strings.TrimSuffix(own, "\n"), "\n") + 1
 	}
-	text := "completed" + separator + lineCount(lines)
+	text := "completed" + separator + lineCount(printedLines(o, lines))
 	if o.Truncated {
 		text += ", output truncated"
 	}

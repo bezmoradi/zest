@@ -30,17 +30,21 @@ type attemptResult struct {
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
 	vs := readView(req.Messages)
-	auto := !a.compactionOff.Load() && (!a.autoOff || vs.holds)
+	withoutIt := a.compactionOff.Load()
+	auto := !withoutIt && (!a.autoOff || vs.holds)
 	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
-		a.compactionOff.Store(true)
-		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint rejected compaction", "status", pe.Status)
-		a.logger.Warn(ctx, "the API endpoint rejected compaction; sending the request again without it", "status", pe.Status, "request_id", pe.RequestID)
+		withoutIt = true
+		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint refused a request that allows compaction", "status", pe.Status)
+		a.logger.Warn(ctx, "the API endpoint refused a request that allows compaction; sending it again without", "status", pe.Status, "request_id", pe.RequestID)
 		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
+		if err == nil {
+			a.compactionOff.Store(true)
+		}
 	}
 	if err != nil {
-		if errors.As(err, &pe) && pe.DoesNotFit() && a.compactionOff.Load() {
+		if errors.As(err, &pe) && pe.DoesNotFit() && withoutIt {
 			pe.Message += "; " + rejectedDetail
 		}
 		return domain.Response{}, err
@@ -81,6 +85,10 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
+	toolSwitch := toolSwitchOf(req)
+	if toolSwitch != domain.ToolsUnswitched {
+		betas += "," + betaToolChanges
+	}
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -92,11 +100,13 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	defer cancel()
 	for attempt := 0; ; attempt++ {
 		a.traceRequest(req.Trace, attempt+1, body)
-		r := a.attempt(ctx, reqCtx, body, betas, key, req.Model, onText)
+		r := a.attempt(ctx, reqCtx, body, betas, key, req, onText)
 		if r.err == nil {
 			a.trace(req.Trace, "response", "attempt", attempt+1, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", r.firstByte.Milliseconds(), "first_event_ms", r.firstEvent.Milliseconds(), "duration_ms", r.took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r.resp, "", nil
 		}
+		r.err.ToolSwitch = toolSwitch
+		r.err.Message, r.err.RequestID = key.Redact(a.hideKeys(r.err.Message)), key.Redact(a.hideKeys(r.err.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -114,12 +124,14 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 	}
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	t := &timing{start: time.Now()}
-	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, model, onText)
+	r := a.attemptTimed(ctx, reqCtx, t, body, betas, key, req, onText)
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
 	if r.err == nil {
 		r.resp.FirstChunk = t.firstEvent
+		r.resp.RequestID = key.Redact(r.resp.RequestID)
+		return r
 	}
 	return r
 }
@@ -130,7 +142,7 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, model string, onText domain.OnText) attemptResult {
+func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
 	defer cancelAttempt()
 	var idle atomic.Bool
@@ -156,19 +168,22 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID := res.Header.Get("request-id")
+	requestID, hide := res.Header.Get("request-id"), a.hideIn(key)
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, requestID, key)
+		return a.statusFailure(res, requestID, hide)
 	}
 
 	asm := &assembler{onText: onText}
+	if err := asm.web.resume(req.Messages); err != nil {
+		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
+	}
 	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, key.Redact, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	events := newSSEReader(answer)
@@ -181,20 +196,23 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 			err = asm.handle(ev)
 		}
 		if err != nil {
-			return attemptResult{err: a.streamFailure(ctx, reqCtx, idle.Load(), asm, model, requestID, onText, err)}
+			return attemptResult{err: a.streamFailure(ctx, reqCtx, idle.Load(), asm, req.Model, requestID, onText, err)}
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
-		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
+		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", hide(requestID))
 	}
-	usage := priced(pricingModel(asm, model), asm.finalUsage(len(body)))
+	asm.model = hide(asm.model)
+	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
+	stop := asm.stop()
+	stop.Raw, stop.Detail = hide(stop.Raw), hide(stop.Detail)
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
-		Stop:      asm.stop(),
+		Stop:      stop,
 		Usage:     usage,
-		ID:        asm.id,
-		RequestID: requestID,
+		ID:        hide(asm.id),
+		RequestID: hide(requestID),
 		Model:     asm.model,
 		Web:       asm.web.done,
 	}}

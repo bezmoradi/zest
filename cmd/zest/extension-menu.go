@@ -16,6 +16,7 @@ type extensionMenu struct {
 	load    configLoader
 	sources func() configs.Sources
 	edited  func() error
+	down    func() map[string]string
 }
 
 func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *extensionManager {
@@ -44,8 +45,9 @@ func (e extensionMenu) List(ctx context.Context) (tui.ExtensionList, error) {
 		return tui.ExtensionList{}, err
 	}
 	list := tui.ExtensionList{File: cfg.Paths.UserConfig(), Entries: make([]tui.ExtensionEntry, len(listed))}
+	down := e.down()
 	for i, l := range listed {
-		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", ")}
+		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Down: down[l.name], Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", ")}
 	}
 	return list, nil
 }

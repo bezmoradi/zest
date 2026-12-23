@@ -28,11 +28,15 @@ const (
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
 	webSearchMicroUSD     = 10_000
+	webSearchItem         = "web_search_call"
+	messageItem           = "message"
+	reasoningItem         = "reasoning"
 )
 
 type streamEvent struct {
 	Type     string       `json:"type"`
 	Delta    string       `json:"delta"`
+	Item     outputItem   `json:"item"`
 	Response *apiResponse `json:"response"`
 	Message  string       `json:"message"`
 	Code     string       `json:"code"`
@@ -91,6 +95,7 @@ type assembled struct {
 	result     *apiResponse
 	deltaBytes int64
 	forwarded  bool
+	webSent    map[string]bool
 }
 
 type attemptResult struct {
@@ -124,14 +129,14 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		pe := interrupted(ctx, reqCtx, idle.Load(), err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID := res.Header.Get("x-request-id")
+	requestID, hide := res.Header.Get("x-request-id"), a.hideIn(key)
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", cerr.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", cerr.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusError(res, requestID, key)
+		return a.statusError(res, requestID, hide)
 	}
 	asm := &assembled{model: model}
 	fail := func(pe *domain.ProviderError) attemptResult {
@@ -147,7 +152,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	capped := wire.NewCappedReader(res.Body)
 	answer := bufio.NewReader(&activityReader{r: capped, timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, key.Redact, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	scanner := bufio.NewScanner(answer)
@@ -185,16 +190,46 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	resp, err := asm.response(requestID, body)
+	asm.model = hide(asm.model)
+	resp, err := asm.response(hide(requestID), body)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
+	resp.ID = hide(resp.ID)
+	if detail := hide(resp.Stop.Detail); detail != resp.Stop.Detail {
+		resp.Stop.Detail = detail
+		resp.Message.Blocks = withHiddenRefusal(resp.Message.Blocks, detail)
+	}
+	resp.Stop.Raw = hide(resp.Stop.Raw)
 	for _, call := range resp.Web {
-		if onText != nil {
-			onText(domain.TextDelta{Web: call})
-		}
+		asm.forwardWeb(call, onText)
 	}
 	return attemptResult{resp: resp}
+}
+
+func withHiddenRefusal(blocks []domain.Block, refusal string) []domain.Block {
+	var kept []domain.Block
+	for _, b := range blocks {
+		var item outputItem
+		if json.Unmarshal(b.Provider.Raw, &item) == nil && item.Type == messageItem {
+			b.Provider = domain.ProviderData{}
+		}
+		if b.Kind != domain.BlockOpaque || len(b.Provider.Raw) > 0 {
+			kept = append(kept, b)
+		}
+	}
+	return append(kept, domain.Block{Kind: domain.BlockText, Text: refusal})
+}
+
+func (s *assembled) forwardWeb(call domain.WebCall, onText domain.OnText) {
+	if onText == nil || s.webSent[call.ID] {
+		return
+	}
+	if s.webSent == nil {
+		s.webSent = map[string]bool{}
+	}
+	s.webSent[call.ID] = true
+	onText(domain.TextDelta{Web: call})
 }
 
 type activityReader struct {
@@ -225,6 +260,16 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if onText != nil && event.Delta != "" {
 			s.forwarded = true
 			onText(domain.TextDelta{Text: event.Delta})
+		}
+	case "response.output_item.done":
+		if event.Item.Type != messageItem && onText != nil {
+			onText(domain.TextDelta{Apart: true})
+		}
+		if event.Item.Type != webSearchItem {
+			break
+		}
+		if call, ok := webCall(event.Item); ok {
+			s.forwardWeb(call, onText)
 		}
 	case "response.function_call_arguments.delta", "response.refusal.delta":
 		s.deltaBytes += int64(len(event.Delta))
@@ -281,14 +326,14 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 		}
 		provider := domain.ProviderData{Provider: Name, Raw: raw}
 		switch item.Type {
-		case "reasoning":
+		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-		case "web_search_call":
+		case webSearchItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
 			if call, ok := webCall(item); ok {
 				web = append(web, call)
 			}
-		case "message":
+		case messageItem:
 			var text strings.Builder
 			for _, part := range item.Content {
 				switch part.Type {
@@ -393,8 +438,12 @@ type apiKey interface {
 	Redact(text string) string
 }
 
-func (a *Adapter) statusError(res *http.Response, requestID string, key apiKey) attemptResult {
-	raw, readErr := io.ReadAll(io.LimitReader(res.Body, maxErrorBytes))
+func (a *Adapter) hideIn(key apiKey) func(text string) string {
+	return func(text string) string { return a.hideKeys(key.Redact(text)) }
+}
+
+func (a *Adapter) statusError(res *http.Response, requestID string, hide func(string) string) attemptResult {
+	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
 	var body struct {
 		Error apiError `json:"error"`
 	}
@@ -406,7 +455,7 @@ func (a *Adapter) statusError(res *http.Response, requestID string, key apiKey) 
 	case json.Unmarshal(raw, &body) == nil && body.Error.Message != "":
 		message = body.Error.Message
 	case len(raw) > 0:
-		message += wire.ForeignBodyNote(raw, key.Redact, a.sanitizer.Sanitize)
+		message += wire.ForeignBodyNote(raw, hide, a.sanitizer.Sanitize)
 	}
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false

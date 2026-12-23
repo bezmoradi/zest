@@ -37,7 +37,7 @@ scenarios:
             "$.entries[0].body.messages[0].content[0].text": "Say hello for ${run.id}"
             "$.entries[0].headers.anthropic-version": ["2026-10-21"]
             "$.entries[0].headers.x-api-key": ["[redacted]"]
-          length: { "$.entries[0].body.tools": 11, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages": 1 }
           contains:
             "$.entries[0].headers.anthropic-beta[0]": thinking-binding-controls-2026-08-01
             "$.entries[0].body.system[0].text": "Most calls need approval before they run. "
@@ -683,7 +683,6 @@ scenarios:
         expect:
           equal: { $.count: 6, $.unmatched: 0 }
 
-
   - id: prt-32-missing-home-and-symbol-width
     name: --print with a HOME that names no folder says nothing about the instruction files that can't be there, and a ZEST_SYMBOL_WIDTH other than 1 or 2 is refused with exit code 2 before anything is sent
     steps:
@@ -720,7 +719,6 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
-
 
   - id: prt-30-failed-write-exits-1
     name: every subcommand and --help exits 1, not as a usage error, when its output can't be written because the reader of the pipe has gone
@@ -822,14 +820,327 @@ scenarios:
         with: { root: state, path: "p31-${run.id}/logs/zest.log" }
         expect: { equal: { $.type: file } }
 
+  - id: prt-46-own-commands-refused
+    name: zest --print with one of Zest's own commands, with or without arguments, exits 2 and sends nothing, saying the command works only in a session, while a slash word nothing has goes to the model as typed with a notice
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Sent ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: review
+        do: zest.run
+        with: { command: print, args: ["/review"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+      - id: undo
+        do: zest.run
+        with: { command: print, args: ["/undo yes"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /undo is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+      - id: unknown
+        do: zest.run
+        with: { command: print, args: ["/deploy prod ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Sent ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: no skill is named deploy, so the prompt goes to the model as typed\n" }
+      - id: path
+        do: zest.run
+        with: { command: print, args: ["/etc/hosts is a file ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stderr_text: "no skill is named" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "/deploy prod ${run.id}" }
 
+  - id: prt-40-loop-says-it-read-stdin
+    name: in a shell loop that reads a list of files, the first zest --print takes the rest of the list as piped input, and says on stderr how much of stdin it added to the prompt, so the loop that ends after one file is explained
+    steps:
+      - id: list
+        do: zest.run
+        with: { command: fixture, args: [write, "project/prt40-${run.id}", "one.txt\ntwo.txt\nthree.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-written
+        do: files.read
+        with: { root: project, path: "prt40-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Summary for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-loop, args: ["prt40-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Summary for ${run.id}.\nzest-exit=0\n" }
+          contains: { $.stderr_text: "zest: added 17 bytes from stdin to the prompt\n" }
+          excludes: { $.stderr_text: "no input arrived" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Summarize one.txt\n\ntwo.txt\nthree.txt" }
 
+  - id: prt-43-empty-or-refused-commit-message
+    name: "used for a commit message in $(...), only the answer reaches git: a refused run leaves the message empty and exits with code 5, an answer with nothing in it leaves it empty too with code 0, and git then makes no commit"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Subject for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: good
+        do: zest.run
+        with: { command: print-commit, args: ["prt43-${run.id}-good", "Write a message for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=0\ncommit-exit=0\nsubject=Subject for ${run.id}\n" }
+      - id: good-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "+changed" }
+      - id: refused-answer
+        do: anthropic.respond
+        as: refused
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "I can't.", stop_reason: refusal } }
+        expect: { equal: { $.active: true } }
+        save: { refused_mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: print-commit, args: ["prt43-${run.id}-refused", "Write a message for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=5\ncommit-exit=1\n" }
+          contains: { $.stderr_text: ["zest: run ended: refused", "Aborting commit due to empty commit message"] }
+      - id: refused-request
+        do: anthropic.received
+        with: { after: "${refused_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: empty-answer
+        do: anthropic.respond
+        as: empty
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type": "message_start", "message": {"id": "msg_prt43", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 10, "output_tokens": 1}}}
 
+                event: message_delta
+                data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"output_tokens": 2}}
 
+                event: message_stop
+                data: {"type": "message_stop"}
 
+        expect: { equal: { $.active: true } }
+        save: { empty_mark: $.last_seq }
+      - id: empty
+        do: zest.run
+        with: { command: print-commit, args: ["prt43-${run.id}-empty", "Write a message for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "zest-exit=0\ncommit-exit=1\n" }
+          contains: { $.stderr_text: ["zest: the model answered with nothing", "Aborting commit due to empty commit message"] }
+      - id: empty-request
+        do: anthropic.received
+        with: { after: "${empty_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: prt-44-failed-command-still-exits-0
+    name: "a run whose command failed exits with 0 when the model still gave its answer: the code tells how the run ended, not whether the task worked, and the failing command shows on stderr"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo lint-broken-${run.id}; exit 7" } } } }
+            - { anthropic: { text: "Lint still fails for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Fix lint for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Lint still fails for ${run.id}.\n" }
+          contains: { $.stderr_text: "exit code 7" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 7\n" }
 
+  - id: prt-42-cron-environment
+    name: from cron, with nothing set but HOME and a PATH of /usr/bin:/bin, no key variable, no locale and no terminal, --print takes the key from its file, runs a command in that same environment and prints the answer
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo \"home=$HOME path=$PATH lang=[$${LANG-}]\"" } } } }
+            - { anthropic: { text: "Nightly report — ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-cron, args: ["prt42-${run.id}", "Nightly report for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Nightly report — ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)exit code: 0\n.*home=/[^ ]*/prt42-${run.id} path=/usr/bin:/bin lang=\[\]\n.*' }
 
+  - id: prt-41-wrong-answer-then-yes
+    name: at the --print approval prompt an answer that is none of the choices names them and asks again without running anything, and yes, the word in full, then runs the command
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch prt41-${run.id}" } } } }
+            - { anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Run one for ${run.id}"], env: { ZEST_HOME: "${state}/prt41-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once" }
+      - id: answer-1
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "maybe\r" }
+        expect: { equal: { $.closed: false } }
+      - id: seen-1
+        do: zest.output
+        on: tty
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Please answer y, a, s or n\.\r?\n.*Allow\? \[y\]es once.*' }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "prt41-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: answer-2
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "yes\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Answered for ${run.id}.", "zest-exit=0"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "prt41-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0\n" }
+
+  - id: prt-45-enter-alone-means-no
+    name: "at the --print approval prompt Enter alone means no: the command doesn't run, the model is told that the user denied it and the run goes on to its answer with exit code 0"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch prt45-${run.id}" } } } }
+            - { anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-short, args: ["Run one for ${run.id}"], env: { ZEST_HOME: "${state}/prt45-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: "Allow? [y]es once" }
+      - id: answer-1
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true }
+          contains: { $.stdout_text: ["Answered for ${run.id}.", "zest-exit=0"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "prt45-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "denied" }
 
 tables:
   - id: prt-04-piped-input-refused

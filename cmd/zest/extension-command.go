@@ -17,10 +17,12 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/extensions/wazero"
+	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -33,8 +35,9 @@ const (
 	copyFileMode      = 0o600
 	shortHashDigits   = 12
 	nextSessionLine   = "applies from the next session"
-	doorsNotConfirmed = "doors not confirmed; nothing was written"
-	buildNotTrusted   = "build not trusted; nothing was written"
+	nothingWritten    = "nothing was written"
+	doorsNotConfirmed = "doors not confirmed; " + nothingWritten
+	buildNotTrusted   = "build not trusted; " + nothingWritten
 	mibBytes          = 1 << 20
 )
 
@@ -296,14 +299,14 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 		name = defaultExtensionName(abs)
 	}
 	if !configs.ValidExtensionName(name) {
-		return addPlan{}, m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength, m.words.giveName)
+		return addPlan{}, m.refuse("the extension's name %s must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", quoted(m.sanitizer, name), configs.MaxExtensionNameLength, m.words.giveName)
 	}
 	cfg, err := m.config()
 	if err != nil {
 		return addPlan{}, err
 	}
 	if err := use.CheckNames(cfg.User.Tools); err != nil {
-		return addPlan{}, m.refuse("%v", err)
+		return addPlan{}, m.refuse("%v; %s", err, nothingWritten)
 	}
 	if slices.ContainsFunc(cfg.User.Extensions, func(e configs.Extension) bool { return e.Name == name }) {
 		return addPlan{}, m.refuse("there is already an extension named %s; %s, or remove it first", name, m.words.otherName)
@@ -368,7 +371,7 @@ func confirmWords(doors []permission.Door, pin bool) confirmation {
 	case pin:
 		return confirmation{question: "Trust this build?", yes: "yes, trust it", declined: buildNotTrusted}
 	}
-	return confirmation{question: "Add it?", yes: "yes, add it", declined: "not confirmed; nothing was written"}
+	return confirmation{question: "Add it?", yes: "yes, add it", declined: "not confirmed; " + nothingWritten}
 }
 
 func (m *extensionManager) confirm(heading string, doors, old []permission.Door, answers scriptAnswers, pin bool) error {
@@ -405,13 +408,25 @@ func (m *extensionManager) doorList(heading string, doors, old []permission.Door
 		b.WriteString("  no doors\n")
 	}
 	for _, d := range doors {
-		line := "  " + m.sanitizer.Reveal(doorWords(d))
+		words := m.sanitizer.Reveal(doorWords(d))
 		if old != nil && !slices.Contains(old, d) {
-			line += " (new)"
+			words = "(new) " + words
 		}
-		b.WriteString(line + "\n")
+		b.WriteString(m.wrapped("  ", words, "    ") + "\n")
 	}
 	return b.String()
+}
+
+func (m *extensionManager) wrapped(lead, text, indent string) string {
+	out, ok := m.stdout.(*os.File)
+	if !ok || !isTerminal(out) {
+		return lead + text
+	}
+	size, err := unix.IoctlGetWinsize(int(out.Fd()), unix.TIOCGWINSZ)
+	if err != nil || size.Col == 0 {
+		return lead + text
+	}
+	return terminal.WrapWords(lead, text, indent, int(size.Col), m.sanitizer.Width)
 }
 
 func joinDoors(doors []permission.Door) string {
@@ -443,12 +458,28 @@ func (m *extensionManager) matchAnswers(doors []permission.Door, answers scriptA
 		return m.refuse("the module asks for %d doors no --grant confirms: %s; without a terminal, confirm each: %s%s; %s", len(missing), joinDoors(missing), strings.Join(flags, " "), build, doorsNotConfirmed)
 	}
 	if extra := permission.UngrantedDoors(given, doors); len(extra) > 0 {
-		return m.refuse("--grant %s names a door the module doesn't ask for; %s", extra[0], doorsNotConfirmed)
+		return m.refuse("%s; %s", extraGrants(extra, unconfirmed), doorsNotConfirmed)
 	}
 	if unconfirmed {
 		return m.refuse("without a terminal, confirm the new build with --yes; %s", buildNotTrusted)
 	}
 	return nil
+}
+
+func extraGrants(extra []permission.Door, unconfirmed bool) string {
+	flags := make([]string, len(extra))
+	for i, door := range extra {
+		flags[i] = fmt.Sprintf("--grant %s", door)
+	}
+	names, door, them := "names", "a door", "it"
+	if len(extra) > 1 {
+		names, door, them = "name", "doors", "them"
+	}
+	text := fmt.Sprintf("%s %s %s the module doesn't ask for", strings.Join(flags, " and "), names, door)
+	if unconfirmed {
+		text += fmt.Sprintf(": leave %s out, and confirm the new build with --yes", them)
+	}
+	return text
 }
 
 func (m *extensionManager) report(verb string, entry configs.Extension, loaded agentdomain.LoadedExtension, written, source string, copied bool) error {
@@ -466,7 +497,7 @@ func (m *extensionManager) report(verb string, entry configs.Extension, loaded a
 	fmt.Fprintf(&b, "  resources  %d MiB, %d s, %s bytes of input\n", d.Resources.MemoryMiB, d.Resources.TimeoutSeconds, thousands(d.Resources.MaxInputBytes))
 	if !copied {
 		if note := m.copyNote(entry.Module); note != "" {
-			b.WriteString(note + "\n")
+			b.WriteString(m.wrapped("", note, "") + "\n")
 		}
 	}
 	b.WriteString("This " + nextSessionLine + ".\n")
@@ -561,7 +592,7 @@ func doorWords(d permission.Door) string {
 	case permission.DoorEnv:
 		return "read the environment variable " + d.Target
 	case permission.DoorState:
-		return "keep its own files between calls"
+		return "keep its files across sessions and projects"
 	case permission.DoorModel:
 		return "send its own requests to the AI through Zest"
 	case permission.DoorUser:

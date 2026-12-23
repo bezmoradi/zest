@@ -21,7 +21,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
-		return clearScreen()
+		return tea.Batch(clearScreen(), m.setHint(hintSameConversation, false))
 	}
 	m.commitUser(line)
 	if len(args) > 0 && slices.Contains(noArgumentCommands, name) {
@@ -174,6 +174,7 @@ func (m *model) keyRows() [][2]string {
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"@", "List the project's files: Tab fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
 		{"Ctrl+D", "Quit when the input is empty"},
@@ -329,6 +330,9 @@ func (m *model) commitStatus() {
 	commands, edits := span{"ask before running", m.th.plain}, span{"ask before applying", m.th.plain}
 	if m.autopilotOn {
 		commands, edits = span{"run without asking, except the few autopilot still asks for", m.th.warning}, span{"apply without asking, except the few autopilot still asks for", m.th.warning}
+	}
+	if m.cfg.Permissions().Isolate {
+		commands = span{"run without asking, " + isolateOnText, m.th.warning}
 	}
 	if m.readOnly {
 		commands, edits = span{readOnlyCommands, m.th.accent}, span{readOnlyEdits, m.th.accent}

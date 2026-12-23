@@ -60,7 +60,7 @@ tables:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": "Withheld: the call ran, but the filter broken failed (${row.reason}: ${row.shown}" }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["Withheld: the call ran, but the filter broken failed (${row.reason}: ${row.shown}", "), so its result isn't shown. Don't run it again to see the result."] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "MARK-" }
     columns: [case, key, module, reason, shown]
     rows:
@@ -1426,7 +1426,7 @@ scenarios:
         with: { root: project, path: "ext34-${run.id}-denied" }
         expect: { equal: { $.exists: false } }
   - id: ext-37
-    name: in read-only mode a filter on read and bash still filters read, and bash isn't offered
+    name: in read-only mode a filter on read and bash still filters read, the model is told which tools it may use, and a bash call is refused before anything runs
     steps:
       - id: file
         do: zest.run
@@ -1442,7 +1442,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: read, input: { path: "ext37-${run.id}.txt" } } } }
+            - { anthropic: { content: [{ tool_use: { name: read, input: { path: "ext37-${run.id}.txt" } } }, { tool_use: { name: bash, input: { command: "echo ran >ext37-${run.id}-ran.txt" } } }] } }
             - { anthropic: { text: "Read only ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1456,15 +1456,21 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Read only ${run.id}.\n" }
           contains: { $.stderr_text: "⚑ filtered by kf: " }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ext37-${run.id}-ran.txt" }
+        expect: { equal: { $.exists: false } }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: R\n", "Filtered by the extension kf ("] }
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[1].is_error": true }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["This session is in read-only mode.", "Your tools are read, "]
+            "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: R\n", "Filtered by the extension kf ("]
+            "$.entries[1].body.messages[2].content[1].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, "
           excludes: { "$.entries[1].body.messages[2].content[0].content": "ok-${run.id}" }
           any: { "$.entries[0].body.tools": { name: read } }
-          none: { "$.entries[0].body.tools": { name: bash } }
   - id: ext-46
     name: a command_check on a command tool gets the tool's name, its args and the shell-quoted line
     steps:
@@ -1533,7 +1539,7 @@ scenarios:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the check broken failed (timed_out: timed out after 2 s), so this call never ran."
   - id: ext-55
-    name: in read-only mode no edit tool is offered, and an edit_check never runs, even for an edit call the model makes anyway
+    name: in read-only mode the model is told which tools it may use, and an edit call is refused before its edit_check runs
     steps:
       - id: answer
         do: anthropic.respond
@@ -1564,10 +1570,12 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].is_error": true }
-          none: { "$.entries[0].body.tools": { name: edit } }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["This session is in read-only mode.", "Your tools are read, "]
+            "$.entries[1].body.messages[2].content[0].content": "edit can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, "
           any: { "$.entries[0].body.tools": { name: read } }
   - id: ext-66-read-only
-    name: in read-only mode an extension tool without doors is still offered, beside read
+    name: in read-only mode an extension tool without doors still runs, the model is told so, and a bash call beside it is refused before anything runs
     steps:
       - id: answer
         do: anthropic.respond
@@ -1575,7 +1583,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: x_jt__pretty, input: { json: "{\"id\":\"${run.id}\"}" } } } }
+            - { anthropic: { content: [{ tool_use: { name: x_jt__pretty, input: { json: "{\"id\":\"${run.id}\"}" } } }, { tool_use: { name: bash, input: { command: "echo ran >ext66r-${run.id}-ran.txt" } } }] } }
             - { anthropic: { text: "Read only ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1587,13 +1595,19 @@ scenarios:
         do: zest.run
         with: { command: wx-print, args: ["ext-66r-${run.id}", project, --read-only, "Pretty-print it for ${run.id}"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "Read only ${run.id}.\n" } }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ext66r-${run.id}-ran.txt" }
+        expect: { equal: { $.exists: false } }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "{\n  \"id\": \"${run.id}\"\n}" }
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "{\n  \"id\": \"${run.id}\"\n}", "$.entries[1].body.messages[2].content[1].is_error": true }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": ["This session is in read-only mode.", "Your tools are read, ", "x_jt__pretty"]
+            "$.entries[1].body.messages[2].content[1].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, "
           any: { "$.entries[0].body.tools": { name: x_jt__pretty } }
-          none: { "$.entries[0].body.tools": { name: bash } }
   - id: ext-36-66-builder
     name: in builder mode the main conversation and the builder are offered the extension tool, and the builder's command result is filtered and marked
     steps:
@@ -3012,3 +3026,30 @@ scenarios:
             $.count: 4
             "$.entries[1].body.messages[2].content[0].content": "the tool run of the extension broken failed (exit_code: it exited with code 3; it printed: the extension exits 3 on purpose), so it has no result"
             "$.entries[3].body.messages[2].content[0].content": "the tool run of the extension broken failed (exit_code: it exited with code 3; it printed: the extension exits 3 on purpose), so it has no result"
+  - id: ext-208-split-key-across-the-cut-of-a-warning
+    name: "a warning of a command_check longer than Zest shows, with the API key split by a terminal escape where it is cut, shows and records the key hidden whole"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa proctor-dummy-\e[0mkey-not-a-secret ending words" } } } }
+            - { anthropic: { text: "Warned ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-208-${run.id}", first, "wasm:check-warn", pin, "command_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["ext-208-${run.id}", project, --autopilot, "Echo it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Warned ${run.id}.\n" }
+          contains: { $.stderr_text: "⚑ first warns: check-warn warns about echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa [Zest's API key, hidden] ending" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

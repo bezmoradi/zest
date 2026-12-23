@@ -197,6 +197,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 		return nil
 	}
 	answer, hidden := s.cfg.Sanitizer.ProseCounted(s.final)
+	s.final = ""
 	if hidden > 0 {
 		if err := s.progress(fmt.Sprintf("zest: the answer had %d hidden %s, removed or shown escaped", hidden, pluralWord(hidden, "character", "characters"))); err != nil {
 			return err
@@ -246,7 +247,7 @@ func (s *Sink) result(o domain.Outcome) string {
 	case domain.StatusFailed:
 		return "failed: " + s.firstLine(o.Reason())
 	case domain.StatusTimedOut:
-		return "timed out"
+		return o.TimedOut()
 	case domain.StatusCancelled:
 		return "cancelled"
 	case domain.StatusNotRun:

@@ -1,8 +1,8 @@
 # Hooks
 
-A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has three moments, or events: `turn_end`, when the model finishes a reply without asking for a tool, `before_tool`, when a tool call is prepared and before its approval is decided, and `after_tool`, when a tool call has run, such as a formatter after an edit. A hook can send the model back to work, block a tool call or add to a call's result; it can never allow anything without asking, change a call's input or undo a call. [`/undo`](commands.md#undo) takes back what any hook changes in the project together with the rest of its task, the run for one prompt.
+A hook is a command you set in your own config file that Zest runs at a fixed moment of a run. Zest has three moments, or events: `turn_end`, when the model finishes a reply without asking for a tool, after a run that [did something](#when-turn_end-hooks-run), `before_tool`, when a tool call is prepared and before its approval is decided, and `after_tool`, when a tool call has run, such as a formatter after an edit. A hook can send the model back to work, block a tool call or add to a call's result; it can never allow anything without asking, change a call's input or undo a call. [`/undo`](commands.md#undo) takes back what any hook changes in the project together with the rest of its task, the run for one prompt.
 
-Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook fires and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking, so a passing check can hide a weakened test; when the run ends, Zest names the files a `turn_end` hook may depend on that the model changed ([below](#when-the-model-changed-what-a-check-reads)). Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
+Hooks come only from your config file: `config.toml` in Zest's config folder, or the file `--config` names. Zest never reads hooks from the project, so a repository can't add a hook. A hook you set can still run the project's code: `make check` runs the project's `Makefile`, and its targets run the project's scripts and tests, every time the hook runs and without asking. With autopilot on, the model can change those scripts and tests, and the `Makefile` itself, before the hook runs them, without asking, so a passing check can hide a weakened test; when the run ends, Zest names the files a `turn_end` hook may depend on that the model changed ([below](#when-the-model-changed-what-a-check-reads)). Under [`--isolate`](#under---isolate), hooks run in the container like commands. No hook is set by default. `zest --clean` runs no hook ([`--clean`](commands.md#zest)). No hook runs in [read-only mode](commands.md#read-only-mode) either, since a hook runs a command.
 
 ## Setting a hook
 
@@ -54,19 +54,53 @@ One line of JSON and a newline. The field names are those of Claude Code's hook 
 {"hook_event_name":"before_tool","session_id":"20261211-101500-1a2b3c4d","cwd":"/work/proj","tool_name":"bash","tool_use_id":"toolu_01","tool_input":{"command":"rm -rf build"},"action":{"kind":"command","command":"rm -rf build"}}
 ```
 
-An `after_tool` hook gets the same input a `before_tool` hook got for the call, not the call's result: read the files it changed. Claude Code's other fields, such as `transcript_path`, `permission_mode` and `tool_response`, aren't there, and Zest reads nothing a hook prints on stdout as a decision: only the exit status counts.
+A `tool_input` holds Zest's own fields, which differ from Claude Code's, so change these names in a script written for it:
+
+| Claude Code | Zest |
+|---|---|
+| `file_path` (`Read`, `Edit`, `Write`) | `path` (`read`, `edit`) |
+| `old_string`, `new_string` | `old_text`, `new_text`; an empty `old_text` creates the file |
+| `glob` (`Grep`) | `name` (`search`) |
+| `run_in_background` (`Bash`) | `background` (`bash`) |
+
+A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, such as through a link that leads to itself or a folder it may not enter, so refuse a call that has a `path` and no `real_path`. The part of it that exists has the letter case it has on disk, since macOS opens `Secrets` for `SECRETS` too; `path` has the case the model typed, and so does the name of a file an edit would create. So compare names in a guard without regard to letter case, such as with `jq -r '.action.real_path | ascii_downcase'`.
+
+To guard files, leave `tools` out: `tools = ["bash"]` covers `bash` and an extension's `exec` door alone, and an edit, a command tool or an MCP tool can change the same file.
+
+An `after_tool` hook gets the same input a `before_tool` hook got for the call, not the call's result: read the files it changed. Claude Code's other fields, such as `transcript_path`, `permission_mode` and `tool_response`, aren't there, and Zest reads nothing a hook prints on stdout as a decision: only the exit status counts. A `before_tool` hook that prints a decision to deny, block or ask as JSON and exits 0 lets the call go on, and a warning says so.
+
+A process a hook leaves running with `&` is stopped when the hook ends, so start a watcher yourself.
+
+A hook runs with `ZEST_HOOK` set to its event, such as `ZEST_HOOK=turn_end`, and a Zest started with that variable leaves out the hooks that could start it again and again, and says which:
+
+| `ZEST_HOOK` | Hooks that don't run |
+|---|---|
+| `before_tool` | All of them, your guards too, since each of its own calls would start the guard again. Give such a Zest `--read-only`, or don't start one in a guard |
+| `turn_end`, `after_tool` or any other value | `turn_end` and `after_tool`. Your `before_tool` guards still run, so a `turn_end` hook that runs `zest --print --autopilot` is as guarded as you are |
+
+The variable also reaches the commands such a Zest runs, so a Zest further down leaves out the same hooks. A hook that clears or changes it, such as with `env -u ZEST_HOOK zest --print`, turns the hooks on again, and only the hook's timeout then ends a Zest that keeps starting itself. Under [`--isolate`](#under---isolate) a hook doesn't get the variable.
 
 ## What a hook's result does
 
-A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found or couldn't start, it ran past its timeout, or a signal ended it.
+A hook that **ran** either passed (exit code 0) or failed (any other exit code). A hook that **couldn't run** never gave an exit code: its program wasn't found, isn't executable or couldn't start (each says which, and a script whose first line names an interpreter that isn't there, which Windows line ends also cause, or one Zest isn't allowed to run says so), it ran past its timeout, or a signal ended it.
 
 | Event | Passed | Failed (non-zero exit) | Couldn't run |
 |---|---|---|---|
-| `turn_end` | The next hook runs; after the last, the run ends as usual, unless you sent a message while the hooks ran: the model then gets it and works on | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back |
+| `turn_end` | The next hook runs; after the last, the run ends as usual, unless you sent a message while the hooks ran: the model then gets it and works on | Zest sends the model back to work with a user message that names the hook, counts the tries (`1 of 3`) and holds the hook's result: its exit code, stdout and stderr. Hooks after it don't run this time | A warning to you, and the next hook runs: the model can't fix a missing or hung script, so it isn't sent back. With `--print` the run then fails ([below](#a-check-that-didnt-finish)) |
 | `before_tool` | The next hook runs; after the last, the call goes on to the normal approval: the allowlist, autopilot, `--isolate` or a prompt | The call is blocked without asking, even under autopilot: the decision's source is `hook`, and the model gets `Not run (denied)` with the hook's result as the call's result | The same as failed: the call is blocked (fail closed), and the decision says why |
-| `after_tool` | The next hook runs | The call has run and its result stands: the model gets the result with the hook's result after it, naming the hook. Hooks after it don't run for this call | A warning to you, `so nothing checked this call's result`, and the next hook runs; the model isn't told |
+| `after_tool` | The next hook runs | The call has run and its result stands: the model gets the result with the hook's result after it, naming the hook. Hooks after it don't run for this call | A warning to you, `so nothing checked this call's result`, and the next hook runs; the model isn't told, except of a change to [the file it edited](#what-a-hooks-result-does) |
 
 An `after_tool` hook runs only for a call that ran: not for one that was denied, blocked, refused or never started, such as a call to an [MCP server](mcp.md) whose connection broke earlier, which is refused before any hook or approval, nor after a call that a cancelled run stopped. It runs once the call has finished, which for a background command means once it has started, and before the next call of the same reply.
+
+When an `after_tool` hook changes the file the model just edited, as a formatter does, the call's result says so to the model, so it reads the file before its next edit instead of sending text that no longer matches:
+
+```text
+edited main.go: replaced 1 occurrence
+
+main.go changed again while the after_tool hooks ran, as a formatter does, so it isn't as you wrote it: read it before you edit it again
+```
+
+Zest compares the file with what the edit wrote once the call's hooks have ended, whether they passed, failed, timed out or were cancelled, so a hook that puts the file back as the edit left it adds nothing, and one that removes it is told as such. It does so only for the `edit` tool and its file: a change to another file, or after another tool, isn't told.
 
 When hooks of a `parallel` group fail, each failed hook's result goes to the model, in file order, in one message for `turn_end`, as one blocked result for `before_tool` and after the call's result for `after_tool`; the hooks after the group don't run.
 
@@ -74,7 +108,27 @@ Unlike Claude Code, where only exit code 2 blocks, every non-zero exit code coun
 
 Zest sends the model back at most 3 times for one user message. When a `turn_end` hook fails a fourth time, the run stops with reason `error` and exit code 1, and the message says which hook still failed.
 
-`turn_end` hooks don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
+### When `turn_end` hooks run
+
+`turn_end` hooks run when the model finishes its reply and the run did something: a command ran, a file was edited or a tool was used, one that only reads and the provider's own [web search](web.md) included. After a run that only answered, such as one for a question, there is nothing to check, so none runs, and nothing on screen or in the journal names one. A call that never ran, such as one you denied or a `before_tool` hook blocked, doesn't count.
+
+- A turn that tells the model that a [watched background shell](background-shells.md) ended counts as one that did something, since the shell's command did, even when the model only answers: the turn Zest starts for it, and one your own message starts that carries the news. News that the shell still runs and has printed nothing doesn't count.
+- `/retry` goes on with the run that stopped, so what that run did still counts, also after you resumed the session.
+- In [builder mode](builder.md), the builder's run and the main model's run each go by what they did themselves; the main model's `build` call is a tool call.
+
+They don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
+
+### A check that didn't finish
+
+A `turn_end` hook that couldn't run says nothing about the work. In the session and in an editor you read the warning, and the run ends as finished. A script that calls `zest --print` reads the exit code, so there the run stops with reason `error` and exit code 1, as after a hook that failed a fourth time, and the message names each hook that couldn't run. The model's answer is still printed. Only the last time the hooks ran counts: when another hook sent the model back to work and every hook ran after that, the run ends as they say. While the model still waits for a [watched background shell](background-shells.md), a check that didn't finish is only a warning: Zest goes on waiting, and the hooks run again after the turn the shell's end starts.
+
+```text
+zest: run ended: error: the turn_end hook make check couldn't run: timed out after 60 s, so the run fails: a check that didn't finish hasn't passed
+```
+
+## Before a hook runs
+
+The start of Zest, each session opened later, such as with `/new`, and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
 
 ## Where you see hook runs
 
@@ -104,4 +158,4 @@ Zest can't know what a check really reads, so these are only the likely files: a
 
 ## Under `--isolate`
 
-With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. The program must exist in the image, not only on your machine.
+With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. It gets no `ZEST_HOOK`, which only a Zest reads, and a Zest in the container could reach no model. The program must exist in the image, not only on your machine.

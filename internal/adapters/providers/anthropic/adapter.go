@@ -38,6 +38,7 @@ type Config struct {
 	CacheOneHour   bool
 	Tracer         contracts.Tracer
 	Sanitizer      contracts.Sanitizer
+	HideKeys       func(text string) string
 }
 
 type Adapter struct {
@@ -53,6 +54,7 @@ type Adapter struct {
 	compactionOff atomic.Bool
 	tracer        contracts.Tracer
 	sanitizer     contracts.Sanitizer
+	hideKeys      func(text string) string
 	custom        bool
 	retries       int
 }
@@ -65,6 +67,9 @@ func New(cfg Config) (*Adapter, error) {
 	}
 	if cfg.Sanitizer == nil {
 		return nil, errors.New("anthropic provider: no sanitizer")
+	}
+	if cfg.HideKeys == nil {
+		return nil, errors.New("anthropic provider: no way to hide keys")
 	}
 	endpoint, server, err := messagesEndpoint(cfg.BaseURL)
 	if err != nil {
@@ -96,6 +101,7 @@ func New(cfg Config) (*Adapter, error) {
 		autoOff:   cfg.AutoCompactOff,
 		tracer:    cfg.Tracer,
 		sanitizer: cfg.Sanitizer,
+		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
 		retries:   cfg.MaxRetries,
 	}

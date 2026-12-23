@@ -40,7 +40,6 @@ func (r *Runner) SetBuilder(_ context.Context, on bool) error {
 		return nil
 	}
 	r.builderOn = on
-	r.builderSaid = len(r.messages) == 0 || on == r.recordedBuilder
 	return nil
 }
 
@@ -49,27 +48,16 @@ func (r *Runner) recordPendingBuilder() error {
 		return nil
 	}
 	if r.deps.Journal != nil {
-		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
-			return fmt.Errorf("recording the session journal: %w", err)
+		if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordBuilderChanged, Builder: r.builderOn}); err != nil {
+			return r.unsaved(err)
 		}
 	}
 	r.recordedBuilder = r.builderOn
 	return nil
 }
 
-func (rn *run) takeBuilderNotice() string {
-	if rn.builderSaid {
-		return ""
-	}
-	rn.builderSaid = true
-	if len(rn.messages) == 0 && !rn.builderRun {
-		return ""
-	}
-	return domain.BuilderSwitched(rn.builderRun, rn.offered)
-}
-
 func (rn *run) build(ctx context.Context, callID string, a permission.Action) domain.BuildResult {
-	b, start, err := rn.builderFor(a.Fresh)
+	b, start, err := rn.builderFor(callID, a.Fresh)
 	if err != nil {
 		return domain.BuildResult{End: domain.RunEnd{Reason: domain.EndError, Message: err.Error()}}
 	}
@@ -157,7 +145,8 @@ func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("taking a snapshot of the project: %w", err)
 	}
-	return rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
+	diff, err := rn.deps.Snapshots.Diff(ctx, rn.task.before, now, path)
+	return rn.hideAsShown(diff), err
 }
 
 type builderStart int
@@ -169,7 +158,7 @@ const (
 	startRestarted
 )
 
-func (rn *run) builderFor(restart bool) (*builder, builderStart, error) {
+func (rn *run) builderFor(callID string, restart bool) (*builder, builderStart, error) {
 	r := rn.Runner
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -189,12 +178,16 @@ func (rn *run) builderFor(restart bool) (*builder, builderStart, error) {
 	if restart {
 		resumed = nil
 	}
-	r.builder = rn.newBuilder(resumed)
+	b, err := rn.newBuilder(callID, resumed)
+	if err != nil {
+		return nil, startNew, err
+	}
+	r.builder = b
 	r.builderResume, r.builderFresh = nil, false
 	return r.builder, start, nil
 }
 
-func (rn *run) newBuilder(resumed *session.Resumed) *builder {
+func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, error) {
 	sink := &builderSink{outer: rn.deps.Sink}
 	b := &builder{sink: sink}
 	deps := Deps{
@@ -234,6 +227,7 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		Skills:                rn.cfg.Skills,
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		WaysOn:                rn.cfg.WaysOn,
 		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {
@@ -243,10 +237,19 @@ func (rn *run) newBuilder(resumed *session.Resumed) *builder {
 		cfg.LastEnd = resumed.LastEnd
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
+		cfg.DropThinking = resumed.DropThinking
+		cfg.ToldBefore = resumed.ToldBefore
+		cfg.System, cfg.Tools = resumed.System, resumed.Tools
+	} else if b.journal != nil {
+		b.journal.parent = callID
+		if _, err := b.journal.Append(session.Entry{Type: session.RecordBuilderStarted, RunID: rn.id, System: cfg.System, Tools: cfg.Tools}); err != nil {
+			return nil, rn.unsaved(err)
+		}
 	}
 	b.runner = NewRunner(deps, cfg)
 	b.runner.parent = rn.Runner
-	return b
+	b.runner.changedTools = rn.changedTools
+	return b, nil
 }
 
 func (b *builder) start(callID string, rn *run, h *handoff) {
@@ -350,7 +353,7 @@ type builderJournal struct {
 	parent string
 }
 
-func (j *builderJournal) Append(e session.Entry) error {
+func (j *builderJournal) Append(e session.Entry) (int64, error) {
 	e.Agent, e.ParentCallID = session.AgentBuilder, j.parent
 	return j.inner.Append(e)
 }

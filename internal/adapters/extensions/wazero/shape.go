@@ -54,7 +54,7 @@ func checkShape(info *moduleInfo, wasi map[string]funcType) error {
 				return refuse("imports zest.%s with the wrong type: every zest function is (i32, i32) -> i32", imp.name)
 			}
 		default:
-			return refuse("imports %s.%s: a module imports only from wasi_snapshot_preview1 and zest", imp.module, imp.name)
+			return refuse("imports %s.%s: a module imports only from wasi_snapshot_preview1 and zest, so build it for WASI preview 1, not for a browser or another host", imp.module, imp.name)
 		}
 	}
 	start, hasStart := info.export(startExport, externFunc)

@@ -31,6 +31,8 @@ func hostError(err error, id string) error {
 	var fixed *session.FixedSettingError
 	var invalid *InvalidError
 	switch {
+	case errors.Is(err, context.Canceled):
+		return newError(codeCancelled, "Request cancelled: it was stopped before it finished")
 	case errors.Is(err, session.ErrNotFound), errors.Is(err, session.ErrInvalidID):
 		return sessionNotFound(id)
 	case errors.As(err, &fixed), errors.As(err, &invalid), errors.Is(err, session.ErrLocked):
@@ -258,7 +260,7 @@ func sameServer(a, b MCPServer) bool {
 func (s *sess) syncInfo(entries []session.Entry) {
 	for _, e := range entries {
 		if userPrompt(e) {
-			s.sendNow(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.cfg.Sanitizer.Sanitize(session.FirstLine(session.StripContextBlocks(instructions.StripBlocks(e.Prompt())), titleRunes))})
+			s.sendNow(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.cfg.Sanitizer.Sanitize(session.FirstLine(e.Prompt(instructions.StripBlocks), titleRunes))})
 			break
 		}
 	}
@@ -309,7 +311,7 @@ func (a *Agent) listSessions(_ context.Context, params jsontext.Value) (any, err
 	}
 	end := min(offset+listPage, len(matched))
 	for _, sum := range matched[offset:end] {
-		info := sessionInfo{SessionID: sum.ID, Cwd: sum.Root, Title: a.cfg.Sanitizer.Sanitize(session.FirstLine(session.StripContextBlocks(instructions.StripBlocks(sum.FirstPrompt)), titleRunes))}
+		info := sessionInfo{SessionID: sum.ID, Cwd: sum.Root, Title: a.cfg.Sanitizer.Sanitize(session.FirstLine(sum.FirstPrompt, titleRunes))}
 		if !sum.LastActivity.IsZero() {
 			info.UpdatedAt = sum.LastActivity.UTC().Format(time.RFC3339)
 		}

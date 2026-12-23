@@ -54,6 +54,8 @@ func FindSkills(ctx context.Context, src ports.SkillSource, rules ports.FileRule
 	}
 	for _, s := range proj {
 		if mine, ok := byName[s.Name]; ok {
+			mine.Shadows = true
+			byName[s.Name] = mine
 			out.Notices = append(out.Notices, fmt.Sprintf("%s: two skills have this name: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
 			continue
 		}
@@ -132,6 +134,9 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 	}
 	if fm.Name != folder {
 		s.note("%s: the skill in %s isn't named %s like its folder; loaded anyway", fm.Name, f.Found, folder)
+	}
+	if c.Truncated {
+		s.note("%s: the skill in %s has a %s over %d KiB, so the model gets only its first %d KiB", fm.Name, f.Found, domain.SkillFileName, domain.MaxSkillBytes>>10, domain.MaxSkillBytes>>10)
 	}
 	if cut {
 		s.note("%s: the skill in %s has a description longer than %d characters, so the list gives only the first %d", fm.Name, f.Found, domain.MaxDescription, domain.MaxDescription)

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -97,6 +98,11 @@ func (d *userDecoder) mcp(doc map[string]any) error {
 }
 
 func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServer, error) {
+	for _, key := range []string{"env", "headers"} {
+		if _, ok := t[key]; ok {
+			return MCPServer{}, d.err("unknown key %[2]q in [%[1]s]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login", prefix, key)
+		}
+	}
 	if err := d.keys(prefix, t, "command", "args", "cwd", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
 		return MCPServer{}, err
 	}
@@ -135,7 +141,7 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 			}
 		}
 		if problem := MCPURLProblem(address); problem != "" {
-			return MCPServer{}, d.err("%s.url %s, got %s", prefix, problem, Quote(address))
+			return MCPServer{}, d.err("%s.url %s, got %s", prefix, problem, Quote(conversation.ShownURL(address)))
 		}
 		s.URL = address
 		id, ok, err := d.text(t, "client_id")
@@ -229,6 +235,8 @@ func MCPURLProblem(address string) string {
 	switch {
 	case address == "" || len(address) > maxMCPURLBytes || !PrintableASCII(address):
 		return fmt.Sprintf("must be a web address of 1 to %d printable ASCII characters", maxMCPURLBytes)
+	case err != nil && strings.Contains(address, "://"):
+		return conversation.UnreadableURL(address)
 	case err != nil || u.Host == "" || u.Opaque != "":
 		return "must be a whole web address, such as https://example.com/mcp"
 	case u.User != nil:

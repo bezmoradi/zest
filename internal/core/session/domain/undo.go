@@ -399,6 +399,24 @@ func (e *LeftAloneError) Error() string {
 
 var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
 
+type UndoNotSavedError struct {
+	Finished bool
+	Err      error
+}
+
+func (e *UndoNotSavedError) Error() string {
+	return "files went back, but the undo wasn't saved, so the model won't know of it: " + e.Err.Error()
+}
+
+func (e *UndoNotSavedError) Unwrap() error { return e.Err }
+
+func UndoState(err error) string {
+	if unsaved, ok := errors.AsType[*UndoNotSavedError](err); ok && unsaved.Finished {
+		return ""
+	}
+	return " didn't finish"
+}
+
 type NothingToUndoError struct {
 	Undone     bool
 	PassedOver bool

@@ -375,6 +375,15 @@ func HideKeys(text string, keys []string) string {
 	return text
 }
 
+func HideAsShown(text string, hide, sanitize func(string) string) string {
+	hidden := hide(text)
+	shown := sanitize(hidden)
+	if shownHidden := hide(shown); shownHidden != shown {
+		return shownHidden
+	}
+	return hidden
+}
+
 func ExtensionText(text string, keys []string) string {
 	return strings.ToValidUTF8(HideKeys(text, keys), "�")
 }

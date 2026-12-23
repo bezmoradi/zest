@@ -43,23 +43,24 @@ type SessionConfig struct {
 	ResendInterruptedOnce bool
 	Autopilot             bool
 	HiddenKeys            []string
+	WaysOn                domain.WaysOn
 }
 
 type SessionSettings struct {
-	Model           string
-	ExploreModel    string
-	Provider        string
-	Client          conversationports.Provider
-	MaxOutputTokens int
-	Limits          domain.Limits
-	ShareBudget     bool
-	Runner          string
-	Snapshot        []session.Setting
-	ReadOnly        bool
-	Builder         bool
-	Web             bool
-	ExploreApprover permissionports.Approver
-	Asker           ports.Questioner
+	Model            string
+	ExploreModel     string
+	Provider         string
+	Client           conversationports.Provider
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	ChecksMustFinish bool
+	Runner           string
+	Snapshot         []session.Setting
+	ReadOnly         bool
+	Builder          bool
+	Web              bool
+	ExploreApprover  permissionports.Approver
+	Asker            ports.Questioner
 }
 
 type Session struct {
@@ -73,6 +74,8 @@ type Session struct {
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
 	LeftBuilder   bool
+	LastActivity  time.Time
+	Forked        bool
 	workspace     ports.Workspace
 }
 
@@ -115,6 +118,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
+		Web:   conversation.SwitchWeb(settings.Web),
 	}
 	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
@@ -140,6 +144,9 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	if len(report.Resumed.History) > 0 {
+		resumed.LastActivity, resumed.Forked = opened.Loaded.LastActivity(), opened.Loaded.JustForked()
+	}
 	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
 	resumed.LeftBuilder = opened.Loaded.Builder()
 	return resumed, nil
@@ -148,6 +155,17 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
 	instructions := s.deps.Instructions.Load(ctx, sess.Header.Root)
 	for _, notice := range instructions.Notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess), true) {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: domain.WebStaysOffNotice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	changed, notices := toolsSince(sess.Header.Tools, sess.workspace.Tools.Specs())
+	for _, notice := range notices {
 		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
@@ -188,21 +206,26 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Checks:             s.deps.Checks,
 		DoorCommands:       sess.workspace.DoorCommands,
 		Sanitizer:          s.deps.Sanitizer,
+		TypedText:          s.deps.TypedText,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
-		ShareBudget:           settings.ShareBudget,
+		ChecksMustFinish:      settings.ChecksMustFinish,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
 		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
+		WebDeclared:           webAtStart(sess),
+		ToldBefore:            sess.State.ToldBefore,
+		DropThinking:          sess.State.DropThinking,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
+		ChangedTools:          changed,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
@@ -221,18 +244,30 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
 		PassedOver:            sess.State.PassedOver,
+		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
+		WaysOn:                s.cfg.WaysOn,
 		Extensions:            sess.workspace.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,
 		BuilderState:          sess.State.Builder,
 		BuilderFresh:          sess.State.BuilderFresh,
 		BuilderUndo:           sess.State.BuilderUndo,
+		LastActivity:          sess.LastActivity,
+		Forked:                sess.Forked,
 		LastPolicy:            sess.State.Policy,
 	})
 	runner.warmSnapshots(ctx)
 	return runner, nil
+}
+
+func webAtStart(sess Session) bool {
+	return conversation.WebAtStart(sess.State.History, sess.Header.Web == conversation.WebTurnedOn)
+}
+
+func liveHistory(state session.Resumed) []conversation.Message {
+	return state.History[min(state.ContextFrom, len(state.History)):]
 }
 
 func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {
@@ -250,18 +285,9 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 		}
 		text, ok := state.Typed[i]
 		if !ok {
-			text = msg.Text()
-			if typedText != nil {
-				text = typedText(text)
-			}
+			text = session.StripBlocks(msg.Text(), typedText)
 		}
-		images := 0
-		for _, b := range msg.Blocks {
-			if b.Kind == conversation.BlockImage {
-				images++
-			}
-		}
-		if line := domain.ReviewPromptLine(text, images); line != "" {
+		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)
 		}
 	}

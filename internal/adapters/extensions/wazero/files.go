@@ -89,6 +89,10 @@ func (g *grantFS) ask(w *walk, write bool, change, requested, reached string) ex
 	return g.door.fileAnswer(f)
 }
 
+func canWrite(w *walk, name string) experimentalsys.Errno {
+	return experimentalsys.UnwrapOSError(unix.Faccessat(w.dir(), name, unix.W_OK, unix.AT_EACCESS))
+}
+
 func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileMode) (file experimentalsys.File, errno experimentalsys.Errno) {
 	write := flag&writeFlags != 0
 	if write && g.readOnly {
@@ -114,7 +118,11 @@ func (g *grantFS) OpenFile(rel string, flag experimentalsys.Oflag, perm fs.FileM
 		switch {
 		case errno == experimentalsys.ENOENT && flag&experimentalsys.O_CREAT != 0 && !g.hidden.hides(&st):
 			change = changeCreate
-		case errno != 0:
+			errno = canWrite(w, thisFolder)
+		case errno == 0 && st.Mode&unix.S_IFMT == unix.S_IFREG:
+			errno = canWrite(w, name)
+		}
+		if errno != 0 {
 			return nil, errno
 		}
 	}
@@ -307,6 +315,9 @@ func (g *grantFS) change(rel, change string, mustExist bool, do func(dir int, na
 	if errno != 0 && (mustExist || errno != experimentalsys.ENOENT || g.hidden.hides(&st)) {
 		return "", errno
 	}
+	if errno := canWrite(w, thisFolder); errno != 0 {
+		return "", errno
+	}
 	if errno := g.ask(w, true, change, requested, reached); errno != 0 {
 		return "", errno
 	}
@@ -382,6 +393,9 @@ func (g *grantFS) Rename(from, to string) (errno experimentalsys.Errno) {
 		return errno
 	}
 	if errno := g.writable(g.requested(from), reachedFrom); errno != 0 {
+		return errno
+	}
+	if errno := canWrite(src, thisFolder); errno != 0 {
 		return errno
 	}
 	if errno := g.ask(src, true, "rename to "+g.requested(to), g.requested(from), reachedFrom); errno != 0 {

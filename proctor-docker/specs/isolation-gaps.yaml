@@ -42,7 +42,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 300", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 90", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
             - { anthropic: { text: "Stopped for ${run.id}." } }
@@ -88,7 +88,7 @@ scenarios:
         with: { command: isolate-at, args: ["bgplant-${run.id}", plain, "Plant in the background for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session"] }
+          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session; if you made a moved .git yourself, rename it back to .git and start a new session"] }
       - id: read-says-moved
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

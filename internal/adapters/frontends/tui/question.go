@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -75,11 +74,9 @@ func (m *model) onQuestion(msg questionMsg) tea.Cmd {
 		return nil
 	}
 	closed := m.closeDetail()
-	m.approval = &pendingApproval{kind: promptQuestion, id: msg.id, question: msg.q, answerTo: msg.reply, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
+	flushed := m.openPrompt(&pendingApproval{kind: promptQuestion, id: msg.id, question: msg.q, answerTo: msg.reply})
 	m.notify(notifyQuestion)
-	return closed
+	return tea.Batch(closed, flushed)
 }
 
 func (m *model) replyQuestion(r questionReply) {
@@ -90,19 +87,26 @@ func (m *model) replyQuestion(r questionReply) {
 	m.closeApproval()
 }
 
-func (m *model) questionKey(stroke string, k tea.KeyPressMsg) {
-	a := m.approval
+func (a *pendingApproval) takesWords() bool {
+	return a.kind == promptQuestion && len(a.question.Choices) == 0
+}
+
+func (m *model) questionKey(stroke string) {
+	choices := m.approval.question.Choices
 	if stroke == "esc" {
 		m.replyQuestion(questionReply{cancelled: true})
 		return
 	}
-	if len(a.question.Choices) > 0 {
-		if n, err := strconv.Atoi(stroke); err == nil && n >= 1 && n <= len(a.question.Choices) {
-			m.replyQuestion(questionReply{answer: a.question.Choices[n-1]})
-		}
-		return
+	if n, err := strconv.Atoi(stroke); err == nil && n >= 1 && n <= len(choices) {
+		m.replyQuestion(questionReply{answer: choices[n-1]})
 	}
+}
+
+func (m *model) answerWords(stroke string, k tea.KeyPressMsg) {
+	a := m.approval
 	switch stroke {
+	case "esc":
+		m.replyQuestion(questionReply{cancelled: true})
 	case "enter":
 		m.replyQuestion(questionReply{answer: a.typed})
 	case "backspace":

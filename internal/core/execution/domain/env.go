@@ -38,7 +38,7 @@ func ChildEnv(environ []string, keyVars ...string) []string {
 	env := make([]string, 0, len(environ)+len(set))
 	for _, kv := range environ {
 		name := varName(kv)
-		if drop[name] || strings.HasPrefix(name, "ZEST_") {
+		if drop[name] || strings.HasPrefix(name, "ZEST_") && name != StartedByHook {
 			continue
 		}
 		env = append(env, kv)

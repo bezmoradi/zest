@@ -54,11 +54,14 @@ func (r *Runner) stillRunning(taskID string) string {
 
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	plan, running, err := r.planOffered(ctx)
-	if err != nil || running == nil {
-		return plan, err
+	if err != nil {
+		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+	}
+	if running == nil {
+		return plan, nil
 	}
 	if err := r.besideRunning(ctx, plan, *running); err != nil {
-		return session.UndoPlan{}, err
+		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys)
 	}
 	plan.Running = running.Line()
 	plan.BesideRunning = true
@@ -120,7 +123,7 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
 		if err != nil {
-			return nil, fmt.Errorf("finding which edited files /undo doesn't cover: %w", err)
+			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys)
 		}
 		found.AddNotCovered(names)
 	}
@@ -136,7 +139,7 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	if err != nil || name == "" {
 		return err
 	}
-	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + name + ", which the task before it changed too"}
+	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys) + ", which the task before it changed too"}
 }
 
 func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
@@ -147,6 +150,9 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, ErrUndoBusy
 	case r.deps.Snapshots == nil:
 		return session.Undoable{}, nil, ErrUndoOff
+	}
+	if r.journalStopped.Load() {
+		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run zest --resume %s, then /undo", r.cfg.SessionID)
 	}
 	if err := r.backgroundErr; err != nil {
 		r.backgroundErr = nil
@@ -192,15 +198,16 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	}
 	defer r.setActiveRun("")
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
+	err = domain.HideKeysInError(err, r.cfg.HiddenKeys)
 	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {
 		return rec, &session.LeftAloneError{Uncovered: len(rec.NotCovered) > 0}
 	}
-	notice := session.UndoNotice(plan.Target, rec)
+	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys)
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
-		return rec, errors.Join(err, fmt.Errorf("files went back, but recording the undo in the journal failed: %w", jerr))
+		return rec, errors.Join(err, &session.UndoNotSavedError{Finished: err == nil && rec.Finished(), Err: r.unsaved(jerr)})
 	}
 	r.mu.Lock()
 	i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == plan.Target.ID })
@@ -246,7 +253,7 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 		case leftAlone(err):
 			r.passOver(plan.Target.ID)
 		case err != nil:
-			return done, fmt.Errorf("the undo of the task %s didn't finish: %w", plan.Target.Named(), err)
+			return done, fmt.Errorf("the undo of the task %s%s: %w", plan.Target.Named(), session.UndoState(err), err)
 		case !rec.Finished():
 			return done, fmt.Errorf("the undo of the task %s didn't finish", plan.Target.Named())
 		}
@@ -307,12 +314,10 @@ func (r *Runner) noteSnapshotFailure(err error) bool {
 	return true
 }
 
-func (r *Runner) takeUndoNotice() string {
+func (r *Runner) undoNotice() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingUndo
-	r.pendingUndo = ""
-	return text
+	return r.pendingUndo
 }
 
 func (r *Runner) Since(t time.Time) []session.Undoable {
@@ -383,7 +388,7 @@ func (r *Runner) undoOff(ctx context.Context, tooBig *session.TooBigError) strin
 	if ctx.Err() != nil {
 		return ""
 	}
-	return undoOffNotice(tooBig, largest, err)
+	return domain.HideKeysInProse(undoOffNotice(tooBig, largest, err), r.cfg.HiddenKeys)
 }
 
 func (r *Runner) Close() error {
@@ -490,6 +495,7 @@ func (rn *run) takeBefore() string {
 func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(ctx)
+	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys)
 	rn.trace("snapshot", "of", when, "ok", err == nil, "duration_ms", since(started))
 	if err != nil && rn.task != nil {
 		rn.task.failure = err.Error()
@@ -548,8 +554,7 @@ func (rn *run) finishTask(end domain.RunEnd) domain.RunEnd {
 	}
 	failed := func(err error) domain.RunEnd {
 		if end.Reason == domain.EndCancelled || end.Reason == domain.EndError {
-			end.Message += "; " + err.Error()
-			return end
+			return alsoUnsaved(end, err)
 		}
 		return journalEnd(err)
 	}
@@ -591,7 +596,7 @@ func (rn *run) noteCheckFiles() string {
 	}
 	changed, err := rn.deps.Snapshots.Changed(context.WithoutCancel(rn.ctx), t.before, t.checked)
 	if err != nil {
-		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", err)
+		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys))
 	}
 	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.RootSpellings, changed)
 	return ""
@@ -605,7 +610,7 @@ func (rn *run) refusedNotice() string {
 	var fresh []string
 	for _, path := range left {
 		if !r.toldLeftOut[path] {
-			fresh = append(fresh, strconv.Quote(path))
+			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys)))
 		}
 	}
 	if len(fresh) == 0 {
@@ -664,7 +669,7 @@ func (rn *run) backgroundEnded(callID string) func() {
 		case err != nil:
 			r.backgroundErr = fmt.Errorf("taking the snapshot after the background command of call %s ended: %w", callID, err)
 		case recordErr != nil:
-			r.backgroundErr = fmt.Errorf("recording the end of the background command of call %s: %w", callID, recordErr)
+			r.backgroundErr = fmt.Errorf("recording the end of the background command of call %s: %w", callID, r.unsaved(recordErr))
 		}
 	}
 }

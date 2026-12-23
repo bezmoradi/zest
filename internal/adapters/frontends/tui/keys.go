@@ -15,11 +15,12 @@ import (
 )
 
 const (
-	hintRunActive  = "a run is in progress: wait for it, or press Ctrl+C to stop it"
-	hintQuit       = "press Ctrl+C again to quit"
-	hintStarting   = "a session is opening: wait for it, or press Ctrl+C to stop it"
-	hintSendOnOpen = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
-	hintQuitOnOpen = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
+	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintQuit             = "press Ctrl+C again to quit"
+	hintSameConversation = "the conversation goes on; /new starts a new one"
+	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"
+	hintSendOnOpen       = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
+	hintQuitOnOpen       = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
 )
 
 func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
@@ -30,7 +31,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.bufferTyped(k.Text)
 	}
 	flushed := m.flushTyped()
-	return tea.Batch(flushed, m.handleKey(k))
+	cmd := m.handleKey(k)
+	if m.input.Value() == "" {
+		m.forgetRecalled()
+	}
+	return tea.Batch(flushed, cmd)
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
@@ -44,6 +49,7 @@ func (m *model) bufferTyped(text string) tea.Cmd {
 	}
 	first := len(m.typed) == 0
 	m.typed = append(m.typed, text...)
+	m.lastTyped = time.Now()
 	if !first {
 		return nil
 	}
@@ -56,8 +62,16 @@ func (m *model) flushTyped() tea.Cmd {
 	}
 	text := string(m.typed)
 	m.typed = m.typed[:0]
+	return m.editInput(tea.PasteMsg{Content: text})
+}
+
+func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(tea.PasteMsg{Content: text})
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		m.insertTyped(paste.Content)
+	} else {
+		m.input, cmd = m.input.Update(msg)
+	}
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
@@ -124,15 +138,8 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 			return m.quit(agentdomain.ExitSuccess)
 		}
-		if m.deleteChip(false) {
-			return nil
-		}
 	case "enter":
-		if m.continueLine() {
-			return nil
-		}
-		if time.Since(m.pasted) < keyGuard {
-			m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+		if m.enterBreaksLine() {
 			return nil
 		}
 		return m.submit(false)
@@ -152,24 +159,22 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
-			m.takeBack()
-			return nil
+			return m.takeBack()
 		}
-		if m.onFirstRow() && m.recall(true) {
-			return nil
+		if m.onFirstRow() {
+			if cmd, ok := m.recall(true); ok {
+				return cmd
+			}
 		}
 	case "down":
-		if m.onLastRow() && m.recall(false) {
-			return nil
+		if m.onLastRow() {
+			if cmd, ok := m.recall(false); ok {
+				return cmd
+			}
 		}
-	case "backspace", "shift+backspace", "ctrl+h":
-		if m.deleteChip(true) {
-			return nil
-		}
-	case "delete":
-		if m.deleteChip(false) {
-			return nil
-		}
+	}
+	if m.deletes(stroke) {
+		return nil
 	}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -177,15 +182,40 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if k.Text == "/" && m.input.Value() != "" && strings.TrimSpace(m.input.Value()) == "" {
 		m.input.Reset()
 	}
-	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(k)
-	if m.input.Value() != m.menuClosed {
-		m.menuClosed = ""
+	return m.editInput(k)
+}
+
+func erasesBack(stroke string) bool {
+	return stroke == "backspace" || stroke == "shift+backspace" || stroke == "ctrl+h"
+}
+
+func (m *model) deletes(stroke string) bool {
+	switch stroke {
+	case "backspace", "shift+backspace", "ctrl+h":
+		return m.deleteUnit(true)
+	case "delete", "ctrl+d":
+		return m.deleteUnit(false)
+	case "ctrl+w", "alt+backspace", "ctrl+backspace":
+		return m.deleteWord(true)
+	case "alt+delete", "alt+d", "ctrl+delete":
+		return m.deleteWord(false)
+	case "ctrl+u":
+		m.leaveChip(true)
+	case "ctrl+k":
+		m.leaveChip(false)
 	}
-	if m.input.Value() != m.at.closed {
-		m.at.closed = ""
+	return false
+}
+
+func (m *model) enterBreaksLine() bool {
+	if m.continueLine() {
+		return true
 	}
-	return tea.Batch(cmd, m.listFiles())
+	if m.arrived.Sub(m.pasted) >= keyGuard {
+		return false
+	}
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	return true
 }
 
 func (m *model) continueLine() bool {
@@ -198,6 +228,7 @@ func (m *model) continueLine() bool {
 	if col < 1 || col != len(line) || line[col-1] != '\\' {
 		return false
 	}
+	m.input.ClearSelection()
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return true
@@ -252,14 +283,42 @@ func commandLine(line string) bool {
 	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
 }
 
+func (m *model) noteHiddenKey(typed, sent string) {
+	if typed != sent {
+		m.commitNotice(agentdomain.KeyInPromptNotice)
+	}
+}
+
 func (m *model) submit(queue bool) tea.Cmd {
-	text := m.input.Value()
+	return m.readPictures(m.pathsToSend(), func() tea.Cmd { return nil }, func(named pictures) tea.Cmd { return m.send(queue, named) })
+}
+
+func (m *model) pathsToSend() []string {
+	if m.run == nil && (m.undoing != "" || m.opening != nil || !m.ready) {
+		return nil
+	}
+	text := m.typedText()
+	if message, ok := queueMessage(text); ok {
+		text = message
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (commandLine(trimmed) && !m.skillCommand(trimmed)) {
+		return nil
+	}
+	return m.promptPaths(text)
+}
+
+func (m *model) send(queue bool, named pictures) tea.Cmd {
+	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
 			return m.showQueueUsage()
 		}
 		text, queue = message, true
 	}
+	typed := m.expandPastes(text)
+	raw := text
+	text, full := m.cfg.HideKeys(text), m.cfg.HideKeys(typed)
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return nil
@@ -267,15 +326,18 @@ func (m *model) submit(queue bool) tea.Cmd {
 	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
-			m.input.Reset()
+			m.emptyInput()
 			m.remember(trimmed)
 			return m.slash(trimmed, trimmed)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(text); ok && (queue || commandLine(trimmed) || !m.steer(text, m.expandPastes(text), att)) {
-			m.queuePrompt(text, m.expandPastes(text), att)
+		if att, ok := m.collect(raw, named); ok {
+			m.noteHiddenKey(typed, full)
+			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
+				m.queuePrompt(text, full, att)
+			}
 		}
 		return nil
 	}
@@ -298,21 +360,20 @@ func (m *model) submit(queue bool) tea.Cmd {
 	var att attached
 	if !slash {
 		var ok bool
-		if att, ok = m.collect(text); !ok {
+		if att, ok = m.collect(raw, named); !ok {
 			return nil
 		}
 	}
-	full := m.expandPastes(text)
 	if !slash && m.session.Runner != nil {
 		if err := m.session.Runner.CanSend(agentdomain.Prompt{Text: full, Images: att.images}); err != nil {
 			m.commitError(m.sanitize(err.Error()))
 			return nil
 		}
 	}
-	m.input.Reset()
-	m.pastes = nil
+	m.emptyInput()
 	m.menuClosed = ""
 	m.clearHint()
+	m.noteHiddenKey(typed, full)
 	if slash {
 		m.remember(trimmed)
 		return m.slash(trimmed, full)
@@ -332,17 +393,17 @@ func (m *model) onApproval(msg approvalMsg) tea.Cmd {
 		m.commitWarning(m.sanitize(msg.req.Notice))
 	}
 	closed := m.closeDetail()
-	m.approval = &pendingApproval{id: msg.id, req: msg.req, reply: msg.reply, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
+	flushed := m.openPrompt(&pendingApproval{id: msg.id, req: msg.req, reply: msg.reply})
 	m.notify(notifyApproval)
-	return closed
+	return tea.Batch(closed, flushed)
 }
 
 func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	stroke := k.Keystroke()
+	a := m.approval
 	if stroke == "ctrl+c" {
-		switch m.approval.kind {
+		a.held = nil
+		switch a.kind {
 		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
 			m.stopOpening()
@@ -356,11 +417,44 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if time.Since(m.approval.shown) < keyGuard {
+	if a.texting {
+		return m.textKey(stroke, k)
+	}
+	if erasesBack(stroke) {
+		a.stray = ""
+	}
+	if time.Since(a.quiet) < keyGuard {
+		a.quiet = time.Now()
+		switch {
+		case printable(k) && m.input.Value() == "" && a.stray == "":
+			a.stray = k.Text
+			return nil
+		case printable(k):
+			return m.takeTyped(k.Text)
+		}
 		return nil
 	}
+	if stroke == "enter" && time.Since(a.viewed) < keyGuard {
+		a.viewed = time.Now()
+		return nil
+	}
+	if a.takesWords() {
+		m.answerWords(stroke, k)
+		return nil
+	}
+	if printable(k) {
+		return m.promptLetter(stroke, k)
+	}
+	if a.held != nil && stroke == "enter" && !a.scrollsBy(a.held.Keystroke()) {
+		return m.answerHeld()
+	}
+	a.held = nil
+	return m.promptAction(stroke)
+}
+
+func (m *model) promptAction(stroke string) tea.Cmd {
 	if m.approval.kind == promptQuestion {
-		m.questionKey(stroke, k)
+		m.questionKey(stroke)
 		return nil
 	}
 	if m.scrollKey(stroke) {
@@ -549,13 +643,18 @@ func (m *model) closeApproval() {
 	if m.approval == nil {
 		return
 	}
+	m.leftTyping = m.approval.texting
 	m.approval = nil
-	if !m.quitting {
-		m.input.Focus()
+	if m.quitting {
+		return
 	}
+	m.input.Focus()
 }
 
 func (m *model) suspend() tea.Cmd {
+	if m.approval != nil {
+		m.approval.held = nil
+	}
 	if err := m.cfg.JobControl(); err != nil {
 		m.commitWarning(cantSuspend + m.sanitize(err.Error()))
 		return nil

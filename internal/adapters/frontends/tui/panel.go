@@ -123,6 +123,7 @@ type settingChoice struct {
 	cols     []string
 	note     string
 	unusable bool
+	cutLast  bool
 }
 
 type settingsPanel struct {
@@ -393,7 +394,7 @@ func (m *model) openSetting(kind settingKind) {
 			return
 		}
 		for _, pt := range slices.Backward(points) {
-			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), clockUTC(pt.Time), m.sanitize(pt.FirstLine())}})
+			p.choices = append(p.choices, settingChoice{value: strconv.Itoa(pt.N), cols: []string{strconv.Itoa(pt.N), clockUTC(pt.Time), m.sanitize(pt.FirstLine())}, cutLast: true})
 		}
 		p.title = "Fork from a prompt"
 		p.note = "a new session starts with the conversation before the prompt you choose"
@@ -783,6 +784,8 @@ func (m *model) applyModel(id string, save bool) error {
 	}
 	m.session.Info.Model = id
 	m.next = ""
+	m.releaseIfFits()
+	defer m.holdIfDue()
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
@@ -1129,7 +1132,7 @@ func choiceWidths(choices []settingChoice, width int) (widths []int, wrapped int
 		total += w
 	}
 	wrapped = -1
-	if total <= width || len(widths) < 2 {
+	if total <= width || len(widths) < 2 || choices[0].cutLast {
 		return widths, wrapped, false
 	}
 	last := max(len(widths)-2, 1)

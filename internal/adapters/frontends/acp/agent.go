@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -98,11 +99,17 @@ type Config struct {
 	Host         Host
 	Images       Images
 	Sanitizer    contracts.Sanitizer
+	HiddenKeys   []string
 	Logger       contracts.Logger
 	Version      string
 	Models       []Model
 	EffortLevels []string
 	Provider     string
+	RequestGrace time.Duration
+	Closing      func()
+
+	TerminalCommand func(name string) bool
+	ResumeCommand   func(id string) string
 }
 
 type InvalidError struct {
@@ -121,6 +128,7 @@ type Agent struct {
 	initialized  bool
 	otherSeen    bool
 	terminalAuth bool
+	requests     sync.WaitGroup
 
 	mu        sync.Mutex
 	stopped   bool
@@ -197,6 +205,7 @@ func (a *Agent) Serve(ctx context.Context) error {
 }
 
 func (a *Agent) shutdown() {
+	a.cfg.Closing()
 	a.conn.shut()
 	a.mu.Lock()
 	a.stopped = true
@@ -211,6 +220,22 @@ func (a *Agent) shutdown() {
 		wg.Go(s.close)
 	}
 	wg.Wait()
+	a.awaitRequests()
+}
+
+func (a *Agent) awaitRequests() {
+	answered := make(chan struct{})
+	go func() {
+		a.requests.Wait()
+		close(answered)
+	}()
+	timer := time.NewTimer(a.cfg.RequestGrace)
+	defer timer.Stop()
+	select {
+	case <-answered:
+	case <-timer.C:
+		a.cfg.Logger.Warn(context.Background(), "ended while a request was still stopping", "waited", a.cfg.RequestGrace.String())
+	}
 }
 
 func (a *Agent) handle(r readResult) {
@@ -278,7 +303,7 @@ func (a *Agent) request(env envelope) {
 		a.conn.fail(env.ID, duplicateID(env.ID))
 		return
 	}
-	go func() {
+	a.requests.Go(func() {
 		defer cancel()
 		result, err := h(ctx, env.Params)
 		a.conn.untrack(env.ID)
@@ -292,7 +317,7 @@ func (a *Agent) request(env envelope) {
 			return
 		}
 		a.conn.respond(env.ID, result)
-	}()
+	})
 }
 
 func (a *Agent) notification(method string, params jsontext.Value) {

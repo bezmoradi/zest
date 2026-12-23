@@ -296,7 +296,21 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	for _, note := range notes {
 		text += "; " + note
 	}
-	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
+	sinceEdit := func() string { return t.sinceEdit(plan.Location, shown, hashes.After) }
+	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text), SinceEdit: sinceEdit}, nil
+}
+
+func (t *Tool) sinceEdit(loc execution.FileLocation, shown, written string) string {
+	state, err := t.cfg.Files.Read(loc, maxFileBytes)
+	switch {
+	case err != nil:
+		return t.cfg.Sanitizer.Sanitize(fmt.Sprintf("%s can't be read after the after_tool hooks ran (%v), so they may have changed it: read it before you edit it again", shown, err))
+	case state.Kind == execution.FileMissing:
+		return t.cfg.Sanitizer.Sanitize(shown + " was removed while the after_tool hooks ran, so your edit is gone")
+	case state.Kind != execution.FileRegular || state.SHA256 != written:
+		return t.cfg.Sanitizer.Sanitize(shown + " changed again while the after_tool hooks ran, as a formatter does, so it isn't as you wrote it: read it before you edit it again")
+	}
+	return ""
 }
 
 func (t *Tool) failed(text string) string {

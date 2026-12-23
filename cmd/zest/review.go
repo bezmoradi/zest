@@ -71,6 +71,7 @@ type loggedReviewer struct {
 	reviewer agentports.Reviewer
 	logger   contracts.Logger
 	session  string
+	deleted  *deletedWatch
 }
 
 func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewRequest) agentdomain.ReviewEnd {
@@ -81,6 +82,7 @@ func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewReques
 		return end
 	}
 	logRunEnd(ctx, r.logger, "review ended", r.session, end.RunEnd)
+	r.deleted.check(ctx, end.Reason == agentdomain.EndFinished)
 	return end
 }
 

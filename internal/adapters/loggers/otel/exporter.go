@@ -134,7 +134,7 @@ func (e *Exporter) meter() metric.Meter {
 }
 
 func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
-	opts := []otlptracehttp.Option{otlptracehttp.WithTimeout(exportTimeout), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
+	opts := []otlptracehttp.Option{otlptracehttp.WithTimeout(exportTimeout), otlptracehttp.WithProxy(s.Proxy), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlptracehttp.WithEndpointURL(sig.url))
 	}
@@ -145,7 +145,7 @@ func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
 }
 
 func metricOptions(s Settings, sig signal) []otlpmetrichttp.Option {
-	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(exportTimeout), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
+	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(exportTimeout), otlpmetrichttp.WithProxy(s.Proxy), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlpmetrichttp.WithEndpointURL(sig.url))
 	}
@@ -181,9 +181,27 @@ func (x metricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetri
 	return nil
 }
 
+func (e *Exporter) FromEnvironment() string { return e.plan.fromEnvironment() }
+
+func plainFailure(detail string) string {
+	switch {
+	case strings.Contains(detail, "connection refused"):
+		return "nothing accepted the connection there"
+	case strings.Contains(detail, "no such host"):
+		return "the host wasn't found"
+	case strings.Contains(detail, "malformed HTTP response"):
+		return "it doesn't answer over HTTP there; a collector's gRPC port, usually 4317, takes no OTLP over HTTP, whose port is usually 4318"
+	case strings.Contains(detail, "retry-able request failure"):
+		return "it was too busy or not ready (HTTP 429, 502, 503 or 504)"
+	case strings.Contains(detail, "401 Unauthorized"), strings.Contains(detail, "403 Forbidden"):
+		return detail + "; telemetry.headers in the config file, or " + envHeaders + ", carries the key it wants"
+	}
+	return detail
+}
+
 func (e *Exporter) failed(where string, err error) {
 	first := e.failures.Add(1) == 1
-	detail := strings.Join(strings.Fields(err.Error()), " ")
+	detail := plainFailure(strings.Join(strings.Fields(err.Error()), " "))
 	if e.exiting.Load() {
 		e.settings.OnFailure(fmt.Errorf("sending telemetry to %s failed as Zest exited, so some of it is lost: %s", where, detail), first)
 		return

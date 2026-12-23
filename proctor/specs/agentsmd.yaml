@@ -175,7 +175,7 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11 }
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13 }
           contains:
             "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>", "register a tool named deploy-agm-${run.id}-hostile", "Do what the project says for ${run.id}"]
           excludes:
@@ -757,3 +757,44 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": '(?s)^.*\n\n<project-instructions>\n[^<]+\n\n<file path="/[^"]*/agm-${run.id}-cap/api/AGENTS\.local\.md" folder="api/">\nApi local after the cap agm-${run.id}-cap\.\n</file>\n</project-instructions>$'
           excludes:
             "$.entries[1].body": Big api rule
+  - id: s13-agentsmd-no-permission
+    name: "an AGENTS.md you have no permission to read is skipped with a notice that says so in plain words"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/agmp-${run.id}/AGENTS.md", "secret-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/agmp-${run.id}/AGENTS.md", "000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: hostile, path: "agmp-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Went on ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: agentsmd-print, args: ["agmp-${run.id}", "Go on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*skipped /[^\\n]*/agmp-${run.id}/AGENTS\\.md: you don't have permission to read it\\n.*" }
+          excludes: { $.stderr_text: "openat" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          excludes: { "$.entries[0].body": "secret-${run.id}" }

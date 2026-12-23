@@ -51,7 +51,7 @@ func (d *userDecoder) tools(doc map[string]any) error {
 func checkToolNames(path string, user User, own []string) error {
 	for i, t := range user.Tools {
 		if slices.Contains(own, t.Name) {
-			return userError(path, "%s: name %q is one of Zest's own tools (%s); pick another name", entryName(toolsKey, i), t.Name, plainList(own))
+			return userError(path, "%s: name %q is one of Zest's own tools (%s); pick another name", entryName(toolsKey, i), t.Name, PlainList(own))
 		}
 	}
 	return nil

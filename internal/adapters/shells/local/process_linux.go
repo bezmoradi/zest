@@ -1,19 +1,22 @@
 package local
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 )
 
-const clockTicks = 100
+const (
+	clockTicks = 100
+	killWait   = 500 * time.Millisecond
+)
 
 const startTimeExact = false
 
@@ -22,7 +25,7 @@ func setupProcess() error {
 }
 
 func processStartTime(pid int) (time.Time, error) {
-	fields, err := statFields(pid)
+	fields, err := procgroup.Stat(pid)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -57,73 +60,6 @@ func bootTime() (time.Time, error) {
 		return time.Unix(sec, 0), nil
 	}
 	return time.Time{}, errors.New("boot time not found in /proc/stat")
-}
-
-func statFields(pid int) ([]string, error) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return nil, err
-	}
-	_, rest, ok := bytes.CutLast(data, []byte(")"))
-	if !ok {
-		return nil, fmt.Errorf("malformed /proc/%d/stat", pid)
-	}
-	return strings.Fields(string(rest)), nil
-}
-
-func groupAlive(pgid int) (bool, error) {
-	reapErr := reapAdopted(pgid)
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, reapErr
-	case errors.Is(err, syscall.ESRCH):
-		return false, reapErr
-	}
-	return false, errors.Join(fmt.Errorf("checking process group %d: %w", pgid, err), reapErr)
-}
-
-func reapAdopted(pgid int) error {
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return fmt.Errorf("listing processes in /proc: %w", err)
-	}
-	self := strconv.Itoa(os.Getpid())
-	group := strconv.Itoa(pgid)
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || pid == pgid {
-			continue
-		}
-		fields, skip, err := liveStat(pid)
-		if err != nil {
-			return err
-		}
-		if skip {
-			continue
-		}
-		if fields[0] == "Z" && fields[1] == self && fields[2] == group {
-			var status unix.WaitStatus
-			if _, err := unix.Wait4(pid, &status, unix.WNOHANG, nil); err != nil && !errors.Is(err, unix.ECHILD) {
-				return fmt.Errorf("reaping process %d: %w", pid, err)
-			}
-		}
-	}
-	return nil
-}
-
-func liveStat(pid int) ([]string, bool, error) {
-	fields, err := statFields(pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrPermission) {
-		return nil, true, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("reading the state of process %d: %w", pid, err)
-	}
-	if len(fields) < 4 {
-		return nil, false, fmt.Errorf("short /proc/%d/stat", pid)
-	}
-	return fields, false, nil
 }
 
 type adoptee struct {
@@ -194,7 +130,7 @@ func adopted(sessionEnds bool) ([]adoptee, error) {
 		if _, ok := shells[pid]; ok {
 			continue
 		}
-		fields, skip, err := liveStat(pid)
+		fields, skip, err := procgroup.LiveStat(pid)
 		if err != nil {
 			return nil, err
 		}
@@ -244,16 +180,15 @@ func reapOrphanZombies() error {
 		if err != nil {
 			continue
 		}
-		fields, skip, err := liveStat(pid)
+		fields, skip, err := procgroup.LiveStat(pid)
 		if err != nil {
 			return err
 		}
 		if skip || fields[0] != "Z" || fields[1] != self || fields[3] != session || fields[2] == ownGroup || fields[2] == entry.Name() {
 			continue
 		}
-		var status unix.WaitStatus
-		if _, err := unix.Wait4(pid, &status, unix.WNOHANG, nil); err != nil && !errors.Is(err, unix.ECHILD) {
-			return fmt.Errorf("reaping process %d: %w", pid, err)
+		if err := procgroup.Collect(pid); err != nil {
+			return err
 		}
 	}
 	return nil

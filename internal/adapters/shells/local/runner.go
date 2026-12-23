@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -32,7 +33,6 @@ const (
 
 	maxVersionBytes = 256
 	defaultGrace    = 2 * time.Second
-	killWait        = 500 * time.Millisecond
 	pollInterval    = 20 * time.Millisecond
 )
 
@@ -74,13 +74,11 @@ func New(cfg Config) *Runner {
 func (r *Runner) KillActive() error {
 	procMu.Lock()
 	defer procMu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for pgid := range r.live {
-		if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
-			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
-		}
+		names[pgid] = fmt.Sprintf("process group %d", pgid)
 	}
-	return errors.Join(append(errs, killAdopted(false, true))...)
+	return errors.Join(procgroup.KillEach(names), killAdopted(false, true))
 }
 
 func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
@@ -97,6 +95,16 @@ func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 		background[pid] = struct{}{}
 	}
 	return nil
+}
+
+func (r *Runner) leftBehind(pgid int) (bool, error) {
+	procMu.Lock()
+	defer procMu.Unlock()
+	alive, err := procgroup.Alive(pgid)
+	if !alive {
+		delete(r.live, pgid)
+	}
+	return alive, err
 }
 
 func (r *Runner) finished(pid int) error {
@@ -310,7 +318,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	cmd.Cancel = func() error {
 		cancelled.Store(true)
 		termAt.CompareAndSwap(0, time.Now().UnixNano())
-		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
+		return procgroup.Terminate(cmd.Process.Pid)
 	}
 
 	err = r.start(cmd, false)
@@ -329,9 +337,13 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 
 	gateErr := release(pgid, launched, gateWrite, plan.feed, held)
 	waitErr := cmd.Wait()
+	left, leftErr := r.leftBehind(pgid)
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
-	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
+	if left {
+		leftErr = r.stopGroup(pgid, &termAt)
+	}
+	cleanupErr := errors.Join(leftErr, r.finished(pgid))
 	if gateErr != nil {
 		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
 	}
@@ -442,41 +454,26 @@ func checkDir(dir string) error {
 }
 
 func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
-	alive, err := groupAlive(pgid)
+	alive, err := procgroup.Alive(pgid)
 	if err != nil || !alive {
 		return err
 	}
 	if termAt.CompareAndSwap(0, time.Now().UnixNano()) {
-		if err := signalGroup(pgid, syscall.SIGTERM); err != nil {
+		if err := procgroup.Terminate(pgid); err != nil {
 			return fmt.Errorf("stopping what the command left in process group %d: %w", pgid, err)
 		}
 	}
 	deadline := time.Unix(0, termAt.Load()).Add(defaultGrace)
 	for time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
-		if alive, err := groupAlive(pgid); err != nil || !alive {
+		if alive, err := procgroup.Alive(pgid); err != nil || !alive {
 			return err
 		}
 	}
-	if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+	if err := procgroup.Kill(pgid); err != nil {
 		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
 	}
-	deadline = time.Now().Add(killWait)
-	for time.Now().Before(deadline) {
-		if alive, err := groupAlive(pgid); err != nil || !alive {
-			return err
-		}
-		time.Sleep(pollInterval)
-	}
 	return nil
-}
-
-func signalGroup(pgid int, sig syscall.Signal) error {
-	err := syscall.Kill(-pgid, sig)
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
-	}
-	return err
 }
 
 func drainDeadline(termAt *atomic.Int64) time.Time {

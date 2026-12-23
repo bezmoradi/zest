@@ -9,6 +9,12 @@ routes:
   - id: reviewer_adversarial
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the adversarial reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_security_shown_key
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*", prompt_matches: '(?s).* k44 .*proctor-dummy-key-not-a-secret.*|(?s).*proctor-dummy-key-not-a-secret.* k44 .*', tools_exactly: [read, search, bash] } }
+    respond: { anthropic: { text: "Report.\n\n## Findings table\n\nNo findings.\n" } }
+  - id: reviewer_security_hidden_key
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*", prompt_matches: '(?s).*mind \[Zest.s API key, hidden\] k44.*token \[Zest.s API key, hidden\] k44 .*', tools_exactly: [read, search, bash] } }
+    respond: { anthropic: { text: "Report.\n\n## Findings table\n\nNo findings.\n" } }
   - id: reviewer_security
     match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its security reviewer\\..*", tools_exactly: [read, search, bash] } }
     respond: { anthropic: { text: "Report of the security reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>\n\n## Findings table\n\nNo findings.\n" } }
@@ -89,6 +95,15 @@ routes:
         has_more: false
         first_id: claude-opus-5-5
         last_id: claude-opus-5-5
+  - id: otlp_refused_401
+    match: { method: POST, path: "/otlp/401/v1/{signal}" }
+    respond: { status: 401, json: {} }
+  - id: otlp_refused_403
+    match: { method: POST, path: "/otlp/403/v1/{signal}" }
+    respond: { status: 403, json: {} }
+  - id: otlp_refused_503
+    match: { method: POST, path: "/otlp/503/v1/{signal}" }
+    respond: { status: 503, json: {} }
   - id: wx_http_get
     match: { method: GET, path: /wx/http-get }
     respond: { status: 200, json: { got: wx-http-get } }

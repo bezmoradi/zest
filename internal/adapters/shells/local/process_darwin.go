@@ -2,7 +2,6 @@ package local
 
 import (
 	"errors"
-	"fmt"
 	"syscall"
 	"time"
 
@@ -25,17 +24,6 @@ func processStartTime(pid int) (time.Time, error) {
 	}
 	start := info.Proc.P_starttime
 	return time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)), nil
-}
-
-func groupAlive(pgid int) (bool, error) {
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, nil
-	case errors.Is(err, syscall.ESRCH):
-		return false, nil
-	}
-	return false, fmt.Errorf("checking process group %d: %w", pgid, err)
 }
 
 func killAdopted(bool, bool) error {

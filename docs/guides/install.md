@@ -125,7 +125,12 @@ It is also off whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. [T
 
 ## Uninstall
 
-`zest config path` prints Zest's folders; run it first, while `zest` is still there. Then delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
+Do two things first, while `zest` is still there:
+
+- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored a key for both providers, set `provider.name` to the other one and run it again.
+- A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `y`.
+
+Then print Zest's folders and delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
 
 ```sh
 zest config path

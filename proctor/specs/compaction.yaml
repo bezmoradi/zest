@@ -505,8 +505,8 @@ scenarios:
             "$.entries[0].body.tools[6].name": shell_stop
             "$.entries[0].body.tools[7].name": shell_watch
             "$.entries[0].body.tools[8].name": notes
-            "$.entries[0].body.tools[9].name": web_search
-            "$.entries[0].body.tools[10].name": web_fetch
+            "$.entries[0].body.tools[11].name": web_search
+            "$.entries[0].body.tools[12].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
@@ -516,9 +516,9 @@ scenarios:
             "$.entries[1].body.tools[6].name": shell_stop
             "$.entries[1].body.tools[7].name": shell_watch
             "$.entries[1].body.tools[8].name": notes
-            "$.entries[1].body.tools[9].name": web_search
-            "$.entries[1].body.tools[10].name": web_fetch
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11, "$.entries[1].body.messages": 2 }
+            "$.entries[1].body.tools[11].name": web_search
+            "$.entries[1].body.tools[12].name": web_fetch
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.messages": 2 }
           contains:
             "$.entries[1].body.compaction.instructions": ["Do not call any tools", "## How the user asked for the work to be done"]
             "$.entries[1].headers.anthropic-beta[0]": compact-2026-09-04
@@ -680,7 +680,8 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["compaction_failed", "declined c07 for ${run.id}", "/new"] }
+          contains: { $.stdout_text: ["error: the compaction came back without a summary", "declined c07 for ${run.id}", "/new"] }
+          excludes: { $.stdout_text: compaction_failed }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -819,6 +820,267 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: c19-14-compact-while-it-runs
+    name: "a prompt typed while /compact runs shows as queued, not as steering, and goes out once it is done; a second /compact with nothing said since says there is nothing to compact and sends nothing; and a /compact stopped with Ctrl+C suggests no continue"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer c1914 ${run.id}." } }
+            - { delay: 6s, anthropic: { model: claude-opus-5-5, usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 200, output_tokens: 90 }] }, stop_reason: compaction, content: [{ compaction: { content: "Summary c1914 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }
+            - { anthropic: { text: "Queued answer c1914 ${run.id}." } }
+            - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 200, output_tokens: 90 }] }, stop_reason: compaction, content: [{ compaction: { content: "Second summary c1914 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }
+            - { anthropic: { text: "Later answer c1914 ${run.id}." } }
+            - { delay: 60s, anthropic: { model: claude-opus-5-5, usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 200, output_tokens: 90 }] }, stop_reason: compaction, content: [{ compaction: { content: "Never read c1914 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First c1914 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacting
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["compacting the conversation"] }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Queued c1914 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: queued
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  queued: Queued c1914 ${run.id}", "compacting the conversation", "Enter queues"] }
+          excludes: { $.stdout_text: ["steering:", "Enter steers"] }
+      - id: queued-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ conversation compacted", "Queued answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacted-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: '(?s).*Queued answer c1914 .*› /compact\n.*✓ conversation compacted.*' }
+      - id: compact-twice
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-twice-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["nothing to compact yet: nothing was said since the last compaction", "cursor-row=› Ask Zest to do something\n"] }
+      - id: later
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Later c1914 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: later-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: later-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Later answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-last
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-last-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacting-last
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["compacting the conversation"] }
+      - id: stop
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6 }
+
+  - id: c60-compact-after-an-answer
+    name: "after a reply that the API compacted and then answered, /compact works, since the answer was said since the compaction, and a second /compact right after says there is nothing to compact"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "messages", answers: [{ anthropic: { model: "claude-opus-5-5", usage: { input_tokens: 50, output_tokens: 7, iterations: [{ type: "compaction", input_tokens: 160000, output_tokens: 900 }, { type: "message", input_tokens: 50, output_tokens: 7 }] }, content: [{ compaction: { content: "Summary c60 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }, { text: "Compacted answer c60 ${run.id}." }] } }, { anthropic: { model: "claude-opus-5-5", usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: "compaction", input_tokens: 200, output_tokens: 90 }] }, stop_reason: "compaction", content: [{ compaction: { content: "Second summary c60 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start", "s-${run.id}", "140", "50"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Ask c60 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Compacted answer c60 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/compact"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compacted
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["nothing to compact"] }
+      - id: twice
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/compact"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: twice-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: nothing
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["nothing to compact yet: nothing was said since the last compaction", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }
 
 tables:
   - id: c19-03-bad-trigger

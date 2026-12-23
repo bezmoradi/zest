@@ -314,14 +314,14 @@ scenarios:
         with: { command: print, args: ["Meet an echoing gateway for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["(the body isn't the API's error format): echoed for ${run.id}: x-api-key: [redacted]; anthropic-version: 2023-06-01; padding aaaa", "aaaaaaaaaa…\n"] }
+          contains: { $.stderr_text: ["(the body isn't the API's error format): echoed for ${run.id}: x-api-key: [Zest's API key, hidden]; anthropic-version: 2023-06-01; padding aaaa", "aaaaaaaaaa…\n"] }
           excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, "tail-${run.id}"] }
       - id: jsonl
         do: zest.run
         with: { command: jsonl, args: ["Meet an echoing gateway again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
-          contains: { $.stdout_text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          contains: { $.stdout_text: "echoed again for ${run.id}: x-api-key: [Zest's API key, hidden]" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
@@ -329,7 +329,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          contains: { $.text: "echoed again for ${run.id}: x-api-key: [Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: log
         do: files.read
@@ -546,6 +546,1279 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
+  - id: s13-model-gone
+    name: "under --print, which has no /model, a 404 that names the model says that --model picks another"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 404, json: { type: error, error: { type: not_found_error, message: "model: claude-opus-5-5 s13" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Use a model that is gone ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*model: claude-opus-5-5 s13[^\n]*; --model picks another\n.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: err-08-key-in-an-api-error
+    name: "an error in Anthropic's own format whose message repeats the API key, refused, failed or sent in the middle of the stream, shows [Zest's API key, hidden] in the key's place, and so does a request ID that holds it: on screen, in JSON Lines, in the journal, in the log and in the trace"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err08-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 401, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: authentication_error, message: "invalid x-api-key proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 500, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: api_error, message: "failed with proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
+            - { anthropic: { text: "Half an answer for ${run.id}", stream: { stop_after: 5, error: { type: api_error, message: "broke on proctor-dummy-key-not-a-secret for ${run.id}" } } } }
+            - { status: 400, headers: { x-should-retry: "false", request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: print-home, args: ["Refuse for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "invalid x-api-key [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: failed
+        do: zest.run
+        with: { command: print-home, args: ["Fail for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "failed with [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: streamed
+        do: zest.run
+        with: { command: print-home, args: ["Break for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "broke on [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl-home, args: [--trace, "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
+          contains: { $.stdout_text: "bad header [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "[Zest's API key, hidden]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "[Zest's API key, hidden]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: log
+        do: files.read
+        with: { root: state, path: "err08-${run.id}/logs/zest.log" }
+        expect: { equal: { $.exists: true }, excludes: { $.text: proctor-dummy-key-not-a-secret } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: err-09-key-in-an-openai-error
+    name: "with OpenAI, an error whose message repeats the API key, refused or sent in the middle of the stream, shows [Zest's API key, hidden] in the key's place, and so does a request ID that holds it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err09-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: invalid_request_error, message: "bad header proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 403, headers: { x-should-retry: "false", x-request-id: "req-proctor-dummy-key-not-a-secret" }, json: { type: error, error: { type: permission_error, message: "no access with proctor-dummy-key-not-a-secret for ${run.id}" } } }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"server_error\",\"message\":\"broke on proctor-dummy-key-not-a-secret for ${run.id}\"}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: bad
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "bad header [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: forbidden
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Forbid for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "no access with [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: streamed
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Break for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "broke on [Zest's API key, hidden] for ${run.id}" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: err-10-proxy-down
+    name: "when the proxy the environment names doesn't answer, the error blames the proxy, not the API endpoint behind it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/err10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Go through the proxy for ${run.id}"], env: { ZEST_HOME: "${state}/err10-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: nothing accepted the connection at the proxy the environment names\n" }
+          excludes: { $.stderr_text: "connection at api.invalid" }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Go through the proxy for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-11-proxy-unusable
+    name: "when the proxy the environment names has a host that isn't found, or is given as https and doesn't speak TLS, the error blames the proxy"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: plain-proxy
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${state}/err11-${run.id}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { port: { from: $.stdout_text, capture: 'listening on http://127\.0\.0\.1:([0-9]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: no-tls
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "No TLS for ${run.id}"], env: { ZEST_HOME: "${state}/err11-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "https://127.0.0.1:${port}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the proxy the environment names didn't answer with TLS; check whether its address starts with http or https\n" }
+      - id: no-host
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "No host for ${run.id}"], env: { ZEST_HOME: "${state}/err11-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "http://proxy-gone.invalid:3128" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: no host named proxy-gone.invalid was found, which is the proxy the environment names\n" }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "host for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-12-key-in-a-request-id
+    name: "a request ID that repeats the API key is redacted in the trace when the request succeeds too, with either provider"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err12-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err12-${run.id}-oa/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-config-written
+        do: files.read
+        with: { root: state, path: "err12-${run.id}-oa/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { headers: { request-id: "req-proctor-dummy-key-not-a-secret" }, anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream, x-request-id: "req-proctor-dummy-key-not-a-secret" }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Answered for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Answered for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":10}}}
+
+        expect: { equal: { $.active: true } }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: ["--trace", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/err12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: redacted
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "req-[Zest's API key, hidden]"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: key-kept-out
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0\n" } }
+      - id: openai-run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "--trace", "--output", "jsonl", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/err12-${run.id}-oa" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)^\{[^\n]*"session_id":"[^"]+".*' }
+        save: { oasid: { from: $.stdout_text, capture: '"session_id":"([^"]+)"' } }
+      - id: openai-redacted
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "req-[Zest's API key, hidden]"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
+      - id: openai-key-kept-out
+        do: zest.run
+        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "proctor-dummy-key-not-a-secret"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "0\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Answer for ${run.id}" }
+        expect: { equal: { $.count: 2 } }
+
+  - id: err-41-key-in-a-stop-reason
+    name: "an answer that ends with a refusal whose explanation repeats the API key, or with an unknown stop reason that holds it, shows [Zest's API key, hidden] in the key's place: on stderr, in JSON Lines and in the journal"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41a","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ${run.id} with proctor-dummy-key-not-a-secret"}},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41b","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"odd ${run.id} proctor-dummy-key-not-a-secret","stop_sequence":null},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_err41c","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":0}}}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"category":"policy","explanation":"declined ${run.id} with proctor-dummy-key-not-a-secret"}},"usage":{"output_tokens":9}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: jsonl, args: ["Stop with the key refused ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "declined ${run.id} with [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
+        save: { sid_refused: "$.stdout_json.records[0].session_id" }
+      - id: journal-refused
+        do: files.read
+        with: { root: state, path: "sessions/${sid_refused}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "declined ${run.id} with [Zest's API key, hidden]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: odd
+        do: zest.run
+        with: { command: jsonl, args: ["Stop with the key odd ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": unexpected_stop }
+          contains: { $.stdout_text: "odd ${run.id} [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
+        save: { sid_odd: "$.stdout_json.records[0].session_id" }
+      - id: journal-odd
+        do: files.read
+        with: { root: state, path: "sessions/${sid_odd}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "odd ${run.id} [Zest's API key, hidden]" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: printed
+        do: zest.run
+        with: { command: print, args: ["Stop with the key printed ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5 }
+          contains: { $.stderr_text: "declined ${run.id} with [Zest's API key, hidden]" }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: err-42-key-in-an-openai-refusal
+    name: "with OpenAI, a refusal whose text repeats the API key shows [Zest's API key, hidden] in the key's place, in JSON Lines and in the reason the journal keeps, and the refusal saved with it holds no key either"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/err42-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err42-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err42-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","id":"msg_err42","role":"assistant","status":"completed","content":[{"type":"refusal","refusal":"declined ${run.id} with proctor-dummy-key-not-a-secret"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["err42-${run.id}", "Refuse with the key ${run.id}"], env: { ZEST_HOME: "${state}/err42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "declined ${run.id} with [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "err42-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["\"detail\":\"declined ${run.id} with [Zest's API key, hidden]\"", "no tool ran: declined ${run.id} with [Zest's API key, hidden]"] }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: err-43-key-in-a-reply-s-ids
+    name: "a complete reply whose request ID, message ID and model name hold the API key shows [Zest's API key, hidden] in their place in the trace and on stderr"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["format", "zest-home/err43-${run.id}/config.toml", "schema_version = 1\\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err43-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err43-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream, request-id: req-proctor-dummy-key-not-a-secret }
+              text: |+
+                event: message_start
+                data: {"type": "message_start", "message": {"id": "msg-proctor-dummy-key-not-a-secret", "type": "message", "role": "assistant", "model": "odd-proctor-dummy-key-not-a-secret", "content": [], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 12, "output_tokens": 0}}}
+
+                event: content_block_start
+                data: {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}
+
+                event: content_block_delta
+                data: {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Fine ${run.id}."}}
+
+                event: content_block_stop
+                data: {"type": "content_block_stop", "index": 0}
+
+                event: message_delta
+                data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null}, "usage": {"output_tokens": 9}}
+
+                event: message_stop
+                data: {"type": "message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: ["--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err43-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "odd-[Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: "state", path: "err43-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["\"request_id\":\"req-[Zest's API key, hidden]\"", "\"response_id\":\"msg-[Zest's API key, hidden]\"", "\"response_model\":\"odd-[Zest's API key, hidden]\""] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: log
+        do: files.read
+        with: { root: "state", path: "err43-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: err-44-key-in-an-openai-reply-s-ids
+    name: "with OpenAI, a complete reply whose request ID, message ID and model name hold the API key shows [Zest's API key, hidden] in their place in the trace and on stderr"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["format", "zest-home/err44-${run.id}/config.toml", "schema_version = 1\\n\\n[provider]\\nname = \"openai\"\\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err44-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err44-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream, x-request-id: req-proctor-dummy-key-not-a-secret }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "odd-proctor-dummy-key-not-a-secret", "output": [{"type": "message", "id": "msg_err44", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Fine ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}, "id": "msg-proctor-dummy-key-not-a-secret"}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["err44-${run.id}", "--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err44-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "odd-[Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: "state", path: "err44-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["\"request_id\":\"req-[Zest's API key, hidden]\"", "\"response_id\":\"msg-[Zest's API key, hidden]\"", "\"response_model\":\"odd-[Zest's API key, hidden]\""] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: log
+        do: files.read
+        with: { root: "state", path: "err44-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: err-45-key-in-a-discarded-web-search
+    name: "with OpenAI, a web search for the API key in a reply that ends in a refusal is shown on stdout and stderr and saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["format", "zest-home/err45-${run.id}/config.toml", "schema_version = 1\\n\\n[provider]\\nname = \"openai\"\\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/err45-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "err45-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_err45", "status": "completed", "action": {"type": "search", "query": "find proctor-dummy-key-not-a-secret"}}, {"type": "message", "id": "msg_err45", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "declined ${run.id}"}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_err45", "status": "completed", "action": {"type": "search", "query": "find proctor-dummy-key-not-a-secret"}}, {"type": "message", "id": "msg_err45", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "declined ${run.id}"}]}], "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["err45-${run.id}", "Search ${run.id}"], env: { ZEST_HOME: "${state}/err45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 5, "$.stdout_json.records[-1].reason": refused }
+          contains: { $.stdout_text: "find [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: "state", path: "err45-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["ws_err45", "find [Zest's API key, hidden]"] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: printed
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Search again ${run.id}"], env: { ZEST_HOME: "${state}/err45-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 5 }
+          contains: { $.stderr_text: "web search find [Zest's API key, hidden]" }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: err-46-key-in-a-failed-compaction
+    name: "a /compact answered with ordinary text that repeats the API key is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/err46-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa46\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"claude-opus-5-5\", \"provider\": \"anthropic\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err46-${run.id}/config.toml", "schema_version = 1\n\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "No summary ${run.id}, but proctor-dummy-key-not-a-secret."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "err46-${run.id}", "250", "50", "err46-${run.id}", "err46-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err46-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "err46-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "err46-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err46-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction came back without a summary", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err46-${run.id}/sessions/20260102-100000-0000aa46.jsonl"}
+        expect: {"contains": {"$.text": ["\"type\":\"compaction\"", "No summary ${run.id}, but [Zest's API key, hidden]."]}, "excludes": {"$.text": "proctor-dummy-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-47-key-in-a-failed-openai-compaction
+    name: "with OpenAI, a /compact cut off at the output limit whose partial summary repeats the API key is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: root
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/err47-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"root": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: stored
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl", "{\"schema_version\": 5, \"type\": \"header\", \"session_id\": \"20260102-100000-0000aa47\", \"created\": \"2026-01-02T10:00:00Z\", \"root\": \"${root}\", \"model\": \"gpt-6.2-sol\", \"provider\": \"openai\", \"shell_path\": \"/bin/bash\", \"shell_runner\": \"local\", \"system\": \"Stored system.\", \"tools\": [{\"name\": \"read\", \"description\": \"Reads a file.\", \"input_schema\": \"{\\\"type\\\":\\\"object\\\"}\"}], \"web_access\": true}\n{\"seq\": 1, \"id\": \"0000000000000001\", \"parent_id\": \"\", \"time\": \"2026-01-02T10:00:01Z\", \"type\": \"user_message\", \"run_id\": \"r1\", \"text\": \"First\"}\n{\"seq\": 2, \"id\": \"0000000000000002\", \"parent_id\": \"0000000000000001\", \"time\": \"2026-01-02T10:00:02Z\", \"type\": \"assistant_message\", \"run_id\": \"r1\", \"blocks\": [{\"kind\": \"text\", \"text\": \"One.\"}], \"stop\": {\"kind\": \"finished\", \"raw\": \"end_turn\"}, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 5}, \"disposition\": \"kept\"}\n{\"seq\": 3, \"id\": \"0000000000000003\", \"parent_id\": \"0000000000000002\", \"time\": \"2026-01-02T10:00:03Z\", \"type\": \"run_completed\", \"run_id\": \"r1\", \"reason\": \"finished\", \"exit_code\": 0}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stored-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: own-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err47-${run.id}/openai-api-key", "proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: own-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: own-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err47-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.incomplete\ndata: {\"type\": \"response.incomplete\", \"response\": {\"status\": \"incomplete\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Partial ${run.id} with proctor-dummy-key-not-a-secret\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 10, \"output_tokens\": 2, \"total_tokens\": 12}, \"incomplete_details\": {\"reason\": \"max_output_tokens\"}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "err47-${run.id}", "250", "50", "err47-${run.id}", "err47-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "err47-${run.id}", "/compact"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "err47-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: compact-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err47-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction came back without a summary", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err47-${run.id}/sessions/20260102-100000-0000aa47.jsonl"}
+        expect: {"contains": {"$.text": ["\"type\":\"compaction\"", "Partial ${run.id} with [Zest's API key, hidden]"]}, "excludes": {"$.text": "proctor-dummy-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-48-other-key-in-a-refusal
+    name: "a refusal whose explanation repeats the other provider's key, which is in Zest's own key file, shows it hidden in the error, and the session file holds no key in the reply, its reason or the run's end"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err48-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err48-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err48-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e48\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"I saw proctor-other-key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null, \"stop_details\": {\"type\": \"refusal\", \"category\": \"cyber\", \"explanation\": \"It repeats proctor-other-key-not-a-secret for ${run.id}.\"}}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err48-${run.id}", "Refuse"], "env": {"ZEST_HOME": "${state}/keys/err48-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}, "contains": {"$.stderr_text": "It repeats [Zest's API key, hidden] for ${run.id}."}, "excludes": {"$.stderr_text": "proctor-other-key-not-a-secret"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err48-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err48-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["I saw [Zest's API key, hidden].", "\"detail\":\"", "It repeats [Zest's API key, hidden] for ${run.id}."]}, "excludes": {"$.text": "proctor-other-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-49-known-keys-in-an-api-error
+    name: "an API error whose text repeats the key Zest sent and the other provider's key shows both hidden on stderr, in the session file and in the log's lines about the retries"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err49-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err49-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}, {"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}, {"status": 529, "json": {"type": "error", "error": {"type": "overloaded_error", "message": "busy proctor-dummy-key-not-a-secret and proctor-other-key-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err49-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err49-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"}, "excludes": {"$.stderr_text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err49-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: log
+        do: files.read
+        with: {"root": "state", "path": "keys/err49-${run.id}/logs/zest.log"}
+        expect: {"contains": {"$.text": ["retrying the model request", "busy [Zest's API key, hidden] and [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-dummy-key-not-a-secret", "proctor-other-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: err-50-key-escaped-or-split
+    name: "a discarded reply that holds the API key with a JSON escape in it, or split over two text blocks, is saved without the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e50\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"redacted_thinking\", \"data\": \"escaped ${run.id} proctor\\u002ddummy-key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"text_delta\", \"text\": \"No.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg_e50\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 10, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"split ${run.id} proctor-dummy-\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 1, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 1, \"delta\": {\"type\": \"text_delta\", \"text\": \"key-not-a-secret.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 1}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"refusal\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 20}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Goes on ${run.id}."}]}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: escaped
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "Escape"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+      - id: split
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "--continue", "Split"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+      - id: on
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err50-${run.id}", "--continue", "Go on"], "env": {"ZEST_HOME": "${state}/keys/err50-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Goes on ${run.id}.\n"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err50-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err50-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["escaped ${run.id} [Zest's API key, hidden].", "split ${run.id} [Zest's API key, hidden]."]}, "excludes": {"$.text": ["dummy-key-not-a-secret", "key-not-a-secret."]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: err-51-key-across-the-cut-of-an-error
+    name: "an answer that isn't in the API's format and is cut for the error shows no part of the other provider's key, whether the cut falls in it, or the key is written with JSON escapes, on stderr or in the session file"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err51-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err51-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err51-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"status": 400, "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa proctor-other-key-not-a-secret end"}, {"status": 400, "text": "{'odd': \"proctor\\u002dother\\u002dkey\\u002dnot\\u002da\\u002dsecret\"} ${run.id}"}, {"status": 200, "text": "<html>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa proctor-other-key-not-a-secret end"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed-0
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err51-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "excludes": {"$.stderr_text": ["proctor-other", "proctor\\u002dother"]}, "contains": {"$.stderr_text": "aaaa"}}
+      - id: failed-1
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err51-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "excludes": {"$.stderr_text": ["proctor-other", "proctor\\u002dother"]}, "contains": {"$.stderr_text": "[Zest's API key, hidden]"}}
+      - id: failed-2
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err51-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "excludes": {"$.stderr_text": ["proctor-other", "proctor\\u002dother"]}, "contains": {"$.stderr_text": "aaaa"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err51-${run.id}/sessions", "depth": 1}
+        expect: {"any": {"$.entries": {"type": "file"}}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: err-52-other-key-in-a-reply-trace
+    name: "the other provider's key in the request ID and stop reason of a reply is hidden in every line of the trace, with both providers"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err52a-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err52a-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err52a-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"headers": {"Content-Type": "text/event-stream", "request-id": "req-proctor-other-key-not-a-secret"}, "text": "event: message_start\ndata: {\"type\": \"message_start\", \"message\": {\"id\": \"msg-proctor-other-key-not-a-secret\", \"type\": \"message\", \"role\": \"assistant\", \"model\": \"claude-opus-5-5\", \"content\": [], \"stop_reason\": null, \"stop_sequence\": null, \"usage\": {\"input_tokens\": 5, \"output_tokens\": 1}}}\n\nevent: content_block_start\ndata: {\"type\": \"content_block_start\", \"index\": 0, \"content_block\": {\"type\": \"text\", \"text\": \"\"}}\n\nevent: content_block_delta\ndata: {\"type\": \"content_block_delta\", \"index\": 0, \"delta\": {\"type\": \"text_delta\", \"text\": \"Hi.\"}}\n\nevent: content_block_stop\ndata: {\"type\": \"content_block_stop\", \"index\": 0}\n\nevent: message_delta\ndata: {\"type\": \"message_delta\", \"delta\": {\"stop_reason\": \"odd proctor-other-key-not-a-secret\", \"stop_sequence\": null}, \"usage\": {\"output_tokens\": 2}}\n\nevent: message_stop\ndata: {\"type\": \"message_stop\"}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "trace-jsonl", "args": ["--trace", "Ids"], "env": {"ZEST_HOME": "${state}/keys/err52a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stdout_text": "odd [Zest's API key, hidden]"}, "excludes": {"$.stdout_text": "proctor-other-key-not-a-secret", "$.stderr_text": "proctor-other-key-not-a-secret"}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: trace
+        do: files.read
+        with: {"root": "state", "path": "keys/err52a-${run.id}/logs/trace-${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["\"kind\":\"response\"", "\"request_id\":\"req-[Zest's API key, hidden]\""]}, "excludes": {"$.text": "proctor-other-key-not-a-secret"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-53-key-split-in-a-discarded-openai-reply
+    name: "an OpenAI refusal, or a text stopped by the content filter, whose key is split over two parts of its message is saved without either half"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err53-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err53-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err53-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err53-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err53-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/err53-${run.id}/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "err53-${run.id}/a.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-5.5\", \"id\": \"resp_1\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"refusal\", \"refusal\": \"no proctor-dummy-key\"}, {\"type\": \"refusal\", \"refusal\": \"-not-a-secret end\"}]}], \"usage\": {\"input_tokens\": 10, \"output_tokens\": 2, \"total_tokens\": 12}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.incomplete\ndata: {\"type\": \"response.incomplete\", \"response\": {\"status\": \"incomplete\", \"model\": \"gpt-5.5\", \"id\": \"resp_1\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"see proctor-dummy-key\", \"annotations\": []}, {\"type\": \"output_text\", \"text\": \"-not-a-secret end\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 10, \"output_tokens\": 2, \"total_tokens\": 12}, \"incomplete_details\": {\"reason\": \"content_filter\"}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-jsonl", "args": ["err53-${run.id}", "Refuse"], "env": {"ZEST_HOME": "${state}/keys/err53-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err53-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["\"disposition\":\"discarded\"", "[Zest's API key, hidden]"]}, "excludes": {"$.text": ["proctor-dummy-key", "not-a-secret"]}}
+      - id: run-cut
+        do: zest.run
+        with: {"command": "openai-jsonl", "args": ["err53-${run.id}", "Refuse"], "env": {"ZEST_HOME": "${state}/keys/err53-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5}}
+        save: {"sid2": "$.stdout_json.records[0].session_id"}
+      - id: journal-cut
+        do: files.read
+        with: {"root": "state", "path": "keys/err53-${run.id}/sessions/${sid2}.jsonl"}
+        expect: {"contains": {"$.text": ["\"disposition\":\"discarded\"", "[Zest's API key, hidden]"]}, "excludes": {"$.text": ["proctor-dummy-key", "not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: err-54-keys-known-from-the-start
+    name: "an error that repeats a key hides it by the keys Zest read when it started, also when the other provider's key file is gone by then"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/err54-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err54-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err54-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err54-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "refused proctor-other-key-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "err54-${run.id}", "160", "50", "err54-${run.id}", "err54-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err54-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: key-gone
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "zest-home/keys/err54-${run.id}/openai-api-key", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-gone-seen
+        do: files.read
+        with: {"root": "state", "path": "keys/err54-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": false}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "err54-${run.id}", "Fail"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "err54-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: failed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["err54-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["refused [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.stdout_text": ["proctor-other-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-55-key-split-by-a-terminal-escape
+    name: "an API error that holds the other provider's key with a terminal escape in it shows no part of the key, whether the error is cut there, or is in the API's format and shown whole, on stderr or in the session file"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: other-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/err55-${run.id}/openai-api-key", "proctor-other-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-mode
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/err55-${run.id}/openai-api-key", "600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-key-there
+        do: files.read
+        with: {"root": "state", "path": "keys/err55-${run.id}/openai-api-key"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"status": 400, "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa proctor-other-\u001b[0mkey-not-a-secret end"}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "bad proctor-other-\u001b[0mkey-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err55-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err55-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "aaaa"}, "excludes": {"$.stderr_text": ["proctor-other"]}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err55-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err55-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["aaaa"]}, "excludes": {"$.text": ["proctor-other"]}}
+      - id: failed-2
+        do: zest.run
+        with: {"command": "print-at-home", "args": ["err55-${run.id}", "--continue", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err55-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "bad [Zest's API key, hidden] for ${run.id}"}, "excludes": {"$.stderr_text": ["proctor-other"]}}
+      - id: journal-2
+        do: files.read
+        with: {"root": "state", "path": "keys/err55-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["bad [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-other"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: err-56-key-in-the-other-provider-s-variable
+    name: "an API error that repeats the value of the other provider's own key variable hides it, on stderr and in the session file, though the config file doesn't name that provider"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "bad proctor-other-key-not-a-secret for ${run.id}"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: failed
+        do: zest.run
+        with: {"command": "print-two-keys", "args": ["err56-${run.id}", "Fail"], "env": {"ZEST_HOME": "${state}/keys/err56-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "bad [Zest's API key, hidden] for ${run.id}"}, "excludes": {"$.stderr_text": ["proctor-other-key-not-a-secret"]}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "keys/err56-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "keys/err56-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["bad [Zest's API key, hidden] for ${run.id}"]}, "excludes": {"$.text": ["proctor-other-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
   - id: err-40-web-page-after-a-blank-start
     name: "a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, as one that starts with its first tag is, and each request is sent once"
     steps:
@@ -585,3 +1858,127 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
+tables:
+  - id: err-13-malformed-proxy
+    name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 500, text: "Never sent for ${run.id}." }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Go around for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: HTTPS_PROXY ${row.problem}, so nothing was sent; set it to an http, https, socks5 or socks5h address" }
+          excludes: { $.stderr_text: "secret" }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Go around for ${run.id}-${row.key}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, key, proxy, problem]
+    rows:
+      - ["err-13-escape", "escape", "http://user:secret@127.0.0.1:%zz", "isn't a proxy address Zest can read"]
+      - ["err-13-hash", "hash", "http://user:12#secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-slash", "slash", "http://user:12/secret@proxy-gone.invalid:3128", "isn't a proxy address Zest can read"]
+      - ["err-13-scheme", "scheme", "ftp://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-socks4", "socks4", "socks4://user:secret@127.0.0.1:1", "names a kind of proxy Zest doesn't support"]
+      - ["err-13-port", "port", "http://user:secret@127.0.0.1:99999", "isn't a proxy address Zest can read"]
+      - ["err-13-host", "host", "http://user:secret@:3128", "isn't a proxy address Zest can read"]
+
+  - id: err-14-malformed-proxy-commands
+    name: "every command that sends a request stops with exit 2 on a proxy address Zest can't use, before it sends anything"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "http://user:secret@127.0.0.1:%zz" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: HTTPS_PROXY isn't a proxy address Zest can read, so nothing was sent;" }
+          excludes: { $.stderr_text: ["secret", "mcp-gone"] }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, first, second]
+    rows:
+      - ["err-14-config-check", "check", "config", "check"]
+      - ["err-14-mcp-list", "list", "mcp", "list"]
+      - ["err-14-update", "update", "update", "--config=none.toml"]
+      - ["err-14-acp", "acp", "acp", "--config=none.toml"]
+
+  - id: err-15-unused-or-valid-proxy
+    name: "a proxy address Zest can use is used for an https address, here a remote MCP server's, with a user name and password, a slash at its end, no scheme, an IPv6 host or socks5, and a broken https_proxy doesn't matter while HTTPS_PROXY is set, since only HTTPS_PROXY is used then"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/err13-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n\n[mcp.servers.s]\nurl = \"https://mcp-gone.invalid/mcp\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "err13-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 400, text: "Refused for ${run.id}-${row.key}." }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Go through for ${run.id}-${row.key}"], env: { ZEST_HOME: "${state}/err13-${row.key}-${run.id}", TESTED_HTTPS_PROXY: "${row.proxy}", TESTED_LOWERCASE_PROXY: "${row.lower}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["Zest couldn't reach https://mcp-gone.invalid/mcp through the proxy the environment names: nothing is listening there", "400"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "Go through for ${run.id}-${row.key}" }
+        expect: { equal: { $.count: 1 } }
+    columns: [case, key, proxy, lower]
+    rows:
+      - ["err-15-lowercase", "lowercase", "http://127.0.0.1:9", "http://user:secret@127.0.0.1:%zz"]
+      - ["err-15-password", "password", "http://user:secret@127.0.0.1:9/", ""]
+      - ["err-15-bare", "bare", "127.0.0.1:9", ""]
+      - ["err-15-ipv6", "ipv6", "http://[::1]:9", ""]
+      - ["err-15-socks", "socks", "socks5h://127.0.0.1:9", ""]

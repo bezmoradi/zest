@@ -56,11 +56,11 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	if err != nil {
 		return nil, err
 	}
-	provider, err := buildProvider(cfg, keys, s.logger, tracerOf(s.trace), true)
+	provider, err := buildProvider(cfg, keys, hiddenKeys(ctx, cfg), s.logger, tracerOf(s.trace), true)
 	if err != nil {
 		return nil, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

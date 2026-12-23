@@ -22,13 +22,25 @@ While web is on, a [command tool](command-tools.md) can't be named `web_search` 
 enabled = false
 ```
 
-`web.enabled = false` turns search and page reading off together, from the next start. `zest config set web.enabled false` writes it, and so does the Web search row of `/settings`, which shows `off, after a restart of Zest` until Zest starts again. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+`web.enabled = false` turns search and page reading off together, from the next start, also in a session you open again: the next request, from a prompt or from `/retry`, takes the tools away, and a search that still waited for its result is left out, so it doesn't run. Set back to `true`, it gives them back to a session that started with them; one that started without them goes on without them, and Zest says so when it opens. `zest config set web.enabled false` writes it, and so does the Web search row of `/settings`, which shows `off, after a restart of Zest` until Zest starts again. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
 
 Some gateways and proxies in front of the API, set through `base_url` or `ANTHROPIC_BASE_URL` (`OPENAI_BASE_URL` with OpenAI), refuse requests that offer the provider's web tools. When an endpoint other than the provider's own answers 400 while web is on, the error ends with a line saying so, which doesn't claim the web tools are the cause:
 
 ```text
 ✗ error: invalid request (HTTP 400): Bad Request (the body isn't the API's error format): unsupported tool type
   this endpoint may not support the provider's web tools; zest config set web.enabled false turns them off
+```
+
+When the 400 comes after web access was switched in the middle of a conversation, the line is about that instead, also after `/compact`:
+
+```text
+  this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again
+```
+
+After a compaction that recorded the switch, turning web access back on changes nothing, since every request sends that record again; the line then names only `/new`:
+
+```text
+  this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)
 ```
 
 ## What you see
@@ -40,7 +52,9 @@ Each search and page read is one line, with its query or URL and, for a search, 
 ⊙ web fetch https://go.dev/doc/go1.27 · failed: url_not_accessible
 ```
 
-A resumed session's transcript shows them again before the answer they belong to. `--print` writes the same line to stderr, starting with `»`; an ACP editor gets a `tool_call_update` of kind `search` or `fetch` ([ACP](acp.md)); `--output jsonl` writes a [`web` record](jsonl.md#web); the session journal keeps them on the reply's `assistant_message` ([journal.md](journal.md#record-types)). The query and URL come from the model and web pages, so they are shown with escape sequences and look-alike characters made visible, as commands are.
+When the model writes before and after a search in one answer, the session shows the two texts with the search between them, and `--print` and JSON Lines, which give the answer as one text, put a paragraph break there.
+
+A resumed session's transcript, and the replay an editor asks for over ACP, show each search again before the answer it belongs to, also one that came between two of its texts: the answer is one text there, with the paragraph break. `--print` writes the same line to stderr, starting with `»`; an ACP editor gets a `tool_call_update` of kind `search` or `fetch` ([ACP](acp.md)); `--output jsonl` writes a [`web` record](jsonl.md#web); the session journal keeps them on the reply's `assistant_message` ([journal.md](journal.md#record-types)). The query and URL come from the model and web pages, so they are shown with escape sequences and look-alike characters made visible, as commands are.
 
 The provider's result blocks, encrypted search results included, are kept in the journal and sent back unchanged with later requests, as the API requires. A long search turn can stop with Anthropic's `pause_turn`; Zest keeps that reply and sends the next request at once, so the model finishes the turn. That next request counts toward `agent.max_turns` and the spending limit.
 

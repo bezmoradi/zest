@@ -108,6 +108,7 @@ scenarios:
         with:
           route: messages
           answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "*.absent" } } } }
             - { anthropic: { text: "Done for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -120,7 +121,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
       - id: env
         do: files.read
         with: { root: hostile, path: "ae03-${run.id}/hook-env.txt" }

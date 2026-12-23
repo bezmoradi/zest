@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -49,6 +51,10 @@ func exactArgs(n int, msg string) cobra.PositionalArgs {
 	}
 }
 
+func sendsRequests(cmd *cobra.Command) bool {
+	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
+}
+
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
 	var opts options
 	root := &cobra.Command{
@@ -61,6 +67,12 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			if f := cmd.Flag("config"); f != nil && f.Changed && opts.config == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--config needs the path of a config file"}
+			}
+			if sendsRequests(cmd) && !opts.version {
+				if err := configs.CheckProxy(os.Getenv); err != nil {
+					*exitCode = agentdomain.ExitUsage
+					return err
+				}
 			}
 			return nil
 		},
@@ -144,7 +156,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
 	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
 	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, sources))
-	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, load))
+	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))
 	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
@@ -240,10 +252,12 @@ func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPro
 	if !utf8.Valid(data) {
 		return printPrompt{}, usageError{"the input on stdin isn't valid UTF-8 text"}
 	}
-	if piped := strings.TrimRightFunc(string(data), unicode.IsSpace); strings.TrimSpace(piped) != "" {
-		prompt.text = typed + "\n\n" + piped
+	piped := strings.TrimRightFunc(string(data), unicode.IsSpace)
+	if strings.TrimSpace(piped) == "" {
+		return prompt, nil
 	}
-	return prompt, nil
+	prompt.text = typed + "\n\n" + piped
+	return prompt, printNotice(stderr, fmt.Sprintf("added %s from stdin to the prompt", plural(len(piped), "byte", "bytes")))
 }
 
 const pipedInputWait = 3 * time.Second

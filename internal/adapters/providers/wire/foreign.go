@@ -3,7 +3,6 @@ package wire
 import (
 	"bufio"
 	"bytes"
-	"io"
 	"strings"
 )
 
@@ -15,12 +14,12 @@ const (
 	blanks          = " \t\r\n"
 )
 
-func ForeignAnswer(r *bufio.Reader, redact, sanitize func(string) string) (string, bool) {
+func ForeignAnswer(r *bufio.Reader, hide, sanitize func(string) string) (string, bool) {
 	if !opensForeign(r) {
 		return "", false
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, maxForeignBytes))
-	note := "the answer isn't the API's format (HTTP 200): " + bodyExcerpt(bytes.TrimPrefix(raw, []byte(byteOrderMark)), redact, sanitize)
+	raw, err := ReadBody(r, maxForeignBytes)
+	note := "the answer isn't the API's format (HTTP 200): " + bodyExcerpt(bytes.TrimPrefix(raw, []byte(byteOrderMark)), hide, sanitize)
 	if err != nil {
 		note += " (it stopped there)"
 	}

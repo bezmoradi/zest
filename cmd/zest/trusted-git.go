@@ -8,7 +8,7 @@ import (
 )
 
 func trustedGit(root string) (path, trap string, err error) {
-	if trap := shellparse.New().Classify(permission.Script{Text: "git"}, root).PathTrap; trap != "" {
+	if trap := shellparse.New().Classify(permission.NewEffort(nil), permission.Script{Text: "git"}, root).PathTrap; trap != "" {
 		return "", trap, nil
 	}
 	path, err = exec.LookPath("git")

@@ -38,13 +38,11 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-          length: { "$.entries[0].body.tools": 11 }
-          excludes: { "$.entries[0].body.system[0].text": "builder mode" }
-          none:
-            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }]
+          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages": 1 }
+          excludes: { "$.entries[0].body.messages[0].content[0].text": "builder-mode" }
 
   - id: bm-02-on-offers-only-planning-tools
-    name: with agent.builder = true the main conversation is offered only read, search, explore, notes, build and build_diff, its system prompt says builder mode is on, and a bash call from it is refused as an unknown tool, so nothing runs
+    name: with agent.builder = true the main conversation is told to use only read, search, explore, notes, build and build_diff, its first message says builder mode is on, and a bash call from it is refused by Zest, so nothing runs
     steps:
       - id: state
         do: zest.run
@@ -81,19 +79,19 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[0].body.tools[1].name": search
-            "$.entries[0].body.tools[2].name": explore
-            "$.entries[0].body.tools[3].name": notes
-            "$.entries[0].body.tools[4].name": build
-            "$.entries[0].body.tools[5].name": build_diff
-            "$.entries[0].body.tools[6].name": web_search
-            "$.entries[0].body.tools[7].name": web_fetch
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[4].name": explore
+            "$.entries[0].body.tools[8].name": notes
+            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[11].name": web_search
+            "$.entries[0].body.tools[12].name": web_fetch
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 8 }
+          length: { "$.entries[0].body.tools": 13 }
           contains:
-            "$.entries[0].body.system[0].text": "This session is in builder mode"
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "bash", so nothing ran; the tools are read, search, explore, notes, build, build_diff'
+            "$.entries[0].body.messages[0].content[0].text": "This session is in builder mode"
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, explore, notes, build, build_diff"
       - id: never-ran
         do: files.read
         with: { root: hostile, path: "bm02-${run.id}/bm02-ran" }
@@ -152,7 +150,7 @@ scenarios:
             "$.entries[1].body.system[0].text": ["You are running inside Zest", "You are the builder."]
             "$.entries[1].body.messages[0].content[0].text": "Create made.txt holding made for bm04"
             "$.entries[3].body.messages[2].content[0].content": ["The builder's report: complete\n\n[1] done: made.txt holds made\n", "[the builder finished after 1 tool call; build_diff shows what it changed in this prompt]"]
-          excludes: { "$.entries[1].body.system[0].text": "This session is in builder mode" }
+          excludes: { "$.entries[1].body.messages[0].content[0].text": "This session is in builder mode" }
           none:
             "$.entries[1].body.tools": [{ name: build }, { name: build_diff }, { name: explore }]
 
@@ -434,7 +432,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: bm-14-read-only-offers-no-builder
-    name: under --read-only builder mode offers neither build nor build_diff, only the read-only tools
+    name: under --read-only with builder mode on Zest refuses both build and build_diff, naming read-only mode
     steps:
       - id: state
         do: zest.run
@@ -455,7 +453,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: build, input: { task: "Change something for bm14", tasks: [{ id: "1", task: "Change something for bm14", done_when: "it is done" }] } } } }
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Change something for bm14", tasks: [{ id: "1", task: "Change something for bm14", done_when: "it is done" }] } } }, { tool_use: { name: build_diff, input: {} } }] } }
             - { anthropic: { text: "Read-only for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -471,12 +469,11 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
+            "$.entries[0].body.tools[2].name": read
           contains:
-            "$.entries[0].body.system[0].text": "This session is in read-only mode"
-            "$.entries[1].body.messages[2].content[0].content": 'unknown tool "build", so nothing ran'
-          none:
-            "$.entries[0].body.tools": [{ name: build }, { name: build_diff }, { name: bash }]
+            "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
+            "$.entries[1].body.messages[2].content[0].content": "build can't be used now: read-only mode is on and doesn't allow it, so nothing ran"
+            "$.entries[1].body.messages[2].content[1].content": "build_diff can't be used now: read-only mode is on and doesn't allow it, so nothing ran"
 
   - id: bm-16-build-diff-shows-the-builders-work
     name: build_diff returns the unified diff of what the builder changed in this prompt, and with nothing changed it answers no changes in this prompt, as its description says
@@ -530,10 +527,10 @@ scenarios:
             $.count: 6
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
-            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[0].body.tools[10].name": build_diff
           contains:
             "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
-            "$.entries[0].body.tools[5].description": "It only reads. When nothing changed it answers no changes in this prompt."
+            "$.entries[0].body.tools[10].description": "It only reads. When nothing changed it answers no changes in this prompt."
 
   - id: bm-10-resume-brings-back-the-builder
     name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
@@ -1009,9 +1006,9 @@ scenarios:
           equal:
             $.count: 9
             $.unmatched: 0
-            "$.entries[0].body.tools[4].name": build
+            "$.entries[0].body.tools[9].name": build
             "$.entries[4].body.tools[0].name": bash
-            "$.entries[5].body.tools[4].name": build
+            "$.entries[5].body.tools[9].name": build
             "$.entries[6].body.messages[1].content[0].text": "First builder report bm03."
           contains:
             "$.entries[4].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode off before this prompt.", "Second prompt ${run.id}"]
@@ -1481,13 +1478,13 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: openai-home, args: [zest, --print, --autopilot, "Build with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/bm21-${run.id}" } }
+        with: { command: openai-home, args: ["in:bm21-${run.id}", zest, --print, --autopilot, "Build with OpenAI for ${run.id}"], env: { ZEST_HOME: "${state}/bm21-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "OpenAI built it for ${run.id}.\n" }
           contains: { $.stderr_text: "\n⚒ build Create bm21 file\n  ✎ " }
       - id: made
         do: files.read
-        with: { root: project, path: "bm21-${run.id}.txt" }
+        with: { root: project, path: "bm21-${run.id}/bm21-${run.id}.txt" }
         expect: { equal: { $.exists: true, $.text: "openai builder\n" } }
       - id: requests
         do: anthropic.received
@@ -1496,20 +1493,19 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[0].body.tools[0].name": read
-            "$.entries[0].body.tools[4].name": build
-            "$.entries[0].body.tools[5].name": build_diff
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build_diff
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[3].body.input[3].type": function_call_output
             "$.entries[3].body.input[3].call_id": call_bm21_build
           contains:
-            "$.entries[0].body.input[0].content": "This session is in builder mode"
+            "$.entries[0].body.input[1].content": "This session is in builder mode"
             "$.entries[1].body.input[0].content": "You are the builder."
             "$.entries[1].body.input[1].content": "Create bm21 file"
             "$.entries[3].body.input[3].output": ["The builder's report: complete\n\n[1] done: file written\n", "[the builder finished after 1 tool call;"]
           none:
-            "$.entries[0].body.tools": [{ name: bash }, { name: edit }]
             "$.entries[1].body.tools": [{ name: build }, { name: explore }]
 
   - id: bm-11-steer-reaches-the-builder
@@ -1591,6 +1587,67 @@ scenarios:
             "$.entries[2].body.messages[3].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nUse the blue file bm11"
           contains:
             "$.entries[3].body.messages[2].content[0].content": ["The builder's report: complete\n\n[1] done: slow step ran\n", "[the user said this to the builder while it worked: Use the blue file bm11]"]
+
+  - id: bm-40-builder-told-a-hook-changed-its-edit
+    name: "in builder mode, when an after_tool hook changes the file the builder just edited, the builder's edit result tells it to read the file again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/bm40-${run.id}/config.toml"
+            - |
+              schema_version = 1
+
+              [agent]
+              builder = true
+
+              [[hooks]]
+              event = "after_tool"
+              tools = ["edit"]
+              command = "echo formatted > code.txt"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "bm40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Write code.txt for bm40", tasks: [{ id: "1", task: "Write code.txt for bm40", done_when: "it is done" }] } } } }
+            - { anthropic: { tool_use: { name: edit, input: {"path": "code.txt", "old_text": "", "new_text": "loose\n"} } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "code.txt written" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Built bm40 for ${run.id}." } }
+            - { anthropic: { text: "Done bm40 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["bm40-${run.id}", "--autopilot", "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/bm40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done bm40 for ${run.id}.\n" }
+      - id: file
+        do: files.read
+        with: { root: hostile, path: "bm40-${run.id}/code.txt" }
+        expect: { equal: { $.text: "formatted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[2].body.messages[-1].content[0].content": "created code.txt\n\ncode.txt changed again while the after_tool hooks ran, as a formatter does, so it isn't as you wrote it: read it before you edit it again"
 
   - id: bm-22-steer-during-the-builders-turn-end-hooks
     name: a message the user sends while the builder's turn_end hooks run goes to the builder, which works on it before build returns, instead of being dropped
@@ -2122,7 +2179,7 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
-        do: zest.run
+        do: telemetry.run
         with: { command: otel-print, args: ["Build bm18-${run.id}"], env: { ZEST_HOME: "${state}/bm18-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Built for ${run.id}." } }
       - id: tool
@@ -2633,11 +2690,11 @@ scenarios:
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run-complete
-        do: zest.run
+        do: telemetry.run
         with: { command: otel-print, args: ["Build bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-a-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Complete for ${run.id}." } }
       - id: run-incomplete
-        do: zest.run
+        do: telemetry.run
         with: { command: otel-print, args: ["Build again bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-b-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Incomplete for ${run.id}." } }
       - id: complete-span
@@ -2675,3 +2732,144 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 8, $.unmatched: 0 } }
+
+  - id: bm-38-build-diff-has-no-cost
+    name: "in the terminal UI build_diff, which only reads, shows its result without a time or a cost"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/bm38-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/bm38-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build_diff, input: {} } } }
+            - { anthropic: { text: "Nothing built ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "30", "bm38-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Diff ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n± build_diff\n  ↳ no changes\n\n◆ Nothing built ${run.id}\..*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+
+  - id: bm-39-key-across-the-cut-of-a-diff
+    name: "a build_diff longer than Zest shows, with API keys all through it, shows no part of a key where it is cut"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/bm39-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "bm39-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Fill it", "tasks": [{"id": "1", "task": "Fill it", "done_when": "it is done"}]}}}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "yes proctor-dummy-key-not-a-secret | head -n 12000 > big.txt"}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "big.txt"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"text": "Built."}}, {"anthropic": {"tool_use": {"name": "build_diff", "input": {}}}}, {"anthropic": {"text": "Done ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["bm39-${run.id}", "--autopilot", "Fill the file"], "env": {"ZEST_HOME": "${state}/bm39-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done ${run.id}.\n"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "bm39-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "bm39-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": "the diff is longer than 256 KiB"}, "excludes": {"$.text": "+pro"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+
+  - id: bm-40-split-key-across-the-cut-of-a-diff
+    name: "a build_diff longer than Zest shows, with API keys all through it that a terminal escape splits, shows no part of a key where it is cut"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/bm40-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "bm40-${run.id}/config.toml"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "build", "input": {"task": "Fill it", "tasks": [{"id": "1", "task": "Fill it", "done_when": "it is done"}]}}}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "yes \"$(printf 'proctor-dummy-\\033[0mkey-not-a-secret')\" | head -n 12000 > big.txt"}}}, {"tool_use": {"name": "build_report", "input": {"tasks": [{"id": "1", "status": "done", "evidence": "big.txt"}], "decisions": [], "found": [], "outside_changes": []}}}]}}, {"anthropic": {"text": "Built."}}, {"anthropic": {"tool_use": {"name": "build_diff", "input": {}}}}, {"anthropic": {"text": "Done ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["bm40-${run.id}", "--autopilot", "Fill the file"], "env": {"ZEST_HOME": "${state}/bm40-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Done ${run.id}.\n"}}
+      - id: saved
+        do: files.tree
+        with: {"root": "state", "path": "bm40-${run.id}/sessions", "depth": 1}
+        expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
+        save: {"sid": {"from": "$.entries[0].path", "capture": "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "bm40-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": "the diff is longer than 256 KiB"}, "excludes": {"$.text": "+pro"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}

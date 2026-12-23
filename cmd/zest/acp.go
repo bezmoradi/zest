@@ -16,6 +16,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/acp"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
@@ -175,7 +176,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -208,6 +209,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		allowlist:    newUserConfig(cfg),
 		startNotices: start,
 		shells:       map[string]shell{},
+		starting:     map[string]chan struct{}{},
 		tracer:       tel.tracer(nil),
 	}
 	var models []acp.Model
@@ -220,11 +222,21 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Host:         host,
 		Images:       acpImages{limits: wiring.images(), check: attach.Check},
 		Sanitizer:    sanitizer,
+		HiddenKeys:   hiddenKeys(ctx, cfg),
 		Logger:       logger,
 		Version:      zestVersion,
 		Models:       models,
 		EffortLevels: wiring.efforts,
 		Provider:     providerLabel(cfg.Provider),
+		RequestGrace: openingGrace,
+		Closing: func() {
+			kills.leave(loggedNotices{w: stderr, failed: func(err error) {
+				logger.Error(ctx, "saying which MCP servers are slow to stop failed", "error", err.Error())
+			}})
+		},
+
+		TerminalCommand: tui.BuiltIn,
+		ResumeCommand:   host.resumeCommand,
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)
 	if err := agent.Serve(ctx); err != nil {
@@ -267,8 +279,9 @@ type acpHost struct {
 	allowlist    *userConfig
 	startNotices []string
 
-	mu     sync.Mutex
-	shells map[string]shell
+	mu       sync.Mutex
+	shells   map[string]shell
+	starting map[string]chan struct{}
 }
 
 var _ acp.Host = (*acpHost)(nil)
@@ -291,7 +304,7 @@ func (h *acpHost) Transcript(id string) (session.Loaded, error) {
 
 func (h *acpHost) Delete(id string) error {
 	if !session.ValidSessionID(id) {
-		return fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+		return fmt.Errorf("%s is %w", quoted(h.sanitizer, id), session.ErrInvalidID)
 	}
 	if err := h.store.Remove(id); err != nil {
 		return err
@@ -299,20 +312,53 @@ func (h *acpHost) Delete(id string) error {
 	return removeTrace(h.cfg.Paths, id)
 }
 
-func (h *acpHost) shellFor(root string) (shell, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if sh, ok := h.shells[root]; ok {
-		return sh, nil
+func (h *acpHost) shellFor(ctx context.Context, root string) (shell, error) {
+	for {
+		h.mu.Lock()
+		if sh, ok := h.shells[root]; ok {
+			h.mu.Unlock()
+			return sh, nil
+		}
+		started, busy := h.starting[root]
+		if !busy {
+			started = make(chan struct{})
+			h.starting[root] = started
+		}
+		h.mu.Unlock()
+		if !busy {
+			return h.startShell(ctx, root, started)
+		}
+		h.logger.Info(ctx, "acp session waits for the request that starts its folder")
+		select {
+		case <-started:
+		case <-ctx.Done():
+			return shell{}, ctx.Err()
+		}
 	}
-	sh, err := selectShell(h.ctx, h.iso, h.cfg, root, h.kills, nil, h.logger)
+}
+
+func (h *acpHost) startShell(ctx context.Context, root string, started chan struct{}) (_ shell, err error) {
+	var sh shell
+	defer func() {
+		h.mu.Lock()
+		delete(h.starting, root)
+		if err == nil {
+			h.shells[root] = sh
+		}
+		h.mu.Unlock()
+		close(started)
+	}()
+	sh, err = selectShell(ctx, h.iso, h.cfg, root, h.kills, func(text string) error {
+		h.logger.Info(h.ctx, text)
+		return nil
+	}, h.logger)
 	if err != nil {
 		return shell{}, err
 	}
-	h.shells[root] = sh
 	if !h.iso.isolate {
-		leftovers, err := findLeftovers(h.ctx, h.store, root, h.logger)
+		leftovers, err := findLeftovers(ctx, h.store, root, h.logger)
 		if err != nil {
+			sh.release()
 			return shell{}, err
 		}
 		if len(leftovers) > 0 {
@@ -342,6 +388,9 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	extensions, err := loadExtensions(ctx, processExtensions(), cfg, root, h.iso.isolate)
+	if refused, ok := errors.AsType[*refusedExtension](err); ok {
+		refused.noClean = true
+	}
 	if err != nil {
 		return acpWorkspace{}, &acp.InvalidError{Err: err}
 	}
@@ -356,7 +405,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	case homeNotice != "":
 		notices = append(notices, homeNotice)
 	}
-	sh, err := h.shellFor(root)
+	sh, err := h.shellFor(ctx, root)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -365,7 +414,8 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if err != nil {
 		return acpWorkspace{}, err
 	}
-	provider, err := buildProvider(cfg, keys, h.logger, nil, true)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := buildProvider(cfg, keys, secrets, h.logger, nil, true)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
@@ -375,12 +425,16 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	}
 	ws := withCommands(newWorkspace(h.iso, sh, registry), cfg, root, sh, h.sanitizer)
 	ws.Extensions = extensions.active
-	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, h.sanitizer, setup.Sink); err != nil {
+	if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, secrets, h.sanitizer, setup.Sink); err != nil {
 		return acpWorkspace{}, err
 	}
 	var client *mcp.Client
 	if len(servers) > 0 {
-		client = connectServers(h.ctx, cfg, servers, h.sanitizer, nil)
+		config := mcpConfig(ctx, cfg, servers, h.sanitizer, nil, h.kills)
+		config.PerSession = true
+		if client, err = startServers(ctx, config); err != nil {
+			return acpWorkspace{}, err
+		}
 		notices = append(notices, mcpNotices(client)...)
 		if err := registerMCP(client, registry); err != nil {
 			closeMCP(ctx, client, h.logger)
@@ -426,7 +480,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg)})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 
@@ -440,7 +494,7 @@ func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, e
 	servers := mcpServers(h.cfg)
 	for _, s := range fromEditor {
 		if !configs.ValidMCPServerName(s.Name) {
-			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %q must be 1 to 32 letters, digits or hyphens", h.sanitizer.Reveal(s.Name))}
+			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %s must be 1 to 32 letters, digits or hyphens", quoted(h.sanitizer, s.Name))}
 		}
 		if slices.ContainsFunc(h.cfg.MCPServers, func(c configs.MCPServer) bool { return c.Name == s.Name }) {
 			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q is already in the user's config; give the editor's server another name", s.Name)}
@@ -453,7 +507,7 @@ func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, e
 		}
 		for _, e := range s.Env {
 			if strings.ContainsAny(e.Name, "=\x00") {
-				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %q isn't an environment variable name", s.Name, h.sanitizer.Reveal(e.Name))}
+				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %s isn't an environment variable name", s.Name, quoted(h.sanitizer, e.Name))}
 			}
 			server.Env = append(server.Env, e.Name+"="+e.Value)
 		}
@@ -491,7 +545,7 @@ func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error)
 
 func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.Session, error) {
 	if !session.ValidSessionID(id) {
-		return acp.Session{}, fmt.Errorf("%q is %w", h.sanitizer.Reveal(id), session.ErrInvalidID)
+		return acp.Session{}, fmt.Errorf("%s is %w", quoted(h.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := h.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(h.iso, h.cfg)})
 	if err != nil {
@@ -504,13 +558,17 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 	return resumed, nil
 }
 
+func (h *acpHost) resumeCommand(id string) string {
+	return resumeCommand(h.iso.resumeFlag(h.cfg), id)
+}
+
 func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup acp.Setup) (acp.Session, error) {
 	hdr := opened.Loaded.Header
 	id := h.sanitizer.Reveal(hdr.SessionID)
 	if hdr.Root != setup.Root {
 		return acp.Session{}, &acp.InvalidError{Err: fmt.Errorf("session %s belongs to %s, not %s", id, h.sanitizer.Reveal(hdr.Root), h.sanitizer.Reveal(setup.Root))}
 	}
-	if err := providerRefused(hdr, h.cfg.Provider, h.sanitizer); err != nil {
+	if err := errors.Join(rootGone(hdr, h.sanitizer), providerRefused(hdr, h.cfg.Provider, h.sanitizer)); err != nil {
 		return acp.Session{}, &acp.InvalidError{Err: err}
 	}
 	cfg := h.cfg
@@ -532,9 +590,9 @@ func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup 
 	}
 	if b := started.Recovery.Blocked; b != nil {
 		closeMCP(ctx, w.client, h.logger)
-		return acp.Session{}, fmt.Errorf("recovering session %s: the command of %s may still be running in process group %d; resume it in the terminal (zest --resume %s) to wait for it, stop it or carry on", id, callLabel(b.CallID, b.ParentCallID, b.Agent, h.sanitizer), b.Launch.PGID, id)
+		return acp.Session{}, fmt.Errorf("recovering session %s: %sthe command \"%s\" may still be running in process group %d; resume it in the terminal (%s) to wait for it, stop it or carry on", id, whose(b.ParentCallID, b.Agent), h.sanitizer.Reveal(session.FirstLine(b.Action.Command, shownActionRunes)), b.Launch.PGID, h.resumeCommand(id))
 	}
-	w.notices = append(w.notices, recoveredNotes(hdr, started.Recovery, h.sanitizer)...)
+	w.notices = append(w.notices, recoveredNotes(opened, started.Recovery, h.sanitizer)...)
 	h.logger.Info(ctx, "acp session resumed", "session", hdr.SessionID, "model", started.Info.Model)
 	settings := sessionSettings(cfg, w.provider, w.auto, h.readOnly, h.iso)
 	w.Session = started
@@ -591,8 +649,11 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		}
 		entries = loaded.Entries
 	}
-	notices := slices.Concat(w.shell.isolateNotices(), h.startNotices)
-	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths)
+	notices := slices.Concat(w.shell.isolateNotices(h.sanitizer), h.startNotices)
+	for _, text := range hookNotices(h.cfg, w.Header.Root, w.shell.isolated) {
+		notices = append(notices, h.sanitizer.Sanitize(text))
+	}
+	firstRun, ok, err := takeFirstRunNotice(h.cfg.Paths, h.iso.isolate)
 	if err != nil {
 		return fail(err)
 	}
@@ -601,12 +662,13 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	}
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
+	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
-		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID},
+		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        effort,
@@ -618,7 +680,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 			forgetBackground()
 			var mcpErr error
 			if client != nil {
-				mcpErr = client.Close()
+				mcpErr = client.Close(context.WithoutCancel(ctx))
 			}
 			return errors.Join(shellsErr, mcpErr, runner.Close())
 		},

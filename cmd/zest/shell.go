@@ -28,6 +28,7 @@ type shell struct {
 	runner        executionports.ShellRunner
 	info          execution.ShellInfo
 	isolated      bool
+	outsideRepo   string
 	host          *local.Runner
 	container     *container.Runner
 	containerHost *local.Runner

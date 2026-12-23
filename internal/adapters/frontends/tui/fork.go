@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -41,7 +42,7 @@ func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 		m.commitError("couldn't read this session's prompts: " + m.sanitize(err.Error()))
 		return nil, false
 	}
-	points := session.ForkPoints(loaded.Entries, func(s string) string { return s })
+	points := session.ForkPoints(loaded.Entries, instructions.StripBlocks)
 	if len(points) == 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
 		return nil, false
@@ -108,7 +109,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
-	return m.openFork(f, done.ForkNotice())
+	return m.openFork(f, m.cfg.HideKeys(done.ForkNotice()))
 }
 
 func (m *model) openFork(f *forkOpening, notice string) tea.Cmd {
@@ -158,7 +159,7 @@ func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
 
-func (m *model) forkOpened(s Session, f *forkOpening) {
+func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.model != "" && f.model != s.Info.Model && s.Model != nil {
 		if err := s.Model.SetModel(m.parent, f.model); err != nil {
 			m.commitWarning("couldn't keep model " + m.reveal(f.model) + " in the forked session: " + m.sanitize(err.Error()))
@@ -197,5 +198,14 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
-	m.setInput(f.point.Text)
+	flushed := m.flushTyped()
+	m.putDraftAway()
+	m.emptyInput()
+	chips, others := m.labelledImages(f.point.Text, f.point.Images)
+	m.pastes = chips
+	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
+	return tea.Batch(flushed, m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
+		m.setRecalled(m.withGone(f.point.Text, unlabeled, found[0].gone), found[0].paths)
+		return nil
+	}))
 }

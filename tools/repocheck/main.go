@@ -476,7 +476,11 @@ func checkChangelog(root string) ([]string, error) {
 		if len(sections) > 0 && strings.Contains(line, breakingMarker) && !strings.HasPrefix(line, breakingBullet) {
 			add(n, "%s may only start an entry, as %q", breakingMarker, breakingBullet+"…")
 		}
-		if strings.HasPrefix(line, "- ") && len(sections) > 0 {
+		if strings.HasPrefix(line, "- ") {
+			if len(sections) == 0 {
+				add(n, "an entry stands above the first heading, where the release notes don't take it")
+				continue
+			}
 			sections[len(sections)-1].entries++
 		}
 		if !strings.HasPrefix(line, "## ") {

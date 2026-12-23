@@ -242,7 +242,7 @@ func (m *model) besideRows(plan session.UndoPlan) []reportRow {
 }
 
 func (m *model) pathList(names []string) string {
-	return m.reveal(strings.Join(session.Shorten(names), ", "))
+	return m.reveal(m.cfg.HideKeys(strings.Join(session.Shorten(names), ", ")))
 }
 
 func (m *model) undoRows(paths session.UndoPaths) []reportRow {
@@ -352,7 +352,7 @@ func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err 
 		m.commitDone(lines...)
 		return
 	}
-	text := "the undo of the task " + m.reveal(target.Named()) + " didn't finish"
+	text := "the undo of the task " + m.reveal(target.Named()) + session.UndoState(err)
 	if err != nil {
 		text += ": " + m.sanitize(err.Error())
 	}

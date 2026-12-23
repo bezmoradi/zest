@@ -5,6 +5,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -153,7 +155,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		CacheControl: opts.cache,
 		Thinking: thinkingConfig{
 			Type:         "adaptive",
-			BlockBinding: blockBinding{PrefixMismatchBehavior: "error"},
+			BlockBinding: blockBinding{PrefixMismatchBehavior: mismatchBehavior(req)},
 		},
 	}
 	if req.System != "" {
@@ -182,26 +184,78 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
-	if req.Web && len(body.Tools) > 0 {
+	plan := planWeb(req)
+	if plan.declared && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
 	}
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}
 	}
-	messages := view(req.Messages)
+	messages := withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
+		m = sendable(m)
+		if len(m.Blocks) == 0 {
+			continue
+		}
 		msg, err := wireMessage(m)
 		if err != nil {
 			return nil, fmt.Errorf("message %d: %w", i, err)
 		}
 		body.Messages = append(body.Messages, msg)
+		if change, ok := plan.after[i]; ok {
+			system, err := webChange(change)
+			if err != nil {
+				return nil, err
+			}
+			body.Messages = append(body.Messages, system)
+		}
 	}
 	out, err := json.Marshal(body, wireOptions)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the request: %w", err)
 	}
 	return out, nil
+}
+
+func mismatchBehavior(req domain.Request) string {
+	if req.DropThinking {
+		return "drop_block"
+	}
+	return "error"
+}
+
+func sendable(m domain.Message) domain.Message {
+	if m.Role != domain.RoleAssistant {
+		return m
+	}
+	kept := domain.Message{Role: m.Role}
+	if !slices.ContainsFunc(m.Blocks, saysSomething) {
+		return kept
+	}
+	for _, b := range m.Blocks {
+		if b.Kind != domain.BlockText || b.Text != "" {
+			kept.Blocks = append(kept.Blocks, b)
+		}
+	}
+	return kept
+}
+
+func saysSomething(b domain.Block) bool {
+	if b.Kind == domain.BlockText {
+		return strings.TrimSpace(b.Text) != ""
+	}
+	return !isThinking(b)
+}
+
+func isThinking(b domain.Block) bool {
+	if b.Kind != domain.BlockOpaque {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(b.Provider.Raw, &head) == nil && (head.Type == "thinking" || head.Type == "redacted_thinking")
 }
 
 func wireMessage(m domain.Message) (apiMessage, error) {
