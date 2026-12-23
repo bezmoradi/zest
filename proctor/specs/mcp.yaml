@@ -6496,6 +6496,29 @@ scenarios:
         with: { root: state, path: "mcp110-${run.id}/fake.log" }
         expect: { contains: { $.text: "reads no more" }, excludes: { $.text: "call echo" } }
 
+  - id: mcp-111-stopped-start-names-what-stayed
+    name: "a session whose start is stopped while an MCP server starts says so in plain words and that a process of that server is still there after SIGKILL"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp111-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp111-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--leaves-dying", "6000", "--signal-parent", "TERM:300"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Never sent for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "" }
+          matches: { $.stderr_text: "(?s).*\nzest: MCP server fake is off until you start Zest again: it was stopped while it started\nzest: MCP server fake: stopping what the server left running in process group [0-9]+: a process is still there after SIGKILL: operation not permitted\nzest: run ended: cancelled\n" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp111-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

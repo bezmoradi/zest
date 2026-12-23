@@ -255,6 +255,8 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		return signIn
 	}
 	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		err = errors.New("it was stopped while it started")
 	case stray.printed():
 		err = errors.New(straysOnStdout)
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):

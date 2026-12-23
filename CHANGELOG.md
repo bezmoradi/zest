@@ -65,7 +65,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When a remote MCP server doesn't answer the request that ends its session, the notice, `zest mcp list` and the log no longer show a token in its address.
 - A command stopped by Ctrl+C or its time limit in the moment before it started counts as stopped; before, the run could end with `open the launch gate: broken pipe`.
 - A call to an MCP server that had already ended says that it never reached the server; before, it said the server may have carried it out. A call that never went out because its sign-in couldn't be renewed no longer makes the next one ask.
-- `zest mcp list` that you stop, and a session you stop while it opens, name an MCP server's process that couldn't be stopped, also when that server hadn't connected yet.
+- `zest mcp list` that you stop, and a session you stop while it opens, name an MCP server's process that couldn't be stopped, also when that server hadn't connected yet. Such a session says of a server that it `was stopped while it started`; before, that `it failed to start: context canceled`.
 - `/review` says what git says when git can't use the folder's repository; before, it said the folder isn't in one.
 - **Breaking:** `mcp-tokens.json` no longer holds `scopes`, which Zest never used. A file that has them is refused as damaged: delete it, then sign in again with `zest mcp login <server>` for each server you use.
 - A hidden API key reads `[Zest's API key, hidden]` everywhere; before, an API error and the trace said `[redacted]`.
