@@ -111,12 +111,12 @@ type attemptResult struct {
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
-	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
-	defer cancelAttempt()
+	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
+	defer cancelAttempt(nil)
 	var idle atomic.Bool
 	timer := time.AfterFunc(idleTimeout, func() {
 		idle.Store(true)
-		cancelAttempt()
+		cancelAttempt(wire.Silence{For: idleTimeout})
 	})
 	defer timer.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
@@ -458,7 +458,7 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
 	case idle:
-		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
+		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):

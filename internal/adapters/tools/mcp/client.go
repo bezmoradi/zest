@@ -201,7 +201,8 @@ func closeError(err error) error {
 
 func (c *Client) connect(ctx context.Context, position int, server Server) (*conn, State) {
 	state := State{Server: server}
-	ctx, renewing := withRenewal(ctx)
+	asked, renewing := withRenewal(ctx)
+	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
 	private := newPrivate(server, c.cfg.Sanitizer)
@@ -231,7 +232,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	session, err := client.Connect(start, transport, nil)
 	release()
 	if err != nil {
-		state.Err = startError(start, server, private, renewing, err, stderr, stray)
+		state.Err = startError(start, server, private, renewing, sending, err, stderr, stray)
 		if started != nil {
 			started.watch.Stopping()
 			state.StopErr = started.ended()
@@ -242,7 +243,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 	if err != nil {
 		stopErr := connected.close(start)
-		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray), StopErr: stopErr}
+		return nil, State{Server: server, Err: startError(start, server, private, renewing, sending, err, stderr, stray), StopErr: stopErr}
 	}
 	if started != nil {
 		started.serving.Store(true)
@@ -250,7 +251,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	return connected, state
 }
 
-func startError(ctx context.Context, server Server, private *private, renewing *renewal, err error, stderr *tail, stray *straySink) error {
+func startError(ctx context.Context, server Server, private *private, renewing *renewal, sending *delivery, err error, stderr *tail, stray *straySink) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
@@ -259,6 +260,8 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		err = errors.New("it was stopped while it started")
 	case stray.printed():
 		err = errors.New(straysOnStdout)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && sending.atProxy() != "":
+		err = fmt.Errorf("it didn't finish starting within %s%s", domain.FormatDuration(server.StartTimeout), sending.atProxy())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
 		if renewing.stopped() {

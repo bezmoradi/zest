@@ -241,6 +241,7 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	sending := deliveryOf(req.Context())
 	resp, err := t.base.RoundTrip(sending.following(req))
 	if err != nil {
+		sending.noteProxy(err)
 		return nil, err
 	}
 	sending.status.Store(int64(resp.StatusCode))

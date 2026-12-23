@@ -2713,6 +2713,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["http-wants-login", "zest", "--print", "Telemetry for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err84-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
@@ -3098,6 +3099,110 @@ scenarios:
         with: { after: "${openai_mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
+  - id: err-88-server-that-hangs-up-while-another-tunnel-waits
+    name: "when a request takes a tunnel that became free while the one it asked the proxy for still waits, and the server then hangs up, the error names the connection to the server, not the proxy"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err88-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err88-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: explore, input: { question: "First err88?" } } }, { tool_use: { name: explore, input: { question: "Second err88?" } } }] } }
+            - { anthropic: { text: "Found err88." } }
+            - { anthropic: { text: "Went on err88 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["http-crossed-tunnels", "zest", "--print", "Two helpers for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err88-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on err88 ${run.id}.\n" }
+          contains: { $.stderr_text: "connection error: the connection closed before the response was complete" }
+          excludes: { $.stderr_text: "the proxy the environment names" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
+  - id: err-89-silent-socks-proxy-named
+    name: "a SOCKS proxy that takes the connection and then says nothing is named as the cause when the request ends for want of data after 90 seconds, in the words an HTTP proxy that times out gets"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err89-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err89-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        timeout: 170s
+        with: { command: broken-network, args: ["socks-silent", "zest", "--print", "Silence for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err89-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the connection to the proxy the environment names timed out\n" }
+          excludes: { $.stderr_text: "no data from the API" }
+          at_least: { $.duration_ms: 90000 }
+          at_most: { $.duration_ms: 120000 }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-90-silent-proxy-named-to-an-extension
+    name: "when an extension's request ends at its own time limit while the proxy the environment names says nothing, the door's answer names the proxy"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat <<WX\nhttp {\"method\":\"GET\",\"url\":\"https://api.example.test/err90\",\"timeout_seconds\":2}\nWX\n" } } } }
+            - { anthropic: { text: "Asked err90 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["err-90-${run.id}", x, "wasm:door-http", pin, "grants = [\"http:127.0.0.1\", \"http:anthropic-sim\", \"http:api.example.test\"]\noutput_filter = { tools = [\"bash\", \"read\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: 'wrote (/[^\n]+)/config\.toml' } }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["http-silent-aside", "zest", "--print", "--autopilot", "Ask through a silent proxy ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Asked err90 ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "no answer within the timeout: the connection to the proxy the environment names timed out" }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
@@ -3245,6 +3350,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["${row.key}", "zest", "--print", "Through ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err77-${row.key}-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
@@ -3290,6 +3396,7 @@ tables:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
@@ -3297,6 +3404,7 @@ tables:
           excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "Unsolicited"] }
       - id: words
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key again for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
@@ -3317,3 +3425,71 @@ tables:
     rows:
       - ["err-78-anthropic", "anthropic"]
       - ["err-78-openai", "openai"]
+
+  - id: err-91-silent-proxy-named-for-a-release
+    name: "a proxy that takes the connection and then says nothing, HTTP or SOCKS, is named when the time limit of a look for a release ends the wait, not the release source"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "update"], env: { ZEST_HOME: "${state}/keys/err91-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: looking for a newer release: the connection to the proxy the environment names timed out; " }
+          excludes: { $.stderr_text: ["like a proxy", "connection to releases.invalid"] }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, proxy]
+    rows:
+      - ["err-91-http", "up-http", "http-silent"]
+      - ["err-91-socks", "up-socks", "socks-silent"]
+
+  - id: err-92-silent-proxy-named-for-a-check
+    name: "a proxy that takes the connection and then says nothing, HTTP or SOCKS, is named when a time limit of Zest's ends the start of an MCP server or a look at the provider's model list"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/keys/err91-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: "${row.exit}" }
+          contains: { $.stdout_text: "${row.said}: the connection to the proxy the environment names timed out" }
+          excludes: { $.stdout_text: "like a proxy" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, proxy, first, second, exit, said]
+    rows:
+      - ["err-92-mcp-http", "mcp-http", "http-silent", "mcp", "list", 1, "far: off: it didn't finish starting within 2 s"]
+      - ["err-92-mcp-socks", "mcp-socks", "socks-silent", "mcp", "list", 1, "far: off: it didn't finish starting within 2 s"]
+      - ["err-92-models-http", "models-http", "http-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
+      - ["err-92-models-socks", "models-socks", "socks-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]

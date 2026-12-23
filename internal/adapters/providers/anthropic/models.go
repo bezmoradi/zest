@@ -94,7 +94,7 @@ func (a *Adapter) modelPage(ctx context.Context, key apiKey, after string) (_ mo
 	req.Header.Set("accept", "application/json")
 	res, err := a.client.Do(req)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return modelPage{}, ctxErr
 		}
 		return modelPage{}, fmt.Errorf("the model list request failed: %s", key.Redact(wire.ConnectionFailure(err)))

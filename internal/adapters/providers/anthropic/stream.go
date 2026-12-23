@@ -145,12 +145,12 @@ type timing struct {
 }
 
 func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
-	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
-	defer cancelAttempt()
+	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
+	defer cancelAttempt(nil)
 	var idle atomic.Bool
 	timer := time.AfterFunc(idleTimeout, func() {
 		idle.Store(true)
-		cancelAttempt()
+		cancelAttempt(wire.Silence{For: idleTimeout})
 	})
 	defer timer.Stop()
 
@@ -233,7 +233,7 @@ func (a *Adapter) interrupted(ctx, reqCtx context.Context, idle bool, requestID 
 	switch {
 	case idle:
 		pe.Kind = domain.ErrorTransport
-		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
+		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind = domain.ErrorCancelled
 		pe.Message = "the request was cancelled"

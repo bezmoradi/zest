@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const timedOut = " timed out"
+
 func ConnectionFailure(err error) string {
 	if proxy, ok := errors.AsType[*ProxyError](err); ok {
 		return proxy.Error()
@@ -51,7 +53,7 @@ func connectionProblem(err error, subject, at, lookedUp string) string {
 		return subject + " didn't answer with TLS; check whether its address starts with http or https"
 	}
 	if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
-		return "the connection to " + at + " timed out"
+		return "the connection to " + at + timedOut
 	}
 	return "the connection to " + at + " failed: " + innermost(err).Error()
 }
