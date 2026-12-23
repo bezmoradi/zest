@@ -150,6 +150,7 @@ type model struct {
 	sessions     Sessions
 	parent       context.Context
 	session      Session
+	forkedFrom   string
 	next         string
 	sessionOnly  map[settingKind]string
 	providerNext string

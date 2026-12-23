@@ -122,7 +122,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	}
 	m.resume = ""
 	old := m.session
-	m.session = msg.session
+	m.session, m.forkedFrom = msg.session, ""
 	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
@@ -152,6 +152,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	var opened tea.Cmd
 	switch {
 	case o.purpose == openFork:
+		m.forkedFrom = o.fork.from
 		m.shareWithFork(o.fork.from, msg.session)
 		m.keepResumedImages(msg.session)
 		opened = m.forkOpened(msg.session, o.fork)
