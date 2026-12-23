@@ -311,6 +311,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		leftErr = r.stopGroup(pgid, &termAt)
 	}
 	cleanupErr := errors.Join(leftErr, r.finished(pgid))
+	if errors.Is(gateErr, errStoppedFirst) && cancelled.Load() {
+		gateErr = nil
+	}
 	if gateErr != nil {
 		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
 	}
@@ -350,6 +353,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
+var errStoppedFirst = errors.New("the command was stopped before it started")
+
 func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) error {
 	err := held
 	if err == nil {
@@ -365,6 +370,9 @@ func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, 
 		line = []byte("no\n")
 	}
 	if _, werr := gate.Write(line); werr != nil {
+		if err == nil && errors.Is(werr, syscall.EPIPE) {
+			werr = fmt.Errorf("%w: %w", errStoppedFirst, werr)
+		}
 		err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
 	}
 	return errors.Join(err, closeGate(gate))
