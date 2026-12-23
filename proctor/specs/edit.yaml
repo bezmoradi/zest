@@ -857,15 +857,15 @@ scenarios:
     steps:
       - id: git-file
         do: zest.run
-        with: { command: fixture, args: [write, "project/e16-${run.id}/.git", "gitdir: wt-gitdir\n"] }
+        with: { command: fixture, args: [write, "project/e16-${run.id}/work/sub/.git", "gitdir: wt-gitdir\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: gitdir
         do: zest.run
-        with: { command: fixture, args: [write, "project/e16-${run.id}/wt-gitdir/HEAD", "ref: refs/heads/main\n"] }
+        with: { command: fixture, args: [write, "project/e16-${run.id}/work/sub/wt-gitdir/HEAD", "ref: refs/heads/main\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: unreadable
         do: zest.run
-        with: { command: fixture, args: [mode, "project/e16-${run.id}/.git", "000"] }
+        with: { command: fixture, args: [mode, "project/e16-${run.id}/work/sub/.git", "000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
@@ -873,18 +873,18 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: edit, input: { path: "e16-${run.id}/wt-gitdir/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "sub/wt-gitdir/hooks/pre-commit", old_text: "", new_text: "touch hooked-${run.id}\n" } } } }
             - { anthropic: { text: "Stopped for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: [--autopilot, "Write the hook for ${run.id}"] }
+        with: { command: print-auto-home, args: ["e16-${run.id}", work, "Write the hook for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Stopped for ${run.id}.\n" }
       - id: no-hook
         do: files.read
-        with: { root: project, path: "e16-${run.id}/wt-gitdir/hooks" }
+        with: { root: project, path: "e16-${run.id}/work/sub/wt-gitdir/hooks" }
         expect: { equal: { $.exists: false } }
       - id: refused
         do: anthropic.received
@@ -894,7 +894,7 @@ scenarios:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].is_error": true
           contains:
-            "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "e16-${run.id}/.git", "permission denied"]
+            "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "sub/.git", "permission denied"]
     cleanup:
       - id: tidy
         do: zest.run
