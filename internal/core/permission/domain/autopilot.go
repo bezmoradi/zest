@@ -70,7 +70,7 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "curl", "wget", "tar", "sort"}
+	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -811,9 +811,13 @@ func (s Spot) WriteHold(w Write) string {
 		return HoldOn(HoldWriteGit, Tilde(w.Path, s.Places.Home))
 	}
 	homes := s.spellings(s.Places.Home)
-	if slices.ContainsFunc(candidates, func(path string) bool {
+	at := slices.IndexFunc(candidates, func(path string) bool {
 		return slices.ContainsFunc(homes, func(home string) bool { return HomeSettings(path, home) })
-	}) {
+	})
+	switch {
+	case at >= 0 && w.Path == currentFolder:
+		return HoldOn(settings, Tilde(candidates[at], s.Places.Home))
+	case at >= 0:
 		return HoldOn(settings, Tilde(w.Path, s.Places.Home))
 	}
 	if slices.ContainsFunc(candidates, s.ownPlaces().OwnFolder) {
@@ -855,7 +859,7 @@ func (s Spot) ownPlaces() Places {
 
 func (s Spot) unreadWriteHold(w Write) string {
 	start := readableStart(w.Path, s.Places.Home)
-	if start == "" {
+	if start == "" && (!w.AfterCd || runsProcess(w.Path)) {
 		return ""
 	}
 	if !s.Effort.Spend(w.steps()) {
@@ -864,7 +868,11 @@ func (s Spot) unreadWriteHold(w Write) string {
 	folder, name := filepath.Split(start)
 	homes := s.spellings(s.Places.Home)
 	own := s.ownPlaces()
-	for _, path := range s.writtenAt(w, folder) {
+	places := w.paths(s.Root, folder)
+	if start == "" {
+		places = places[1:]
+	}
+	for _, path := range s.withReal(places) {
 		switch {
 		case GitRunsFile(path):
 			return HoldOn(HoldMayWriteGit, w.Path)

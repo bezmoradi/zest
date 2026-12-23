@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-const rsyncValues = "BMTe@"
+const (
+	rsyncValues   = "BMTe@"
+	currentFolder = "."
+)
 
 var (
 	copyLong = map[option][]string{
@@ -63,37 +66,45 @@ var (
 		}),
 	}
 	curlOptions = options{
-		short: table(map[option][]byte{optValue: []byte("AbcCdDeEFHKmPQrtTuUwxXyYz"), optTarget: []byte("o"), optMakes: []byte("O")}),
+		short: table(map[option][]byte{optValue: []byte("AbCdeEFHKmPQrtTuUwxXyYz"), optTarget: []byte("o"), optMakes: []byte("O"), optRecords: []byte("cD")}),
 		long: table(map[option][]string{
 			optFlag:   {"head", "netrc"},
 			optTarget: {"output"},
 			optFolder: {"output-dir"},
 			optMakes:  {"remote-name", "remote-name-all"},
+			optRecords: {
+				"alt-svc", "cookie-jar", "dump-header", "etag-save", "hsts", "libcurl", "stderr", "trace", "trace-ascii",
+			},
 			optValue: {
-				"cacert", "capath", "cert", "ciphers", "config", "connect-timeout", "connect-to", "continue-at", "cookie", "cookie-jar", "data", "data-ascii", "data-binary", "data-raw",
-				"data-urlencode", "dump-header", "form", "form-string", "header", "interface", "json", "key", "limit-rate", "max-filesize", "max-redirs", "max-time", "netrc-file", "noproxy",
+				"cacert", "capath", "cert", "ciphers", "config", "connect-timeout", "connect-to", "continue-at", "cookie", "data", "data-ascii", "data-binary", "data-raw",
+				"data-urlencode", "form", "form-string", "header", "interface", "json", "key", "limit-rate", "max-filesize", "max-redirs", "max-time", "netrc-file", "noproxy",
 				"oauth2-bearer", "pass", "proxy", "proxy-header", "proxy-user", "quote", "range", "referer", "request", "resolve", "retry", "retry-delay", "retry-max-time", "speed-limit",
-				"speed-time", "stderr", "time-cond", "trace", "trace-ascii", "unix-socket", "upload-file", "url", "url-query", "user", "user-agent", "write-out",
+				"speed-time", "time-cond", "unix-socket", "upload-file", "url", "url-query", "user", "user-agent", "write-out",
 			},
 		}),
 	}
 	wgetOptions = options{
-		short: table(map[option][]byte{optValue: []byte("aABDeGiIloQRtTUwX"), optTarget: []byte("O"), optFolder: []byte("P")}),
+		short: table(map[option][]byte{optValue: []byte("ABDeGiIlQRtTUwX"), optTarget: []byte("O"), optFolder: []byte("P"), optRecords: []byte("ao")}),
 		long: table(map[option][]string{
 			optTarget: {"output-document"},
 			optFolder: {"directory-prefix"},
+			optRecords: {
+				"append-output", "hsts-file", "output-file", "rejected-log", "save-cookies", "warc-file",
+			},
 			optValue: {
-				"accept", "append-output", "base", "body-data", "body-file", "ca-certificate", "certificate", "config", "connect-timeout", "cut-dirs", "dns-timeout", "domains", "exclude-directories",
-				"exclude-domains", "execute", "header", "http-password", "http-user", "include-directories", "input-file", "level", "limit-rate", "load-cookies", "method", "output-file", "password",
-				"post-data", "post-file", "private-key", "quota", "read-timeout", "referer", "reject", "save-cookies", "timeout", "tries", "user", "user-agent", "wait", "waitretry",
+				"accept", "base", "body-data", "body-file", "ca-certificate", "certificate", "config", "connect-timeout", "cut-dirs", "dns-timeout", "domains", "exclude-directories",
+				"exclude-domains", "execute", "header", "http-password", "http-user", "include-directories", "input-file", "level", "limit-rate", "load-cookies", "method", "password",
+				"post-data", "post-file", "private-key", "quota", "read-timeout", "referer", "reject", "timeout", "tries", "user", "user-agent", "wait", "waitretry",
 			},
 		}),
 	}
 	tarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("bfgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x")}),
+		short: table(map[option][]byte{optValue: []byte("bfgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x"), optCheck: []byte("O")}),
 		long: table(map[option][]string{
-			optMakes:  {"extract", "get"},
-			optFolder: {"cd", "directory"},
+			optCheck:     {"to-stdout"},
+			optMakes:     {"extract", "get"},
+			optFolder:    {"cd", "directory"},
+			optTopFolder: {"one-top-level"},
 			optValue: {
 				"blocking-factor", "exclude", "exclude-from", "file", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
 				"suffix", "transform", "use-compress-program", "xform",
@@ -107,8 +118,18 @@ var (
 			optValue:  {"batch-size", "buffer-size", "compress-program", "field-separator", "files0-from", "key", "parallel", "random-source", "temporary-directory"},
 		}),
 	}
+	touchOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Adrt")}),
+		long:  table(map[option][]string{optValue: {"date", "reference", "time"}}),
+	}
+	unzipOptions = options{
+		short: table(map[option][]byte{optValue: []byte("P"), optFolder: []byte("d"), optCheck: []byte("Zclptvz")}),
+	}
+	tarPrograms    = []string{"bsdtar", "tar"}
+	screenNames    = []string{"-", "%"}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "sed": "ef"}
 	writerReadings = map[string][]options{
+		"bsdtar":   {tarOptions},
 		"cp":       {copyOptions, moveOptions},
 		"curl":     {curlOptions},
 		"install":  {installOptions, installSuffixOptions},
@@ -118,7 +139,9 @@ var (
 		"sort":     {sortOptions},
 		"tar":      {tarOptions},
 		"tee":      {{}},
+		"touch":    {touchOptions},
 		"truncate": {truncateOptions},
+		"unzip":    {unzipOptions},
 		"wget":     {wgetOptions},
 	}
 )
@@ -231,7 +254,7 @@ func (w writtenPath) joined() string {
 	case Unread(w.folder), Unread(w.name):
 		return UnreadWord(Written(w.folder) + "/" + Written(w.name))
 	}
-	if filepath.Clean(w.folder) == "." {
+	if filepath.Clean(w.folder) == currentFolder {
 		return "./" + w.name
 	}
 	return filepath.Join(w.folder, w.name)
@@ -263,7 +286,10 @@ func writtenPaths(name string, args []string) []writtenPath {
 		}
 		return nil
 	}
-	if name == "tar" {
+	if name == "dd" {
+		return pathsBelow("", ddTargets(args))
+	}
+	if slices.Contains(tarPrograms, name) {
 		args = tarOptions.withDashes(args)
 	}
 	var paths []writtenPath
@@ -277,11 +303,15 @@ func writtenBy(name string, given arguments) []writtenPath {
 	switch {
 	case name == "sort":
 		return pathsBelow("", given.values(optTarget))
-	case name == "tar":
-		return unpackedTo(given)
+	case slices.Contains(tarPrograms, name) && !given.has(optMakes):
+		return nil
+	case slices.Contains(tarPrograms, name):
+		return unpackedTo(given, given.operands)
+	case name == "unzip":
+		return unpackedTo(given, given.operands[min(1, len(given.operands)):])
 	case slices.Contains(downloaders, name):
 		return downloadedTo(name, given)
-	case name == "tee", name == "truncate", given.has(optMakes):
+	case name == "tee", name == "touch", name == "truncate", given.has(optMakes):
 		return pathsBelow("", given.operands)
 	}
 	if name == "ln" && len(given.operands) == 1 && !given.has(optTarget) && !Unread(given.operands[0]) {
@@ -305,20 +335,20 @@ func writtenBy(name string, given arguments) []writtenPath {
 
 func downloadedTo(name string, given arguments) []writtenPath {
 	folder, files := given.last(optFolder), given.values(optTarget)
-	named := len(files) > 0
-	if folder == "" || name == "wget" && named {
-		return pathsBelow("", files)
-	}
-	if name == "wget" || given.has(optMakes) {
-		named = true
+	named := name == "wget" && len(files) == 0
+	if named || name == "curl" && given.has(optMakes) {
 		for _, address := range given.operands {
 			files = append(files, downloadedName(address))
 		}
+	} else if name == "wget" {
+		folder = ""
 	}
-	if !named {
-		return nil
+	paths := pathsBelow("", given.values(optRecords))
+	if folder != "" && (named || len(files) > 0) {
+		paths = append(paths, writtenPath{name: folder})
 	}
-	return append([]writtenPath{{name: folder}}, pathsBelow(folder, files)...)
+	paths = append(paths, pathsBelow(folder, files)...)
+	return slices.DeleteFunc(paths, func(w writtenPath) bool { return slices.Contains(screenNames, w.name) })
 }
 
 func downloadedName(address string) string {
@@ -333,12 +363,32 @@ func downloadedName(address string) string {
 	return name
 }
 
-func unpackedTo(given arguments) []writtenPath {
-	folders := given.values(optFolder)
-	if !given.has(optMakes) || len(folders) == 0 {
+func unpackedTo(given arguments, members []string) []writtenPath {
+	if given.has(optCheck) {
 		return nil
 	}
-	return append(pathsBelow("", folders), pathsBelow(folders[len(folders)-1], given.operands)...)
+	folders := given.values(optFolder)
+	if top := given.last(optTopFolder); top != "" {
+		folders = append(folders, top)
+	}
+	folder := ""
+	var paths []writtenPath
+	for _, next := range folders {
+		folder = entered(folder, next)
+		paths = append(paths, writtenPath{name: folder})
+	}
+	if folder == "" {
+		paths = append(paths, writtenPath{name: currentFolder})
+	}
+	return append(paths, pathsBelow(folder, members)...)
+}
+
+func entered(folder, next string) string {
+	opens := inputQuotes.Replace(Written(next))
+	if folder == "" || strings.HasPrefix(opens, "/") || Unread(next) && strings.HasPrefix(opens, "$") {
+		return next
+	}
+	return writtenPath{folder: folder, name: next}.joined()
 }
 
 func inPlace(name string, args []string) bool {

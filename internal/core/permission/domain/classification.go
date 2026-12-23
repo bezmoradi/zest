@@ -166,9 +166,13 @@ func InHome(word, home string) (path string, ok bool) {
 	return "", false
 }
 
+func runsProcess(word string) bool {
+	return strings.HasPrefix(Written(word), "<(") || strings.HasPrefix(Written(word), ">(")
+}
+
 func readableStart(word, home string) string {
 	bare := inputQuotes.Replace(Written(word))
-	if strings.HasPrefix(bare, "<(") || strings.HasPrefix(bare, ">(") {
+	if runsProcess(word) {
 		return ""
 	}
 	before := ""

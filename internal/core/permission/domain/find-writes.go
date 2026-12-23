@@ -10,7 +10,7 @@ import (
 func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Call) string {
 	judged := map[string]bool{}
 	for _, at := range slices.Sorted(maps.Keys(started)) {
-		for _, target := range s.writtenWhereFound(started[at]) {
+		for _, target := range s.writtenWhereFound(started[at], "") {
 			if judged[target] {
 				continue
 			}
@@ -32,8 +32,8 @@ func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Cal
 	return ""
 }
 
-func (s Spot) writtenWhereFound(reached Reached) []string {
-	targets := s.targetsOf(reached.Commands)
+func (s Spot) writtenWhereFound(reached Reached, spared string) []string {
+	targets := s.targetsOf(reached.Commands, spared)
 	for _, script := range reached.Scripts {
 		inner, known := s.scripts[script.Text]
 		if !known || !strings.Contains(script.Text, foundPath) {
@@ -43,7 +43,7 @@ func (s Spot) writtenWhereFound(reached Reached) []string {
 			targets = append(targets, write.Path)
 		}
 		inner.Any(func(step Step) bool {
-			targets = append(targets, s.targetsOf(step.Commands)...)
+			targets = append(targets, s.targetsOf(step.Commands, spared)...)
 			return s.Effort.Spent()
 		})
 	}
@@ -52,13 +52,17 @@ func (s Spot) writtenWhereFound(reached Reached) []string {
 	})
 }
 
-func (s Spot) targetsOf(commands []Call) []string {
+func (s Spot) targetsOf(commands []Call, spared string) []string {
 	var out []string
 	for _, command := range commands {
 		if !s.Effort.Spend(len(command.Words)) {
 			break
 		}
-		for target := range writeTargets(ProgramKey(command.Words[0]), command.Words[1:]) {
+		name := ProgramKey(command.Words[0])
+		if name == spared {
+			continue
+		}
+		for target := range writeTargets(name, command.Words[1:]) {
 			if !s.Effort.Spend(1 + len(target)/pathBytesPerStep) {
 				return out
 			}

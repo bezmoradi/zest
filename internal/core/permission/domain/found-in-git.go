@@ -12,7 +12,8 @@ const (
 	HoldChangeGit          = autopilotAsks + "it can change files inside a .git folder"
 	HoldChangeGitUnchecked = autopilotAsks + "it changes the files it finds, and Zest couldn't look through the whole folder for a .git folder"
 
-	gitObjects = "objects"
+	gitObjects   = "objects"
+	keepsContent = "touch"
 )
 
 var findPathTests = []string{"-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex"}
@@ -33,7 +34,7 @@ func (l fileList) prints(path string) bool {
 func (s Spot) changesRun(started map[int]Reached) map[int][]removal {
 	runs := map[int][]removal{}
 	for i, reached := range started {
-		targets := s.writtenWhereFound(reached)
+		targets := s.writtenWhereFound(reached, keepsContent)
 		if len(targets) == 0 {
 			continue
 		}
@@ -129,6 +130,9 @@ func (s Spot) fedChangesHold(name string, args []string, call Call) string {
 	if len(placeholders) == 0 {
 		placeholders = []string{foundPath}
 		args = append(slices.Clone(args), foundPath)
+	}
+	if name == keepsContent {
+		return ""
 	}
 	changes := false
 	for target := range writeTargets(name, args) {

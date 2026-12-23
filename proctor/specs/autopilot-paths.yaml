@@ -2004,3 +2004,94 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "gitdir: /nowhere/.git/worktrees/tree\n" }
+
+  - id: al-120-more-ways-to-write-settings
+    name: "under --autopilot a write to the settings in the home folder asks also when touch, dd in a find, tar with several folders or --one-top-level, bsdtar, unzip or the log, cookie and header files of curl and wget do it, and when a download, an unpacked archive or a file whose name Zest can't read lands in a settings folder the command changed to, while output to the screen and the same forms in the project run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al120-${run.id}/home/.config/app/a.toml", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al120-${run.id}/home/.ssh/known", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al120-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al120-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al120-${run.id}/proj/app/b.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; touch ~/.ssh/config" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; cd ~/.ssh; echo x > \"$F\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; cd ~/.config && curl -sO http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; cd ~/.config && wget -q -T 1 -t 1 http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; cd ~/.config && tar xf ../../proj/a.tar" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; curl -s -c ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; curl -s -D ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; curl -s --trace ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; curl -s --stderr ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; wget -T 1 -t 1 -o ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; wget -T 1 -t 1 --save-cookies ~/.zshrc http://127.0.0.1:9/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; tar xf a.tar --one-top-level=$HOME/.config/x" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; tar xf a.tar -C ~ --one-top-level=.config" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; bsdtar xf a.tar -C ~/.config" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; tar -C ~ -C .config -xf a.tar" } } }, { tool_use: { name: bash, input: { command: "touch asked-16; unzip a.zip -d ~/.config" } } }, { tool_use: { name: bash, input: { command: "touch asked-17; find ~/.config -name '*.toml' -exec dd if=a.txt of={} \\;" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "touch app/new && test -e app/new" } } }, { tool_use: { name: bash, input: { command: "touch -r ~/.zshrc app/b.txt" } } }, { tool_use: { name: bash, input: { command: "mkdir -p in && tar cf a.tar a.txt && tar xf a.tar -C app -C ../in && cmp a.txt in/a.txt" } } }, { tool_use: { name: bash, input: { command: "cd ~/.config && tar xOf ~/../proj/a.tar | grep -q kept" } } }, { tool_use: { name: bash, input: { command: "cd ~ && tar xf ../proj/a.tar && cmp a.txt ../proj/a.txt" } } }, { tool_use: { name: bash, input: { command: "cd ~/.config && ls | tee /dev/null > /dev/null" } } }, { tool_use: { name: bash, input: { command: "curl -s -c jar -D - http://127.0.0.1:9/a; test $? -ne 0" } } }, { tool_use: { name: bash, input: { command: "cd app && F=one && echo x > \"$F\" && test -e one" } } }, { tool_use: { name: bash, input: { command: "find app -name '*.txt' -exec dd if=a.txt of={} \\; && cmp a.txt app/b.txt" } } }, { tool_use: { name: bash, input: { command: "find . -type f -exec touch {} +" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al120-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.ssh/config"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$F\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: a"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: a"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/x"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al120-${run.id}/home/.zshrc" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al120-${run.id}/home/.config/app/a.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
