@@ -613,6 +613,8 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
           contains: { $.stdout_text: "it exited with code 3; it printed: aaaa" }
+          excludes: { $.stdout_text: ["proctor-d", "aproctor", " proctor"] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -622,6 +624,12 @@ scenarios:
             "$.entries[2].body.messages[-1].content[0].content": "the tool run of the extension x failed (exit_code: it exited with code 3), so it has no result"
           contains: { "$.entries[1].body.messages[-1].content[0].content": "aaaa [Zest's AP…), so it has no result" }
           excludes: { "$.entries[1].body.messages[-1].content[0].content": proctor }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "wx/ext-228-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["it exited with code 3; it printed: aaaa", "Failed twice ${run.id}."] }
+          excludes: { $.text: ["proctor-d", "aproctor", " proctor"] }
 
   - id: ext-229-timed-out-tool-in-the-prompt
     name: "in the terminal session, the approval of a call that repeats an extension tool stopped at its time limit says so, naming it as an extension's tool call, under --autopilot too"
