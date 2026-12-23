@@ -1404,6 +1404,8 @@ drivers:
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              decomposed) case $v in '' | *[!0-9]*) echo "fixture: decomposed takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; cd "$p"; seq -f "$(printf 'cafe\314\201-%%g')" 1 "$v" | xargs touch;;
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
               before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
               write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
