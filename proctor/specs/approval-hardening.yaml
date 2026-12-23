@@ -1632,3 +1632,155 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
+
+  - id: ah-66-tab-in-mcp-arguments
+    name: "a tab between the words of an MCP call's arguments shows as → in the terminal UI's approval and in the line above it, and spaces there show as spaces"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ah66-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--log\", \"${state}/keys/ah66-${run.id}/fake.log\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: "{\"action\":\"call\",\"tool\":\"fake__echo\",\"arguments\":{\"text\":\t\"a${run.id}\",   \"x\":\t1}}" } } }
+            - { anthropic: { text: "Heard for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "24", "ah66-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Echo it"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  {\"text\":→", "┃ Call this MCP tool?\n┃ ⚙ fake · echo\n┃   {\"text\":→", "\"a${run.id}\",   \"x\":→"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["denied", "Heard for ${run.id}"] }
+      - id: never-called
+        do: files.read
+        with: { root: state, path: "keys/ah66-${run.id}/fake.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ah-67-tab-in-extension-arguments
+    name: "a tab between the words of an extension call's arguments shows as → in the terminal UI's approval and in the line above it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: "{\"lines\":\t\"\",   \"extra\":\t1}" } } }
+            - { anthropic: { text: "Heard for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ah-67-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "100", "24", "ah-67-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Run it"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  {\"lines\":→", "┃ Call this extension tool?", "┃   {\"lines\":→"] }
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["denied", "Heard for ${run.id}"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "wx/ah-67-${run.id}/config.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["door"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
