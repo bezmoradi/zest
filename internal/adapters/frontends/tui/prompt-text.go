@@ -349,8 +349,8 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		m.backToAnswers()
 		return nil
 	case "enter":
-		if m.enterBreaksLine() {
-			return nil
+		if cmd, done := m.enterBreaksLine(); done {
+			return cmd
 		}
 		return m.sendText(false)
 	case "alt+enter":

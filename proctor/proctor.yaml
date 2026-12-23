@@ -1395,6 +1395,7 @@ drivers:
               aged=$(sed -E "s/\"20[0-9-]+T[0-9:.]+Z\"/\"$t\"/g" "$p"); printf '%s\n' "$aged" >"$p";;
               append) printf '%s' "$v" >>"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
+              lines) case $v in '' | *[!0-9]*) echo "fixture: lines takes a count, not $v" >&2; exit 2;; esac; mk "$p"; { seq 1 "$v" | sed 's/.*\(.\)$/\1/' | tr '\n' '\r'; printf END; } >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;

@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,6 +21,7 @@ const (
 	hintSameConversation = "the conversation goes on; /new starts a new one"
 	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"
 	hintSendOnOpen       = "a session is opening: this is sent once it opens, or press Ctrl+C to stop it"
+	hintInputFull        = "the input is full at 10,000 lines: send it, or paste the rest, which becomes a chip"
 	hintQuitOnOpen       = "a session is opening: Zest quits once it opens, or press Ctrl+C to stop it"
 )
 
@@ -82,9 +84,14 @@ func (m *model) flushTyped() tea.Cmd {
 
 func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	if paste, ok := msg.(tea.PasteMsg); ok {
-		m.insertTyped(paste.Content)
-	} else {
+	switch msg := msg.(type) {
+	case tea.PasteMsg:
+		m.insertTyped(msg.Content)
+	case tea.KeyPressMsg:
+		if slices.Contains(m.input.KeyMap.InsertNewline.Keys(), msg.String()) {
+			cmd = m.breakLine()
+			break
+		}
 		m.input, cmd = m.input.Update(msg)
 	}
 	if m.input.Value() != m.menuClosed {
@@ -154,8 +161,8 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 			return m.quit(agentdomain.ExitSuccess)
 		}
 	case "enter":
-		if m.enterBreaksLine() {
-			return nil
+		if cmd, done := m.enterBreaksLine(); done {
+			return cmd
 		}
 		return m.submit(false)
 	case "alt+enter":
@@ -224,31 +231,42 @@ func (m *model) deletes(stroke string) bool {
 	return false
 }
 
-func (m *model) enterBreaksLine() bool {
-	if m.continueLine() {
-		return true
+func (m *model) enterBreaksLine() (tea.Cmd, bool) {
+	if m.endsInBackslash() {
+		if m.inputFull() {
+			return m.setHint(hintInputFull, true), true
+		}
+		m.input.ClearSelection()
+		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		return m.breakLine(), true
 	}
 	if m.arrived.Sub(m.pasted) >= keyGuard {
-		return false
+		return nil, false
 	}
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
-	return true
+	return m.breakLine(), true
 }
 
-func (m *model) continueLine() bool {
+func (m *model) inputFull() bool {
+	return m.input.LineCount() >= inputMaxLines
+}
+
+func (m *model) breakLine() tea.Cmd {
+	m.input.DeleteSelection()
+	if m.inputFull() {
+		return m.setHint(hintInputFull, true)
+	}
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	return nil
+}
+
+func (m *model) endsInBackslash() bool {
 	lines := strings.Split(m.input.Value(), "\n")
 	row, col := m.input.Line(), m.input.Column()
 	if row >= len(lines) {
 		return false
 	}
 	line := []rune(lines[row])
-	if col < 1 || col != len(line) || line[col-1] != '\\' {
-		return false
-	}
-	m.input.ClearSelection()
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
-	return true
+	return col >= 1 && col == len(line) && line[col-1] == '\\'
 }
 
 func (m *model) interrupt() tea.Cmd {

@@ -143,8 +143,12 @@ func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {
 }
 
 func (m *model) setInput(text string) {
-	m.input.SetValue(inputForm.Replace(text))
+	kept, rest := cutLines(text, inputMaxLines)
+	m.input.SetValue(inputForm.Replace(kept))
 	m.input.MoveToEnd()
+	if rest != "" {
+		m.insertRest(rest)
+	}
 }
 
 func (m *model) loadHistory() tea.Cmd {
@@ -259,8 +263,8 @@ func (m *model) backToDraft() {
 }
 
 func (m *model) showDraft(d draft) {
-	m.setRecalled(d.text, d.paths, d.named)
 	m.pastes = d.chips
+	m.setRecalled(d.text, d.paths, d.named)
 }
 
 func (m *model) draftsOfRun() []draft {
@@ -443,14 +447,12 @@ func unixLineEndings(text string) string {
 
 func (m *model) paste(text string) bool {
 	lines := pastedLines(text)
-	if lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
+	if m.fits(text) && lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	m.input.DeleteSelection()
 	m.prunePastes()
-	label := freePasteLabel(text, m.chipTaken)
-	m.pastes = append(m.pastes, pastedText{label: label, text: text})
-	m.input.InsertString(label)
+	m.insertChip(text, m.chipTaken)
 	return true
 }
 

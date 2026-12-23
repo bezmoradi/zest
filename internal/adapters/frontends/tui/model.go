@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ const (
 	liveRedraw      = 50 * time.Millisecond
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
-	inputMaxContent = 10_000
+	inputMaxLines   = 10_000
 	placeholder     = "Ask Zest to do something"
 )
 
@@ -261,6 +262,7 @@ type model struct {
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
+	spill         string
 	cleared       []draft
 	runs          int
 	recalled      string
@@ -330,7 +332,7 @@ func newInput() textarea.Model {
 	in.MaxHeight = inputMaxHeight
 	in.MinHeight = 1
 	in.DynamicHeight = true
-	in.MaxContentHeight = inputMaxContent
+	in.MaxContentHeight = math.MaxInt
 	in.KeyMap.InsertNewline.SetKeys("shift+enter", "alt+enter", "ctrl+j")
 	in.KeyMap.Paste.SetEnabled(false)
 	in.KeyMap.CopySelection.SetEnabled(false)

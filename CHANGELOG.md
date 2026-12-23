@@ -16,6 +16,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - What you hadn't sent when the window closed, queued messages and their images included, is back in the input when you open the session again, also after a crash that follows. Nothing is sent until you press Enter. `/new` and `/resume` leave a text that waits for Down with its session and say so.
 - `exit`, `quit` and `/quit` alone close Zest, as `/exit` does.
 - Text pasted in a terminal that doesn't mark pastes stays together in the input, with the tabs after its first line break, and waits for Enter; before, each line was sent as a prompt of its own.
+- Text of more than 10,000 lines is sent whole: what doesn't fit in the input stands there as a `[pasted text]` chip. Before, the rest was cut without a word.
 - Enter counts from when you pressed it: more than 400 ms after a paste it sends, also while Zest is still laying the paste out; before, it only started a new line.
 - Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.
 - `/undo` and `/fork <n> undo` keep every file they remove or replace: before one goes, Zest moves it into the session's private folder, `snapshots/<session>/kept/<number>/`, and the result says how many and where. The copies are deleted with the session. A file that can't be kept is left alone, with the reason.

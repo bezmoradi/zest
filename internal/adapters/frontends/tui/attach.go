@@ -102,7 +102,15 @@ func (m *model) pasteText(content string) {
 
 func (m *model) insertTyped(text string) {
 	m.input.DeleteSelection()
-
+	fits := m.fits(text)
+	if (m.burst.on || !fits) && m.growSpill(text) {
+		return
+	}
+	if !fits {
+		m.prunePastes()
+		m.spill = m.insertChip(text, m.chipTaken)
+		return
+	}
 	m.input.InsertString(inputForm.Replace(text))
 }
 
