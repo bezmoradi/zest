@@ -695,6 +695,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A `--trace` file also holds what a local MCP server wrote last on its standard error when no line feed ends it, as when it stopped in the middle of a line ([trace.md](docs/reference/trace.md)).
 - Texts that count bytes say `1 byte`, not `1 bytes`, such as `[... 1 byte omitted ...]` in a long result.
 - `.env.example`, `.env.sample` and `.env.template` are read and searched without asking; `.env`, a link with such a name to it, and an edit of one of the three still ask ([read.md](docs/reference/read.md#when-it-asks)).
+- The status line shows an effort you chose beside the model, such as `Opus 5.6 · max`; with the model's own default it stays as it was ([commands.md](docs/reference/commands.md#in-the-session)).
 
 ## 0.4.0 (2026-12-18)
 

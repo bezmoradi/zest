@@ -79,7 +79,7 @@ A theme is one JSON object with exactly these keys:
 
 | Color | Used for |
 |---|---|
-| `accent` | The `zest` header, the model in the status line, command names in `/help`, the selected row of a list, the activity indicator, headings and keywords in code in the model's answers |
+| `accent` | The `zest` header, the model and a chosen effort in the status line, command names in `/help`, the selected row of a list, the activity indicator, headings and keywords in code in the model's answers |
 | `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
 | `command` | Commands and edits waiting for approval or shown as they run (`▶`), allowlist entries, inline code and code blocks in the model's answers |
