@@ -8551,7 +8551,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
 
   - id: ins-92-marks-zest-keeps-tabs-with-reach-the-model
-    name: "the characters Zest writes tabs with in the input, U+2000, U+2001, U+FDD0 and U+FDD1, reach the model as they were typed and as they were pasted, next to digits and to a tab too"
+    name: "the characters Zest writes tabs with in the input, U+2000, U+2001, U+FDD0, U+FDD1 and U+FDD2, reach the model as they were typed and as they were pasted, next to digits and to a tab too"
     steps:
       - id: answer
         do: anthropic.respond
@@ -8575,7 +8575,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
       - id: typed
         do: zest.run
-        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "61e2808162e2808063efb79064efb7903165efb7913266"]}
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "61e2808162e2808063efb79064efb7903165efb7913266efb79267efb7923268"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: typed-enter
         do: zest.run
@@ -8589,7 +8589,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
       - id: pasted
         do: zest.run
-        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5b3230307e70e2808171e2808072efb7903073efb79174efb790327509efb790761b5b3230317e"]}
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5b3230307e70e2808171e2808072efb7903073efb79174efb790327509efb79076efb7923277efb792781b5b3230317e"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: pasted-enter
         do: zest.run
@@ -8604,7 +8604,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[0].body.messages[0].content[0].text": "a\u2001b\u2000c\ufdd0d\ufdd01e\ufdd12f", "$.entries[1].body.messages[2].content[0].text": "p\u2001q\u2000r\ufdd00s\ufdd1t\ufdd02u\t\ufdd0v"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[0].body.messages[0].content[0].text": "a\u2001b\u2000c\ufdd0d\ufdd01e\ufdd12f\ufdd2g\ufdd22h", "$.entries[1].body.messages[2].content[0].text": "p\u2001q\u2000r\ufdd00s\ufdd1t\ufdd02u\t\ufdd0v\ufdd22w\ufdd2x"}}
 
   - id: ins-93-start-prompt-beside-a-kept-draft
     name: "a prompt given at the start that names an image is sent with it also when the session brings back an unsent text that names an image of its own: that text then stands in the input"

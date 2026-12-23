@@ -36,7 +36,7 @@ type attached struct {
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
 	name := strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || strings.ContainsRune(tabHead+tabRest+pastedMark, r) {
+		if unicode.IsSpace(r) || strings.ContainsRune(standIns, r) {
 			return ' '
 		}
 		return r

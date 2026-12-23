@@ -6,18 +6,22 @@ const (
 	tabHead    = "\u2001"
 	tabRest    = "\u2000"
 	tabCell    = tabHead + tabRest + tabRest + tabRest
+	pastedRest = "\ufdd1"
+	pastedHead = "\ufdd2"
 	pastedMark = "\ufdd0"
-	pastedHead = pastedMark + "1"
-	pastedRest = pastedMark + "0"
-	pastedSelf = pastedMark + "2"
+
+	markItself = pastedMark + "0"
+	restItself = pastedMark + "1"
+	headItself = pastedMark + "2"
+	standIns   = tabHead + tabRest + pastedHead + pastedRest + pastedMark
 )
 
 var (
-	inputForm = strings.NewReplacer("\t", tabCell, tabHead, pastedHead, tabRest, pastedRest, pastedMark, pastedSelf)
-	typedForm = strings.NewReplacer(tabCell, "\t", tabHead, " ", tabRest, " ", pastedHead, tabHead, pastedRest, tabRest, pastedSelf, pastedMark)
-	shownForm = strings.NewReplacer(tabHead, " ", tabRest, " ", pastedHead, "  ", pastedRest, "  ", pastedSelf, "  ")
+	inputForm = strings.NewReplacer("\t", tabCell, tabHead, pastedHead, tabRest, pastedRest, pastedMark, markItself, pastedRest, restItself, pastedHead, headItself)
+	typedForm = strings.NewReplacer(tabCell, "\t", tabHead, " ", tabRest, " ", pastedHead, tabHead, pastedRest, tabRest, markItself, pastedMark, restItself, pastedRest, headItself, pastedHead)
+	shownForm = strings.NewReplacer(tabHead, " ", tabRest, " ", pastedHead, " ", pastedRest, " ", markItself, "  ", restItself, "  ", headItself, "  ")
 
-	cellUnits = []string{tabCell, pastedHead, pastedRest, pastedSelf}
+	cellUnits = []string{tabCell, markItself, restItself, headItself}
 )
 
 func (m *model) typedText() string {
