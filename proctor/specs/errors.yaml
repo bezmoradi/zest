@@ -2684,6 +2684,57 @@ tables:
       - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
       - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
 
+  - id: err-78-key-in-a-library-s-log
+    name: "an API key that a server sends back after a reply that was over, which the network library reports by itself, reaches neither the screen nor the log, and the log says what happened"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err78-${row.provider}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(HTTP 304)" }
+          excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "Unsolicited"] }
+      - id: words
+        do: zest.run
+        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key again for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 304): the API answered without a reply; check that base_url leads to the API\n" }
+          excludes: { $.stderr_text: redirect }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "a library reported a problem" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, provider]
+    rows:
+      - ["err-78-anthropic", "anthropic"]
+      - ["err-78-openai", "openai"]
+
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
     steps:
