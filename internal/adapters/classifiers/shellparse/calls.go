@@ -3,6 +3,7 @@ package shellparse
 import (
 	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -31,8 +32,10 @@ var (
 	arithmeticAssigns = []syntax.BinAritOperator{
 		syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn, syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn, syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn, syntax.ShlAssgn, syntax.ShrAssgn,
 	}
-	printers     = []string{"echo", "printf"}
-	printfBreaks = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
+	computedNames = regexp.MustCompile(`(?:\+\+|--)\s*([A-Za-z_]\w*)|([A-Za-z_]\w*)(?:\[[^\]=]*\])?\s*(?:\+\+|--|(?:<<|>>|[-+*/%&^|])?=(?:[^=]|$))`)
+	numberTests   = []syntax.BinTestOperator{syntax.TsEql, syntax.TsNeq, syntax.TsLeq, syntax.TsGeq, syntax.TsLss, syntax.TsGtr}
+	printers      = []string{"echo", "printf"}
+	printfBreaks  = strings.NewReplacer(`\n`, "\n", `\0`, "\n", `\t`, "\t")
 )
 
 type visit struct {
@@ -715,7 +718,8 @@ func (w *walker) computedText(word *syntax.Word) {
 		w.changeTo(text, domain.Origin{})
 		return
 	}
-	for _, name := range strings.FieldsFunc(text, func(r rune) bool { return !shellName("_" + string(r)) }) {
+	for _, found := range computedNames.FindAllStringSubmatch(text, -1) {
+		name := found[1] + found[2]
 		w.sets(name)
 		w.changeTo(name, domain.Origin{})
 	}
@@ -1056,11 +1060,14 @@ func (w *walker) changeFolder(words []string) {
 			break
 		}
 	}
+	atHome, ok := domain.InHome(target, w.home)
 	switch {
-	case target == "" && w.homeKnown:
+	case target == "":
 		target = w.home
 	case target == "-":
 		target = ""
+	case domain.Unread(target) && ok:
+		target = atHome
 	}
 	if w.settled && w.place.Knows(target) {
 		return
@@ -1109,6 +1116,12 @@ func (w *walker) substitutions(node syntax.Node) {
 		case *syntax.LetClause:
 			for _, expr := range x.Exprs {
 				if word, ok := expr.(*syntax.Word); ok {
+					w.computedText(word)
+				}
+			}
+		case *syntax.BinaryTest:
+			for _, side := range []syntax.TestExpr{x.X, x.Y} {
+				if word, ok := side.(*syntax.Word); ok && slices.Contains(numberTests, x.Op) && !domain.Unread(w.value(word)) {
 					w.computedText(word)
 				}
 			}

@@ -702,7 +702,11 @@ func ddTargets(args []string) []string {
 
 func (s Spot) WriteHold(w Write) string {
 	if Unread(w.Path) {
-		return ""
+		path, ok := InHome(w.Path, s.Places.Home)
+		if !ok {
+			return ""
+		}
+		w.Path = path
 	}
 	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
 		return HoldExhausted

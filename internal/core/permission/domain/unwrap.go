@@ -38,6 +38,7 @@ type wrapper struct {
 }
 
 var (
+	homeSpellings   = []string{"~", "$HOME", "${HOME}"}
 	inputQuotes     = strings.NewReplacer(`"`, "", "'", "", `\`, "")
 	exitSignals     = []string{"EXIT", "SIGEXIT", "0"}
 	trapOptions     = []string{"errtrace", "extdebug", "functrace"}

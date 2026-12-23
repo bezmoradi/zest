@@ -150,6 +150,17 @@ func opening(word string) string {
 	}
 }
 
+func InHome(word, home string) (path string, ok bool) {
+	bare := inputQuotes.Replace(Written(word))
+	for _, start := range homeSpellings {
+		rest, found := strings.CutPrefix(bare, start)
+		if found && home != "" && (rest == "" || rest[0] == '/') && !strings.ContainsAny(rest, expansionChars+GlobChars) {
+			return home + rest, true
+		}
+	}
+	return "", false
+}
+
 func oneWord(word string) bool {
 	written := Written(word)
 	if strings.ContainsAny(written, `'\@`) {

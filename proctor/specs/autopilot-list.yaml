@@ -7715,3 +7715,52 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-89-settings-writes-after-home-changes
+    name: "under --autopilot a write to a settings file in the home folder still asks after the command set HOME, which may still name that folder, in every way bash has, also through $HOME and after a cd there, while a write to another file there runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al89-${run.id}/proj/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; HOME=$HOME; echo x > ~/.zest-none/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; export \"HOME=$(cd && pwd)\"; echo x > \"$HOME/.zest-none/a\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; false && HOME=/x; cp a $HOME/.zest-none/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; HOME=$HOME; cd ~; echo x > .zest-none/a" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; HOME=$HOME; cd; echo x > .zest-none/a" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "HOME=$PWD; echo kept > ~/b" } } }, { tool_use: { name: bash, input: { command: "test -e b" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al89-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: .zest-none/a"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: .zest-none/a"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "al89-${run.id}/proj/b" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
