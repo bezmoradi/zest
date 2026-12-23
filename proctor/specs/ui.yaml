@@ -1089,7 +1089,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "touch m10-${run.id}" } } } }
+            - { delay: 700ms, anthropic: { tool_use: { name: bash, input: { command: "touch m10-${run.id}" } } } }
             - { anthropic: { text: "Typed ahead declined for ${run.id}" } }
             - { anthropic: { text: "Box kept the key for ${run.id}" } }
         expect: { equal: { $.active: true } }
@@ -1109,7 +1109,13 @@ scenarios:
       - id: prompt-and-y
         do: zest.stdin
         on: zest
-        with: { text: "Touch the typed ahead marker for ${run.id}\ry" }
+        with: { text: "Touch the typed ahead marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: then-y
+        do: zest.stdin
+        on: zest
+        wait: 100ms
+        with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: approval-shown
         do: zest.output
@@ -1199,7 +1205,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\necho l13\necho l14\necho l15\necho l16\necho l17\necho l18\necho l19\ntouch m12-${run.id}" } } } }
+            - { delay: 700ms, anthropic: { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\necho l13\necho l14\necho l15\necho l16\necho l17\necho l18\necho l19\ntouch m12-${run.id}" } } } }
             - { anthropic: { text: "Short terminal done ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1218,7 +1224,13 @@ scenarios:
       - id: prompt-and-draft
         do: zest.stdin
         on: zest
-        with: { text: "Run the tall command ${run.id}\rdraft a\ndraft b\ndraft c\ndraft d\ndraft e\ndraft f" }
+        with: { text: "Run the tall command ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: then-draft
+        do: zest.stdin
+        on: zest
+        wait: 100ms
+        with: { text: "draft a\ndraft b\ndraft c\ndraft d\ndraft e\ndraft f" }
         expect: { equal: { $.closed: false } }
       - id: approval-shown
         do: zest.output

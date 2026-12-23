@@ -46,8 +46,12 @@ func (m *model) behindEnters(msg tea.Msg) (tea.Cmd, bool) {
 			return m.holdEnter(), true
 		}
 		if text, ok := burstText(msg); ok {
-			m.insertTyped(strings.Repeat("\n", len(m.enters.at)))
+			breaks := len(m.enters.at)
 			m.enters.at = nil
+			if m.input.Value() == "" {
+				return m.update(msg), true
+			}
+			m.insertTyped(strings.Repeat("\n", breaks))
 			m.pasted = m.arrived
 			if text != "" {
 				return m.editInput(tea.PasteMsg{Content: text}), true
