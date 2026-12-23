@@ -337,7 +337,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	go stderrPipe.drain(stderr.keep)
 	held := errors.Join(readErr, stdoutPipe.closeWriter(), stderrPipe.closeWriter())
 
-	gateErr := release(pgid, launched, gateWrite, plan.feed, held)
+	stoppedFirst, gateErr := release(pgid, launched, gateWrite, plan.feed, held)
 	waitErr := cmd.Wait()
 	left, leftErr := r.leftBehind(pgid)
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
@@ -346,8 +346,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		leftErr = r.stopGroup(pgid, &termAt)
 	}
 	cleanupErr := errors.Join(leftErr, r.finished(pgid))
-	if errors.Is(gateErr, errStoppedFirst) && cancelled.Load() {
-		gateErr = nil
+	if !cancelled.Load() {
+		gateErr = errors.Join(stoppedFirst, gateErr)
 	}
 	if gateErr != nil {
 		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
@@ -388,10 +388,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
-var errStoppedFirst = errors.New("the command was stopped before it started")
-
-func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) error {
-	err := held
+func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) (stoppedFirst, err error) {
+	err = held
 	if err == nil {
 		start, serr := processStartTime(pgid)
 		if serr != nil {
@@ -406,11 +404,12 @@ func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, 
 	}
 	if _, werr := gate.Write(line); werr != nil {
 		if err == nil && errors.Is(werr, syscall.EPIPE) {
-			werr = fmt.Errorf("%w: %w", errStoppedFirst, werr)
+			stoppedFirst = fmt.Errorf("open the launch gate: the command was stopped before it started: %w", werr)
+		} else {
+			err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
 		}
-		err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
 	}
-	return errors.Join(err, closeGate(gate))
+	return stoppedFirst, errors.Join(err, closeGate(gate))
 }
 
 func closeGate(gate io.Closer) error {
