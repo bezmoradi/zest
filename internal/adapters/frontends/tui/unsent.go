@@ -30,6 +30,7 @@ func unsentBack(waiting int) string {
 type leftDrafts struct {
 	session Session
 	saved   []session.Draft
+	changed bool
 }
 
 func (m *model) keepUnsent() error {
@@ -42,6 +43,9 @@ func (m *model) keepUnsent() error {
 	}
 	if err := m.saveDrafts(drafts); err != nil {
 		return fmt.Errorf("what you hadn't sent is lost: %w", err)
+	}
+	if left := m.leftBehind; left != nil && left.changed {
+		return fmt.Errorf("what you hadn't sent is lost: this session has no prompt yet, so its text isn't saved, and another Zest has changed what waits in session %s", left.session.Info.ID)
 	}
 	return nil
 }
@@ -74,7 +78,8 @@ func (m *model) saveDrafts(drafts []draft) error {
 
 func (l *leftDrafts) replace(drafts []session.Draft) (bool, error) {
 	now, err := l.session.Drafts()
-	if err != nil || !reflect.DeepEqual(now, l.saved) {
+	l.changed = err == nil && !reflect.DeepEqual(now, l.saved)
+	if err != nil || l.changed {
 		return false, err
 	}
 	if _, err := l.session.KeepDrafts(drafts); err != nil {

@@ -9780,3 +9780,157 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){999}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\nyv\\nw\\nz$"}}
+
+  - id: ins-105-lost-text-of-a-fork-is-named
+    name: "an unsent text that waits in a fork without a prompt is lost when another Zest changed what waits in the session you forked: closing says so in one line, and what the other Zest left stays"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "200", "40", "ins105-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: status
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/status"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: status-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: status-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*Session +([0-9]{8}-[0-9]{6}-[0-9a-f]+)\\n.*"}}
+        save: {"id": {"from": "$.stdout_text", "capture": "(?s).*Session +([0-9]{8}-[0-9]{6}-[0-9a-f]+)\\n"}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "kept text"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› kept text\n"]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-shell", "s-${run.id}", "200", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=$\n"]}}
+      - id: reopen
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "200", "40", "ins105-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› kept text\n"]}}
+      - id: older
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: older-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› first\n"]}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\ncursor-row=› (?:Ask Zest|continue).*"}}
+      - id: fork
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/fork 1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: forked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["forked session", "cursor-row=› first\n"]}}
+      - id: still-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/ins105-${run.id}/sessions/${id}.drafts.json"}
+        expect: {"equal": {"$.exists": true}, "contains": {"$.text": "kept text"}}
+      - id: change
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins105-${run.id}/sessions/${id}.drafts.json", "[{\"text\":\"changed elsewhere\"}]"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed
+        do: files.read
+        with: {"root": "state", "path": "keys/ins105-${run.id}/sessions/${id}.drafts.json"}
+        expect: {"contains": {"$.text": "changed elsewhere"}}
+      - id: clear-2
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: quit
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-d"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lost
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["what you hadn't sent is lost: this session has no prompt yet, so its text isn't saved, and another Zest has changed what waits in session ${id}\n", "exit-code=1\n"]}}
+      - id: left-alone
+        do: files.read
+        with: {"root": "state", "path": "keys/ins105-${run.id}/sessions/${id}.drafts.json"}
+        expect: {"equal": {"$.text": "[{\"text\":\"changed elsewhere\"}]"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}}
