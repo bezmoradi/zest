@@ -410,6 +410,46 @@ scenarios:
         with: { after: "${mark}", text_contains: "${run.id}" }
         expect: { equal: { $.count: 0 } }
 
+  - id: cli-31-isolate-in-a-bare-repository
+    name: zest --isolate in a bare repository refuses to start and says in one clear sentence that git treats the folder as a repository
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/objects/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/refs/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository
+        do: files.read
+        with: { root: project, path: "cli31-${run.id}/HEAD" }
+        expect: { equal: { $.type: file }, contains: { $.text: "ref: refs/heads/main" } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-isolate, args: ["cli31-${run.id}", "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "cli31-${run.id} is a folder git treats as a repository (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
 tables:
   - id: cli-15-flag-values-plain
     name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing

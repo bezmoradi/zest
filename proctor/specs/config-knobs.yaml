@@ -1415,3 +1415,47 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Startup prompt 3 of"] }
           excludes: { $.stdout_text: ["Startup prompt 2 of", "Startup prompt 1 of"] }
+
+  - id: kn-24-watch-repeated
+    name: a watched background shell that stays silent is reported to the model again after each further shell.watch_repeat_seconds, 10 here, with the time it has been silent
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/cfg/kn24-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nwatch_notice_seconds = 10\nwatch_repeat_seconds = 10\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/kn24-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; sleep 90", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting for ${run.id}." } }
+            - { anthropic: { text: "Told once for ${run.id}." } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Told twice for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["--autopilot", "Watch it twice for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/kn24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Waiting for ${run.id}.\nTold once for ${run.id}.\nTold twice for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          matches:
+            "$.entries[3].body.messages[-1].content[0].text": '(?s).*printed nothing for 1[0-9]s\. .*'
+            "$.entries[4].body.messages[-1].content[0].text": '(?s).*printed nothing for 2[0-9]s\. .*'
