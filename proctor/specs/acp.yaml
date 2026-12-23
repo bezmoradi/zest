@@ -4457,7 +4457,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 3 }
 
   - id: acp-97-terminal-commands-after-a-file
-    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /quit, /new, /model and /help name what the editor has instead, /settings, /permissions, /allowlist-defaults and /extensions need no resumed session and say when a change applies in the editor, /hooks only shows and says nothing of a change, /shells sends you to the model and /clear needs nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
+    name: "in an editor a terminal-only command that comes after an attached or linked file sends nothing to the model either, and the notice's advice fits the command: /exit, /quit, /new, /model and /help name what the editor has instead, /settings, /permissions, /hooks, /allowlist-defaults and /extensions need no resumed session and say when a change applies in the editor, /shells sends you to the model and /clear needs nothing at all; a skill after a file starts with its arguments and the file, and /compact after one is refused"
     steps:
       - id: state
         do: zest.run
@@ -4592,7 +4592,7 @@ scenarios:
             $.stdout_json.got.note_permissions.params.update.title: "/permissions is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
             $.stdout_json.got.note_allowlist_defaults.params.update.title: "/allowlist-defaults is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
             $.stdout_json.got.note_extensions.params.update.title: "/extensions is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
-            $.stdout_json.got.note_hooks.params.update.title: "/hooks is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open."
+            $.stdout_json.got.note_hooks.params.update.title: "/hooks is a command of Zest's terminal session, so nothing was sent to the model. To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
             $.stdout_json.got.note_shells.params.update.title: "/shells is a command of Zest's terminal session, so nothing was sent to the model. The background shells of this session end with it, so ask the model about them."
             $.stdout_json.got.note_quit.params.update.title: "/quit is a command of Zest's terminal session, so nothing was sent to the model. To end this session, close it in the editor."
           count:

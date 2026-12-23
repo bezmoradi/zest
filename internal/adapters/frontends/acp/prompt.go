@@ -38,8 +38,7 @@ const (
 	terminalNotice = "/%s is a command of Zest's terminal session, so nothing was sent to the model. %s"
 	resumeAdvice   = "To use it, close this session in the editor and run %s in a terminal."
 	startAdvice    = "To use it, run zest in this folder in a terminal; this session has no message yet, so there is nothing to resume."
-	anyAdvice      = "To use it, run zest in this folder in a terminal; this session can stay open."
-	configAdvice   = anyAdvice + " A change applies here once the editor starts zest acp again."
+	configAdvice   = "To use it, run zest in this folder in a terminal; this session can stay open. A change applies here once the editor starts zest acp again."
 	optionAdvice   = "Here it is one of the session's options in the editor."
 	listAdvice     = "Here the saved sessions are in the editor's session list, if it has one."
 	exitAdvice     = "To end this session, close it in the editor."
@@ -54,7 +53,7 @@ var commandAdvice = map[string]string{
 	"exit":               exitAdvice,
 	"extensions":         configAdvice,
 	"help":               "The commands that work here are /compact, /retry, /review and the skills that start with a slash.",
-	"hooks":              anyAdvice,
+	"hooks":              configAdvice,
 	"model":              optionAdvice,
 	"new":                "To start a new session, start one in the editor.",
 	"permissions":        configAdvice,
