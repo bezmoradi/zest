@@ -160,12 +160,13 @@ func (s *Store) Remove(context.Context) error {
 
 func (s *Store) RemoveLeftovers() (int, error) {
 	dir := s.Folder()
-	names, err := filepath.Glob(filepath.Join(dir, s.leftover))
+	names, err := fs.Glob(os.DirFS(dir), s.leftover)
 	if err != nil {
 		return 0, fmt.Errorf("looking for leftover copies of the key: %w", err)
 	}
 	removed := 0
 	for _, name := range names {
+		name = filepath.Join(dir, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

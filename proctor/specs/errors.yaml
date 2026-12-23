@@ -314,14 +314,14 @@ scenarios:
         with: { command: print, args: ["Meet an echoing gateway for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["(the body isn't the API's error format): echoed for ${run.id}: x-api-key: [redacted]; anthropic-version: 2023-06-01; padding aaaa", "aaaaaaaaaa…\n"] }
+          contains: { $.stderr_text: ["(the body isn't the API's error format): echoed for ${run.id}: x-api-key: [Zest's API key, hidden]; anthropic-version: 2023-06-01; padding aaaa", "aaaaaaaaaa…\n"] }
           excludes: { $.stderr_text: [proctor-dummy-key-not-a-secret, "tail-${run.id}"] }
       - id: jsonl
         do: zest.run
         with: { command: jsonl, args: ["Meet an echoing gateway again for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
-          contains: { $.stdout_text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          contains: { $.stdout_text: "echoed again for ${run.id}: x-api-key: [Zest's API key, hidden]" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
@@ -329,7 +329,7 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "echoed again for ${run.id}: x-api-key: [redacted]" }
+          contains: { $.text: "echoed again for ${run.id}: x-api-key: [Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: log
         do: files.read
@@ -571,7 +571,7 @@ scenarios:
           equal: { $.count: 1 }
 
   - id: err-08-key-in-an-api-error
-    name: "an error in Anthropic's own format whose message repeats the API key, refused, failed or sent in the middle of the stream, shows [redacted] in the key's place, and so does a request ID that holds it: on screen, in JSON Lines, in the journal, in the log and in the trace"
+    name: "an error in Anthropic's own format whose message repeats the API key, refused, failed or sent in the middle of the stream, shows [Zest's API key, hidden] in the key's place, and so does a request ID that holds it: on screen, in JSON Lines, in the journal, in the log and in the trace"
     steps:
       - id: state
         do: zest.run
@@ -604,28 +604,28 @@ scenarios:
         with: { command: print-home, args: ["Refuse for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "invalid x-api-key [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "invalid x-api-key [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: failed
         do: zest.run
         with: { command: print-home, args: ["Fail for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "failed with [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "failed with [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: streamed
         do: zest.run
         with: { command: print-home, args: ["Break for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "broke on [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "broke on [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: jsonl
         do: zest.run
         with: { command: jsonl-home, args: [--trace, "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err08-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end }
-          contains: { $.stdout_text: "bad header [redacted] for ${run.id}" }
+          contains: { $.stdout_text: "bad header [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
@@ -633,14 +633,14 @@ scenarios:
         with: { root: state, path: "err08-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "[redacted]" }
+          contains: { $.text: "[Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: trace
         do: files.read
         with: { root: state, path: "err08-${run.id}/logs/trace-${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "[redacted]" }
+          contains: { $.text: "[Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: log
         do: files.read
@@ -652,7 +652,7 @@ scenarios:
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
 
   - id: err-09-key-in-an-openai-error
-    name: "with OpenAI, an error whose message repeats the API key, refused or sent in the middle of the stream, shows [redacted] in the key's place, and so does a request ID that holds it"
+    name: "with OpenAI, an error whose message repeats the API key, refused or sent in the middle of the stream, shows [Zest's API key, hidden] in the key's place, and so does a request ID that holds it"
     steps:
       - id: state
         do: zest.run
@@ -684,21 +684,21 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "Bad header for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "bad header [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "bad header [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: forbidden
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "Forbid for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "no access with [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "no access with [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: streamed
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "Break for ${run.id}"], env: { ZEST_HOME: "${state}/err09-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: "broke on [redacted] for ${run.id}" }
+          contains: { $.stderr_text: "broke on [Zest's API key, hidden] for ${run.id}" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret, $.stdout_text: proctor-dummy-key-not-a-secret }
       - id: requests
         do: anthropic.received
@@ -844,7 +844,7 @@ scenarios:
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: redacted
         do: zest.run
-        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "req-[redacted]"] }
+        with: { command: trace-count, args: ["${state}/err12-${run.id}/logs/trace-${sid}.jsonl", "req-[Zest's API key, hidden]"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
       - id: key-kept-out
         do: zest.run
@@ -859,7 +859,7 @@ scenarios:
         save: { oasid: { from: $.stdout_text, capture: '"session_id":"([^"]+)"' } }
       - id: openai-redacted
         do: zest.run
-        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "req-[redacted]"] }
+        with: { command: trace-count, args: ["${state}/err12-${run.id}-oa/logs/trace-${oasid}.jsonl", "req-[Zest's API key, hidden]"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '^[1-9][0-9]*\n$' } }
       - id: openai-key-kept-out
         do: zest.run
@@ -871,7 +871,7 @@ scenarios:
         expect: { equal: { $.count: 2 } }
 
   - id: err-41-key-in-a-stop-reason
-    name: "an answer that ends with a refusal whose explanation repeats the API key, or with an unknown stop reason that holds it, shows [redacted] in the key's place: on stderr, in JSON Lines and in the journal"
+    name: "an answer that ends with a refusal whose explanation repeats the API key, or with an unknown stop reason that holds it, shows [Zest's API key, hidden] in the key's place: on stderr, in JSON Lines and in the journal"
     steps:
       - id: answer
         do: anthropic.respond
@@ -919,7 +919,7 @@ scenarios:
         with: { command: jsonl, args: ["Stop with the key refused ${run.id}"] }
         expect:
           equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
-          contains: { $.stdout_text: "declined ${run.id} with [redacted]" }
+          contains: { $.stdout_text: "declined ${run.id} with [Zest's API key, hidden]" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
         save: { sid_refused: "$.stdout_json.records[0].session_id" }
       - id: journal-refused
@@ -927,14 +927,14 @@ scenarios:
         with: { root: state, path: "sessions/${sid_refused}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "declined ${run.id} with [redacted]" }
+          contains: { $.text: "declined ${run.id} with [Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: odd
         do: zest.run
         with: { command: jsonl, args: ["Stop with the key odd ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": unexpected_stop }
-          contains: { $.stdout_text: "odd ${run.id} [redacted]" }
+          contains: { $.stdout_text: "odd ${run.id} [Zest's API key, hidden]" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret, $.stderr_text: proctor-dummy-key-not-a-secret }
         save: { sid_odd: "$.stdout_json.records[0].session_id" }
       - id: journal-odd
@@ -942,14 +942,14 @@ scenarios:
         with: { root: state, path: "sessions/${sid_odd}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: "odd ${run.id} [redacted]" }
+          contains: { $.text: "odd ${run.id} [Zest's API key, hidden]" }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: printed
         do: zest.run
         with: { command: print, args: ["Stop with the key printed ${run.id}"] }
         expect:
           equal: { $.exit_code: 5 }
-          contains: { $.stderr_text: "declined ${run.id} with [redacted]" }
+          contains: { $.stderr_text: "declined ${run.id} with [Zest's API key, hidden]" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: requests
         do: anthropic.received
@@ -958,7 +958,7 @@ scenarios:
           equal: { $.count: 3, $.unmatched: 0 }
 
   - id: err-42-key-in-an-openai-refusal
-    name: "with OpenAI, a refusal whose text repeats the API key shows [redacted] in the key's place, in JSON Lines and in the reason the journal keeps, and the refusal saved with it holds no key either"
+    name: "with OpenAI, a refusal whose text repeats the API key shows [Zest's API key, hidden] in the key's place, in JSON Lines and in the reason the journal keeps, and the refusal saved with it holds no key either"
     steps:
       - id: state
         do: zest.run
@@ -999,7 +999,7 @@ scenarios:
         with: { command: openai-jsonl, args: ["err42-${run.id}", "Refuse with the key ${run.id}"], env: { ZEST_HOME: "${state}/err42-${run.id}" } }
         expect:
           equal: { $.exit_code: 5, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": refused }
-          contains: { $.stdout_text: "declined ${run.id} with [redacted]" }
+          contains: { $.stdout_text: "declined ${run.id} with [Zest's API key, hidden]" }
           excludes: { $.stdout_text: proctor-dummy-key-not-a-secret }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: journal
@@ -1007,7 +1007,7 @@ scenarios:
         with: { root: state, path: "err42-${run.id}/sessions/${sid}.jsonl" }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: ["\"detail\":\"declined ${run.id} with [redacted]\"", "no tool ran: declined ${run.id} with [redacted]"] }
+          contains: { $.text: ["\"detail\":\"declined ${run.id} with [Zest's API key, hidden]\"", "no tool ran: declined ${run.id} with [Zest's API key, hidden]"] }
           excludes: { $.text: proctor-dummy-key-not-a-secret }
       - id: requests
         do: anthropic.received
@@ -1015,7 +1015,7 @@ scenarios:
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
   - id: err-43-key-in-a-reply-s-ids
-    name: "a complete reply whose request ID, message ID and model name hold the API key shows [redacted] in their place in the trace and on stderr"
+    name: "a complete reply whose request ID, message ID and model name hold the API key shows [Zest's API key, hidden] in their place in the trace and on stderr"
     steps:
       - id: state
         do: zest.run
@@ -1071,14 +1071,14 @@ scenarios:
         with: { command: trace-jsonl, args: ["--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err43-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
-          contains: { $.stderr_text: "odd-[redacted]" }
+          contains: { $.stderr_text: "odd-[Zest's API key, hidden]" }
           excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: trace
         do: files.read
         with: { root: "state", path: "err43-${run.id}/logs/trace-${sid}.jsonl" }
         expect:
-          contains: { $.text: ["\"request_id\":\"req-[redacted]\"", "\"response_id\":\"msg-[redacted]\"", "\"response_model\":\"odd-[redacted]\""] }
+          contains: { $.text: ["\"request_id\":\"req-[Zest's API key, hidden]\"", "\"response_id\":\"msg-[Zest's API key, hidden]\"", "\"response_model\":\"odd-[Zest's API key, hidden]\""] }
           excludes: { $.text: "proctor-dummy-key-not-a-secret" }
       - id: log
         do: files.read
@@ -1093,7 +1093,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: err-44-key-in-an-openai-reply-s-ids
-    name: "with OpenAI, a complete reply whose request ID, message ID and model name hold the API key shows [redacted] in their place in the trace and on stderr"
+    name: "with OpenAI, a complete reply whose request ID, message ID and model name hold the API key shows [Zest's API key, hidden] in their place in the trace and on stderr"
     steps:
       - id: state
         do: zest.run
@@ -1134,14 +1134,14 @@ scenarios:
         with: { command: openai-jsonl, args: ["err44-${run.id}", "--trace", "Ids ${run.id}"], env: { ZEST_HOME: "${state}/err44-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
-          contains: { $.stderr_text: "odd-[redacted]" }
+          contains: { $.stderr_text: "odd-[Zest's API key, hidden]" }
           excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret", $.stderr_text: "proctor-dummy-key-not-a-secret" }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: trace
         do: files.read
         with: { root: "state", path: "err44-${run.id}/logs/trace-${sid}.jsonl" }
         expect:
-          contains: { $.text: ["\"request_id\":\"req-[redacted]\"", "\"response_id\":\"msg-[redacted]\"", "\"response_model\":\"odd-[redacted]\""] }
+          contains: { $.text: ["\"request_id\":\"req-[Zest's API key, hidden]\"", "\"response_id\":\"msg-[Zest's API key, hidden]\"", "\"response_model\":\"odd-[Zest's API key, hidden]\""] }
           excludes: { $.text: "proctor-dummy-key-not-a-secret" }
       - id: log
         do: files.read
@@ -1818,6 +1818,46 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: err-40-web-page-after-a-blank-start
+    name: "a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, as one that starts with its first tag is, and each request is sent once"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 200, headers: { Content-Type: text/html }, text: "\n\n<html>First for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "  \t<html>Second for ${run.id}</html>\n" }
+            - { status: 200, headers: { Content-Type: text/html }, text: "\uFEFF\r\n<html>Third for ${run.id}</html>\n" }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: blank-line
+        do: zest.run
+        with: { command: print, args: ["First page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>First for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: space
+        do: zest.run
+        with: { command: print, args: ["Second page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Second for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: byte-order-mark
+        do: zest.run
+        with: { command: print, args: ["Third page for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the answer isn't the API's format (HTTP 200): <html>Third for ${run.id}</html>" }
+          excludes: { $.stderr_text: "connection closed" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
 tables:
   - id: err-13-malformed-proxy

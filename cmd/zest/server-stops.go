@@ -19,15 +19,10 @@ type serverStop struct {
 
 func (k *killSwitch) serverStarted(position int, name string, kill func() error) mcp.Watch {
 	s := &serverStop{position: position, name: name, kill: kill}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.endServers {
-		if err := kill(); err != nil {
-			k.failed = append(k.failed, err)
-		}
+	if !k.keepServer(s) {
+		k.noteFailure(kill())
 		return mcp.Watch{Stopping: func() {}, Gone: func() {}}
 	}
-	k.servers = append(k.servers, s)
 	return mcp.Watch{
 		Stopping: func() { k.serverStopping(s) },
 		Gone: func() {
@@ -36,6 +31,16 @@ func (k *killSwitch) serverStarted(position int, name string, kill func() error)
 			k.servers = slices.DeleteFunc(k.servers, func(other *serverStop) bool { return other == s })
 		},
 	}
+}
+
+func (k *killSwitch) keepServer(s *serverStop) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.endServers {
+		return false
+	}
+	k.servers = append(k.servers, s)
+	return true
 }
 
 func (k *killSwitch) serverStopping(s *serverStop) {

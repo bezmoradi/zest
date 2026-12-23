@@ -1140,6 +1140,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
+
   - id: ins-16-path-first-is-a-prompt
     name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to the model as typed instead of being refused as an unknown command, while a / and a name alone is still a command
     steps:
@@ -1222,6 +1223,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+
   - id: ins-17-whole-command-closes-list
     name: the command list closes once the input holds a whole command that is the only one it would show, opens again when letters are erased, stays open while several commands match, and Enter then runs the command
     steps:
@@ -1317,6 +1319,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  Commands\n", "cursor-row=› Ask Zest to do something\n"] }
+
   - id: ins-18-command-highlighted
     name: a command Zest knows is drawn in the theme's accent color while it is typed, without its arguments, and an unknown /word stays plain
     steps:
@@ -1414,6 +1417,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+
   - id: ins-19-shift-tab-autopilot
     name: Shift+Tab turns autopilot on and off as /autopilot does, with a warning when it turns on, the status line follows, /status agrees, and /help lists the key
     steps:
@@ -1486,6 +1490,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n    Shift\+Tab +Turn autopilot on or off.*' }
+
   - id: ins-20-same-choice-unchanged
     name: choosing the model, effort or theme the session already uses says it is already in use instead of claiming a switch from the next request, and still saves it for new sessions
     steps:
@@ -1575,6 +1580,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/ins20-${run.id}/config.toml" }
         expect: { contains: { $.text: ["effort = \"high\"", "theme = \"default\""] } }
+
   - id: ins-21-message-marks
     name: a one-line message says how it went with its mark, ✓ when an action finished and changed something, ✗ when it failed or was typed wrong, ! when it needs attention, and no mark when nothing happened
     steps:
@@ -1772,6 +1778,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n✗ ins21-${run.id}.md already exists; /export <file> names another file\n" }
+
   - id: ins-22-message-colors
     name: the ✓ of a finished action is drawn in the theme's success color and a usage line's ✗ in its error color
     steps:
@@ -1924,6 +1931,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "exited=0\n" }
           excludes: { $.stdout_text: "\n  Status\n" }
+
   - id: ins-24-help-keys-and-export
     name: /help lists Ctrl+V for the clipboard's image and says that /export writes by default to exports/ in Zest's state folder
     steps:
@@ -1958,6 +1966,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n +/export \[<file>\] +Save the conversation as Markdown, by default in Zest''s exports/ folder\n.*\n +Ctrl\+V +Attach the clipboard''s image\n.*' }
+
   - id: ins-25-at-file-completion
     name: "@ and part of a path lists the project's files whose path holds it, those starting with it first, leaving out what .gitignore lists and secret-looking files; Down moves, Tab fills in the path after the @ and closes the list, Esc closes it"
     steps:
@@ -2080,6 +2089,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Look at @src/main.go @do\n" }
           excludes: { $.stdout_text: "docs/manual.md" }
+
   - id: ins-26-steer-and-queue
     name: "during a run, Enter steers it: the text reaches the model at its next request, marked as a mid-run correction, and the screen shows it; Alt+Enter queues it as a new task; the line under the input names Enter and /queue, also while the input holds text"
     steps:
@@ -2202,6 +2212,7 @@ scenarios:
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nUse the blue file ${run.id}"
             "$.entries[4].body.messages[-1].content[0].text": "Later task ${run.id}"
+
   - id: ins-40-steer-hint-narrow
     name: "at 80 columns with autopilot off, the line under the input keeps Enter steers · /queue queues during a run, also while the input holds text, and drops autopilot off and shortens the folder instead"
     steps:
@@ -2266,6 +2277,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Work slowly ${run.id}" }
+
   - id: ins-41-tab-adds-space
     name: "Tab in the / list completes a command that takes arguments with a space after it, so its argument hint shows at once; a command without arguments gets none"
     steps:
@@ -2333,6 +2345,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor=7,", "cursor-row=› /help\n"] }
+
   - id: ins-27-verbosity-and-detail
     name: "by default (minimal) a command that succeeds shows no result line; /verbosity verbose adds its result line and the last lines of its output; Ctrl+O shows the last tool output in full, scrolls, and Esc brings the conversation back with the input kept"
     steps:
@@ -2471,6 +2484,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4 } }
+
   - id: ins-28-suggested-prompt
     name: "after a stopped run the empty input suggests continue, Enter on the empty input sends nothing, and Tab puts the suggestion in the input"
     steps:
@@ -2545,6 +2559,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› continue\n" }
+
   - id: ins-29-refusal-wraps
     name: in a narrow window a usage line, an unknown command's refusal, /retry's reason for not retrying and /fork's reason for not forking wrap onto as many rows as they need, the rows after the first indented under the text after ✗, instead of being cut with …
     steps:
@@ -2691,6 +2706,7 @@ scenarios:
           equal:
             $.count: 1
             "$.entries[0].body.messages[0].content[0].text": "| A | B |\n| 1 | 2 |\nend for ${run.id}"
+
   - id: ins-31-lists-and-help-regular-weight
     name: the highlighted row of the / list and of the @ file list, and the command and key names in /help, keep the accent color in regular weight, not bold; the arguments shown after /theme and a space list the theme files that load
     steps:
@@ -2819,6 +2835,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nexited=1\nexit-code=0\n" }
+
   - id: ins-32-steer-ends-a-shell-wait
     name: "a steer sent while shell_output waits on a background shell ends the wait at once: the model gets what the shell printed so far, a line saying it stopped waiting because the user sent a message, and the steer with the same request, long before the wait would have ended"
     steps:
@@ -2888,6 +2905,7 @@ scenarios:
             "$.entries[2].body.messages[5].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nWhat is the status ${run.id}"
           contains:
             "$.entries[2].body.messages[4].content[0].content": ["bg1 is still running after ", "Stopped waiting because the user sent a message; it comes next.", "started-${run.id}"]
+
   - id: ins-33-denial-shows-once
     name: "a command and an edit the user denies each show one line, ✗ denied (user), under the call, with no second not run (denied) line repeating it"
     steps:
@@ -2963,6 +2981,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+
   - id: ins-34-edits-show-short-paths
     name: "an edit's ✎ line shows its path relative to the session root, or under ~ outside it, while the approval prompt keeps the full path; at the default minimal verbosity a successful edit shows no result line, and at normal its result line names the same short path"
     steps:
@@ -3311,17 +3330,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Claude Opus 5\.5 .*' }
+
   - id: ins-38-long-typed-input-keeps-up
-    name: at 80 columns, 4,000 characters typed without bracketed paste, as a terminal without it or a slow link delivers them, are all in the input box within seconds, not minutes, and Ctrl+C right after clears the input at once instead of waiting behind them
+    name: at 80 columns, 12,000 characters typed without bracketed paste, as a terminal without it or a slow link delivers them, are all in the input box within seconds, not minutes, and Ctrl+C right after clears the input at once instead of waiting behind them
     steps:
       - id: text
         do: zest.run
-        with: { command: fixture, args: [format, "project/ins38-${run.id}.txt", "%04000dEND"] }
+        with: { command: fixture, args: [format, "project/ins38-${run.id}.txt", "%012000dEND"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: text-made
         do: files.read
         with: { root: project, path: "ins38-${run.id}.txt" }
-        expect: { equal: { $.type: file, $.size: 4003 } }
+        expect: { equal: { $.type: file, $.size: 12003 } }
       - id: server
         do: zest.start
         as: tmux
@@ -3958,6 +3978,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 4 }
+
   - id: ins-62-draft-when-the-run-stops
     name: "when a run is stopped while an older prompt is looked at, the queued prompt comes back to the input with the draft under it, not with the older prompt"
     steps:

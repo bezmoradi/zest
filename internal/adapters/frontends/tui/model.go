@@ -176,6 +176,7 @@ type model struct {
 	review    *agentdomain.ReviewProgress
 	undoPlan  *session.UndoPlan
 	undoing   string
+	stopUndo  context.CancelFunc
 	picking   bool
 	picked    int
 	live      *liveText
@@ -367,6 +368,9 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.arrived = time.Now()
+	if k, ok := msg.(tea.KeyPressMsg); ok && m.pictures == 0 && !m.quitting && len(m.enters.at) == 0 && m.typeable(k) {
+		return m, m.bufferTyped(k.Text)
+	}
 	before := m.input.Value()
 	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
 	m.noteEdit(before)
@@ -565,6 +569,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case keySavedMsg:
+		m.onKeySaved(msg)
+		return nil
+	case undoProgressMsg:
+		return m.onUndoProgress(msg)
 	case undoneMsg:
 		return m.onUndone(msg)
 	case forkUndoneMsg:

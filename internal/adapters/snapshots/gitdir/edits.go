@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -103,7 +102,7 @@ func resolved(file string) string {
 
 func (g *git) key(name string) string {
 	if g.foldsCase {
-		return strings.ToLower(name)
+		return folded(name)
 	}
 	return name
 }

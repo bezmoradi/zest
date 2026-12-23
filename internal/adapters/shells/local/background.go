@@ -44,6 +44,7 @@ type bgShell struct {
 	pgid    int
 	started time.Time
 	termAt  atomic.Int64
+	empty   atomic.Bool
 	ended   func()
 	done    chan struct{}
 
@@ -139,8 +140,12 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	defer b.onPanic()
 	waitErr := cmd.Wait()
+	left, stopErr := b.runner.leftBehind(s.pgid)
+	s.empty.Store(!left)
 	outErr := waitOutputs(time.Now().Add(defaultGrace), out)
-	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
+	if left {
+		stopErr = b.runner.stopGroup(s.pgid, &s.termAt)
+	}
 	finishErr := b.runner.finished(s.pgid)
 	end := "ended"
 	var exit domain.ShellExit
@@ -290,7 +295,10 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	if !running {
 		return s.read(), nil
 	}
-	err := b.runner.stopGroup(s.pgid, &s.termAt)
+	var err error
+	if !s.empty.Load() {
+		err = b.runner.stopGroup(s.pgid, &s.termAt)
+	}
 	<-s.done
 	if err != nil {
 		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
@@ -352,17 +360,15 @@ func (b *Background) StopAll() error {
 func (b *Background) KillAll() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for _, s := range b.shells {
 		s.mu.Lock()
 		ended := s.end != ""
 		s.mu.Unlock()
-		if ended {
+		if ended || s.empty.Load() {
 			continue
 		}
-		if err := procgroup.Kill(s.pgid); err != nil {
-			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
-		}
+		names[s.pgid] = fmt.Sprintf("background shell %s (process group %d)", s.id, s.pgid)
 	}
-	return errors.Join(errs...)
+	return procgroup.KillEach(names)
 }

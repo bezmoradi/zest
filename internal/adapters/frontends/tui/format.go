@@ -200,11 +200,16 @@ func (c *rowCutter) nextWithEscapes(width int) (string, bool) {
 	if cellWidth(c.text) <= width {
 		return "", false
 	}
-	head := cellTruncate(c.text, width, "")
-	if !strings.HasPrefix(c.text, head) {
-		head = ""
+	return sharedStart(c.text, cellTruncate(c.text, width, "")), true
+}
+
+func sharedStart(a, b string) string {
+	for i := range min(len(a), len(b)) {
+		if a[i] != b[i] {
+			return a[:i]
+		}
 	}
-	return head, true
+	return a[:min(len(a), len(b))]
 }
 
 func fit(text string, width int) string {

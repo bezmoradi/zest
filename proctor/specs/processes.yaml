@@ -576,3 +576,40 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].content": ["exit code: 0", "the command ran, but cleaning up its processes failed: "] }
+
+  - id: s35-kill-that-ends-only-some-is-reported
+    name: "a process of a command that is still there after SIGKILL is reported to the model also when the same SIGKILL ended another process of the command"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/s35-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/s35-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "s35-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-s35-${run.id}; (trap '' TERM; exec sleep 30) >/dev/null 2>&1 & zest-mcp-fake dying $$ 9000" } } } }
+            - { anthropic: { text: "Done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done ${run.id}.\n" } }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "ran-s35-${run.id}\n" }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[2].content[0].content": ["exit code: 0", "the command ran, but cleaning up its processes failed: ", "a process is still there after SIGKILL"] }

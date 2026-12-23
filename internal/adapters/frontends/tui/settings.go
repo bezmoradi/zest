@@ -38,6 +38,7 @@ type Reloaded struct {
 	NextRequest     []string
 	NextSession     []string
 	Restart         []string
+	OnSwitch        []string
 	Provider        string
 }
 
@@ -181,6 +182,9 @@ func (m *model) reloadCommand(args []string) {
 	}
 	if len(r.Restart) > 0 {
 		rows = append(rows, m.reloadRow("waits for a restart of Zest: ", r.Restart))
+	}
+	if len(r.OnSwitch) > 0 {
+		rows = append(rows, m.reloadRow("applies when you switch to that provider: ", r.OnSwitch))
 	}
 	if len(rows) == 0 {
 		m.commitInfo([]span{{"config reloaded: nothing changed", m.th.muted}})

@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -20,15 +22,81 @@ const (
 	undoFolders   = "A path that ends in / is a folder, and only its permissions go back."
 	undoAskClean  = "/undo yes undoes it."
 	undoApart     = "No edit of the task touched these. They changed while it ran, so some may be your own"
+	undoKeeps     = "First, Zest moves each file it replaces or removes into this session's private folder and says where."
 	undoFinal     = "This can't be undone."
 	undoCommits   = "Commits and staged changes made since the task began stay as they are."
+	undoUnsure    = "Zest couldn't tell whether commits or staged changes were made since the task began; any stay as they are."
 	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
+	undoStays     = "What is listed under Not covered stays as it is. /undo yes undoes the rest."
+	undoPassOver  = "What is listed under Not covered stays as it is. /undo yes passes over this task, so the next /undo offers the task before it."
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
+	undoLeftovers = "couldn't clear what a stopped undo left: "
+	undoOldNames  = "a file that ends in -old is your version: put its folder back or open it and start Zest again, or rename the file yourself"
 	hintUndoing   = "/undo is working: wait for it"
+	hintPutting   = "/undo is working; Ctrl+C stops it"
 	hintForking   = "/fork is undoing tasks: wait for it"
+	hintStopping  = "/undo is stopping: wait for it"
+	progressFrom  = 500
+	progressEvery = 100 * time.Millisecond
 )
+
+var uncoveredReasons = []struct {
+	reason session.UncoveredReason
+	text   string
+}{
+	{session.InRepository, " (in a git repository now, where /undo writes nothing)"},
+	{session.OlderThanTask, " (older than the task, from where /undo keeps no copy, such as an ignored file or one outside the project)"},
+	{session.ClosedByTask, " (couldn't be read when the task ended, so Zest can't tell what changed)"},
+	{session.ClosedBefore, " (couldn't be read before the task, so /undo has no copy)"},
+	{session.SameFile, " (another name of a file listed under Leave alone or Not covered)"},
+}
+
+type undoProgressMsg struct {
+	done  int
+	total int
+	next  <-chan undoProgressMsg
+}
+
+func (p undoProgressMsg) hint(width int) string {
+	const long, short = "/undo is working: %d of %d files; Ctrl+C stops it", "/undo: %d of %d; Ctrl+C stops it"
+	if cellWidth(fmt.Sprintf(long, p.total, p.total)) > width {
+		return fmt.Sprintf(short, p.done, p.total)
+	}
+	return fmt.Sprintf(long, p.done, p.total)
+}
+
+func waitUndoProgress(next <-chan undoProgressMsg) tea.Cmd {
+	return func() tea.Msg {
+		p, ok := <-next
+		if !ok {
+			return nil
+		}
+		p.next = next
+		return p
+	}
+}
+
+func (m *model) onUndoProgress(p undoProgressMsg) tea.Cmd {
+	if m.undoing != "" && m.stopUndo != nil {
+		shown := m.hint == m.undoing
+		m.undoing = p.hint(m.width - 2)
+		if shown {
+			m.hint, m.hintWarn = m.undoing, false
+		}
+	}
+	return waitUndoProgress(p.next)
+}
+
+func (m *model) stopUndoWork() tea.Cmd {
+	if m.stopUndo == nil {
+		return m.setHint(m.undoing, true)
+	}
+	m.stopUndo()
+	m.stopUndo, m.undoing = nil, hintStopping
+	return m.setHint(m.undoing, false)
+}
 
 type undoPlannedMsg struct {
 	plan session.UndoPlan
@@ -88,7 +156,7 @@ func (m *model) stopUndoing() {
 	if m.hint == m.undoing {
 		m.clearHint()
 	}
-	m.undoing = ""
+	m.undoing, m.stopUndo = "", nil
 }
 
 func (m *model) onUndoPlanned(msg undoPlannedMsg) tea.Cmd {
@@ -111,18 +179,25 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
 	files := m.undoRows(byEdits)
 	if len(plan.NotCovered) > 0 {
-		files = append(files, m.undoRow("Not covered", m.fileNames(plan.NotCovered), m.th.warning))
+		files = append(files, m.undoRow("Not covered", m.pathList(plan.NotCovered), m.th.warning))
 	}
 	apart, last := m.undoRows(whileItRan), undoFinal
 	title := undoApart + ":"
 	if len(files) == 0 {
 		title, last = "", undoApart+". "+undoFinal
 	}
-	if plan.BesideRunning {
-		apart = append(apart, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
+	beside := m.besideRows(plan)
+	if title == "" {
+		apart = append(apart, beside...)
+	} else {
+		files = append(files, beside...)
 	}
 	closing := undoAskClean
 	switch {
+	case plan.UndoPaths.Empty():
+		closing = undoPassOver
+	case len(plan.Uncovered) > 0 && len(plan.Conflicts) == 0:
+		closing = undoStays
 	case len(plan.NotCovered) > 0 && len(plan.Conflicts) == 0:
 		closing = undoUncovered
 	case session.AnyFolder(plan.Conflicts...):
@@ -133,17 +208,48 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 	if session.AnyFolder(slices.Concat(plan.Restore, plan.Conflicts)...) {
 		closing += " " + undoFolders
 	}
-	if plan.RepositoryMoved {
+	switch {
+	case plan.CommitsUnknown:
+		closing += " " + undoUnsure
+	case plan.RepositoryMoved:
 		closing += " " + undoCommits
 	}
-	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing + " " + undoCovers, last: last})
+	closing += " " + undoCovers
+	if plan.ReplacesFiles() {
+		closing += " " + undoKeeps
+	}
+	m.commitReport(report{heading: "Undo", groups: [][]reportRow{head, files, apart}, titles: []string{"", "", title}, closing: closing, last: last})
+}
+
+func (m *model) besideRows(plan session.UndoPlan) []reportRow {
+	var rows []reportRow
+	for _, u := range uncoveredReasons {
+		if names := plan.UncoveredFor(u.reason); len(names) > 0 {
+			rows = append(rows, m.undoRow("Not covered", m.pathList(names)+u.text, m.th.warning))
+		}
+	}
+	if len(plan.OtherSessions) > 0 {
+		rows = append(rows, m.undoRow("Other session", strings.Join(plan.OtherSessions, ", ")+" worked in this folder meanwhile; what it changed is listed and goes back too", m.th.warning))
+	}
+	if plan.OtherSessionsErr != nil {
+		reason := strings.ReplaceAll(plan.OtherSessionsErr.Error(), "\n", "; ")
+		rows = append(rows, m.undoRow("Other session", "Zest couldn't tell whether another session worked in this folder meanwhile: "+m.sanitize(reason), m.th.warning))
+	}
+	if plan.BesideRunning {
+		rows = append(rows, m.undoRow("Still running", m.reveal(plan.Running)+", left as it is", m.th.warning))
+	}
+	return rows
+}
+
+func (m *model) pathList(names []string) string {
+	return m.reveal(m.cfg.HideKeys(strings.Join(session.Shorten(names), ", ")))
 }
 
 func (m *model) undoRows(paths session.UndoPaths) []reportRow {
 	var rows []reportRow
 	add := func(label string, names []string, style lipgloss.Style) {
 		if len(names) > 0 {
-			rows = append(rows, m.undoRow(label, m.fileNames(names), style))
+			rows = append(rows, m.undoRow(label, m.pathList(names), style))
 		}
 	}
 	add("Restore", paths.Restore, m.th.plain)
@@ -151,10 +257,6 @@ func (m *model) undoRows(paths session.UndoPaths) []reportRow {
 	add("Bring back", paths.BringBack, m.th.plain)
 	add("Leave alone", paths.Conflicts, m.th.warning)
 	return rows
-}
-
-func (m *model) fileNames(names []string) string {
-	return m.reveal(m.cfg.HideKeys(strings.Join(names, ", ")))
 }
 
 func (m *model) undoRow(label, value string, style lipgloss.Style) reportRow {
@@ -169,15 +271,37 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 		return nil
 	}
 	undoer, ctx, shown := m.session.Undoer, m.parent, *plan
-	return m.startUndoing(hintUndoing, func() tea.Msg {
-		rec, err := undoer.Undo(ctx, shown, overwrite)
+	ctx, stop := context.WithCancel(ctx)
+	progress := make(chan undoProgressMsg, 1)
+	var told time.Time
+	tell := func(done, total int) {
+		if total < progressFrom || time.Since(told) < progressEvery {
+			return
+		}
+		told = time.Now()
+		select {
+		case progress <- undoProgressMsg{done: done, total: total}:
+		default:
+		}
+	}
+	work := m.startUndoing(hintPutting, func() tea.Msg {
+		defer stop()
+		defer close(progress)
+		rec, err := undoer.Undo(ctx, shown, overwrite, tell)
 		return undoneMsg{plan: shown, rec: rec, err: err}
 	})
+	m.stopUndo = stop
+	return tea.Batch(work, waitUndoProgress(progress))
+}
+
+func isLeftAlone(err error) bool {
+	_, ok := errors.AsType[*session.LeftAloneError](err)
+	return ok
 }
 
 func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 	m.stopUndoing()
-	if errors.Is(msg.err, session.ErrLeftAlone) {
+	if isLeftAlone(msg.err) {
 		m.undoPlan = &msg.plan
 		m.commitWrapped(span{"  ", m.th.plain}, msg.err.Error(), m.th.warning)
 		return m.wakeIfDue()
@@ -187,25 +311,38 @@ func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 }
 
 func (m *model) showUndone(target session.Undoable, rec session.UndoRecord, err error) {
-	if err != nil && len(rec.Changed())+len(rec.Failed)+len(rec.Unchecked) == 0 {
+	if err != nil && len(rec.Changed())+len(rec.Failed)+len(rec.Unchecked)+len(rec.NotCleared)+rec.Kept.Count == 0 {
 		m.commitFailure(err, undoUnchanged)
 		return
 	}
 	var details []span
 	if paths := rec.Changed(); len(paths) > 0 {
-		details = append(details, span{"back as before: " + m.fileNames(paths), m.th.muted})
+		details = append(details, span{"back as before: " + m.pathList(paths), m.th.muted})
 	}
 	if len(rec.Failed) > 0 {
-		details = append(details, span{"still not as before: " + m.fileNames(rec.Failed), m.th.warning})
+		details = append(details, span{"still not as before: " + m.pathList(rec.Failed), m.th.warning})
 	}
 	if len(rec.Unchecked) > 0 {
-		details = append(details, span{"couldn't check: " + m.fileNames(rec.Unchecked), m.th.warning})
+		details = append(details, span{"couldn't check: " + m.pathList(rec.Unchecked), m.th.warning})
 	}
 	if len(rec.Left) > 0 {
-		details = append(details, span{"left alone: " + m.fileNames(rec.Left), m.th.warning})
+		details = append(details, span{"left alone: " + m.pathList(rec.Left), m.th.warning})
 	}
 	if len(rec.NotCovered) > 0 {
-		details = append(details, span{"not covered, still changed: " + m.fileNames(rec.NotCovered), m.th.warning})
+		details = append(details, span{"not covered, left as it is: " + m.pathList(rec.NotCovered), m.th.warning})
+	}
+	if len(rec.NotCleared) > 0 {
+		details = append(details, span{undoLeftovers + m.pathList(rec.NotCleared), m.th.warning}, span{undoOldNames, m.th.muted})
+	}
+	if rec.Kept.Count > 0 {
+		details = append(details, span{m.reveal(rec.Kept.Line()), m.th.muted})
+	}
+	if err == nil && rec.NothingBack() {
+		m.commitWrapped(span{"  ", m.th.plain}, "nothing of the task "+m.reveal(target.Named())+" went back; the next /undo offers the task before it", m.th.warning)
+		for _, d := range details {
+			m.commitWrapped(span{"  ", m.th.plain}, d.text, d.style)
+		}
+		return
 	}
 	if err == nil && rec.Finished() {
 		lines := [][]span{{{"undid the task " + m.reveal(target.Named()), m.th.plain}}}

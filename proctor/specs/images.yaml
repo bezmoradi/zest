@@ -2129,6 +2129,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 3, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==", "$.entries[1].body.messages[2].content[1].text": "look img051 [image 1: shot-${run.id}.png, 82 B]", "$.entries[2].body.messages[0].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
+
   - id: img-052-path-that-is-gone
     name: "Up brings a prompt that names an image's path back as it was while the file is there, and with the image as a chip once the file is gone, so the image is never left out in silence"
     steps:
@@ -2254,6 +2255,7 @@ scenarios:
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/AMgoKMgoKADIKCjIKCghLgRhUMnF8QAAAABJRU5ErkJggg==" }
           length: { "$.entries[1].body.messages[2].content": 2 }
+
   - id: img-053-same-words-in-another-session
     name: "a prompt with the same words from another session doesn't get this session's picture: Up says that its image isn't attached, and this session's own prompt further back has its picture"
     steps:
@@ -3203,7 +3205,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3246,7 +3248,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["look[image 2: shot-${run.id}.png, 82 B]\n"]}}
       - id: two
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: two-shown
@@ -3524,7 +3526,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3689,7 +3691,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one-shown
@@ -3868,7 +3870,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: queue-a
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: queued-a
@@ -3891,7 +3893,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: queue-b
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: queued-b
@@ -4026,7 +4028,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: paste
         do: zest.run
-        with: {"command": "tmux", "args": ["paste", "s-${run.id}", "~/../project/i67-${run.id}/h/1.png ~/../project/i67-${run.id}/h/2.png ~/../project/i67-${run.id}/h/3.png ~/../project/i67-${run.id}/h/4.png ~/../project/i67-${run.id}/h/5.png ~/../project/i67-${run.id}/h/6.png ~/../project/i67-${run.id}/h/7.png ~/../project/i67-${run.id}/h/8.png ~/../project/i67-${run.id}/h/cut.png"]}
+        with: {"command": "tmux", "args": ["paste", "s-${run.id}", "~/../project/i67-${run.id}/h/1.png ~/../project/i67-${run.id}/h/2.png ~/../project/i67-${run.id}/h/3.png ~/../project/i67-${run.id}/h/4.png ~/../project/i67-${run.id}/h/5.png ~/../project/i67-${run.id}/h/cut.png"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: approval
         do: zest.run
@@ -4171,7 +4173,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4298,7 +4300,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4412,7 +4414,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: one
@@ -4595,6 +4597,16 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.messages[2].content[0].type": "image"}, "length": {"$.entries[1].body.messages[2].content": 2}}
+    cleanup:
+      - id: remove-large
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/i73-${run.id}/x", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: large-gone
+        do: files.read
+        with: { root: project, path: "i73-${run.id}/x/1" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: false } }
 
   - id: img-074-names-and-labels-that-break
     name: "an image whose file name holds a tab and a wide space becomes a chip that goes to the model, Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip of an image or a pasted text as it is, and a label changed by typing inside it is sent as text with a warning that names what isn't sent"

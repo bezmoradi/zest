@@ -28,11 +28,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
-	if k.Text != "" && m.arrived.Sub(m.pasted) < burstGap {
-		m.pasted = m.arrived
-	}
 	if m.typeable(k) {
 		return m.bufferTyped(k.Text)
+	}
+	if k.Text != "" {
+		m.lengthenPaste()
 	}
 	flushed := m.flushTyped()
 	cmd := m.handleKey(k)
@@ -46,7 +46,14 @@ func (m *model) typeable(k tea.KeyPressMsg) bool {
 	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking && m.leaving == leaveNone
 }
 
+func (m *model) lengthenPaste() {
+	if m.arrived.Sub(m.pasted) < burstGap {
+		m.pasted = m.arrived
+	}
+}
+
 func (m *model) bufferTyped(text string) tea.Cmd {
+	m.lengthenPaste()
 	m.quitArm = time.Time{}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -242,7 +249,7 @@ func (m *model) continueLine() bool {
 
 func (m *model) interrupt() tea.Cmd {
 	if m.undoing != "" {
-		return m.setHint(m.undoing, true)
+		return m.stopUndoWork()
 	}
 	if m.opening != nil {
 		if m.opening.stopping {

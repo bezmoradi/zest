@@ -234,6 +234,33 @@ scenarios:
         expect:
           equal: { $.count: 3, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock, "$.entries[2].path": notes.tmp-123456 }
 
+  - id: cs-58-leftover-copies-in-a-folder-with-brackets
+    name: zest config set removes the temporary copies of the config file that an interrupted write left beside it also when the config folder's path has brackets in it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/cfg/cs58[1]-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/.config.toml.tmp-123456", "half-written cs58-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [updates.check, "false"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set updates.check = false in ${home}/config.toml.\n" }
+      - id: after
+        do: files.tree
+        with: { root: state, path: "cfg/cs58[1]-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 2, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock }
+
   - id: cs-09-set-theme-loads-it-first
     name: zest config set ui.theme loads the theme as starting Zest does before it writes, so a name with no theme file in the config folder, or a theme file Zest can't use, is refused with exit 2 and the loader's message, leaving the file as it was and creating none; a built-in theme or a valid theme file is set, and the file then passes zest config check
     steps:
@@ -820,9 +847,383 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
 
+  - id: cs-40-shell-inside-the-project
+    name: "zest config set, zest config check and /settings refuse a shell.executable that lies in the project before they run it, as starting Zest does, so the program there never starts and nothing is written"
+    steps:
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: write-bash
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cs40-${run.id}/bash", "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\nprintf '5.2.0(1)-release'\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/cs40-${run.id}/bash", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs40-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${project}/cs40-${run.id}/bash"], env: { ZEST_HOME: "${zest}/keys/cs40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "shell.executable: refusing shell ${project}/cs40-${run.id}/bash: it is inside the session root ${project}; " }
+      - id: set-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs40-${run.id}", "100", "50", "cs40-${run.id}", "cs40-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs40-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-settings
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Advanced  " }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Advanced  " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id   " }
+      - id: to-shell
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs40-${run.id}", "20", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› shell.executable  " }
+      - id: open-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs40-${run.id}", "4", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now" }
+          excludes: { $.stdout_text: "now bash\n" }
+      - id: type-shell
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs40-${run.id}", "${project}/cs40-${run.id}/bash"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        wait: 300ms
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*shell\.executable:\s+refusing\s+shell\s.*nothing\s+was\s+written.*' }
+      - id: settings-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
+      - id: config-inside
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs40-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"${project}/cs40-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "cs40-${run.id}/bash" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${zest}/keys/cs40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "shell.executable: refusing shell ${project}/cs40-${run.id}/bash: it is inside the session root ${project}; " }
+      - id: check-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
 
+  - id: cs-41-shell-that-never-answers
+    name: "while /settings asks a new shell.executable for its bash version, the screen stays alive and says so, Esc stops the check and leaves the file and the text as they were, and a program that prints far more than a version is refused as not bash"
+    steps:
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: silent
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs41-${run.id}/silent", "#!/bin/sh\nexec sleep 60\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs41-${run.id}/silent", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chatty
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs41-${run.id}/chatty", "#!/bin/sh\nhead -c 100000 /dev/zero | tr '\\0' a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chatty-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs41-${run.id}/chatty", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs41-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs41-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-chatty
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${home}/cs41-${run.id}/chatty"], env: { ZEST_HOME: "${zest}/keys/cs41-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "/chatty isn't bash; " }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs41-${run.id}", "100", "50", "cs41-${run.id}", "cs41-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs41-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-settings
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Advanced  " }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Advanced  " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id   " }
+      - id: to-shell
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs41-${run.id}", "20", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› shell.executable  " }
+      - id: open-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs41-${run.id}", "4", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now" }
+          excludes: { $.stdout_text: "now bash\n" }
+      - id: type-silent
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs41-${run.id}", "${home}/cs41-${run.id}/silent"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-silent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        wait: 300ms
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "checking that it works · Esc to stop" }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["shell.executable · now \"bash\"", "/silent"] }
+          excludes: { $.stdout_text: "checking that it works" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/cs41-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
 
-
+  - id: cs-42-shell-that-prints-on-and-on
+    name: "a program named as shell.executable that prints far more than a version and ignores that nobody reads it is stopped at once, before it does anything else, and refused as not bash"
+    steps:
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: loud
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs42-${run.id}/loud", "#!/bin/sh\ntrap '' PIPE\n: >${project}/cs42-${run.id}-started\ni=0\nwhile [ $i -lt 2000 ]; do echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; i=$((i + 1)); done 2>/dev/null\nsleep 3\n: >${project}/cs42-${run.id}-went-on\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loud-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs42-${run.id}/loud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-loud
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${home}/cs42-${run.id}/loud"], env: { ZEST_HOME: "${zest}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "/loud isn't bash; " }
+      - id: started
+        do: files.read
+        with: { root: project, path: "cs42-${run.id}-started" }
+        expect: { equal: { $.exists: true } }
+      - id: stopped
+        do: files.read
+        with: { root: project, path: "cs42-${run.id}-went-on" }
+        expect: { equal: { $.exists: false } }
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

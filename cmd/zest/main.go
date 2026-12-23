@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"sync"
 	"syscall"
@@ -19,6 +21,9 @@ const (
 	stoppingNoticeAfter = time.Second
 	goroutineDumpExit   = 2
 	uiStopWait          = 2 * time.Second
+	insistedStopWait    = 2 * time.Second
+	firstStackBytes     = 1 << 20
+	dumpPieceBytes      = 4 << 10
 )
 
 type killSwitch struct {
@@ -66,7 +71,10 @@ func (k *killSwitch) forceQuit() bool {
 	if force == nil || ended(forced) {
 		return false
 	}
-	force()
+	go func() {
+		defer restoreTerminalOnPanic()
+		force()
+	}()
 	return true
 }
 
@@ -110,16 +118,36 @@ func (k *killSwitch) fireAll() {
 	k.fireServers()
 }
 
-func (k *killSwitch) exit() {
+func (k *killSwitch) fireAllForGood() {
 	k.mu.Lock()
-	k.exiting = true
 	k.endServers = true
 	k.mu.Unlock()
 	k.fireAll()
 }
 
+func (k *killSwitch) exit() {
+	k.mu.Lock()
+	k.exiting = true
+	k.mu.Unlock()
+	k.fireAllForGood()
+}
+
 func (k *killSwitch) allStopped(stderr io.Writer) bool {
 	return k.wait(stderr) == nil
+}
+
+func (k *killSwitch) allStoppedWithin(limit time.Duration, stderr io.Writer) bool {
+	stopped := make(chan bool, 1)
+	go func() {
+		defer restoreTerminalOnPanic()
+		stopped <- k.allStopped(stderr)
+	}()
+	select {
+	case all := <-stopped:
+		return all
+	case <-time.After(limit):
+		return true
+	}
 }
 
 func (k *killSwitch) awaitExit() {
@@ -139,14 +167,31 @@ func (k *killSwitch) start(kills []func() error) {
 	go func() {
 		defer restoreTerminalOnPanic()
 		defer close(done)
-		for _, kill := range kills {
-			if err := kill(); err != nil {
-				k.mu.Lock()
-				k.failed = append(k.failed, err)
-				k.mu.Unlock()
-			}
+		errs := make([]error, len(kills))
+		var running sync.WaitGroup
+		for i, kill := range kills {
+			running.Go(func() {
+				defer restoreTerminalOnPanic()
+				errs[i] = kill()
+			})
+		}
+		running.Wait()
+		for _, err := range errs {
+			k.noteFailure(err)
 		}
 	}()
+}
+
+func (k *killSwitch) noteFailure(err error) {
+	if err == nil {
+		return
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	known := func(other error) bool { return other.Error() == err.Error() }
+	if !slices.ContainsFunc(k.failed, known) {
+		k.failed = append(k.failed, err)
+	}
 }
 
 func (k *killSwitch) wait(w io.Writer) error {
@@ -221,12 +266,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		forced := false
 		for s := range signals {
 			if s == syscall.SIGQUIT {
-				signal.Reset(syscall.SIGQUIT)
-				cancel()
+				stacks := allStacks()
 				kills.exit()
-				kills.forceQuitAndWait(uiStopWait)
-				kills.allStopped(hurried)
-				quitWithDump(hurried)
+				cancel()
+				quitWithDump(hurried, stacks, kills, signals)
 			}
 			received++
 			if s == os.Interrupt {
@@ -248,11 +291,16 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 			if !forced {
 				forced = true
 				if kills.forceQuit() {
-					kills.fireAll()
+					kills.fireAllForGood()
 					continue
 				}
 				kills.exit()
 				if !kills.allStopped(hurried) {
+					interrupted = ""
+				}
+			} else {
+				kills.exit()
+				if !kills.allStoppedWithin(insistedStopWait, hurried) {
 					interrupted = ""
 				}
 			}
@@ -286,7 +334,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 }
 
 func exitRestored(stderr io.Writer, code int, text string) {
-	if err := restoreTerminal(); err != nil {
+	if err := hurriedRestore(); err != nil {
 		code = exitWith(code, stderr, err.Error())
 	}
 	if text != "" {
@@ -295,12 +343,46 @@ func exitRestored(stderr io.Writer, code int, text string) {
 	os.Exit(code)
 }
 
-func quitWithDump(stderr io.Writer) {
-	if err := restoreTerminal(); err != nil {
-		exitWith(agentdomain.ExitError, stderr, err.Error())
+func quitWithDump(stderr io.Writer, stacks string, kills *killSwitch, signals <-chan os.Signal) {
+	stopped := make(chan struct{})
+	go func() {
+		defer restoreTerminalOnPanic()
+		defer close(stopped)
+		kills.forceQuitAndWait(uiStopWait)
+		kills.allStopped(stderr)
+	}()
+	select {
+	case <-stopped:
+	case <-signals:
+		select {
+		case <-stopped:
+		case <-time.After(insistedStopWait):
+		}
 	}
-	if err := syscall.Kill(os.Getpid(), syscall.SIGQUIT); err != nil {
-		os.Exit(exitWith(goroutineDumpExit, stderr, "SIGQUIT: "+err.Error()))
+	err := hurriedRestore()
+	if werr := writeInPieces(stderr, "SIGQUIT: quit\n\n"+stacks); werr != nil {
+		err = errors.Join(err, fmt.Errorf("writing the goroutines: %w", werr))
 	}
-	select {}
+	if err != nil {
+		exitWith(goroutineDumpExit, stderr, err.Error())
+	}
+	os.Exit(goroutineDumpExit)
+}
+
+func allStacks() string {
+	for size := firstStackBytes; ; size *= 2 {
+		buf := make([]byte, size)
+		if n := runtime.Stack(buf, true); n < size {
+			return string(buf[:n])
+		}
+	}
+}
+
+func writeInPieces(w io.Writer, text string) error {
+	for piece := range slices.Chunk([]byte(text), dumpPieceBytes) {
+		if _, err := w.Write(piece); err != nil {
+			return err
+		}
+	}
+	return nil
 }

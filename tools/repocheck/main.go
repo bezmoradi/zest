@@ -365,12 +365,20 @@ var (
 	makeVersion = regexp.MustCompile(`(?m)^[A-Z_]+_VERSION[ \t]*:=[ \t]*(\S+)`)
 )
 
+func filesNamed(dir, pattern string) ([]string, error) {
+	names, err := fs.Glob(os.DirFS(dir), pattern)
+	for i, name := range names {
+		names[i] = filepath.Join(dir, name)
+	}
+	return names, err
+}
+
 func checkPins(root string) ([]string, error) {
 	doc, err := os.ReadFile(filepath.Join(root, "docs", "development.md"))
 	if err != nil {
 		return nil, err
 	}
-	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	workflows, err := filesNamed(filepath.Join(root, ".github", "workflows"), "*.yml")
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +561,7 @@ func checkInstructions(root string, max int) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s: links %s, which doesn't exist", rootInstructions, l))
 		}
 	}
-	rules, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(rulesDir), "*.md"))
+	rules, err := filesNamed(filepath.Join(root, filepath.FromSlash(rulesDir)), "*.md")
 	if err != nil {
 		return nil, err
 	}
