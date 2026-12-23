@@ -9,17 +9,12 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 )
 
 const (
 	LongestRetryAfter = 24 * time.Hour
 	MaxReplyBytes     = 64 << 20
-	maxExcerptRunes   = 300
-	maxMessageRunes   = 2 * maxExcerptRunes
-	maxIDRunes        = 128
 	cutWordDropped    = 4 << 10
-	excerptCut        = "…"
 	checkBaseURL      = "; check that base_url leads to the API"
 )
 
@@ -90,48 +85,25 @@ func ReadBody(r io.Reader, limit int64) ([]byte, error) {
 	return raw, err
 }
 
-func UnexpectedStatus(res *http.Response, hide, sanitize func(string) string) string {
+func UnexpectedStatus(res *http.Response, keys KeyHider, sanitize func(string) string) string {
 	if res.StatusCode < http.StatusMultipleChoices || res.StatusCode == http.StatusNotModified {
 		return "the API answered without a reply" + checkBaseURL
 	}
 	target := ""
 	if location, err := res.Location(); err == nil && location.Host != "" {
-		target = " to " + bodyExcerpt([]byte(location.Host), hide, sanitize)
+		target = " to " + keys.excerpt([]byte(location.Host), sanitize)
 	}
 	return "the API answered with a redirect" + target + ", which Zest doesn't follow" + checkBaseURL
-}
-
-func CutMessage(text string) string {
-	return cutRunes(text, maxMessageRunes)
 }
 
 func NamesModel(message string) bool {
 	return strings.Contains(strings.ToLower(message), "model")
 }
 
-func ServerID(id string, hide func(string) string) string {
-	return cutRunes(oneLine(hide(id)), maxIDRunes)
-}
-
-func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
-	excerpt := bodyExcerpt(raw, hide, sanitize)
+func ForeignBodyNote(raw []byte, keys KeyHider, sanitize func(string) string) string {
+	excerpt := keys.excerpt(raw, sanitize)
 	if excerpt == "" {
 		return " (the body isn't the API's error format)"
 	}
 	return " (the body isn't the API's error format): " + excerpt
-}
-
-func bodyExcerpt(raw []byte, hide, sanitize func(string) string) string {
-	return cutRunes(oneLine(sanitize(oneLine(hide(string(raw))))), maxExcerptRunes)
-}
-
-func oneLine(text string) string {
-	return strings.Join(strings.Fields(text), " ")
-}
-
-func cutRunes(text string, limit int) string {
-	if utf8.RuneCountInString(text) <= limit {
-		return text
-	}
-	return strings.TrimSpace(string([]rune(text)[:limit])) + excerptCut
 }

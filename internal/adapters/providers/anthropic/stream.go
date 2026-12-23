@@ -109,7 +109,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message)))
+		r.err.Message = a.keysBeside(key).Message(r.err.Message)
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -170,24 +170,23 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	hide := a.hideIn(key)
-	clean := func(id string) string { return wire.ServerID(id, hide) }
-	requestID := clean(res.Header.Get("request-id"))
+	hidden := a.keysBeside(key)
+	requestID := hidden.ServerID(res.Header.Get("request-id"))
 	defer func() {
 		if err := res.Body.Close(); err != nil {
 			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, req.Model, requestID, hide, clean)
+		return a.statusFailure(res, req.Model, requestID, hidden)
 	}
 
-	asm := &assembler{onText: onText, clean: clean}
+	asm := &assembler{onText: onText, clean: hidden.ServerID}
 	if err := asm.web.resume(req.Messages); err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
 	}
 	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hidden, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	events := newSSEReader(answer)
@@ -209,7 +208,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
-	stop.Raw, stop.Detail = hide(stop.Raw), hide(stop.Detail)
+	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
 		Stop:      stop,
