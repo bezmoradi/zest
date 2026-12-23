@@ -3128,6 +3128,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["http-crossed-tunnels", "zest", "--print", "Two helpers for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err88-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Went on err88 ${run.id}.\n" }
@@ -3194,6 +3195,7 @@ scenarios:
         save: { home: { from: $.stdout_text, capture: 'wrote (/[^\n]+)/config\.toml' } }
       - id: run
         do: zest.run
+        timeout: 60s
         with: { command: broken-network, args: ["http-silent-aside", "zest", "--print", "--autopilot", "Ask through a silent proxy ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "Asked err90 ${run.id}.\n" } }
       - id: sent
@@ -3548,7 +3550,7 @@ tables:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -3562,10 +3564,10 @@ tables:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: looking for a newer release: the connection to the proxy the environment names timed out; " }
           excludes: { $.stderr_text: ["like a proxy", "connection to releases.invalid"] }
-      - id: nothing-written
+      - id: config-kept
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
-        expect: { equal: { $.exists: false } }
+        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
     columns: [case, key, proxy]
     rows:
       - ["err-91-http", "up-http", "http-silent"]
@@ -3581,23 +3583,23 @@ tables:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err91-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/err92-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 2\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/config.toml" }
+        with: { root: state, path: "keys/err92-${row.key}-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
       - id: run
         do: zest.run
         timeout: 60s
-        with: { command: broken-network, args: ["${row.proxy}", "zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/keys/err91-${row.key}-${run.id}" } }
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "${row.first}", "${row.second}"], env: { ZEST_HOME: "${state}/keys/err92-${row.key}-${run.id}" } }
         expect:
           equal: { $.exit_code: "${row.exit}" }
           contains: { $.stdout_text: "${row.said}: the connection to the proxy the environment names timed out" }
           excludes: { $.stdout_text: "like a proxy" }
       - id: nothing-written
         do: files.read
-        with: { root: state, path: "keys/err91-${row.key}-${run.id}/mcp-tokens.json" }
+        with: { root: state, path: "keys/err92-${row.key}-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
     columns: [case, key, proxy, first, second, exit, said]
     rows:
@@ -3605,6 +3607,7 @@ tables:
       - ["err-92-mcp-socks", "mcp-socks", "socks-silent", "mcp", "list", 1, "far: off: it didn't finish starting within 2 s"]
       - ["err-92-models-http", "models-http", "http-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
       - ["err-92-models-socks", "models-socks", "socks-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
+
   - id: err-94-silent-proxy-named-for-a-renewal
     name: "a proxy that takes the connection and then says nothing, HTTP or SOCKS, is named when an expired sign-in to an MCP server can't be renewed before the time limit of the server's start"
     steps:
