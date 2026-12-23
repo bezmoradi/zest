@@ -398,11 +398,15 @@ func (m *model) sessionCols(s session.Summary) []string {
 
 const sessionListCols = 3
 
+func (m *model) openingWords(s session.Summary) string {
+	return strings.Join(strings.Fields(m.sanitize(session.FirstLine(s.FirstPrompt, 0))), " ")
+}
+
 func (m *model) sessionChoices(mine []session.Summary) []settingChoice {
 	choices := make([]settingChoice, 0, len(mine))
 	for _, s := range mine {
 		cols := m.sessionCols(s)
-		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)]}
+		c := settingChoice{value: s.ID, cols: cols[:min(len(cols), sessionListCols)], opening: m.openingWords(s)}
 		if len(cols) > sessionListCols {
 			c.note = cols[sessionListCols]
 		}

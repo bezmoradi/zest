@@ -2194,3 +2194,96 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 2 }
+
+  - id: uis-62-resume-rows-show-the-first-message
+    name: "each row of the /resume picker also shows the start of the session's first message, on one line and with a hidden character as its escape: beside the ID, time and model, cut with … where the window ends, at 120 and 80 columns, and on a line of its own at 40"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}, {"anthropic": {"text": "Two."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "uis62-${run.id}", "Red letters\tand ‮the parser keeps every single tab and space of a table row, however long the line becomes in the end\nsecond line"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["new session"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Short one"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two."]}}
+      - id: settle
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-l"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resume
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/resume"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resume-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-80
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)› \\d{8}-\\d{6}-[0-9a-f]+   \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC   Opus 5\\.5   Short one\\n  \\d{8}-\\d{6}-[0-9a-f]+   \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC   Opus 5\\.5   Red letters and …(?s:\n.*)"}}
+      - id: to-120
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "120", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wide-120
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)› \\d{8}-\\d{6}-[0-9a-f]+   \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC   Opus 5\\.5   Short one\\n  \\d{8}-\\d{6}-[0-9a-f]+   \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC   Opus 5\\.5   Red letters and \\\\u202ethe parser keeps every single tab …(?s:\n.*)"}}
+      - id: to-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "40", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrow-40
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)› \\d{8}-\\d{6}-[0-9a-f]+\\n    \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC\\n    Opus 5\\.5\\n    Short one\\n  \\d{8}-\\d{6}-[0-9a-f]+\\n    \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC\\n    Opus 5\\.5\\n    Red letters and \\\\u202ethe parser ke…(?s:\n.*)"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
