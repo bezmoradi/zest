@@ -207,9 +207,11 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 		return session.UndoRecord{}, err
 	}
 	defer r.setActiveRun("")
+	began := time.Now()
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
+	rec.Began = began
 	err = domain.HideKeysInError(err, r.cfg.HiddenKeys)
-	if len(rec.Changed())+len(rec.Unchecked) == 0 && err != nil {
+	if !rec.Wrote() && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {

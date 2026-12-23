@@ -224,6 +224,7 @@ func KeptLines(kept []KeptFiles, earlier []string) []string {
 
 type UndoRecord struct {
 	ID          string
+	Began       time.Time
 	Restored    []string
 	Removed     []string
 	BroughtBack []string
@@ -242,6 +243,10 @@ func (r UndoRecord) NothingBack() bool {
 
 func (r UndoRecord) Finished() bool {
 	return len(r.Failed)+len(r.Unchecked) == 0
+}
+
+func (r UndoRecord) Wrote() bool {
+	return len(r.Changed())+len(r.Unchecked) > 0
 }
 
 func (r UndoRecord) Changed() []string {
@@ -516,7 +521,7 @@ func RanTaskDuring(entries []Entry, from, to time.Time) bool {
 				delete(open, e.RunID)
 			}
 		case RecordUndo:
-			if len(e.Undo.Changed()) > 0 && !e.Time.Before(from) && !e.Time.After(to) {
+			if e.Undo.Wrote() && !e.Time.Before(from) && !e.Undo.Began.After(to) {
 				return true
 			}
 		}
