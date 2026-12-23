@@ -27,12 +27,14 @@ const (
 
 type filesMsg struct {
 	files []string
+	cut   bool
 	err   error
 }
 
 type fileCompletion struct {
 	state  fileListState
 	files  []string
+	cut    bool
 	token  string
 	sel    int
 	top    int
@@ -101,19 +103,19 @@ func (m *model) listFiles() tea.Cmd {
 	m.at.state = filesListing
 	list, ctx := m.cfg.ProjectFiles, m.parent
 	return func() tea.Msg {
-		files, err := list(ctx)
-		return filesMsg{files: files, err: err}
+		files, cut, err := list(ctx)
+		return filesMsg{files: files, cut: cut, err: err}
 	}
 }
 
 func (m *model) onFiles(msg filesMsg) {
 	if msg.err != nil {
 		m.at.state = filesListed
-		m.at.files = nil
+		m.at.files, m.at.cut = nil, false
 		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
 		return
 	}
-	m.at.state, m.at.files = filesListed, msg.files
+	m.at.state, m.at.files, m.at.cut = filesListed, msg.files, msg.cut
 }
 
 func (m *model) fileKey(stroke string, items []string) bool {
@@ -153,7 +155,7 @@ func (m *model) fileLines(items []string, room int) []string {
 	if more := len(items) - rows; more > 0 {
 		parts = append(parts, plural(more, "more file", "more files"))
 	}
-	if m.filesCut() {
+	if m.at.cut {
 		parts = append(parts, m.cutListText())
 	}
 	if len(parts) == 0 {
@@ -163,16 +165,12 @@ func (m *model) fileLines(items []string, room int) []string {
 	return append(lines, th.muted.Render(droppingParts(append(parts, "Tab completes", "Esc closes"), m.width)))
 }
 
-func (m *model) filesCut() bool {
-	return m.cfg.MaxProjectFiles > 0 && len(m.at.files) >= m.cfg.MaxProjectFiles
-}
-
 func (m *model) cutListText() string {
 	return "first " + conversation.GroupDigits(int64(m.cfg.MaxProjectFiles)) + " files only"
 }
 
 func (m *model) noFileLines() []string {
-	if !m.fileListOpen() || !m.filesCut() {
+	if !m.fileListOpen() || !m.at.cut {
 		return nil
 	}
 	token, _ := m.atToken()

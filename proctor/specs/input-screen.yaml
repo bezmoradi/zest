@@ -5995,7 +5995,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 3}}
 
   - id: ins-76-cut-file-list-says-so
-    name: "in a project of more than 20,000 files the @ list says that it holds only the first 20,000, under its matches and when nothing matches, at 80 and 40 columns, and Zest takes the first prompt"
+    name: "in a project of more than 20,000 files the @ list says that it holds only the first 20,000, under its matches and when nothing matches, at 80 and 40 columns, but not in one of exactly 20,000 files, and Zest takes the first prompt"
     steps:
       - id: file
         do: zest.run
@@ -6008,7 +6008,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "mkdir many && cd many && seq 1 20010 | xargs touch && echo made"}}}}, {"anthropic": {"text": "Made."}}]}
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "mkdir many && cd many && seq 1 19999 | xargs touch && echo most"}}}}, {"anthropic": {"text": "Most."}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "cd many && seq 20000 20010 | xargs touch && echo made"}}}}, {"anthropic": {"text": "Made."}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: server
@@ -6021,6 +6021,39 @@ scenarios:
         with: {"command": "tmux", "args": ["start-in", "s-${run.id}", "80", "30", "ins76-${run.id}", "--autopilot"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: most
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "make most of them"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: most-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: most-made
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Most.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: list-whole
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "look at @many/1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: whole-listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\\n)?)  [0-9,]+ more files · Tab completes · Esc closes(?s:\\n.*)"}, "excludes": {"$.stdout_text": ["files only"]}}
+      - id: clear-whole
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: whole-cleared
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
@@ -6069,7 +6102,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
 
   - id: ins-77-editing-keys-keep-the-cursor
     name: "Home, End, a word's jump, Ctrl+W, Ctrl+K and Ctrl+U in the middle of a line leave the right text and cursor cell at 80 columns, on a line that wraps at 40, and on the middle one of three lines, where Up and Down move between lines first"
