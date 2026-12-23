@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -59,6 +60,7 @@ var cloudTools = map[string]cloudTool{
 	"kubectl": {hold: HoldCluster, judge: judgeKubectl, runsRest: []string{"exec"}, flags: []string{
 		"--insecure-skip-tls-verify", "--match-server-version", "--warnings-as-errors", "--disable-compression", "-A", "--all-namespaces", "--all", "--force", "--now", "--wait", "-R", "--recursive",
 		"--server-side", "--overwrite", "--force-conflicts", "--prune", "-i", "--stdin", "-t", "--tty", "--rm", "--ignore-not-found", "--save-config",
+		"--ignore-daemonsets", "--delete-emptydir-data", "--disable-eviction", "--allow-missing-template-keys", "--show-managed-fields",
 	}, values: []string{
 		"-n", "--namespace", "--context", "--cluster", "--kubeconfig", "-s", "--server", "--user", "--username", "--password", "--token", "--as", "--as-group", "--as-uid",
 		"--cache-dir", "--certificate-authority", "--client-certificate", "--client-key", "--request-timeout", "--tls-server-name", "--profile", "--profile-output", "-v", "--v", "--vmodule", "--kuberc",
@@ -66,14 +68,20 @@ var cloudTools = map[string]cloudTool{
 	"helm": {hold: HoldCluster, judge: judgeHelm, flags: []string{
 		"--debug", "--kube-insecure-skip-tls-verify", "-i", "--install", "--wait", "--wait-for-jobs", "--atomic", "--create-namespace", "--reuse-values", "--reset-values", "--reset-then-reuse-values",
 		"--force", "--devel", "--cleanup-on-fail", "--no-hooks", "--dependency-update", "--skip-crds", "-g", "--generate-name", "--hide-secret", "--hide-notes",
+		"--take-ownership", "--keep-history", "--verify", "--recreate-pods", "--force-conflicts", "--force-replace", "--rollback-on-failure", "--render-subchart-notes",
+		"--disable-openapi-validation", "--skip-schema-validation", "--enable-dns", "--pass-credentials", "--insecure-skip-tls-verify", "--plain-http", "--replace",
 	}, values: []string{
 		"-n", "--namespace", "--kube-context", "--kubeconfig", "--kube-apiserver", "--kube-as-user", "--kube-as-group", "--kube-ca-file", "--kube-token", "--kube-tls-server-name",
 		"--registry-config", "--repository-cache", "--repository-config", "--burst-limit", "--qps", "--content-cache", "--color", "--colour",
 	}},
-	"gh": {hold: HoldGitHub, groups: true, judge: judgeGitHub, runsRest: []string{"ssh", "exec"}, flags: []string{"--fill", "--fill-first", "--fill-verbose", "-d", "--draft", "-w", "--web", "--no-maintainer-edit"}, values: []string{"-R", "--repo", "--hostname"}},
+	"gh": {hold: HoldGitHub, groups: true, judge: judgeGitHub, runsRest: []string{"ssh", "exec"}, flags: []string{
+		"--fill", "--fill-first", "--fill-verbose", "-d", "--draft", "-w", "--web", "--no-maintainer-edit",
+		"--squash", "--merge", "--rebase", "--auto", "--disable-auto", "--admin", "--delete-branch", "--yes", "--clobber", "--prerelease", "--generate-notes", "--public", "--private",
+	}, values: []string{"-R", "--repo", "--hostname", "-c", "--codespace", "--json", "--jq", "--template"}},
 	"aws": {hold: HoldCloudDelete, groups: true, judge: judgeAWS, flags: []string{
 		"--debug", "--no-verify-ssl", "--no-paginate", "--no-sign-request", "--no-cli-pager", "--cli-auto-prompt", "--no-cli-auto-prompt",
 		"--recursive", "--quiet", "--only-show-errors", "--no-progress", "--delete", "--exact-timestamps", "--size-only", "--follow-symlinks", "--no-follow-symlinks", "--force",
+		"--no-guess-mime-type", "--ignore-glacier-warnings", "--force-glacier-transfer",
 	}, values: []string{
 		"--profile", "--region", "--output", "--endpoint-url", "--query", "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout", "--cli-binary-format",
 	}},
@@ -104,6 +112,7 @@ var (
 	ghReads          = []string{"status", "version", "help", "browse", "search", "auth", "config", "alias", "completion", "co", "licenses"}
 	ghExtensions     = []string{"extension", "extensions", "ext"}
 	ghExtensionReads = []string{"list", "ls", "search", "browse", "create", "remove"}
+	ghCodespaces     = []string{"codespace", "cs"}
 	ghShared         = []string{"list", "ls", "view", "status", "diff", "checks", "watch", "download", "clone", "checkout", "co", "verify", "verify-asset"}
 	ghGroups         = map[string][]string{
 		"pr": nil, "issue": nil, "repo": {"set-default", "gitignore", "license"}, "run": nil, "release": nil, "gist": nil, "workflow": nil, "cache": nil, "secret": nil, "variable": {"get"},
@@ -136,13 +145,18 @@ var (
 	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "rm", "rb"}
 	groupQuiet      = []string{"describe", "list", "show", "help"}
 	groupStages     = []string{"alpha", "beta", "preview"}
-	groupVerbStarts = []string{"get", "set", "add", "update", "create"}
+	groupVerbStarts = []string{"get", "set", "add", "update", "create", "list", "show", "describe", "check", "print", "generate", "search", "activate"}
+	groupFirstVerbs = []string{"login", "logout", "init", "info", "version", "configure", "upgrade", "find"}
 	groupVerbs      = []string{
 		"deploy", "submit", "ssh", "scp", "start", "stop", "restart", "start-iap-tunnel", "login", "build", "up", "run", "invoke", "call", "execute", "enable", "disable",
 		"publish", "upload", "download", "upload-batch", "download-batch", "cp", "cat", "ls", "read", "tail", "access", "connect", "wait", "import", "export", "resize", "encrypt", "decrypt", "validate", "what-if", "configure-docker",
+		"exists", "log", "rsync", "du", "pull", "push", "patch", "upgrade", "config-zip", "checkout", "clone", "restore", "rollback", "promote", "failover", "swap", "scale",
+		"reset", "renew", "regenerate", "approve", "cancel", "ack", "query", "tag",
 	}
 	groupRunsRest = []string{"ssh", "submit", "start-iap-tunnel", "local-run"}
 )
+
+var variable = regexp.MustCompile(`\$(\w+|\{[^{}]*\})`)
 
 func cloudHold(name string, call Call) string {
 	tool, ok := cloudTools[name]
@@ -256,22 +270,26 @@ func (c cloudCall) asksHelp() bool {
 	return at < 0 || at == len(c.ops)-1
 }
 
-func (c cloudCall) lastValue(option string) (value string, given bool) {
+func (c cloudCall) given(options ...string) bool {
 	for i, a := range c.args {
-		name, text, _ := strings.Cut(a, "=")
-		if name == option && c.isOption(i) {
-			value, given = text, true
+		if slices.Contains(options, a) && c.isOption(i) {
+			return true
 		}
 	}
-	return value, given
+	return false
 }
 
 func (c cloudCall) only(option string, values []string) bool {
 	if len(c.ops) == 0 || slices.Contains(c.tool.runsRest, c.op(0)) {
 		return false
 	}
-	value, given := c.lastValue(option)
-	return given && slices.Contains(values, value)
+	cleared := false
+	for i, a := range c.args {
+		if name, value, _ := strings.Cut(opening(a), "="); name == option {
+			cleared = slices.Contains(values, value) && (cleared || c.isOption(i))
+		}
+	}
+	return cleared
 }
 
 func judgeTerraform(c cloudCall) cloudVerdict {
@@ -313,6 +331,10 @@ func judgeGitHub(c cloudCall) cloudVerdict {
 		return judgeGitHubAPI(c)
 	case c.names(0, ghExtensions):
 		return c.addsOnUnless(ghExtensionReads)
+	case slices.Contains(ghCodespaces, group) && c.names(1, []string{"ports"}) && (len(c.ops) > groupedVerb || c.open()) && !c.names(2, []string{"forward"}):
+		return c.changesUnlessUnread()
+	case group == "issue" && c.names(1, []string{"develop"}) && c.given("-l", "--list"):
+		return cloudReads
 	case c.empty(), c.names(0, ghReads), c.names(1, ghListed[group]), group == "repo" && c.names(2, ghKept[c.op(1)]),
 		group == "pr" && c.names(1, []string{"create"}) && c.only("--dry-run", dryRunValues),
 		known && c.certain(0) && (len(c.ops) == 1 && !c.open() || c.names(1, ghShared) || c.names(1, own)):
@@ -385,14 +407,14 @@ func awsDeletes(c cloudCall, verb string) bool {
 	if c.op(0) != "s3" {
 		return deletesInCloud(verb, awsQuiet)
 	}
-	if _, given := c.lastValue("--dryrun"); given {
+	if c.given("--dryrun") {
 		return false
 	}
 	switch verb {
 	case "mv":
 		return movesFrom(c, 2, "s3://")
 	case "sync":
-		return c.hasDeleteOption()
+		return c.hasOption(func(name string) bool { return strings.HasPrefix(name, "--del") })
 	}
 	return deletesInCloud(verb, nil)
 }
@@ -401,8 +423,15 @@ func movesFrom(c cloudCall, at int, scheme string) bool {
 	return !c.certain(at) || strings.HasPrefix(c.op(at), scheme)
 }
 
-func (c cloudCall) hasDeleteOption() bool {
-	return slices.ContainsFunc(c.args, func(a string) bool { return strings.HasPrefix(opening(a), "--del") })
+func (c cloudCall) hasOption(named func(name string) bool) bool {
+	return slices.ContainsFunc(c.args, func(a string) bool {
+		name, _, _ := strings.Cut(opening(a), "=")
+		return named(name)
+	})
+}
+
+func deleteOption(name string) bool {
+	return name == "--delete" || strings.HasPrefix(name, "--delete-")
 }
 
 func deletesInCloud(verb string, quiet []string) bool {
@@ -425,10 +454,10 @@ func judgeAzure(c cloudCall) cloudVerdict {
 }
 
 func judgeGrouped(c cloudCall) cloudVerdict {
-	known, unread := len(c.ops) == 0 && !c.fed, false
+	known, unread := len(c.ops) == 0 && !c.fed || c.names(0, groupFirstVerbs), false
 	for i, op := range c.ops {
 		if Unread(op.text) {
-			unread = unread || !known
+			unread = unread || !known && !c.isArgument(i)
 			continue
 		}
 		word := strings.ToLower(op.text)
@@ -444,10 +473,31 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		}
 	}
 	switch {
-	case c.hasDeleteOption():
+	case c.hasOption(deleteOption):
 		return cloudChanges
 	case unread, c.fed && !known, c.dashed && !slices.ContainsFunc(c.ops, func(w cloudWord) bool { return slices.Contains(groupRunsRest, w.text) }):
 		return cloudUnclear
 	}
 	return cloudReads
+}
+
+func (c cloudCall) isArgument(at int) bool {
+	word := c.ops[at]
+	if word.doubtful && at >= groupedVerb && !slices.ContainsFunc(c.ops[:at], func(w cloudWord) bool { return Unread(w.text) }) {
+		return true
+	}
+	start, _, _ := strings.Cut(opening(word.text), "$")
+	return !strings.ContainsAny(start, "`\"'\\") && strings.ContainsFunc(start, inNoVerb) || oneWord(word.text) && strings.ContainsFunc(besidesVariables(Written(word.text)), inNoVerb)
+}
+
+func besidesVariables(quoted string) string {
+	text := variable.ReplaceAllString(strings.ReplaceAll(quoted, `"`, ""), "")
+	if strings.ContainsAny(text, "$`") {
+		return ""
+	}
+	return text
+}
+
+func inNoVerb(r rune) bool {
+	return r != '-' && !between('a', 'z')(r) && !between('0', '9')(r)
 }
