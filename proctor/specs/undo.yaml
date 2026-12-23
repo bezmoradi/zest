@@ -467,6 +467,11 @@ scenarios:
         with: { root: state, path: "keys/un03-${run.id}/sessions/${journal}" }
         expect:
           matches: { $.text: '(?s).*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}"\}\n.*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}"\}\n.*"type":"undo".*' }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-04-help-and-arguments
     name: /help lists /undo, /undo yes before any /undo says to run /undo first, and /undo with another argument is refused with its usage
