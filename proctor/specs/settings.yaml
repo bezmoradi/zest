@@ -173,7 +173,7 @@ scenarios:
           excludes: { $.stdout_text: ["takes a number of dollars", "nothing was written"] }
       - id: limit-good
         do: zest.run
-        with: { command: tmux, args: [keys, "st1-${run.id}", Enter, Enter] }
+        with: { command: tmux, args: [press, "st1-${run.id}", "150", Enter, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-set
         do: zest.run
@@ -306,7 +306,11 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st2-${run.id}", Enter, Up, Up, Up, Up] }
+        with: { command: tmux, args: [press, "st2-${run.id}", "150", Enter, Up, Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-up
+        do: zest.run
+        with: { command: tmux, args: [press, "st2-${run.id}", "150", Up, Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-enter
         do: zest.run
@@ -700,7 +704,8 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: model-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, Enter] }
+        wait: 600ms
+        with: { command: tmux, args: [press, "st4-${run.id}", "150", Enter, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: model-set
         do: zest.run
@@ -715,7 +720,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, Enter] }
+        with: { command: tmux, args: [press, "st4-${run.id}", "150", Enter, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: effort-set
         do: zest.run
@@ -730,7 +735,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st4-${run.id}", Enter, Enter] }
+        with: { command: tmux, args: [press, "st4-${run.id}", "150", Enter, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: theme-set
         do: zest.run
@@ -2108,7 +2113,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st13-${run.id}", Enter, Up, Up] }
+        with: { command: tmux, args: [press, "st13-${run.id}", "150", Enter, Up, Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
         do: zest.run
@@ -2222,7 +2227,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open-enter
         do: zest.run
-        with: { command: tmux, args: [keys, "st15-${run.id}", Enter, Up, Up, Up] }
+        with: { command: tmux, args: [press, "st15-${run.id}", "150", Enter, Up, Up, Up] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
         do: zest.run

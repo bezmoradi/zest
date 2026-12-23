@@ -639,6 +639,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: send
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: quiet

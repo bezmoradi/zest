@@ -561,6 +561,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/uk05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: uk-06-stopped-undo-is-finished-later
     name: "Ctrl+C stops a large /undo, what is back stays back, and the next /undo brings back the rest and only that"
     steps:
@@ -700,6 +705,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/uk06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: uk-07-folder-the-task-closed
     name: "files in a folder a task changed and then closed are listed under Not covered, and the result never says they are back"
     steps:
@@ -1153,6 +1163,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-undo-2
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: ["keys", "uk10-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: undone-2

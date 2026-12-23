@@ -867,6 +867,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/kp07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: kp-08-copied-in-and-deleted
     name: "a file that a task copied in from an ignored folder before deleting it there is in the kept folder after /undo yes, the plan says files are kept and the result says how many and where"
     steps:
@@ -1514,6 +1519,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/kp13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: kp-14-stopped-between-keeping-and-replacing
     name: "a new session in the project finishes the file that another session's /undo was killed at after moving it out and before putting the old one in its place, and clears the other temporary file that undo left"
     steps:
@@ -1902,6 +1912,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/kp17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: kp-18-lone-file-in-a-long-list
     name: "a list of more than 200 paths names a file that is alone in its folder, in the plan and in the result"
     steps:

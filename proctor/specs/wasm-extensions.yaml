@@ -1078,7 +1078,7 @@ scenarios:
         with: { command: print, args: [--autopilot, "Pin it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: zest extension always asks; " }
+          matches: { $.stderr_text: '(?s).*\n▶ zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on\n  not run: no-approval-channel\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1570,7 +1570,8 @@ scenarios:
         with: { command: print-auto, args: ["Manage extensions for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Extensions refused for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on){5}.*' }
+          contains: { $.stderr_text: ["▶ zest extension add /tmp/ext79-${run.id}.wasm --tool\n  denied (no-approval-channel): it changes ~/", "▶ /usr/local/bin/zest extension list\n  denied (no-approval-channel): autopilot asks: zest extension always asks; ", "▶ env zest extension off ext79-${run.id}\n  denied (no-approval-channel): it changes ~/", "▶ bash -c 'zest extension remove ext79-${run.id}'\n  denied (no-approval-channel): it changes ~/", "▶ zest --config /tmp/ext79-${run.id}.toml extension on ext79-${run.id}\n  denied (no-approval-channel): it changes /tmp/ext79-${run.id}.toml, not the config file this session uses, "] }
+          matches: { $.stderr_text: '(?s)(.*denied \(no-approval-channel\): (it changes [^\n;]*\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; )?autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on){5}.*' }
       - id: print-requests
         do: anthropic.received
         with: { after: "${mark2}", where: { $.route: messages } }

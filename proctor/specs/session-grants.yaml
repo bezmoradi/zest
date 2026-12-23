@@ -197,6 +197,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: resume-enter
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-resume
@@ -206,6 +207,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-resume-enter
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked-resume

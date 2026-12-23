@@ -486,6 +486,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sg06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sgit-07-print-doesnt-look-for-the-largest
     name: "in a project too big for undo, zest --print lists the project's files once, to measure them, and not a second time to find the largest, which only the terminal UI names"

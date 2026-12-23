@@ -921,7 +921,12 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: off-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down, Enter, Up, Enter] }
+        wait: 600ms
+        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-confirm
+        do: zest.run
+        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: off-asked
         do: zest.run
@@ -963,7 +968,11 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: on-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down, Enter, Down, Enter] }
+        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-confirm
+        do: zest.run
+        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: on-asked
         do: zest.run

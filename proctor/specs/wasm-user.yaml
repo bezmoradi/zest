@@ -59,6 +59,7 @@ scenarios:
           contains: { $.stdout_text: "> Ada ${run.id}" }
       - id: enter
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: last

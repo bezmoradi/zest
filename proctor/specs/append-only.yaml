@@ -1386,6 +1386,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
       - id: yes
         do: zest.run
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "apo21-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: yes-shown
@@ -2155,7 +2156,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
       - id: yes
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "apo35-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: yes-shown
@@ -2487,7 +2488,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
       - id: yes
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "apo38-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: yes-shown
@@ -3126,7 +3127,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Leave read-only mode?"]}}
       - id: yes
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: {"command": "tmux", "args": ["keys", "apo45-${run.id}", "y"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: yes-shown

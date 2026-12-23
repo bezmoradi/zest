@@ -1738,6 +1738,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/ks13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ks-14-ignore-file-is-a-pipe-from-the-start
     name: "when a named pipe stands where git expects an ignore file before the session's first task, the task still runs and Zest names the pipe"
     steps:
@@ -1798,6 +1803,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/ks14-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ks-15-copy-without-its-original
     name: "after a power cut that took a set-aside file but not Zest's note of its copy, a start gives the copy its place among the kept files instead of deleting it"
     steps:

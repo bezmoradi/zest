@@ -333,7 +333,7 @@ scenarios:
         with: { command: session-at, args: ["left-${run.id}", container, --continue, "Resume after the crash for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+          contains: { $.stderr_text: ["this command may still be running in process group ", ":\n    touch started-${run.id}; exec sleep 40\n"] }
           excludes: { $.stderr_text: "still runs a command from another Zest session" }
       - id: nothing-sent-on-resume
         do: anthropic.received
@@ -512,7 +512,7 @@ scenarios:
         with: { command: session-at, args: ["own-${run.id}", container, --continue, "Resume while the command runs for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+          contains: { $.stderr_text: ["this command may still be running in process group ", ":\n    touch started-${run.id}; sleep 12; mkdir -p sub/.git"] }
       - id: not-yet-planted
         do: files.read
         with: { root: hostile, path: "own-${run.id}/sub/.git/HEAD" }
