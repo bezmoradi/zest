@@ -469,20 +469,48 @@ func freePasteLabel(text string, taken func(string) bool) string {
 	return label
 }
 
-func (m *model) prunePastes() int {
+func (m *model) prunePastes() {
 	shown := m.input.Value()
+	broken := m.brokenChips()
 	kept := m.pastes[:0]
-	dropped := 0
 	for _, p := range m.pastes {
-		if strings.Contains(shown, p.label) {
+		if strings.Contains(shown, p.label) || hasLabel(broken, p.label) {
 			kept = append(kept, p)
-		} else {
-			dropped += len(p.text)
 		}
 	}
 	clear(m.pastes[len(kept):])
 	m.pastes = kept
-	return dropped
+}
+
+func (p pastedText) labelRemains(text string) bool {
+	split := ","
+	if p.image != nil {
+		split = ":"
+	}
+	head, tail, _ := strings.Cut(p.label, split)
+	return strings.Contains(text, head+split) || strings.Contains(text, tail)
+}
+
+func (p pastedText) leftOut() string {
+	what := "the pasted text"
+	if p.image != nil {
+		what = fmt.Sprintf("image %d", p.number)
+	}
+	return what + " isn't sent: its label in the prompt was changed"
+}
+
+func (m *model) brokenChips() []pastedText {
+	rest := m.input.Value()
+	for _, p := range m.pastes {
+		rest = strings.ReplaceAll(rest, p.label, "")
+	}
+	var broken []pastedText
+	for _, p := range m.pastes {
+		if !strings.Contains(m.input.Value(), p.label) && p.labelRemains(rest) {
+			broken = append(broken, p)
+		}
+	}
+	return broken
 }
 
 func releaseMemory() tea.Msg {
@@ -547,7 +575,7 @@ func (m *model) deleteUnit(backward bool) bool {
 		m.prunePastes()
 		return true
 	}
-	start, size, ok := unitAround(line, []rune(tabCell), at)
+	start, size, ok := cellUnitAround(line, at)
 	if !ok && backward {
 		start, size, ok = letterAround(string(line), at)
 	}
@@ -618,6 +646,40 @@ func unitAround(line, unit []rune, at int) (int, int, bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+func cellUnitAround(line []rune, at int) (int, int, bool) {
+	for _, unit := range cellUnits {
+		if start, size, ok := unitAround(line, []rune(unit), at); ok {
+			return start, size, ok
+		}
+	}
+	return 0, 0, false
+}
+
+func (m *model) changesUnit(stroke string) bool {
+	line, at := m.inputLine()
+	inUnit := func(at int) bool {
+		if at < 0 || at >= len(line) {
+			return false
+		}
+		_, chip := m.chipAt(line, at)
+		_, _, cell := cellUnitAround(line, at)
+		return chip || cell
+	}
+	if stroke == "ctrl+t" {
+		at = min(at, len(line)-1)
+		return inUnit(at) || inUnit(at-1)
+	}
+	for at < len(line) && unicode.IsSpace(line[at]) {
+		at++
+	}
+	for ; at < len(line) && !unicode.IsSpace(line[at]); at++ {
+		if _, chip := m.chipAt(line, at); chip {
+			return true
+		}
+	}
+	return false
 }
 
 func letterAround(line string, at int) (int, int, bool) {

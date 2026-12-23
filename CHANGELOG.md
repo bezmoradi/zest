@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An image whose file name holds a tab or a wide space is sent; before, it was left out in silence. When you change a chip's label in the prompt, Zest says that its image or pasted text isn't sent, and Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip alone.
 - What you hadn't sent when the window closed, queued messages included, is back in the input when you open the session again. Nothing is sent until you press Enter.
 - `exit`, `quit` and `/quit` alone close Zest, as `/exit` does.
 - Text pasted in a terminal that doesn't mark pastes stays together in the input and waits for Enter; before, each line was sent as a prompt of its own.

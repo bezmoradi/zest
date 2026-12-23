@@ -203,6 +203,8 @@ func (m *model) deletes(stroke string) bool {
 		return m.deleteWord(true)
 	case "alt+delete", "alt+d", "ctrl+delete":
 		return m.deleteWord(false)
+	case "alt+u", "alt+l", "alt+c", "ctrl+t":
+		return m.changesUnit(stroke)
 	case "ctrl+u":
 		m.leaveChip(true)
 	case "ctrl+k":

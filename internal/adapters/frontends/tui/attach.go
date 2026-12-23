@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -34,7 +35,13 @@ type attached struct {
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
-	return conversation.ImageLabel(n, m.sanitize(img.Name), len(img.Data))
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || strings.ContainsRune(tabHead+tabRest+pastedMark, r) {
+			return ' '
+		}
+		return r
+	}, m.sanitize(img.Name))
+	return conversation.ImageLabel(n, name, len(img.Data))
 }
 
 func (m *model) imageChip(n int, img conversation.Image) pastedText {
@@ -151,6 +158,9 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 
 func (m *model) collect(text string, named pictures) (attached, bool) {
 	var a attached
+	for _, p := range m.brokenChips() {
+		m.commitWarning(p.leftOut())
+	}
 	m.prunePastes()
 	for _, p := range m.pastes {
 		if p.image != nil && strings.Contains(text, p.label) && !hasLabel(a.chips, p.label) {
