@@ -674,7 +674,7 @@ func (s *Store) removeFiles(id string) error {
 	if err := s.SetDrafts(id, nil); err != nil {
 		return err
 	}
-	return s.removeNotesLeftovers(id)
+	return s.removeSideLeftovers(id)
 }
 
 func (s *Store) Orphans() ([]string, error) {

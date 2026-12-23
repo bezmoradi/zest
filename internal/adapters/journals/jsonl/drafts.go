@@ -13,7 +13,7 @@ import (
 
 const maxDraftsBytes = 256 << 20
 
-var draftsFile = notesFile{suffix: ".drafts.json", infix: ".drafts-", name: "unsent text", limit: maxDraftsBytes}
+var draftsFile = sideFile{suffix: ".drafts.json", infix: ".drafts-", name: "unsent text", limit: maxDraftsBytes}
 
 type wireDraft struct {
 	Text   string           `json:"text"`
@@ -37,7 +37,7 @@ type wireDraftImage struct {
 }
 
 func (s *Store) Drafts(sessionID string) ([]domain.Draft, error) {
-	text, err := s.readNotes(draftsFile, sessionID)
+	text, err := s.readSideFile(draftsFile, sessionID)
 	if err != nil || text == "" {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (s *Store) Drafts(sessionID string) ([]domain.Draft, error) {
 }
 
 func (s *Store) SetDrafts(sessionID string, drafts []domain.Draft) error {
-	path, err := s.notesPath(draftsFile, sessionID)
+	path, err := s.sidePath(draftsFile, sessionID)
 	if err != nil {
 		return err
 	}
@@ -95,5 +95,5 @@ func (s *Store) SetDrafts(sessionID string, drafts []domain.Draft) error {
 	if len(text) > maxDraftsBytes {
 		return fmt.Errorf("the unsent text of session %s is over %d MiB, so it isn't kept", sessionID, maxDraftsBytes>>20)
 	}
-	return s.writeNotes(draftsFile, sessionID, string(text))
+	return s.writeSideFile(draftsFile, sessionID, string(text))
 }
