@@ -137,6 +137,9 @@ type model struct {
 	typed        []byte
 	enters       waitingEnters
 	replaying    bool
+	reheld       int
+	burst        typedBurst
+	typedInput   *typedInput
 	shownView    *tea.View
 	sessions     Sessions
 	parent       context.Context
@@ -245,21 +248,21 @@ type model struct {
 	history       []pastPrompt
 	resumedImages []pastPrompt
 	recalledPaths []string
+	recalledNamed []pastedText
+	pictureText   string
 	pictures      int
 	pictureJobs   int
 	stopPictures  func() tea.Cmd
-	recalledNamed []pastedText
-	pictureText   string
 	slowPictures  bool
 	held          []heldMsg
 	arrived       time.Time
 	lastImage     int
 	histPos       int
 	drafts        []draft
+	draftsSaved   bool
 	cleared       []draft
 	runs          int
 	recalled      string
-	draftsSaved   bool
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -373,6 +376,9 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.arrived = time.Now()
+	if typed, ok := msg.(typedAt); ok {
+		msg, m.arrived = typed.msg, typed.at
+	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && m.pictures == 0 && !m.quitting && len(m.enters.at) == 0 && m.typeable(k) {
 		return m, m.bufferTyped(k.Text)
 	}
@@ -456,6 +462,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		if m.stopsUpdate(msg) {
 			return nil
+		}
+		if text, ok := burstText(msg); ok && m.inBurst() && m.typing() {
+			return m.typeBurst(text)
 		}
 		if msg.Keystroke() == "enter" && m.typing() {
 			return m.holdEnter()
@@ -594,8 +603,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.frame++
 		return m.nextFrame()
+	case enterMsg:
+		return m.onEnterTick()
 	case typedMsg:
-		return m.flushTyped()
+		return m.onTypedTick()
 	case letterMsg:
 		return m.onLetter(msg.gen)
 	case hintMsg:
@@ -729,6 +740,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
 	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	m.promptSent()
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 
@@ -743,7 +755,6 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 		defer close(done)
 		msg := work(ctx)
 		cancel()
-	m.promptSent()
 		return msg
 	}
 	return tea.Batch(run, m.nextFrame())

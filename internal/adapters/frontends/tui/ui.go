@@ -181,7 +181,8 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	defer signal.Stop(m.stops)
 	opts := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithEnvironment(programEnviron())}
 	if u.cfg.In != nil {
-		opts = append(opts, tea.WithInput(u.cfg.In))
+		m.typedInput = newTypedInput(u.cfg.In)
+		opts = append(opts, tea.WithInput(m.typedInput))
 	}
 	if u.cfg.Out != nil {
 		opts = append(opts, tea.WithOutput(u.cfg.Out))
@@ -192,6 +193,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	u.program = p
 	u.mu.Unlock()
 
+	if m.typedInput != nil {
+		go m.typedInput.deliverTo(p)
+	}
 	watchDone := make(chan struct{})
 	go func() {
 		select {
@@ -212,6 +216,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}()
 	final, runErr := p.Run()
+	if m.typedInput != nil {
+		runErr = errors.Join(runErr, m.typedInput.close())
+	}
 	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
 	close(watchDone)
 	close(u.done)

@@ -53,6 +53,7 @@ func (m *model) lengthenPaste() {
 
 func (m *model) bufferTyped(text string) tea.Cmd {
 	m.lengthenPaste()
+	m.burst = typedBurst{on: m.inBurst(), at: m.arrived}
 	m.quitArm = time.Time{}
 	if m.hint == hintQuit {
 		m.clearHint()
@@ -63,6 +64,10 @@ func (m *model) bufferTyped(text string) tea.Cmd {
 	if !first {
 		return nil
 	}
+	return flushLater()
+}
+
+func flushLater() tea.Cmd {
 	return tea.Tick(typedFlush, func(time.Time) tea.Msg { return typedMsg{} })
 }
 

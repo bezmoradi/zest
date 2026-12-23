@@ -121,7 +121,12 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 	default:
 		return nil, false
 	}
-	m.held = append(m.held, heldMsg{msg: msg, at: m.arrived})
+	at := len(m.held)
+	if m.replaying {
+		at = m.reheld
+		m.reheld++
+	}
+	m.held = slices.Insert(m.held, at, heldMsg{msg: msg, at: m.arrived})
 	return nil, true
 }
 
@@ -144,7 +149,7 @@ func (m *model) releaseHeld() []tea.Cmd {
 		}
 		h := m.held[next]
 		m.held = slices.Delete(m.held, next, next+1)
-		m.arrived = h.at
+		m.arrived, m.reheld = h.at, 0
 		cmds = append(cmds, m.update(h.msg))
 	}
 	return cmds
