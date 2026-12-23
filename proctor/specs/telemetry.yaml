@@ -1540,3 +1540,41 @@ scenarios:
         wait: 1s
         with: { root: state, path: "otel26-${run.id}/fake.log" }
         expect: { equal: { $.text: "${server_log}" } }
+
+  - id: otel-60-endpoint-with-a-signal-path
+    name: "an endpoint that already ends in /v1/traces gets the signal paths added, as telemetry.md says, and the start and the notice of the failure show the doubled address"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/otel60-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/otel60-${run.id}/config.toml", 'schema_version = 1\n\n[ui]\ntheme = "auto"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "otel60-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: telemetry.run
+        with: { command: otel-print-off, args: ["Doubled otel60-${run.id}"], env: { ZEST_HOME: "${home}", OTEL_SERVICE_NAME: "zest-${run.id}", OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9/v1/traces" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          contains: { $.stderr_text: "has Zest send its traces and metrics to http://127.0.0.1:9/v1/traces/v1/traces and http://127.0.0.1:9/v1/traces/v1/metrics" }
+          matches: { $.stderr_text: '(?s).*zest: telemetry: sending telemetry to http://127\.0\.0\.1:9/v1/traces/v1/(traces|metrics) failed.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

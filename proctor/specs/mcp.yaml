@@ -5987,6 +5987,154 @@ scenarios:
         with: { root: state, path: "mcp101-${run.id}/sessions/${sid}.jsonl" }
         expect: { contains: { $.text: "swallow " }, excludes: { $.text: bcdefSECRET } }
 
+  - id: mcp-104-image-result
+    name: "an image in an MCP tool's result reaches the model as a short placeholder with its kind and size, never as its data"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: ["--log", "${state}/mcp104-${run.id}/fake.log", "--open", "--repeat"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp104-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.s]\nurl = "${url}?token=abcdefSECRET-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "mcp104-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: s__repeat, arguments: { how: image } } } } }
+            - { anthropic: { text: "Pictured ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["--autopilot", "Picture it for ${run.id}"], env: { ZEST_HOME: "${state}/mcp104-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[-1].content[0].content": "[an image, image/png, 12 bytes, not shown]" }
+          excludes: { "$.entries[1].body": iVBOR }
+
+  - id: mcp-102-config-written-for-another-agent
+    name: "a server's config written as other agents take it is explained: headers and env are refused with where such values go, and a command with its arguments in one string gets a warning that says to use args"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp102-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: headers
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp102-${run.id}/headers.toml", 'schema_version = 1\n\n[mcp.servers.a]\nurl = "https://mcp.example.com/mcp"\nheaders = { Authorization = "Bearer x" }\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: env
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp102-${run.id}/env.toml", 'schema_version = 1\n\n[mcp.servers.a]\ncommand = "npx"\nenv = { TOKEN = "x" }\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: line
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp102-${run.id}/line.toml", 'schema_version = 1\n\n[mcp.servers.a]\ncommand = "npx -y some-server"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: state, path: "mcp102-${run.id}/line.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: check-headers
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, check, "--config=${home}/headers.toml"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: 'unknown key "headers" in [mcp.servers.a]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login' }
+      - id: check-env
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, check, "--config=${home}/env.toml"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: 'unknown key "env" in [mcp.servers.a]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login' }
+      - id: check-line
+        do: zest.run
+        with: { command: openai-home, args: [zest, config, check, "--config=${home}/line.toml"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "warning: mcp server a: command holds a space, and Zest runs it as one program name, not as a shell line: put the words after the first in args\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+
+  - id: mcp-103-one-tool-name-on-two-servers
+    name: "when two servers offer a tool of the same name, the model reaches each under its server's name, the call goes to that server alone, and the lines on stderr name the server"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp103-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp103-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.one]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/one.log"]\n\n[mcp.servers.two]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${home}/two.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "mcp103-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: two__echo, arguments: { text: "to two" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: one__echo, arguments: { text: "to one" } } } } }
+            - { anthropic: { text: "Called both ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Call both for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Called both ${run.id}.\n" }
+          contains: { $.stderr_text: ['⚙ two · echo {"text":"to two"}', '⚙ one · echo {"text":"to one"}'] }
+      - id: log-one
+        do: files.read
+        with: { root: state, path: "mcp103-${run.id}/one.log" }
+        expect: { contains: { $.text: 'call echo {"text":"to one"}' }, excludes: { $.text: to two } }
+      - id: log-two
+        do: files.read
+        with: { root: state, path: "mcp103-${run.id}/two.log" }
+        expect: { contains: { $.text: 'call echo {"text":"to two"}' }, excludes: { $.text: to one } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, "$.entries[1].body.messages[-1].content[0].content": "echo: to two", "$.entries[2].body.messages[-1].content[0].content": "echo: to one" }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says
