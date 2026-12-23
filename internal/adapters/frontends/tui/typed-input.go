@@ -36,6 +36,7 @@ type typedInput struct {
 	waiting   []typedAt
 	sent      int
 	read      int
+	readAt    time.Time
 	closed    bool
 }
 
@@ -53,6 +54,9 @@ func newTypedInput(in *os.File) *typedInput {
 
 func (i *typedInput) Read(p []byte) (int, error) {
 	n, err := i.File.Read(p)
+	i.mu.Lock()
+	i.readAt = time.Now()
+	i.mu.Unlock()
 	if _, writeErr := i.bytes.Write(p[:n]); writeErr != nil {
 		return 0, fmt.Errorf("pass the terminal's input on: %w", writeErr)
 	}
@@ -125,7 +129,7 @@ func (i *typedInput) add(msg tea.Msg) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.read++
-	i.waiting = append(i.waiting, typedAt{msg: msg, at: time.Now(), seq: i.read})
+	i.waiting = append(i.waiting, typedAt{msg: msg, at: i.readAt, seq: i.read})
 	i.arrived.Signal()
 }
 
@@ -160,6 +164,8 @@ func (i *typedInput) close() ([]heldMsg, error) {
 	if endErr := <-i.ended; endErr != nil {
 		err = errors.Join(err, fmt.Errorf("decode the terminal's input: %w", endErr))
 	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	left := make([]heldMsg, 0, len(i.waiting))
 	for _, w := range i.waiting {
 		if typedByUser(w.msg) {
