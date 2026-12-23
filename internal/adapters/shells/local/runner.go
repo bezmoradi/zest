@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
@@ -42,6 +43,7 @@ type Config struct {
 	Warn        func(ctx context.Context, message string, args ...any)
 	Secrets     []string
 	SecretMark  string
+	Escapes     hide.Escapes
 }
 
 type Runner struct {

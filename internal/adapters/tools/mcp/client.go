@@ -19,6 +19,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -64,6 +65,7 @@ type Config struct {
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
 	Secrets        []string
+	Escapes        hide.Escapes
 	Version        string
 	Tracer         contracts.Tracer
 	Started        func(position int, server string, kill func() error) Watch

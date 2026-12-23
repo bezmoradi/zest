@@ -359,7 +359,8 @@ func resource(r *sdk.ResourceContents) string {
 }
 
 func (t *Tool) withoutKeys(text string) string {
-	return string(hide.Bytes([]byte(text), t.cfg.Secrets, domain.HiddenKey))
+	keys := hide.Keys{Secrets: t.cfg.Secrets, Mark: domain.HiddenKey, Escapes: t.cfg.Escapes}
+	return string(keys.Bytes([]byte(text)))
 }
 
 func (t *Tool) capped(text string) (string, bool) {

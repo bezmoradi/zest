@@ -17,15 +17,15 @@ import (
 )
 
 type Source struct {
-	secrets []string
+	keys hide.Keys
 }
 
 var _ ports.SkillSource = Source{}
 
 var errChanged = errors.New("it changed while it was read")
 
-func New(secrets []string) Source {
-	return Source{secrets: secrets}
+func New(secrets []string, escapes hide.Escapes) Source {
+	return Source{keys: hide.Keys{Secrets: secrets, Escapes: escapes}}
 }
 
 func skipped(name string) bool {
@@ -191,12 +191,12 @@ func (s Source) Read(_ context.Context, folder, file string, limit int) (_ domai
 	if now, err := os.Stat(target); err != nil || !os.SameFile(now, st) {
 		return domain.Content{}, errChanged
 	}
-	data, err := io.ReadAll(io.LimitReader(f, int64(limit+hide.Longest(s.secrets))))
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit+s.keys.Longest())))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:hide.Before(data, limit, s.secrets)], Truncated: true, Real: target}, nil
+		return domain.Content{Data: data[:s.keys.Before(data, limit)], Truncated: true, Real: target}, nil
 	}
 	return domain.Content{Data: data, Real: target}, nil
 }

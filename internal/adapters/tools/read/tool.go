@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -50,6 +51,7 @@ type Config struct {
 	MaxLines     int
 	MaxLineChars int
 	Secrets      []string
+	Escapes      hide.Escapes
 }
 
 type Tool struct {
@@ -64,9 +66,13 @@ type input struct {
 	Limit  *int    `json:"limit"`
 }
 
+func (c Config) keys() hide.Keys {
+	return hide.Keys{Secrets: c.Secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
+}
+
 func New(cfg Config) (*Tool, error) {
-	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
-		return nil, errors.New("read tool: sanitizer, session root, saved output folder, image limits or line limits not configured")
+	if cfg.Sanitizer == nil || cfg.Escapes == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
+		return nil, errors.New("read tool: sanitizer, escapes, session root, saved output folder, image limits or line limits not configured")
 	}
 	return &Tool{cfg: cfg}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolbox"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -53,6 +54,7 @@ func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sa
 		Sanitizer:      sanitizer,
 		MaxOutputBytes: cfg.MaxOutputBytes,
 		Secrets:        hiddenKeys(ctx, cfg),
+		Escapes:        ansi.NextInEscape,
 		Version:        zestVersion,
 		Tracer:         tracer,
 		Started:        kills.serverStarted,
