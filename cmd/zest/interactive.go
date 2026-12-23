@@ -220,8 +220,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.auto {
 		notices = append(notices, autopilotNotice(opts.autoSet, opts.readOnly))
 	}
-	if homeNotice != "" {
+	switch {
+	case homeNotice != "":
 		notices = append(notices, homeNotice)
+	case rootHoldsHome(root):
+		notices = append(notices, homeFolderNotice)
 	}
 	if opts.clean {
 		notices = append(notices, cleanNotice)
@@ -305,9 +308,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Web:           cfg.Web,
 		Display:       displayOf(cfg),
 		PromptHistory: cfg.PromptHistory,
-		ProjectFiles: func(ctx context.Context) ([]string, error) {
+		ProjectFiles: func(ctx context.Context) ([]string, bool, error) {
 			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
 		},
+		MaxProjectFiles: read.MaxProjectFiles,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
@@ -778,6 +782,8 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Context:       runner,
 		Undoer:        runner,
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
+		Drafts:        func() ([]session.Draft, error) { return s.store.Drafts(started.Header.SessionID) },
+		KeepDrafts:    func(drafts []session.Draft) (bool, error) { return s.store.SetDrafts(started.Header.SessionID, drafts) },
 		Watch:         started.Watch(),
 		Resumed:       resumed,
 		ContextTokens: started.State.Context,

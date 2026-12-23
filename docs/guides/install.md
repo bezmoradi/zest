@@ -149,4 +149,6 @@ On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:
 rm -r ~/.config/zest ~/.local/state/zest
 ```
 
+A Zest that crashed can leave background commands running. Before you uninstall, start `zest` once more in the folder where it crashed: it lists them and offers to stop them.
+
 Remove the `export PATH=...` line from your shell's profile if you added one only for Zest. Skills in `~/.agents/skills/` and your `~/.agents/AGENTS.md` belong to every agent that reads them, so Zest's uninstall leaves them.

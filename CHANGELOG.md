@@ -4,6 +4,22 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `/undo` shows the date of the task, not only the time.
+- Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
+- Each row of the `/resume` picker shows the start of the session's first message.
+- The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.
+- `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
+- Starting Zest in your home folder says at once that reads and searches ask there and that autopilot and `/undo` are off.
+- While a task waits for the session's first undo snapshot, as in a very large project, the line above the input says `taking the first undo snapshot`, and Ctrl+C ends the wait at once; before, only the time moved, and a stop waited for the snapshot too.
+- The `@` list says `first 20,000 files only` in a project that has more.
+- An image whose file name holds a tab or a wide space is sent; before, it was left out in silence. When you change a chip's label in the prompt, Zest says that its image or pasted text isn't sent, and Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip alone.
+- What you hadn't sent when the window closed, queued messages and their images included, is back in the input when you open the session again, also after a crash that follows. Nothing is sent until you press Enter. `/new` and `/resume` leave a text that waits for Down with its session and say so.
+- `exit`, `quit` and `/quit` alone close Zest, as `/exit` does.
+- Text pasted in a terminal that doesn't mark pastes stays together in the input, with its tabs, and waits for Enter; before, each line was sent as a prompt of its own. Two or more line breaks alone don't send a draft either. At an approval prompt it goes to your input too and never answers, also when it starts with `y`; before, its first line could approve the command.
+- Text of more than 10,000 lines is sent whole: what doesn't fit in the input stands there as a `[pasted text]` chip. Before, the rest was cut without a word. Ctrl+C clears a long text at once, also while more of it is still arriving.
+- What you type while Zest is busy is kept when it closes before it got to those keys.
+- Enter counts from when you pressed it: more than 400 ms after a paste it sends, also while Zest is still laying the paste out; before, it only started a new line.
+- Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.
 - Claude Opus 5.6 is the default model, at the price of Opus 5.5, and Claude Sonnet 5.6 is in the model list beside it, both with their prices and a context window of 1,000,000 tokens. A config that names a model keeps it, Opus 5.5 and Sonnet 5.5 stay in the list, and OpenAI's default is unchanged. Opus 5.6 needs 30-day data retention in most organizations; to stay on Opus 5.5, run `zest config set model.id claude-opus-5-5` ([config.md](docs/reference/config.md)).
 - When the API refuses a model because your organization doesn't allow 30-day data retention, the error says so in plain words and names what an admin can turn on and the model that works without it; before, it showed only the API's sentence. A Claude 4.5 or earlier model, which has no adaptive thinking, is named before anything is sent, except to an endpoint of your own, which may accept it.
 - An API key whose credit balance is too low gets an error that says so and where to add credits; before, it read as an invalid request, and with your own endpoint Zest blamed the web tools. An account that can't pay, by HTTP 402 or OpenAI's `insufficient_quota`, is a billing error with either provider that says what to check, and it is sent once also when the quota runs out in the middle of a stream.

@@ -2653,6 +2653,344 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: ak-50-unmarked-paste-at-a-prompt
+    name: "text pasted at a prompt without paste marks answers nothing and is sent by no line of it: with y as its first line, or an empty one, it waits whole as your text, with its tabs, until Enter sends it as one steer; y on its own then runs the command"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ak50-${run.id}"}}}}, {"anthropic": {"text": "Done."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ak50-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "y or Enter run"]}}
+      - id: burst
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "y\r\tbeta\tb\rn\rgamma\r"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["your text: …gamma\n", "Enter send it · Esc back to answers"]}, "excludes": {"$.stdout_text": ["steering:"]}}
+      - id: enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: steered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["steering: y\n", "y or Enter run"]}}
+      - id: burst-2
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "\rlast\r"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: held-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["your text: last\n"]}}
+      - id: enter-2
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: steered-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["steering: last\n", "y or Enter run"]}}
+      - id: not-run
+        do: files.read
+        with: {"root": "project", "path": "ak50-${run.id}"}
+        expect: {"equal": {"$.exists": false}}
+      - id: yes
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done."]}}
+      - id: ran
+        do: files.read
+        with: {"root": "project", "path": "ak50-${run.id}"}
+        expect: {"equal": {"$.exists": true}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[1].body.messages[-2].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\ny\n\tbeta\tb\nn\ngamma\n", "$.entries[1].body.messages[-1].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nlast\n"}}
+
+  - id: ak-51-prompt-opens-inside-an-unmarked-paste
+    name: "a prompt that opens while text without paste marks is still arriving takes none of its lines or tabs away and sends none of them"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ak51-${run.id}"}}}}, {"anthropic": {"text": "Done."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ak51-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "project/ak51-${run.id}.txt", "\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\r\\ta\\rEND"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "ak51-${run.id}.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: burst
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file-plain", "s-${run.id}", "ak51-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "your text: …END\n"]}, "excludes": {"$.stdout_text": ["steering:"]}}
+      - id: enter
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: steered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["steering:     a\n"]}}
+      - id: no
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}, "matches": {"$.entries[1].body.messages[-1].content[-1].text": "(?s).*:\n\n(?:\\ta\\n){1000}(?:\\ta\\n){1000}(?:\\ta\\n){1000}END"}}
+
+  - id: ak-52-long-unmarked-paste-at-a-prompt
+    name: "12,000 letters pasted at a prompt without paste marks stand in your text within seconds"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ak52-${run.id}"}}}}, {"anthropic": {"text": "Done."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "40", "ak52-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "project/ak52-${run.id}.txt", "%012000dEND"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "ak52-${run.id}.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: send
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["y or Enter run"]}}
+      - id: burst
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["paste-file-plain", "s-${run.id}", "ak52-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: held
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["000END\n", "Enter send it · Esc back to answers"]}}
+      - id: enter
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: steered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["y or Enter run"]}, "matches": {"$.stdout_text": "(?s).*steering: 0000.*"}}
+      - id: no
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}, "matches": {"$.entries[1].body.messages[-1].content[-1].text": "(?s).*\n\n0+END"}}
+
+  - id: ak-60-scroll-key-before-fast-letters
+    name: "a j or k typed at a prompt that scrolled it joins the letters that follow within 400 ms, also when those arrive within 20 ms of each other, and the whole word is steered"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ak60-${run.id}"}}}}, {"anthropic": {"text": "Heard for ${run.id}"}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "80", "24", "ak60-${run.id}", "Make a marker for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "y or Enter run"]}}
+      - id: just
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["press", "s-${run.id}", "70", "j", "ust"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: just-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "\n┃ your text: just\n"]}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "y or Enter run"]}, "excludes": {"$.stdout_text": ["your text:"]}}
+      - id: kill
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["press", "s-${run.id}", "70", "k", "ill"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: kill-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "\n┃ your text: kill\n"]}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: sent
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "┃ steering: kill\n", "or Enter run"]}}
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: denied
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["denied", "Heard for"]}}
+      - id: never-ran
+        do: files.read
+        with: {"root": "project", "path": "ak60-${run.id}"}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exists": false}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[1].body.messages[-1].content[-1].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nkill"}}
+
 tables:
   - id: ak-04-sentences
     name: "a sentence typed at a command prompt at 110, 300 or 350 ms a letter, then Enter, runs nothing, allows nothing, saves nothing and denies nothing: it goes to the model as a steer, and the prompt stays open and then takes n"

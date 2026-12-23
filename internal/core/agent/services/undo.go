@@ -460,7 +460,11 @@ func (rn *run) snapshotBeforeExtension(e domain.ActiveExtension) error {
 	if !rn.snapshotsOn() || !e.ChangesFiles() {
 		return nil
 	}
-	if notice := rn.startTask(); notice != "" {
+	notice, err := rn.startTask()
+	if err != nil {
+		return &outputFailure{err}
+	}
+	if notice != "" {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 			return &outputFailure{err}
 		}
@@ -472,19 +476,35 @@ func (rn *run) hasHooks(event domain.HookEvent) bool {
 	return slices.ContainsFunc(rn.cfg.Hooks, func(h domain.Hook) bool { return h.Event == event })
 }
 
-func (rn *run) startTask() string {
+func (rn *run) startTask() (string, error) {
 	if rn.task != nil {
-		return ""
+		return "", nil
 	}
-	if rn.warm != nil {
-		select {
-		case <-rn.warm:
-		case <-rn.ctx.Done():
-		}
+	if err := rn.awaitFirstSnapshot(); err != nil || rn.ctx.Err() != nil {
+		return "", err
 	}
 	rn.task = &task{prompt: rn.prompt, at: time.Now()}
 	rn.takeEdited()
-	return rn.takeBefore()
+	return rn.takeBefore(), nil
+}
+
+func (rn *run) awaitFirstSnapshot() error {
+	if rn.warm == nil {
+		return nil
+	}
+	select {
+	case <-rn.warm:
+		return nil
+	default:
+	}
+	if err := rn.emit(domain.Event{Kind: domain.EventFirstSnapshotAwaited}); err != nil {
+		return err
+	}
+	select {
+	case <-rn.warm:
+	case <-rn.ctx.Done():
+	}
+	return rn.emit(domain.Event{Kind: domain.EventFirstSnapshotTaken})
 }
 
 func (rn *run) takeBefore() string {

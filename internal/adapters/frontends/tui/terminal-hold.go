@@ -45,13 +45,18 @@ func (u *unicodeMode) putBack(out io.Writer) error {
 }
 
 func (m *model) holdTerminal(p *tea.Program) {
-	m.restoreTerminal = p.RestoreTerminal
+	m.restoreTerminal = func() error {
+		m.typedInput.resume()
+		return p.RestoreTerminal()
+	}
 	m.releaseTerminal = func() error {
 		handled := make(chan struct{})
 		p.Send(awayMsg{})
 		p.Send(handledMsg{handled: handled})
 		waitFor(handled, awayWait)
+		m.typedInput.release()
 		if err := p.ReleaseTerminal(); err != nil {
+			m.typedInput.resume()
 			return err
 		}
 		return m.unicode.putBack(m.cfg.Out)

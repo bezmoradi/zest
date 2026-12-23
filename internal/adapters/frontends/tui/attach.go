@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -34,7 +35,13 @@ type attached struct {
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
-	return conversation.ImageLabel(n, m.sanitize(img.Name), len(img.Data))
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || strings.ContainsRune(standIns, r) {
+			return ' '
+		}
+		return r
+	}, m.sanitize(img.Name))
+	return conversation.ImageLabel(n, name, len(img.Data))
 }
 
 func (m *model) imageChip(n int, img conversation.Image) pastedText {
@@ -71,7 +78,7 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 		return nil
 	}
 	attach := m.cfg.Attach
-	return m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
+	return m.offLoop(pictureJob{text: content, stop: func() tea.Cmd { return nil }, work: func() func() tea.Cmd {
 		found, err := attach.Dropped(content)
 		return func() tea.Cmd {
 			switch {
@@ -84,7 +91,7 @@ func (m *model) dropOrPaste(content string) tea.Cmd {
 			m.pasteText(content)
 			return nil
 		}
-	})
+	}})
 }
 
 func (m *model) pasteText(content string) {
@@ -95,6 +102,15 @@ func (m *model) pasteText(content string) {
 
 func (m *model) insertTyped(text string) {
 	m.input.DeleteSelection()
+	fits := m.fits(text)
+	if (m.burst.on || !fits) && m.growSpill(text) {
+		return
+	}
+	if !fits {
+		m.prunePastes()
+		m.spill = m.insertChip(text, m.chipTaken)
+		return
+	}
 	m.input.InsertString(inputForm.Replace(text))
 }
 
@@ -115,7 +131,7 @@ func (m *model) insertImages(found []conversation.Prepared) {
 
 func (m *model) nextImageNumber(text string) int {
 	last := max(m.lastImage, highestNumber(m.pastes), highestLabel(text))
-	for _, d := range m.drafts {
+	for _, d := range slices.Concat(m.drafts, m.cleared) {
 		last = max(last, highestNumber(d.chips), highestLabel(d.text))
 	}
 	for _, q := range m.queued {
@@ -151,6 +167,9 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 
 func (m *model) collect(text string, named pictures) (attached, bool) {
 	var a attached
+	for _, p := range m.brokenChips() {
+		m.commitWarning(p.leftOut())
+	}
 	m.prunePastes()
 	for _, p := range m.pastes {
 		if p.image != nil && strings.Contains(text, p.label) && !hasLabel(a.chips, p.label) {

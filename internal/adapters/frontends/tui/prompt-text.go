@@ -16,7 +16,10 @@ const (
 	freshDraft  = 10 * time.Second
 )
 
-type letterMsg struct{ gen int }
+type letterMsg struct {
+	gen int
+	due time.Time
+}
 
 func (m *model) openPrompt(p *pendingApproval) tea.Cmd {
 	flushed := m.flushTyped()
@@ -99,8 +102,11 @@ func (m *model) promptLetter(stroke string, k tea.KeyPressMsg) tea.Cmd {
 	a.heldDoes = m.letterDoes(k)
 	a.held = &k
 	m.letterGen++
-	gen := m.letterGen
-	return tea.Batch(repeated, tea.Tick(pause, func(time.Time) tea.Msg { return letterMsg{gen: gen} }))
+	return tea.Batch(repeated, letterDue(m.letterGen, m.arrived.Add(pause)))
+}
+
+func letterDue(gen int, due time.Time) tea.Cmd {
+	return tea.Tick(max(time.Until(due), typedFlush), func(time.Time) tea.Msg { return letterMsg{gen: gen, due: due} })
 }
 
 func (m *model) heldKeys() []span {
@@ -211,9 +217,12 @@ func heldRecovery(letter string, mayTerminate bool) string {
 	return ""
 }
 
-func (m *model) onLetter(gen int) tea.Cmd {
-	if m.approval == nil || m.approval.held == nil || gen != m.letterGen {
+func (m *model) onLetter(msg letterMsg) tea.Cmd {
+	if m.approval == nil || m.approval.held == nil || msg.gen != m.letterGen {
 		return nil
+	}
+	if m.typedInput.typesBefore(msg.due) {
+		return letterDue(msg.gen, msg.due)
 	}
 	return m.answerHeld()
 }
@@ -349,8 +358,8 @@ func (m *model) textKey(stroke string, k tea.KeyPressMsg) tea.Cmd {
 		m.backToAnswers()
 		return nil
 	case "enter":
-		if m.enterBreaksLine() {
-			return nil
+		if cmd, done := m.enterBreaksLine(); done {
+			return cmd
 		}
 		return m.sendText(false)
 	case "alt+enter":

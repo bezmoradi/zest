@@ -70,6 +70,12 @@ func (m *model) detailKey(stroke string) tea.Cmd {
 	switch stroke {
 	case "esc", "ctrl+o":
 		return m.closeDetail()
+	case "ctrl+c":
+		closed := m.closeDetail()
+		if m.run == nil && m.input.Value() != "" {
+			return closed
+		}
+		return tea.Batch(closed, m.interrupt())
 	case "up":
 		d.top--
 	case "down":

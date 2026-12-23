@@ -119,6 +119,10 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.commitResult(ev.Outcome)
 	case agentdomain.EventUsage:
 		m.usage = m.usage.Add(ev.Usage)
+	case agentdomain.EventFirstSnapshotAwaited, agentdomain.EventFirstSnapshotTaken:
+		if m.run != nil {
+			m.run.awaitsSnapshot = ev.Kind == agentdomain.EventFirstSnapshotAwaited
+		}
 	case agentdomain.EventHookStarted:
 		if m.run != nil {
 			m.run.hooks = append(m.run.hooks, ev.Hook.Hook)
