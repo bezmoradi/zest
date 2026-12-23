@@ -430,10 +430,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 
 func waitForWatch(ctx context.Context, watch agentports.ShellWatch) (news, stopped bool) {
 	for {
+		watching := watch.Watching()
 		if watch.Pending() {
 			return true, false
 		}
-		if !watch.Watching() {
+		if !watching {
 			return false, false
 		}
 		select {
