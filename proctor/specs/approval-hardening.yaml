@@ -1705,11 +1705,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+          excludes: { $.text: ["call echo"] }
       - id: all-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call" }
 
   - id: ah-67-tab-in-extension-arguments
     name: "a tab between the words of an extension call's arguments shows as → in the terminal UI's approval and in the line above it"
@@ -1779,8 +1782,11 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["door"] }
+          excludes: { $.text: ["allow_extension_tools"] }
       - id: all-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call" }

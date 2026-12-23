@@ -5726,6 +5726,14 @@ scenarios:
             "$.entries[1].body.messages[2].content[4].is_error": true
             "$.entries[1].body.messages[2].content[5].is_error": true
             "$.entries[1].body.messages[2].content[6].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env, and nobody could approve"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env, and nobody could approve"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: svc/deep/run.log, and nobody could approve"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: svc/deep/run.log, and nobody could approve"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: svc/deep/run.log, and nobody could approve"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: svc/deep/run.log, and nobody could approve"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it deletes what git ignores, which /undo can't bring back: svc/deep/run.log, and nobody could approve"
           absent:
             - "$.entries[1].body.messages[2].content[7].is_error"
             - "$.entries[1].body.messages[2].content[8].is_error"
