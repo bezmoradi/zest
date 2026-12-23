@@ -134,10 +134,32 @@ func appendTo(file *os.File, fields ...string) error {
 	if err != nil {
 		return fmt.Errorf("reading the size of an undo's record: %w", err)
 	}
+	end, err := endOfNotes(file, info.Size())
+	if err != nil {
+		return fmt.Errorf("reading the end of an undo's record: %w", err)
+	}
+	if end < info.Size() {
+		if err := file.Truncate(end); err != nil {
+			return fmt.Errorf("cutting an unfinished note off an undo's record: %w", err)
+		}
+	}
 	if _, err := io.WriteString(file, record(fields...)); err != nil {
-		return errors.Join(fmt.Errorf("writing an undo's record: %w", err), file.Truncate(info.Size()))
+		return errors.Join(fmt.Errorf("writing an undo's record: %w", err), file.Truncate(end))
 	}
 	return nil
+}
+
+func endOfNotes(file io.ReaderAt, size int64) (int64, error) {
+	last := make([]byte, 1)
+	for end := size; end > 0; end-- {
+		if _, err := file.ReadAt(last, end-1); err != nil {
+			return 0, err
+		}
+		if last[0] == 0 {
+			return end, nil
+		}
+	}
+	return 0, nil
 }
 
 func (u *undoing) opens(folder string, now, final fs.FileMode) error {
