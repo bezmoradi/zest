@@ -65,10 +65,15 @@ var (
 	errVersionTooLong = errors.New("the answer is too long for a bash version")
 
 	procMu     sync.Mutex
-	shells     = map[int]struct{}{}
+	shells     = map[int]string{}
 	background = map[int]struct{}{}
 	started    = map[int]struct{}{}
 )
+
+type endedCommand struct {
+	pid  int
+	mark string
+}
 
 func New(cfg Config) *Runner {
 	return &Runner{cfg: cfg, live: map[int]struct{}{}}
@@ -82,19 +87,23 @@ func (r *Runner) KillActive() error {
 		names[pgid] = fmt.Sprintf("process group %d", pgid)
 	}
 	killErr := procgroup.KillEach(names)
-	_, adoptedErr := killAdopted(false, true)
+	_, adoptedErr := killAdopted(nil)
 	return errors.Join(killErr, adoptedErr)
 }
 
 func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	procMu.Lock()
 	defer procMu.Unlock()
+	mark := nextMark()
+	if mark != "" {
+		cmd.Env = append(cmd.Env, mark)
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	pid := cmd.Process.Pid
 	r.live[pid] = struct{}{}
-	shells[pid] = struct{}{}
+	shells[pid] = mark
 	started[pid] = struct{}{}
 	if inBackground {
 		background[pid] = struct{}{}
@@ -115,10 +124,11 @@ func (r *Runner) leftBehind(pgid int) (bool, error) {
 func (r *Runner) finished(pid int) (bool, error) {
 	procMu.Lock()
 	defer procMu.Unlock()
+	ended := endedCommand{pid: pid, mark: shells[pid]}
 	delete(r.live, pid)
 	delete(shells, pid)
 	delete(background, pid)
-	return killAdopted(true, false)
+	return killAdopted(&ended)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {

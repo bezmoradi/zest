@@ -3,7 +3,9 @@ package local
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +16,14 @@ import (
 )
 
 const (
-	clockTicks = 100
-	killWait   = 500 * time.Millisecond
+	clockTicks   = 100
+	killWait     = 500 * time.Millisecond
+	markVariable = "ZEST_COMMAND="
 )
 
 const startTimeExact = false
+
+var marksGiven int
 
 func setupProcess() error {
 	return unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
@@ -65,10 +70,38 @@ func bootTime() (time.Time, error) {
 type adoptee struct {
 	pid    int
 	pgrp   int
+	sid    int
 	zombie bool
+	own    bool
 }
 
-func killAdopted(reap, sessionEnds bool) (bool, error) {
+func nextMark() string {
+	marksGiven++
+	return ownMarks() + strconv.Itoa(marksGiven)
+}
+
+func ownMarks() string {
+	return markVariable + strconv.Itoa(os.Getpid()) + "."
+}
+
+func markOf(pid int) (string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) || errors.Is(err, os.ErrPermission) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading which command started process %d: %w", pid, err)
+	}
+	for variable := range strings.SplitSeq(string(data), "\x00") {
+		if strings.HasPrefix(variable, ownMarks()) {
+			return variable, nil
+		}
+	}
+	return "", nil
+}
+
+func killAdopted(ended *endedCommand) (bool, error) {
+	reap := ended != nil
 	if reap {
 		if err := reapOrphanZombies(); err != nil {
 			return false, err
@@ -79,7 +112,7 @@ func killAdopted(reap, sessionEnds bool) (bool, error) {
 	var errs []error
 	stopped := false
 	for {
-		found, err := adopted(sessionEnds)
+		found, err := adopted(ended)
 		if err != nil {
 			return stopped, errors.Join(append(errs, err)...)
 		}
@@ -87,7 +120,7 @@ func killAdopted(reap, sessionEnds bool) (bool, error) {
 			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
-			stopped = stopped || !p.zombie
+			stopped = stopped || p.own && !p.zombie
 			if p.pgrp > 1 && p.pgrp != own {
 				errs = append(errs, kill(-p.pgrp))
 			}
@@ -112,7 +145,7 @@ func kill(pid int) error {
 	return nil
 }
 
-func adopted(sessionEnds bool) ([]adoptee, error) {
+func adopted(ended *endedCommand) ([]adoptee, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("listing processes in /proc: %w", err)
@@ -148,22 +181,44 @@ func adopted(sessionEnds bool) ([]adoptee, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading the session of process %d: %w", pid, err)
 		}
-		if !leftover(pgrp, sid, sessionEnds) {
-			continue
+		p := adoptee{pid: pid, pgrp: pgrp, sid: sid, zombie: fields[0] == "Z"}
+		left, err := p.leftover(ended)
+		if err != nil {
+			return nil, err
 		}
-		found = append(found, adoptee{pid: pid, pgrp: pgrp, zombie: fields[0] == "Z"})
+		if left {
+			found = append(found, p)
+		}
 	}
 	return found, nil
 }
 
-func leftover(pgrp, sid int, sessionEnds bool) bool {
-	_, liveGroup := shells[pgrp]
-	_, liveSession := shells[sid]
+func (p *adoptee) leftover(ended *endedCommand) (bool, error) {
+	_, liveGroup := shells[p.pgrp]
+	_, liveSession := shells[p.sid]
 	if liveGroup || liveSession {
-		return false
+		return false, nil
 	}
-	_, fromShell := started[sid]
-	return fromShell || sessionEnds || len(background) == 0
+	if ended == nil {
+		return true, nil
+	}
+	if _, fromShell := started[p.sid]; fromShell {
+		p.own = p.sid == ended.pid
+		return true, nil
+	}
+	if len(background) > 0 {
+		return false, nil
+	}
+	mark, err := markOf(p.pid)
+	if err != nil {
+		return false, err
+	}
+	if mark == "" {
+		p.own = true
+		return len(shells) == 0, nil
+	}
+	p.own = mark == ended.mark
+	return p.own || !slices.Contains(slices.Collect(maps.Values(shells)), mark), nil
 }
 
 func reapOrphanZombies() error {
