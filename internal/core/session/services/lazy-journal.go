@@ -39,7 +39,7 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 		return nil, fmt.Errorf("creating the session journal: %w%s", err, sendAgain)
 	}
 	for _, e := range append(j.first, j.waiting...) {
-		if err := journal.Append(e); err != nil {
+		if _, err := journal.Append(e); err != nil {
 			if cerr := journal.Close(); cerr != nil {
 				err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
 			}
@@ -60,22 +60,23 @@ func (j *lazyJournal) open() (ports.Journal, error) {
 	return journal, nil
 }
 
-func (j *lazyJournal) Append(e domain.Entry) error {
+func (j *lazyJournal) Append(e domain.Entry) (int64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.journal == nil && !j.closed && e.Type == domain.RecordPolicyChanged {
 		j.waiting = append(j.waiting, e)
-		return nil
+		return 0, nil
 	}
 	journal, err := j.open()
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if err := journal.Append(e); err != nil {
-		return err
+	seq, err := journal.Append(e)
+	if err != nil {
+		return 0, err
 	}
 	j.noteFirstAction(e)
-	return nil
+	return seq, nil
 }
 
 func (j *lazyJournal) noteFirstAction(e domain.Entry) {

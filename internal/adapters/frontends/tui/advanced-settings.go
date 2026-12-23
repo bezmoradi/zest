@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
@@ -13,7 +16,17 @@ const (
 	panelKeyText    = "Enter to save, an empty value removes the key so its default applies · Esc to go back"
 	keyDefaultLabel = "unset"
 	keyDefaultAbout = "remove the key from the file, so its default applies"
+	keyChecking     = "checking that it works · Esc to stop"
 )
+
+type keySavedMsg struct {
+	panel   *settingsPanel
+	key     string
+	note    string
+	literal string
+	stopped bool
+	err     error
+}
 
 type ConfigKey struct {
 	Key     string
@@ -78,57 +91,80 @@ func (m *model) openKey(key string) {
 	}
 }
 
-func (m *model) saveKey(value string) {
+func (m *model) saveKey(value string) tea.Cmd {
 	p := m.panel
 	key := p.key
-	var line []span
-	if value == keyDefault || value == "" {
-		wrote, err := m.cfg.Settings.UnsetKey(key)
-		if err != nil {
-			p.problem = m.sanitize(err.Error())
-			return
-		}
-		if !wrote {
-			m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
-			m.panelDone()
-			return
-		}
-		line = []span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}}
-	} else {
-		literal, err := m.cfg.Settings.SetKey(key, value)
-		if err != nil {
-			p.problem = m.sanitize(err.Error())
-			return
-		}
-		line = []span{{key + " = " + m.reveal(literal), m.th.plain}, {", saved in the config file", m.th.muted}}
+	if value != keyDefault && value != "" {
+		return m.setKey(key, value)
 	}
-	m.commitDone(line)
+	wrote, err := m.cfg.Settings.UnsetKey(key)
+	if err != nil {
+		p.problem = m.sanitize(err.Error())
+		return nil
+	}
+	if !wrote {
+		m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
+		m.panelDone()
+		return nil
+	}
 	m.panelDone()
+	m.keyWritten([]span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}})
+	return nil
+}
+
+func (m *model) setKey(key, value string) tea.Cmd {
+	p := m.panel
+	ctx, stop := context.WithCancel(m.parent)
+	note, settings := p.note, m.cfg.Settings
+	p.stopSaving, p.problem, p.note = stop, "", keyChecking
+	return func() tea.Msg {
+		literal, err := settings.SetKey(ctx, key, value)
+		return keySavedMsg{panel: p, key: key, note: note, literal: literal, stopped: ctx.Err() != nil, err: err}
+	}
+}
+
+func (m *model) onKeySaved(msg keySavedMsg) {
+	p := msg.panel
+	p.stopSaving()
+	p.stopSaving, p.note = nil, msg.note
+	if msg.err != nil {
+		if !msg.stopped {
+			p.problem = m.sanitize(msg.err.Error())
+		}
+		return
+	}
+	if m.panel == p {
+		m.panelDone()
+	}
+	m.keyWritten([]span{{msg.key + " = " + m.reveal(msg.literal), m.th.plain}, {", saved in the config file", m.th.muted}})
+}
+
+func (m *model) keyWritten(line []span) {
+	m.commitDone(line)
 	if m.cfg.Reload != nil {
 		m.reloadCommand(nil)
 	}
 }
 
-func (m *model) advancedKey(stroke string) bool {
+func (m *model) advancedKey(stroke string) (tea.Cmd, bool) {
 	p := m.panel
 	if p.kind != settingKey {
-		return false
+		return nil, false
 	}
 	switch stroke {
 	case "esc", "ctrl+c":
 		p.problem = ""
 		m.openAdvanced(p.key)
-		return true
+		return nil, true
 	case "left":
 		if !p.text {
 			m.openAdvanced(p.key)
-			return true
+			return nil, true
 		}
 	case "enter":
 		if p.text {
-			m.saveKey(strings.TrimSpace(p.field.text()))
-			return true
+			return m.saveKey(strings.TrimSpace(p.field.text())), true
 		}
 	}
-	return false
+	return nil, false
 }

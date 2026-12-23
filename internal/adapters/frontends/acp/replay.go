@@ -85,7 +85,7 @@ func resultStatus(r session.Result) string {
 }
 
 func userPrompt(e session.Entry) bool {
-	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(session.StripContextBlocks(instructions.StripBlocks(e.Prompt()))) != "")
+	return e.Type == session.RecordUserMessage && (len(e.Images) > 0 || strings.TrimSpace(e.Prompt(instructions.StripBlocks)) != "")
 }
 
 func (s *sess) replay(entries []session.Entry) {
@@ -104,7 +104,7 @@ func (s *sess) replay(entries []session.Entry) {
 			}
 			users++
 			content := make([]any, 0, len(e.Images)+1)
-			if text := session.StripContextBlocks(instructions.StripBlocks(e.Prompt())); strings.TrimSpace(text) != "" {
+			if text := e.Prompt(instructions.StripBlocks); strings.TrimSpace(text) != "" {
 				content = append(content, textBlock{Type: "text", Text: sanitize(text)})
 			}
 			for _, img := range e.Images {
@@ -114,7 +114,7 @@ func (s *sess) replay(entries []session.Entry) {
 		case session.RecordAssistantMessage:
 			responses++
 			for _, call := range e.Assistant.Web {
-				s.sendNow(s.webUpdate(agentdomain.Event{Web: call}))
+				s.sendNow(s.webUpdate(agentdomain.Event{Web: agentdomain.HideKeysInWebCall(call, s.a.cfg.HiddenKeys)}))
 			}
 			for _, call := range e.Assistant.Message.ToolCalls() {
 				calls[call.ID] = call
@@ -175,6 +175,16 @@ type recordedInput struct {
 	Name    string `json:"name"`
 }
 
+func (in recordedInput) names(kind permission.ActionKind) bool {
+	switch kind {
+	case permission.ActionCommand:
+		return in.Command != ""
+	case permission.ActionSearch:
+		return in.Pattern != "" || in.Name != ""
+	}
+	return in.Path != ""
+}
+
 var recordedTools = map[string]permission.ActionKind{
 	"bash":   permission.ActionCommand,
 	"edit":   permission.ActionEdit,
@@ -186,7 +196,7 @@ func (s *sess) neverRequested(call conversation.ToolCall) permission.Action {
 	unnamed := permission.Action{Tool: call.Name}
 	kind, known := recordedTools[call.Name]
 	var in recordedInput
-	if !known || json.Unmarshal(call.Input, &in) != nil || in == (recordedInput{}) {
+	if !known || json.Unmarshal(call.Input, &in) != nil || !in.names(kind) {
 		return unnamed
 	}
 	path := in.Path

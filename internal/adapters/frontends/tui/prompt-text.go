@@ -69,7 +69,7 @@ func (a *pendingApproval) unread() string {
 func (m *model) returnUnread(text string) {
 	if text != "" && !m.quitting {
 		m.input.Focus()
-		m.input, _ = m.input.Update(tea.PasteMsg{Content: text})
+		m.insertTyped(text)
 		m.lastTyped = time.Now()
 	}
 }

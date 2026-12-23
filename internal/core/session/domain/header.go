@@ -25,6 +25,7 @@ type Header struct {
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
+	Web           conversation.WebSwitch
 	ForkedFrom    string
 	ForkedAtSeq   int64
 }

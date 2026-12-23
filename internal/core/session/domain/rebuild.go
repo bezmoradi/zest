@@ -27,6 +27,7 @@ type Resumed struct {
 	Usage                        conversation.Usage
 	NoUserMessageSinceCompaction bool
 	Typed                        map[int]string
+	PromptSeqs                   map[int]int64
 	FromZest                     map[int]ZestMessage
 	Web                          map[int][]conversation.WebCall
 	Context                      int64
@@ -41,6 +42,11 @@ type Resumed struct {
 	BuilderUndo                  string
 	Policy                       *Policy
 	Undone                       bool
+	PassedOver                   bool
+	ToldBefore                   conversation.Told
+	DropThinking                 bool
+	System                       string
+	Tools                        []conversation.ToolSpec
 	Worked                       bool
 }
 
@@ -65,11 +71,15 @@ func (r *Resumed) addFromZest(e Entry, tries map[string]int, summaries map[strin
 	case RecordLimitSummary:
 		summaries[e.RunID] = len(r.History)
 	}
+	r.markFromZest(z)
+	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
+}
+
+func (r *Resumed) markFromZest(z ZestMessage) {
 	if r.FromZest == nil {
 		r.FromZest = map[int]ZestMessage{}
 	}
 	r.FromZest[len(r.History)] = z
-	r.History = append(r.History, conversation.UserMessage(e.Text, nil))
 }
 
 func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
@@ -82,11 +92,20 @@ func (r *Resumed) endSummary(e Entry, summaries map[string]int) {
 	r.FromZest[i] = z
 }
 
+func (r *Resumed) compacted(e Entry) error {
+	summarized := len(r.History) - e.Assistant.LeftOut
+	if summarized < r.ContextFrom {
+		return fmt.Errorf("%w: record %d says it left out %d messages, more than the conversation holds", ErrDamaged, e.Seq, e.Assistant.LeftOut)
+	}
+	r.ToldBefore = r.ToldBefore.After(r.History[r.ContextFrom:summarized])
+	r.ContextFrom = len(r.History)
+	r.NoUserMessageSinceCompaction = true
+	r.DropThinking = false
+	return nil
+}
+
 func (r *Resumed) measure(a Assistant) {
 	used, _ := a.Usage.ContextAfter(a.Kept)
-	if a.Kept && a.Usage.Compactions > 0 {
-		r.ContextFrom = len(r.History)
-	}
 	r.Context = used
 }
 
@@ -175,14 +194,23 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := closeTurn(e); err != nil {
 				return Resumed{}, err
 			}
+			if e.FromZest {
+				r.markFromZest(ZestMessage{Type: e.Type})
+			}
 			if e.Typed != "" {
 				if r.Typed == nil {
 					r.Typed = map[int]string{}
 				}
 				r.Typed[len(r.History)] = e.Typed
 			}
-			r.History = append(r.History, conversation.UserMessage(e.Text, e.Images))
-			if e.RunID != begunRun && !onlyContextBlocks(e) {
+			if r.PromptSeqs == nil {
+				r.PromptSeqs = map[int]int64{}
+			}
+			r.PromptSeqs[len(r.History)] = e.Seq
+			sent := conversation.UserMessage(e.Text, e.Images)
+			sent.Date, sent.Mode, sent.Web = e.Date, e.Mode, e.Web
+			r.History = append(r.History, sent)
+			if e.RunID != begunRun && !e.FromZest {
 				r.Worked = false
 			}
 			begunRun = e.RunID
@@ -199,10 +227,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
-				r.ContextFrom, r.Context = len(r.History), 0
+				if err := r.compacted(e); err != nil {
+					return Resumed{}, err
+				}
+				r.Context = 0
 				r.History = append(r.History, e.Assistant.Message)
 				r.LastEnd = ""
-				r.NoUserMessageSinceCompaction = true
 			}
 		case RecordRunCompleted, RecordRunFailed, RecordRunCancelled:
 			r.LastEnd = e.End.Reason
@@ -227,13 +257,19 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				}
 				r.Web[len(r.History)] = e.Assistant.Web
 			}
-			r.History = append(r.History, e.Assistant.Message)
 			if e.Assistant.Usage.Compactions > 0 {
-				r.NoUserMessageSinceCompaction = true
+				if err := r.compacted(e); err != nil {
+					return Resumed{}, err
+				}
 			}
+			r.History = append(r.History, e.Assistant.Message)
 			if calls := e.Assistant.Message.ToolCalls(); len(calls) > 0 {
 				open = newTurn(calls)
 			}
+		case RecordBuilderStarted:
+			r.System, r.Tools = e.System, e.Tools
+		case RecordThinkingDropped:
+			r.DropThinking = true
 		case RecordUsage:
 			r.Usage = r.Usage.Add(e.Usage)
 		case RecordReview:
@@ -283,7 +319,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	}
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
-	r.Undone = undo.undone
+	r.Undone, r.PassedOver = undo.undone, undo.passed
 	if err := r.rebuildBuilder(builder, restartedAt); err != nil {
 		return Resumed{}, err
 	}
@@ -323,6 +359,9 @@ func (r *Resumed) rebuildBuilder(entries []Entry, restartedAt int) error {
 	b, err := Rebuild(own)
 	if err != nil {
 		return fmt.Errorf("the builder's records: %w", err)
+	}
+	if b.System == "" {
+		return fmt.Errorf("%w: the builder's records have no %s record", ErrDamaged, RecordBuilderStarted)
 	}
 	for _, p := range b.Pending {
 		p.Agent, p.ParentCallID = AgentBuilder, parents[p.Call.ID]
@@ -467,6 +506,7 @@ func (n *nestedCalls) running() []PendingCall {
 type taskLog struct {
 	tasks      []Undoable
 	undone     bool
+	passed     bool
 	open       map[string]bool
 	ran        map[string]bool
 	background map[string]string
@@ -494,7 +534,7 @@ func (u *taskLog) apply(e Entry) {
 		u.open[e.RunID] = true
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
-			t.After, t.Failure = e.Snapshot, e.Text
+			t.After, t.Failure, t.Ended = e.Snapshot, e.Text, e.Time
 			delete(u.open, e.RunID)
 		}
 	case RecordHookStarted:
@@ -508,12 +548,15 @@ func (u *taskLog) apply(e Entry) {
 		delete(u.background, e.CallID)
 		t.Waiting--
 		if !u.open[runID] {
-			t.After = e.Snapshot
+			t.After, t.Ended = e.Snapshot, e.Time
 		}
 	case RecordUndo:
 		if e.Undo.Finished() {
 			u.tasks = slices.DeleteFunc(u.tasks, func(t Undoable) bool { return t.ID == e.Undo.ID })
-			u.undone = true
+			u.undone = u.undone || !e.Undo.NothingBack()
+			u.passed = u.passed || e.Undo.NothingBack()
+		} else if t := u.find(e.Undo.ID); t != nil {
+			t.Tried = true
 		}
 	}
 }

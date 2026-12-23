@@ -49,7 +49,7 @@ func (rn *run) expectsNews() bool {
 }
 
 func (rn *run) deliverShellNotices() (domain.RunEnd, bool) {
-	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
+	if rn.deps.Watch == nil || len(rn.messages) == 0 || rn.messages[len(rn.messages)-1].Role != conversation.RoleUser || rn.awaitsServerTool() {
 		return domain.RunEnd{}, true
 	}
 	news := rn.deps.Watch.Take()
@@ -70,7 +70,7 @@ func (rn *run) deliver(news []domain.ShellNews) (domain.RunEnd, bool) {
 		rn.worked.Store(true)
 	}
 	block := session.NoticeBlock(notices)
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block, ShellEnded: ended}); err != nil {
+	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: block, FromZest: true, ShellEnded: ended}); err != nil {
 		return journalEnd(err), false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(block, nil))

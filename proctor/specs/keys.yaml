@@ -1215,7 +1215,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-[Zest's API key, hidden].png, 82 B]"] }
+          contains: { $.stdout_text: ["cursor-row=› [image 2: shot-[Zest's API key, hidden].png, 82 B]"] }
       - id: ask
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", " look"] }
@@ -1223,7 +1223,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: ask-enter
         do: zest.run
-        wait: 300ms
+        wait: 1s
         with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1246,7 +1246,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› [image 1: shot-[Zest's API key, hidden].png, 82 B] look"] }
+          contains: { $.stdout_text: ["cursor-row=› [image 2: shot-[Zest's API key, hidden].png, 82 B] look"] }
           excludes: { $.stdout_text: ["isn't attached", "proctor-dummy-key-not-a-secret"] }
       - id: again
         do: zest.run
@@ -1375,7 +1375,7 @@ scenarios:
       - id: security
         do: anthropic.respond
         as: securitys
-        with: { route: "reviewer_security", answers: [{ anthropic: { text: "Report k44.\n\n## Findings table\n\nNo findings.\n" } }] }
+        with: { route: "reviewer_security_hidden_key", answers: [{ anthropic: { text: "Report k44.\n\n## Findings table\n\nNo findings.\n" } }] }
         expect:
           equal: { $.active: true }
       - id: server
@@ -1486,6 +1486,11 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[1].body.messages[2].content[0].text": ["Second [Zest's API key, hidden] k44"], "$.entries[2].body.compaction.instructions": ["keep [Zest's API key, hidden] k44"] }
           excludes: { "$.entries[1].body": ["proctor-dummy-key-not-a-secret"], "$.entries[2].body": ["proctor-dummy-key-not-a-secret"] }
+      - id: security-key-shown
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "reviewer_security_shown_key" } }
+        expect:
+          equal: { $.count: 0 }
       - id: asked-adversarial
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "reviewer_adversarial" } }
@@ -1495,7 +1500,7 @@ scenarios:
           excludes: { "$.entries[0].body": ["proctor-dummy-key-not-a-secret"] }
       - id: asked-security
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: "reviewer_security" } }
+        with: { after: "${mark}", where: { $.route: "reviewer_security_hidden_key" } }
         expect:
           equal: { $.count: 1 }
 

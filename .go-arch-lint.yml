@@ -58,6 +58,7 @@ components:
   contain:               { in: internal/adapters/contain }
   hide:                  { in: internal/adapters/hide }
   ignore:                { in: internal/adapters/ignore }
+  process-group:         { in: internal/adapters/procgroup }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -119,12 +120,12 @@ deps:
   providers:
     mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
-    mayDependOn: [contain, hide, execution-domain, execution-ports, permission-domain, permission-ports]
+    mayDependOn: [contain, hide, process-group, execution-domain, execution-ports, permission-domain, permission-ports]
     canUse: [x-sys]
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, ignore, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, ignore, process-group, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]

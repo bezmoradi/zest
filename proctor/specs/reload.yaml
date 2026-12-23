@@ -158,7 +158,7 @@ scenarios:
             "$.entries[2].body.tools[0].description": "${bash}"
             "$.entries[1].body.tools[1].description": "${edit}"
             "$.entries[2].body.tools[1].description": "${edit}"
-          length: { "$.entries[1].body.tools": 11, "$.entries[2].body.tools": 11 }
+          length: { "$.entries[1].body.tools": 13, "$.entries[2].body.tools": 13 }
           absent: ["$.entries[2].body.messages[2].content[0].is_error"]
 
   - id: rl-02-reload-invalid
@@ -821,7 +821,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ config reloaded\n  waits for a restart of Zest: provider.openai.max_retries\n"] }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n  applies when you switch to that provider: provider.openai.max_retries\n"] }
           excludes: { $.stdout_text: ["provider.*"] }
       - id: config-empty-table
         do: zest.run

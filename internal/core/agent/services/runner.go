@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,12 @@ const (
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
 	notFound       = 404
+
+	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; start a new session (/new)"
+	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"
+	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; start a new session (/new)"
+	orWebBackOnIfOff    = ", or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"
+	orWebBackOn         = " without them, or turn web access back on with zest config set web.enabled true and open this session again"
 
 	emptyAnswerNotice = "the model answered with nothing; send another prompt to go on"
 )
@@ -53,6 +60,7 @@ type Deps struct {
 	Notes              ports.SessionNotes
 	Watch              ports.ShellWatch
 	Snapshots          sessionports.Snapshots
+	OtherSessions      func(from, to time.Time) ([]string, error)
 	Instructions       ports.ProjectInstructions
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes
@@ -61,6 +69,7 @@ type Deps struct {
 	Checks       ports.CheckRunner
 	DoorCommands ports.DoorCommands
 	Sanitizer    contracts.Sanitizer
+	TypedText    func(message string) string
 }
 
 type Config struct {
@@ -75,6 +84,9 @@ type Config struct {
 	RootSpellings         []string
 	SavedOutput           string
 	Web                   bool
+	WebDeclared           bool
+	ToldBefore            conversation.Told
+	DropThinking          bool
 	Hooks                 []domain.Hook
 	ResendInterruptedOnce bool
 	Tools                 []conversation.ToolSpec
@@ -100,6 +112,7 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	PassedOver            bool
 	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
@@ -138,7 +151,6 @@ type Runner struct {
 	autopilot        bool
 	readOnly         bool
 	recordedReadOnly bool
-	readOnlySaid     bool
 	activeRun        string
 	steers           []string
 	steerWake        chan struct{}
@@ -164,7 +176,8 @@ type Runner struct {
 	stopWarm         context.CancelFunc
 	builderOn        bool
 	recordedBuilder  bool
-	builderSaid      bool
+	toldBefore       conversation.Told
+	dropThinking     bool
 	builder          *builder
 	activeBuilder    *builder
 	builderResume    *session.Resumed
@@ -173,9 +186,12 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passed           bool
 	passedOver       map[string]bool
 	edited           []string
-	opened           <-chan string
+	opened           <-chan *session.TooBigError
+	warmCtx          context.Context
+	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
 	lent             *domain.Budget
@@ -219,7 +235,6 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		autopilot:        cfg.Autopilot,
 		readOnly:         cfg.ReadOnly || cfg.LeftReadOnly,
 		recordedReadOnly: cfg.LeftReadOnly,
-		readOnlySaid:     !cfg.ReadOnly || cfg.LeftReadOnly || len(cfg.History) == 0,
 		lastEnd:          cfg.LastEnd,
 		lastActivity:     cfg.LastActivity,
 		resendBlocks:     cfg.ResendBlocks,
@@ -233,9 +248,11 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
+		passed:           cfg.PassedOver,
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
-		builderSaid:      cfg.Builder == cfg.LeftBuilder || len(cfg.History) == 0,
+		toldBefore:       cfg.ToldBefore,
+		dropThinking:     cfg.DropThinking,
 		builderResume:    cfg.BuilderState,
 		builderFresh:     cfg.BuilderFresh,
 		builderUndo:      cfg.BuilderUndo,
@@ -273,7 +290,6 @@ type run struct {
 	readOnlyRun      bool
 	builderRun       bool
 	builderLimit     domain.LimitKind
-	offered          []conversation.ToolSpec
 	prompt           string
 	task             *task
 	doors            *doorKeeper
@@ -370,8 +386,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	}
 	rn.compactAt = 0
 	sent, typed := prompt.Text, prompt.Typed
+	now := time.Now()
+	update := rn.dueUpdate(now)
+	dated := rn.datedNote(update, now)
 	var notes []string
-	for _, note := range []string{rn.takeReopenedNote(), rn.takeUndoNotice(), rn.takeBuilderNotice(), rn.takeReadOnlyNotice(), rn.takeReview()} {
+	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -386,27 +405,46 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
 	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
-	if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images}); err != nil {
+	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
+		typed = prompt.Text
+	}
+	seq, err := rn.recordSeq(session.Entry{Type: session.RecordUserMessage, Text: sent, Typed: typed, Note: note, Images: prompt.Images, Date: update.date, Mode: update.mode, Web: update.web})
+	if err != nil {
 		return journalEnd(err)
 	}
-	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill}); err != nil {
+	rn.appendSaved(update, sent, prompt.Images)
+	rn.resendBlocks, rn.resendNotes = false, false
+	rn.notesSaved()
+	if err := rn.emit(domain.Event{Kind: domain.EventUserMessage, Text: prompt.Shown(), Skill: prompt.Skill, Seq: seq}); err != nil {
 		return outputError(err)
 	}
-	rn.messages = append(rn.messages, conversation.UserMessage(sent, prompt.Images))
-	rn.resendBlocks, rn.resendNotes = false, false
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	rn.worked.Store(false)
 	return rn.turns()
 }
 
-func (rn *run) takeReopenedNote() string {
-	last := rn.lastActivity
-	rn.lastActivity = time.Time{}
-	if last.IsZero() {
+func (rn *run) reopenedNote(now time.Time) string {
+	if rn.lastActivity.IsZero() {
 		return ""
 	}
-	return domain.ReopenedNote(last, time.Now(), rn.cfg.Forked)
+	return domain.ReopenedNote(rn.lastActivity, now, rn.cfg.Forked)
+}
+
+func (rn *run) datedNote(u update, now time.Time) string {
+	return cmp.Or(rn.reopenedNote(now), domain.DateNote(u.date))
+}
+
+func (rn *run) awaitsServerTool() bool {
+	return rn.deps.Provider.AwaitsServerTool(rn.messages)
+}
+
+func (rn *run) notesSaved() {
+	rn.lastActivity = time.Time{}
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.pendingUndo = ""
+	rn.pendingReview = ""
 }
 
 func (rn *run) turns() domain.RunEnd {
@@ -478,6 +516,9 @@ func (rn *run) turns() domain.RunEnd {
 			if end, stop := rn.runCalls(resp); stop {
 				return end
 			}
+			if rn.awaitsServerTool() {
+				continue
+			}
 			if end, ok, _ := rn.applySteers(); !ok {
 				return end
 			}
@@ -503,13 +544,13 @@ func (rn *run) turns() domain.RunEnd {
 }
 
 func (rn *run) keep(resp conversation.Response) (domain.RunEnd, bool) {
-	if err := rn.record(assistantRecord(resp, "")); err != nil {
+	if err := rn.record(keptRecord(resp)); err != nil {
 		return journalEnd(err), false
 	}
 	rn.measure(resp.Usage, true)
 	rn.answerFits()
 	if resp.Usage.Compactions > 0 {
-		rn.startAt(resp.Message)
+		rn.startAt(resp.Message, 0)
 	} else {
 		rn.messages = append(rn.messages, resp.Message)
 		rn.measuredLen = len(rn.messages)
@@ -532,7 +573,6 @@ func (rn *run) emitKept(resp conversation.Response) error {
 		return rn.textErr
 	}
 	if resp.Usage.Compactions > 0 {
-		rn.resendBlocks, rn.notesNudged = true, false
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: compactedNotice}); err != nil {
 			return err
 		}
@@ -548,7 +588,7 @@ func (rn *run) emitKept(resp conversation.Response) error {
 }
 
 func (rn *run) discard(resp conversation.Response, reason session.DiscardReason, end domain.RunEnd) domain.RunEnd {
-	err := rn.record(assistantRecord(resp, reason))
+	err := rn.record(rn.discardedRecord(resp, reason))
 	rn.measure(resp.Usage, false)
 	rn.measuredLen = len(rn.messages)
 	rn.emitText(conversation.TextDelta{Discard: true})
@@ -581,12 +621,13 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
-			System:          domain.SystemFor(rn.cfg.System, rn.mode()),
-			Tools:           rn.offered,
+			System:          rn.cfg.System,
+			Tools:           rn.tools,
 			Messages:        rn.messages,
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
-			Web:             rn.cfg.Web,
+			Web:             rn.cfg.WebDeclared,
+			DropThinking:    rn.dropThinking,
 			Trace:           rn.scope(),
 		}
 		purpose := "turn"
@@ -612,6 +653,13 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		}
 		if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
 			return conversation.Response{}, domain.CancelledEnd(), false
+		}
+		dropped, ended := rn.dropRefusedThinking(err)
+		if ended != nil {
+			return conversation.Response{}, ended.end, false
+		}
+		if dropped {
+			continue
 		}
 		if kind == turnRequest && isProvider && perr.ResendableAfterStreamStart() && rn.cfg.ResendInterruptedOnce && !resent {
 			resent = true
@@ -641,14 +689,39 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	}
 	switch {
 	case perr == nil:
+	case refusalHint(perr) != "":
+		msg += refusalHint(perr)
 	case perr.About("model", notFound):
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
-	case req.Web && perr.CustomEndpoint && perr.Status == badRequest:
+	case maybeToolChange(perr):
+		msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
+	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
 		msg += webGatewayHint
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
+}
+
+func maybeToolChange(perr *conversation.ProviderError) bool {
+	return perr.ToolSwitch != conversation.ToolsUnswitched && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
+}
+
+func toolSwitchHint(perr *conversation.ProviderError, hint, orWebOn string) string {
+	if perr.ToolSwitch == conversation.ToolsSwitchCompacted {
+		return hint
+	}
+	return hint + orWebOn
+}
+
+func refusalHint(perr *conversation.ProviderError) string {
+	switch perr.Kind {
+	case conversation.ErrorThinkingRefused:
+		return thinkingRefusedHint
+	case conversation.ErrorToolChangeRefused:
+		return toolSwitchHint(perr, toolChangeHint, orWebBackOn)
+	}
+	return ""
 }
 
 func (rn *run) wait(d time.Duration) bool {
@@ -714,7 +787,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	}
 	if d.Web.Kind != 0 {
 		rn.worked.Store(true)
-		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: d.Web})
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys)})
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})

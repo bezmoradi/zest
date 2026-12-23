@@ -80,7 +80,9 @@ cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
+  telemetry:
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
   releases:
     values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
   anthropic: { endpoint: $(q "$endpoint") }

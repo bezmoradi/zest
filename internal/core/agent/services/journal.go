@@ -45,14 +45,20 @@ func (e *unsavedError) Error() string { return "recording the session journal: "
 func (e *unsavedError) Unwrap() error { return e.err }
 
 func (rn *run) record(e session.Entry) error {
+	_, err := rn.recordSeq(e)
+	return err
+}
+
+func (rn *run) recordSeq(e session.Entry) (int64, error) {
 	if rn.deps.Journal == nil {
-		return nil
+		return 0, nil
 	}
 	e.RunID = rn.id
-	if err := rn.deps.Journal.Append(e); err != nil {
-		return rn.unsaved(err)
+	seq, err := rn.deps.Journal.Append(e)
+	if err != nil {
+		return 0, rn.unsaved(err)
 	}
-	return nil
+	return seq, nil
 }
 
 func (rn *run) recordSync(e session.Entry) error {
@@ -71,9 +77,9 @@ type toolJournal struct {
 	parentCall string
 }
 
-func (j *toolJournal) Append(e session.Entry) error {
+func (j *toolJournal) Append(e session.Entry) (int64, error) {
 	if !e.Type.NestedCallRecord() {
-		return nil
+		return 0, nil
 	}
 	e.ParentCallID = j.parentCall
 	return j.inner.Append(e)
@@ -102,7 +108,11 @@ func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
 		}
 		end.Unsaved = err.Error()
 	}
-	end.Message += "; " + err.Error()
+	if end.Message == end.Reason.String() {
+		end.Message = err.Error()
+	} else {
+		end.Message += "; " + err.Error()
+	}
 	return end
 }
 
@@ -243,15 +253,20 @@ var helperOps = map[permission.HelperOp]string{
 	permission.HelperClose:    session.HelperClose,
 }
 
-func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e.Assistant.Kept, e.Assistant.Discard = false, reason
+	return e
+}
+
+func keptRecord(resp conversation.Response) session.Entry {
 	return session.Entry{
 		Type: session.RecordAssistantMessage,
 		Assistant: session.Assistant{
 			Message: resp.Message,
 			Stop:    resp.Stop,
 			Usage:   resp.Usage,
-			Kept:    reason == "",
-			Discard: reason,
+			Kept:    true,
 			Web:     resp.Web,
 		},
 	}

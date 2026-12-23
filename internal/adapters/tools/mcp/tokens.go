@@ -106,18 +106,23 @@ func (f *TokenFile) unusable(server string, err error) error {
 	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.path, server, err, server)
 }
 
-func (f *TokenFile) Save(server string, creds Credentials) error {
-	_, err := f.update(func(file *wireTokenFile) bool {
+func (f *TokenFile) Check(ctx context.Context) error {
+	_, err := f.update(ctx, func(*wireTokenFile) bool { return false })
+	return err
+}
+
+func (f *TokenFile) Save(ctx context.Context, server string, creds Credentials) error {
+	_, err := f.update(ctx, func(file *wireTokenFile) bool {
 		file.Servers[server] = wireFrom(creds)
 		return true
 	})
 	return err
 }
 
-func (f *TokenFile) Renew(server, address string, renew func(Credentials) *oauth2.Token) (*oauth2.Token, error) {
+func (f *TokenFile) Renew(ctx context.Context, server, address string, renew func(Credentials) *oauth2.Token) (*oauth2.Token, error) {
 	var tok *oauth2.Token
 	var readErr error
-	_, err := f.update(func(file *wireTokenFile) bool {
+	_, err := f.update(ctx, func(file *wireTokenFile) bool {
 		w, ok := file.Servers[server]
 		if !ok || w.URL != address {
 			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.path, server)
@@ -129,7 +134,7 @@ func (f *TokenFile) Renew(server, address string, renew func(Credentials) *oauth
 			return false
 		}
 		tok = renew(creds)
-		if tok == nil || tok.AccessToken == creds.Token.AccessToken {
+		if tok == nil || tok == creds.Token {
 			return false
 		}
 		creds.Token = tok
@@ -142,20 +147,20 @@ func (f *TokenFile) Renew(server, address string, renew func(Credentials) *oauth
 	return tok, nil
 }
 
-func (f *TokenFile) Remove(server string) (bool, error) {
-	return f.update(func(file *wireTokenFile) bool {
+func (f *TokenFile) Remove(ctx context.Context, server string) (bool, error) {
+	return f.update(ctx, func(file *wireTokenFile) bool {
 		_, found := file.Servers[server]
 		delete(file.Servers, server)
 		return found
 	})
 }
 
-func (f *TokenFile) update(change func(*wireTokenFile) bool) (_ bool, err error) {
+func (f *TokenFile) update(ctx context.Context, change func(*wireTokenFile) bool) (_ bool, err error) {
 	dir := filepath.Dir(f.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, fmt.Errorf("creating the folder for the MCP token file: %w", err)
 	}
-	unlock, err := lock(f.path + ".lock")
+	unlock, err := lock(ctx, f.path+".lock")
 	if err != nil {
 		return false, err
 	}
@@ -246,11 +251,13 @@ func tokenTempPattern(path string) string {
 }
 
 func removeTokenLeftovers(path string) error {
-	names, err := filepath.Glob(filepath.Join(filepath.Dir(path), tokenTempPattern(path)))
+	dir := filepath.Dir(path)
+	names, err := fs.Glob(os.DirFS(dir), tokenTempPattern(path))
 	if err != nil {
 		return fmt.Errorf("looking for leftover copies of the MCP token file: %w", err)
 	}
 	for _, name := range names {
+		name = filepath.Join(dir, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -316,7 +323,7 @@ func removeTokenCopy(name string) error {
 	return nil
 }
 
-func lock(path string) (func() error, error) {
+func lock(ctx context.Context, path string) (func() error, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, privateMode)
 	if err != nil {
 		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
@@ -333,7 +340,11 @@ func lock(path string) (func() error, error) {
 		if time.Now().After(deadline) {
 			return nil, errors.Join(fmt.Errorf("%s is locked by another Zest and was still locked after %s", path, lockWait), closeTokenLock(f, path))
 		}
-		time.Sleep(lockPoll)
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(fmt.Errorf("waiting for %s, which another Zest has locked: %w", path, ctx.Err()), closeTokenLock(f, path))
+		case <-time.After(lockPoll):
+		}
 	}
 }
 

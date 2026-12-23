@@ -95,7 +95,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 
-	store, err := newJournalStore(cfg, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr, logLeftFiles(ctx, logger))
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -167,7 +167,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			}
 		}
 	}()
-	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -216,13 +217,17 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	workspace := withCommands(newWorkspace(opts.isolateOptions, shell, tools), cfg, root, shell, sanitizer)
 	workspace.Extensions = extensions.active
 	if !opts.clean {
-		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, sanitizer, sink); err != nil {
+		if workspace.Skills, workspace.SkillCommands, err = addSkills(ctx, tools, root, cfg.Paths, secrets, sanitizer, sink); err != nil {
 			return agentdomain.ExitError, err
 		}
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
-		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw))
-		defer closeMCP(ctx, client, logger)
+		defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
+		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw), kills)
+		defer func() {
+			kills.leave(stderr)
+			closeMCP(context.WithoutCancel(ctx), client, logger)
+		}()
 		if err := emitNotices(sink, mcpNotices(client)); err != nil {
 			return agentdomain.ExitError, err
 		}
@@ -260,11 +265,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Filters:      processExtensions(),
 		Checks:       processExtensions(),
 		Sanitizer:    sanitizer,
+		TypedText:    typedText,
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
 		Autopilot:             opts.auto,
-		HiddenKeys:            hiddenKeys(ctx, cfg),
+		HiddenKeys:            secrets,
 		WaysOn:                agentdomain.PrintWays,
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)

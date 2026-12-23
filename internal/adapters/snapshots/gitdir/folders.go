@@ -1,7 +1,7 @@
 package gitdir
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,17 +9,22 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
 	rootFolder                = "./"
-	treeLine                  = "040000 "
+	treeEntry                 = "040000"
+	linkEntry                 = "120000"
+	gitFolder                 = ".git"
 	ownerSearch   fs.FileMode = 0o100
+	ownerWrite    fs.FileMode = 0o200
 	ownerAll      fs.FileMode = 0o700
 	privateFolder fs.FileMode = 0o700
 )
@@ -61,6 +66,12 @@ type layout struct {
 	tree    string
 	modes   pathModes
 	folders map[string]bool
+	files   map[string]storedFile
+}
+
+type storedFile struct {
+	mode string
+	id   string
 }
 
 func (l *layout) has(folder string) bool {
@@ -80,21 +91,31 @@ func (r *Repo) layoutOf(ctx context.Context, g *git, id string) (*layout, error)
 	return &layout{id: id, tree: tree, modes: modes}, nil
 }
 
-func (l *layout) listFolders(ctx context.Context, g *git) error {
-	if l.folders != nil {
+func (l *layout) list(ctx context.Context, g *git) error {
+	if l.files != nil {
 		return nil
 	}
-	out, err := g.run(ctx, nil, "ls-tree", "-r", "-d", "-z", l.tree)
+	out, err := g.run(ctx, nil, "ls-tree", "-r", "-t", "-z", l.tree)
 	if err != nil {
 		return err
 	}
-	folders := map[string]bool{rootFolder: true}
-	for line := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
-		if _, name, found := strings.Cut(string(line), "\t"); found && bytes.HasPrefix(line, []byte(treeLine)) {
+	folders, files := map[string]bool{rootFolder: true}, map[string]storedFile{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if line == "" {
+			continue
+		}
+		meta, name, found := strings.Cut(line, "\t")
+		fields := strings.Fields(meta)
+		if !found || len(fields) != 3 {
+			return fmt.Errorf("git ls-tree printed a line Zest can't read: %q", line)
+		}
+		if fields[0] == treeEntry {
 			folders[name+"/"] = true
+		} else {
+			files[name] = storedFile{mode: fields[0], id: fields[2]}
 		}
 	}
-	l.folders = folders
+	l.folders, l.files = folders, files
 	return nil
 }
 
@@ -113,16 +134,19 @@ type folderState struct {
 }
 
 type project struct {
-	root *os.Root
-	seen map[string]folderState
+	dir    string
+	root   *os.Root
+	seen   map[string]folderState
+	listed map[string]*spelling
+	folds  bool
 }
 
-func openProject(dir string) (*project, error) {
+func openProject(dir string, foldsCase bool) (*project, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("opening the project folder: %w", err)
 	}
-	return &project{root: root, seen: map[string]folderState{}}, nil
+	return &project{dir: dir, root: root, seen: map[string]folderState{}, listed: map[string]*spelling{}, folds: foldsCase}, nil
 }
 
 func (p *project) close() error {
@@ -134,6 +158,7 @@ func (p *project) close() error {
 
 func (p *project) forget() {
 	clear(p.seen)
+	clear(p.listed)
 }
 
 func localPath(name string) string {
@@ -172,6 +197,63 @@ func (p *project) look(name string) (folderState, error) {
 	return state, nil
 }
 
+func (p *project) lstat(name string) (fs.FileInfo, error) {
+	if above, err := p.replacedAbove(name); err != nil || above != "" {
+		return nil, err
+	}
+	info, err := p.root.Lstat(localPath(name))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", name, err)
+	}
+	return info, nil
+}
+
+func (p *project) entries(folder string) ([]fs.DirEntry, error) {
+	listed, err := fs.ReadDir(p.root.FS(), filepath.ToSlash(localPath(folder)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+		return nil, fmt.Errorf("listing the folder %s: %w", folder, err)
+	}
+	return listed, nil
+}
+
+func (p *project) spelled(name string, made func(name string) bool) (string, error) {
+	if info, err := p.lstat(name); err != nil || info == nil {
+		return name, err
+	}
+	actual := ""
+	for part := range strings.SplitSeq(strings.TrimSuffix(name, "/"), "/") {
+		parent := cmp.Or(actual, rootFolder)
+		names, ok := p.listed[parent]
+		if !ok {
+			listed, err := p.entries(parent)
+			if err != nil {
+				return name, err
+			}
+			found := newSpelling(listed, p.folds)
+			names = &found
+			p.listed[parent] = names
+		}
+		base, err := names.of(part, func(base string) (fs.FileInfo, error) { return p.lstat(actual + base) })
+		if errors.Is(err, errSeveralNames) {
+			base, err = names.onlyOne(func(base string) bool { return made(actual + base) })
+		}
+		if errors.Is(err, errSeveralNames) {
+			return name, nil
+		}
+		if err != nil {
+			return name, err
+		}
+		actual += base + "/"
+	}
+	if domain.IsFolder(name) {
+		return actual, nil
+	}
+	return strings.TrimSuffix(actual, "/"), nil
+}
+
 func (p *project) replacedAbove(name string) (string, error) {
 	for above := range foldersAbove(name) {
 		state, err := p.look(above)
@@ -186,6 +268,76 @@ func (p *project) replacedAbove(name string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+var errFolderReplaced = errors.New("isn't a folder now")
+
+func (p *project) within(name string, work func(dir *os.Root, base string) error) (err error) {
+	var parent fs.FileInfo
+	for folder := range foldersAbove(name) {
+		if parent, err = p.root.Lstat(localPath(folder)); err != nil {
+			return err
+		}
+		if !parent.IsDir() {
+			return fmt.Errorf("%s %w", strings.TrimSuffix(folder, "/"), errFolderReplaced)
+		}
+	}
+	above := path.Dir(name)
+	dir, err := p.root.OpenRoot(localPath(above))
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, dir.Close()) }()
+	opened, err := dir.Lstat(".")
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(opened, parent) {
+		return fmt.Errorf("%s %w", above, errFolderReplaced)
+	}
+	return work(dir, path.Base(name))
+}
+
+func (p *project) removeFolder(name string) error {
+	name = strings.TrimSuffix(name, "/")
+	return p.within(name, func(_ *os.Root, base string) error {
+		if err := syscall.Rmdir(p.pathBeside(name, base)); err != nil {
+			return &fs.PathError{Op: "rmdir", Path: name, Err: err}
+		}
+		return nil
+	})
+}
+
+func handOpenedToDisk(dir *os.Root) error {
+	folder, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(folderToDisk(folder), folder.Close())
+}
+
+func (p *project) handFoldersToDisk(names []string) error {
+	folders := map[string]bool{}
+	for _, name := range names {
+		for folder := range foldersAbove(name) {
+			folders[folder] = true
+		}
+	}
+	for folder := range folders {
+		err := p.within(folder+".", func(dir *os.Root, _ string) error { return handOpenedToDisk(dir) })
+		if err != nil && !isGone(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *project) pathBeside(name, other string) string {
+	return filepath.Join(p.dir, localPath(path.Dir(name)), other)
+}
+
+func isGone(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, errFolderReplaced)
 }
 
 func (p *project) setMode(name string, mode fs.FileMode) error {
@@ -203,42 +355,18 @@ func (p *project) setMode(name string, mode fs.FileMode) error {
 	return nil
 }
 
-func (p *project) putFileModesBack(names []string, want pathModes) error {
-	var errs []error
-	for _, name := range names {
-		if replaced, err := p.replacedAbove(name); err != nil || replaced != "" {
-			errs = append(errs, err)
-			continue
-		}
-		info, err := p.root.Lstat(localPath(name))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("reading the mode of %s: %w", name, err))
-			continue
-		}
-		mode := want.of(name)
-		if !info.Mode().IsRegular() || info.Mode()&keptModeBits == mode {
-			continue
-		}
-		if err := p.root.Chmod(localPath(name), mode); err != nil {
-			errs = append(errs, fmt.Errorf("putting back the mode of %s: %w", name, err))
-		}
-	}
-	return errors.Join(errs...)
-}
-
 type folderKeeper struct {
 	*project
 	work   *undoWork
+	kept   *keptFolder
+	record *undoing
 	wanted map[string]bool
 	final  map[string]fs.FileMode
 	made   map[string]bool
 }
 
-func newFolderKeeper(p *project, work *undoWork, wanted []string) *folderKeeper {
-	k := &folderKeeper{project: p, work: work, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
+func newFolderKeeper(p *project, work *undoWork, kept *keptFolder, record *undoing, wanted []string) *folderKeeper {
+	k := &folderKeeper{project: p, work: work, kept: kept, record: record, wanted: map[string]bool{}, final: map[string]fs.FileMode{}, made: map[string]bool{}}
 	for _, name := range wanted {
 		k.wanted[name] = true
 	}
@@ -305,7 +433,49 @@ func (k *folderKeeper) open(folder string, need fs.FileMode) error {
 			return nil
 		}
 	}
+	if err := k.record.opens(folder, state.mode|need, k.final[folder]); err != nil {
+		return err
+	}
 	return k.setMode(folder, state.mode|need)
+}
+
+func (k *folderKeeper) respell(names []string) error {
+	var errs []error
+	seen := map[string]bool{}
+	for _, name := range names {
+		parent := rootFolder
+		for folder := range foldersAbove(name) {
+			if folder != rootFolder && !seen[folder] {
+				seen[folder] = true
+				errs = append(errs, k.respellFolder(parent, folder))
+			}
+			if state, err := k.look(folder); err != nil || state.kind != folderReal {
+				errs = append(errs, err)
+				break
+			}
+			parent = folder
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (k *folderKeeper) respellFolder(parent, folder string) error {
+	state, err := k.look(folder)
+	if err != nil || state.kind != folderReal {
+		return err
+	}
+	spelled, err := k.spelled(folder, func(string) bool { return false })
+	if err != nil || spelled == folder {
+		return err
+	}
+	if err := k.open(parent, ownerAll); err != nil {
+		return err
+	}
+	if err := k.root.Rename(localPath(spelled), localPath(folder)); err != nil {
+		return fmt.Errorf("giving the folder %s its name back: %w", folder, err)
+	}
+	clear(k.listed)
+	return nil
 }
 
 func (k *folderKeeper) makeMissing(names []string) error {
@@ -314,7 +484,10 @@ func (k *folderKeeper) makeMissing(names []string) error {
 		for folder := range foldersAbove(name) {
 			state, err := k.look(folder)
 			if err == nil && state.kind == folderMissing {
-				if err = k.root.Mkdir(localPath(folder), privateFolder); err == nil {
+				if err = k.record.makes(folder, k.work.before.modes.of(folder)); err == nil {
+					err = k.root.Mkdir(localPath(folder), privateFolder)
+				}
+				if err == nil {
 					delete(k.seen, folder)
 					k.made[folder], k.final[folder] = true, k.work.before.modes.of(folder)
 					continue
@@ -359,7 +532,7 @@ func (k *folderKeeper) leave(name string) error {
 		}
 		if len(inside) == 0 {
 			delete(k.seen, name)
-			if err := k.root.Remove(localPath(name)); err != nil {
+			if err := k.removeFolder(name); err != nil {
 				return fmt.Errorf("removing the empty folder %s: %w", name, err)
 			}
 			return nil

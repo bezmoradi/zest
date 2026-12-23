@@ -220,7 +220,7 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	return domain.ToolNames(rn.offeredTools(rn.deps.Tools.Specs(), rn.mode()))
+	return rn.usableTools(rn.deps.Tools.Specs(), rn.mode(), rn.webNow())
 }
 
 type admittedCall struct {
@@ -281,8 +281,11 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	rn.budget.CountToolCall()
 
 	tool, ok := rn.deps.Tools.Lookup(call.Name)
-	if !ok || !rn.mode().Offers(tool.Spec()) {
+	if !ok {
 		return rn.refuse(call, unnamed(call, domain.UnknownToolRefusal(call.Name, rn.toolNames())))
+	}
+	if !rn.mode().Allows(tool.Spec()) {
+		return rn.refuse(call, unnamed(call, domain.ModeRefusal(call.Name, rn.mode(), rn.toolNames())))
 	}
 	prepared, err := tool.Prepare(rn.ctx, call.ID, call.Input)
 	if err != nil {

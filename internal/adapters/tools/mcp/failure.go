@@ -28,6 +28,9 @@ func requestFailure(err error, address string) (*url.Error, bool) {
 	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
 		return nil, false
 	}
+	if _, unsent := errors.AsType[*unsignedError](err); unsent {
+		return nil, false
+	}
 	post, ok := errors.AsType[*url.Error](err)
 	if !ok || address == "" || post.URL != sentURL(address) {
 		return nil, false
@@ -99,11 +102,20 @@ func proxyFailure(post *url.Error) (string, bool) {
 }
 
 func plain(err error, private *private) string {
+	if signIn, ok := errors.AsType[*SignInError](err); ok {
+		return signIn.Error()
+	}
 	if refused, ok := tokenRefusal(err, private); ok {
 		return refused
 	}
 	if foreign, ok := errors.AsType[*foreignAnswerError](err); ok {
 		return foreign.Error()
+	}
+	if failed, ok := errors.AsType[*metadataFailure](err); ok {
+		return failed.describe(private)
+	}
+	if unsigned, ok := errors.AsType[*unsignedError](err); ok {
+		return plain(unsigned.err, private)
 	}
 	post, sent := errors.AsType[*url.Error](err)
 	if sent && strings.HasPrefix(post.Err.Error(), redirectRefused) {
@@ -114,9 +126,6 @@ func plain(err error, private *private) string {
 	}
 	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && wire.Code != rejectedByTransport {
 		return private.hideAll(wire.Message)
-	}
-	if signIn, ok := errors.AsType[*SignInError](err); ok {
-		return signIn.Error()
 	}
 	if code, ok := answeredStatus(err); ok {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))

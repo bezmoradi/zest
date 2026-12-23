@@ -52,7 +52,7 @@ scenarios:
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.properties.new_text.type": string
             "$.entries[0].body.tools[?@.name=='edit'].input_schema.required": [path, old_text, new_text]
             "$.entries[0].body.tools[?@.name=='bash'].input_schema.required": [command]
-          length: { "$.entries[0].body.tools": 11 }
+          length: { "$.entries[0].body.tools": 13 }
       - id: follow-up
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -895,6 +895,16 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].is_error": true
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["edit failed, nothing written: couldn't check whether", "e16-${run.id}/.git", "permission denied"]
+    cleanup:
+      - id: tidy
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e16-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tidied
+        do: files.read
+        with: { root: project, path: "e16-${run.id}" }
+        eventually: { within: 5s, every: 100ms }
+        expect: { equal: { $.exists: false } }
 
   - id: edt-17-empty-file
     name: an empty old_text on an existing empty file writes new_text into it, keeping its mode, and the model is told the empty file was written

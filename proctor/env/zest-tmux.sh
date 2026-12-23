@@ -86,6 +86,30 @@ start-symbols)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -e "ZEST_SYMBOL_WIDTH=$width" -- zest "$@"
 	;;
+start-one-cpu | start-stalled)
+	[ $# -ge 3 ] || fail "usage: $op SESSION COLUMNS ROWS HOME [ZEST ARGUMENTS...]"
+	size "$1" "$2"
+	cols=$1
+	rows=$2
+	case $3 in
+	'' | *[!A-Za-z0-9_-]*) fail "a home name is letters, digits, - and _, not '$3'" ;;
+	esac
+	home="${ZEST_HOME:?ZEST_HOME is not set}/$3"
+	shift 3
+	fresh
+	if [ "$op" = start-one-cpu ]; then
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -e "ZEST_HOME=$home" -e GOMAXPROCS=1 -- zest "$@"
+	else
+		[ $# -eq 0 ] || fail "start-stalled takes no Zest arguments"
+		inner='zest; echo "exit code $?" >"$ZEST_HOME/exit-code"'
+		if [ "$(uname -s)" = Linux ]; then
+			set -- script -q -e -c "$inner" /dev/null
+		else
+			set -- script -q /dev/null sh -c "$inner"
+		fi
+		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -e "ZEST_HOME=$home" -- zest-mcp-fake unread-stdout "$@"
+	fi
+	;;
 start-in)
 	[ $# -ge 3 ] || fail "usage: start-in SESSION COLUMNS ROWS FOLDER [ZEST ARGUMENTS...]"
 	size "$1" "$2"
@@ -100,8 +124,8 @@ start-in)
 	fresh
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- zest "$@"
 	;;
-start-in-home)
-	[ $# -ge 4 ] || fail "usage: start-in-home SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
+start-in-home | start-with-tools)
+	[ $# -ge 4 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
 	rows=$2
@@ -109,7 +133,7 @@ start-in-home)
 	'' | /* | .. | ../* | */.. | */../*) fail "a folder is a path below the project folder, not '$3'" ;;
 	esac
 	case $4 in
-	'' | *[!A-Za-z0-9_-]*) fail "a home name is letters, digits, - and _, not '$4'" ;;
+	'' | *[!][A-Za-z0-9_-]*) fail "a home name is letters, digits, -, _, [ and ], not '$4'" ;;
 	esac
 	dir="$PWD/$3"
 	[ -d "$dir" ] || fail "no folder $3"
@@ -118,7 +142,11 @@ start-in-home)
 	shift 4
 	mkdir -p "$home"
 	fresh
-	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "ZEST_HOME=$home" "$self" hold "$@"
+	path=$PATH
+	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
+	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
+	[ -f "$home/zone" ] || set -- "$self" hold "$@"
+	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)
 	[ $# -ge 4 ] || fail "usage: start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ZEST ARGUMENTS...]"
@@ -246,6 +274,10 @@ start-home | start-jobs | start-nokey | start-truecolor)
 	else
 		t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$PWD" -- env "ZEST_HOME=$home" "$self" hold "$@"
 	fi
+	;;
+kill)
+	[ $# -eq 0 ] || fail "usage: kill SESSION"
+	pkill -KILL -P "$(t display-message -p -t "$pane" '#{pane_pid}')"
 	;;
 type)
 	[ $# -eq 1 ] || fail "usage: type SESSION TEXT"
@@ -421,6 +453,6 @@ history)
 	t capture-pane -p -S - -E - -t "$pane" | LC_ALL=C.UTF-8 expand
 	;;
 *)
-	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS FIRST REST | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION MILLISECONDS COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
+	fail "usage: zest-tmux server | start SESSION COLUMNS ROWS [ARGS...] | start-shell SESSION COLUMNS ROWS | start-symbols SESSION COLUMNS ROWS WIDTH [ARGS...] | start-one-cpu SESSION COLUMNS ROWS HOME [ARGS...] | start-stalled SESSION COLUMNS ROWS HOME | start-in SESSION COLUMNS ROWS FOLDER [ARGS...] | start-in-home SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-with-tools SESSION COLUMNS ROWS FOLDER HOME [ARGS...] | start-own-folders SESSION COLUMNS ROWS FOLDER [ARGS...] | start-below-own-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-default-home SESSION COLUMNS ROWS HOME FOLDER [ARGS...] | start-file-limit SESSION COLUMNS ROWS FOLDER KIB [ARGS...] | start-under-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-home SESSION COLUMNS ROWS FOLDER [ARGS...] | start-jobs SESSION COLUMNS ROWS FOLDER [ARGS...] | start-nokey SESSION COLUMNS ROWS FOLDER [ARGS...] | start-truecolor SESSION COLUMNS ROWS FOLDER [ARGS...] | type SESSION TEXT | keys SESSION KEY... | keys-once-recorded SESSION FOLDER TYPE KEY... | repeat SESSION COUNT KEY | type-slowly SESSION MILLISECONDS TEXT | type-stalled SESSION MILLISECONDS FIRST REST | tap SESSION MILLISECONDS COUNT KEY | press SESSION MILLISECONDS KEY... | pages SESSION MILLISECONDS COUNT KEY | hex SESSION BYTE... | hex-string SESSION HEX | paste SESSION TEXT | resize SESSION COLUMNS ROWS | screen SESSION | colors SESSION | history SESSION"
 	;;
 esac

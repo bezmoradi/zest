@@ -182,7 +182,7 @@ func (m *model) approvalBody() []bodyLine {
 func (m *model) proseLines(lead span, text string, style lipgloss.Style) []bodyLine {
 	leadWidth := cellWidth(lead.text)
 	indent := span{strings.Repeat(" ", leadWidth), m.th.plain}
-	rows := wrapSpans([]span{{text, lipgloss.NewStyle()}}, m.width-2-leadWidth)
+	rows := wrapRuns([]run{{span: span{text, lipgloss.NewStyle()}}}, m.width-2-leadWidth)
 	out := make([]bodyLine, 0, len(rows))
 	for i, row := range rows {
 		l := lead

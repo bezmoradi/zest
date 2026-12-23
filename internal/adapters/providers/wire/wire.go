@@ -1,12 +1,14 @@
 package wire
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -14,6 +16,7 @@ const (
 	LongestRetryAfter = 24 * time.Hour
 	MaxReplyBytes     = 64 << 20
 	maxExcerptRunes   = 300
+	cutWordDropped    = 4 << 10
 	excerptCut        = "…"
 )
 
@@ -72,16 +75,28 @@ func (c *CappedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func ForeignBodyNote(raw []byte, redact, sanitize func(string) string) string {
-	excerpt := bodyExcerpt(raw, redact, sanitize)
+func ReadBody(r io.Reader, limit int64) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if int64(len(raw)) <= limit {
+		return raw, err
+	}
+	raw = raw[:limit]
+	if word := bytes.LastIndexFunc(raw, unicode.IsSpace) + 1; len(raw)-word < cutWordDropped {
+		raw = raw[:word]
+	}
+	return raw, err
+}
+
+func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
+	excerpt := bodyExcerpt(raw, hide, sanitize)
 	if excerpt == "" {
 		return " (the body isn't the API's error format)"
 	}
 	return " (the body isn't the API's error format): " + excerpt
 }
 
-func bodyExcerpt(raw []byte, redact, sanitize func(string) string) string {
-	text := strings.Join(strings.Fields(redact(string(raw))), " ")
+func bodyExcerpt(raw []byte, hide, sanitize func(string) string) string {
+	text := strings.Join(strings.Fields(hide(string(raw))), " ")
 	text = strings.Join(strings.Fields(sanitize(text)), " ")
 	if utf8.RuneCountInString(text) <= maxExcerptRunes {
 		return text

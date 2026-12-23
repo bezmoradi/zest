@@ -43,6 +43,8 @@ type Session struct {
 	Interrupted   bool
 	History       []conversation.Message
 	Typed         map[int]string
+	PromptSeqs    map[int]int64
+	CopiedSeqs    map[int64]int64
 	FromZest      map[int]session.ZestMessage
 	Web           map[int][]conversation.WebCall
 	Usage         conversation.Usage
@@ -72,7 +74,7 @@ type Sessions interface {
 	Resume(ctx context.Context, id string) (Session, error)
 	Fork(ctx context.Context, from string, at int64, notice string) (Session, error)
 	List() ([]session.Summary, error)
-	Prompts(root string, limit int) ([]string, error)
+	Prompts(root string, limit int) ([]session.PastPrompt, error)
 	Transcript(id string) (session.Loaded, error)
 }
 
@@ -92,6 +94,7 @@ type Config struct {
 	Prompt        string
 	HideKeys      func(text string) string
 	Kill          func()
+	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
 	Theme         Theme
@@ -223,7 +226,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	var closeErr error
 	if o := m.opening; o != nil {
 		o.cancel()
-		if waitFor(o.done, shutdownGrace) && o.result != nil {
+		if waitFor(o.done, u.cfg.OpeningGrace) && o.result != nil {
 			closeErr = closeSession(*o.result)
 		}
 	}

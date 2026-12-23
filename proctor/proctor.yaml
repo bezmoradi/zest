@@ -177,18 +177,45 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        print-at-home:
+        print-stopped-when-full:
           program: /bin/sh
-          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-at-home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-at-home: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-at-home]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-two-keys:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | /* | *..*) echo "print-two-keys: $1 must be a plain folder name" >&2; exit 64;; esac; d="$PWD/$1"; shift; mkdir -p "$d" && cd "$d" || exit 65; HOME="$d"; export HOME; exec zest --print "$@"', print-two-keys]
+          kind: act
+          targets: [model]
+          extra_args: 4
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            OPENAI_API_KEY: proctor-other-key-not-a-secret
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-stdin-file:
           program: /bin/sh
@@ -506,6 +533,7 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         jsonl:
           program: zest-jsonl-check
           args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
@@ -1347,22 +1375,44 @@ drivers:
               case $op in
               write) mk "$p"; printf '%s' "$v" >"$p";;
               format) mk "$p"; printf "$v" >"$p";;
+              record) mk "$p"; while at=$(printf '%s' "$v" | sed -n 's/.*{inode \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              number=$(ls -di "$at" | awk '{ print $1 }'); [ -n "$number" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done;
+              while at=$(printf '%s' "$v" | sed -n 's/.*{mark \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              if [ "$(uname -s)" = Linux ]; then mark=$(stat -f -c %i "$at"); else mark=$(stat -f %FB "$at" | tr -d .); fi; [ -n "$mark" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{mark $at}|$mark|g"); done; (umask 077; printf "$v" >"$p");;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;
               fifo) mk "$p"; mkfifo "$p";;
+              stopped-part) tag=$(cat "$v"/undoing* | tr '\000' '\n' | grep -E '^[A-Z2-7]{8}$' | head -n 1); [ -n "$tag" ] || { echo "fixture: no undo was stopped in $v" >&2; exit 2; }; mkdir -p "$p"; printf half >"$p/.zest-undo-$tag-0";;
               remove) rm -rf "$p";;
+              move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$v"; mv "$p" "$v";;
+              age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
+              at=$(($(date +%s) - v)); t=$(date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ);
+              aged=$(sed -E "s/\"20[0-9-]+T[0-9:.]+Z\"/\"$t\"/g" "$p"); printf '%s\n' "$aged" >"$p";;
+              append) printf '%s' "$v" >>"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               sparse) case $v in '' | *[!0-9]*) echo "fixture: sparse takes a size in bytes, not $v" >&2; exit 2;; esac; mk "$p"; dd if=/dev/null of="$p" bs=1 seek="$v" 2>/dev/null;;
               sessions) case $v in '' | *[!0-9]*) echo "fixture: sessions takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; root=$(cd project && pwd -P); n=$(basename "$(dirname "$p")"); i=1;
               while [ "$i" -le "$v" ]; do
               t=$(printf '2026-01-01T%02d:%02d:%02dZ' $((i / 3600)) $((i / 60 % 60)) $((i % 60)));
-              printf '{"schema_version":5,"type":"header","session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
+              printf '{"schema_version":5,"type":"header","web_access":true,"session_id":"%s-%d","created":"%s","root":"%s","model":"claude-opus-5-5","provider":"anthropic"}\n{"seq":1,"id":"e1","parent_id":"","time":"%s","type":"user_message","run_id":"r1","text":"Startup prompt %d of %s"}\n{"seq":2,"id":"e2","parent_id":"e1","time":"%s","type":"assistant_message","run_id":"r1","blocks":[{"kind":"text","text":"Startup answer %d."}],"stop":{"kind":"finished","raw":"end_turn"},"usage":{"input_tokens":10,"output_tokens":5},"disposition":"kept"}\n{"seq":3,"id":"e3","parent_id":"e2","time":"%s","type":"run_completed","run_id":"r1","reason":"finished","exit_code":0}\n' "$n" "$i" "$t" "$root" "$t" "$i" "$n" "$t" "$i" "$t" >"$p/$n-$i.jsonl";
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;
+              before) [ "$(date +%s)" -lt "$(cat "$p")" ] || { echo "fixture: the time in $p has passed" >&2; exit 1; };;
+              write-escaped) q=$(printf "$p"); mk "$q"; printf '%s' "$v" >"$q";;
+              forget-commands) for f in "$p"/*.jsonl; do grep -q ',"runs":"' "$f" || { echo "fixture: $f records no tool's command" >&2; exit 2; };
+              sed 's/,"runs":"[^"]*"//g' "$f" >"$f.new"; cat "$f.new" >"$f"; rm "$f.new"; ! grep -q '"runs"' "$f"; done;;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
+              noon) mk "$p"; now=$(date -u +%s); east=$((43200 - now % 86400)); [ "$east" -ge 0 ] || east=$((4294967296 + east));
+              { printf 'TZif\0'; head -c 31 /dev/zero; printf '\0\0\0\001\0\0\0\005';
+              for shift in 24 16 8 0; do printf "\\$(printf %03o $((east >> shift & 255)))"; done; printf '\0\0NOON\0'; } >"$p"; TZ=":$PWD/$p" date +%F; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
               esac;
               echo "fixture: $op $p"
@@ -1372,6 +1422,65 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run"
           timeout: 30s
+        tree-text:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              find . -name .git -prune -o ! -type d -exec sh -c 'for f; do
+              if [ -h "$f" ]; then printf "%s -> %s\n" "$f" "$(readlink "$f")";
+              elif [ ! -f "$f" ]; then printf "%s is special\n" "$f";
+              elif [ -r "$f" ]; then printf "%s = %s\n" "$f" "$(tr "\n" " " <"$f")";
+              else printf "%s is closed\n" "$f"; fi; done' zest-tree {} + 2>/dev/null | LC_ALL=C sort;
+              echo listed
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 30s
+        tree-modes:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              find . -exec ls -ld {} + | awk '{print substr($1, 1, 10) " " $NF}' | LC_ALL=C sort -k 2
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+        temporary:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              echo "$(find . -name ".zest-*" | wc -l | tr -d " ") temporary"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+        tree-sum:
+          program: sh
+          args:
+            - -c
+            - >-
+              set -eu; cd "$1";
+              n=$(find . ! -type d | wc -l | tr -d " ");
+              t=$(find . -name ".zest-*" | wc -l | tr -d " ");
+              echo "$n files, $t of them temporary, sum $({ find . -exec ls -ld {} + | awk '{print substr($1, 1, 10), $NF}'; find . -type f -exec cksum {} +; } | LC_ALL=C sort | cksum)"
+            - zest-tree
+          kind: observe
+          targets: [fixtures]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
         print-home:
           program: zest
           args: [--print]
@@ -1420,6 +1529,23 @@ drivers:
           start: true
           env: [ZEST_RELEASES_URL]
           step_env: [ZEST_HOME, XDG_CONFIG_HOME, XDG_STATE_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        ui-unread:
+          program: /bin/sh
+          args: [-c, 'if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "stty cols 200 rows 50; exec zest-mcp-fake unread-stderr zest" /dev/null; fi; exec script -q /dev/null sh -c "stty cols 200 rows 50; exec zest-mcp-fake unread-stderr zest"', ui-unread]
+          kind: act
+          targets: [model]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -2429,6 +2555,27 @@ drivers:
               cd "$d"
               pwd -P
               ;;
+              huge)
+              put "$d/a/$3.png" 'iVBORw0KGgoAAAANSUhEUgAAE4gAABOIAQAAAAB147pmAAAL70lEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8GLFUQABCH66EwAAAABJRU5ErkJggg=='
+              put "$d/b/$3.png" 'iVBORw0KGgoAAAANSUhEUgAAE4gAABOIAQAAAAB147pmAAAiEklEQVR42u3SQREAAAzCMPybBhXbK5HQawqfIgGOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4CXAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DsdJgONwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOE4CHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DcRLgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOkwDH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43CcBDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+MkwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HCcBjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOAlwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HSYDjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcThOAhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3ES4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjpMAx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwnAQ4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjJMBxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwnAY7DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7H4TgJcByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOx0mA43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3E4TgIch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjsNxEuA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHI6TAMfhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjcJwEOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOByH4yTAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4TgcJwGOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx+E4CXAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DsdJgONwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNxOE4CHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI7DcRLgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcByOkwDH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH43CcBDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4Dgch+MkwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4HCcBjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DsfhOAlwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA7HSYDjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DcThOAhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOw3ES4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+PAcTgOx4HjcBw4DseB43AcjgPH4ThwHI4Dx+E4HAeOw3HgOBwHjsNxOA4ch+PAcTgOHIfjcBw4DseB43AcjpMAx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNx4DgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HIfjwHE4DhyH48BxOA7HgeNwHDgOx4HjcByOA8fhOHAcjgPH4TgcB47DceA4HAeOw3E4DhyH48BxOA4ch+NwHDgOx4HjcBw4DsfhOHAcjgPH4ThwHI7DceA4HAeOw3HgOByH48BxOA4ch+NwnAQ4DseB43AcOA7H4ThwHI4Dx+E4cByOw3HgOBwHjsNx4Dgch+PAcTgOHIfjwHE4DseB43AcOA7HgeNwHI4Dx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOBwHjsNx4DgcB47DcTgOHIfjwHE4DhyH43AcOA7HgeNwHDgOx+E4cByOA8fhOHAcjsNxcGgOySGXkWJcVAAAAABJRU5ErkJggg=='
+              cd "$d" && pwd
+              ;;
+              slow)
+              mkdir -p "$d/h"
+              i=1
+              while [ "$i" -le 20 ]; do ln "$d/a/$3.png" "$d/h/$i.png"; i=$((i + 1)); done
+              head -c 600 "$d/a/$3.png" >"$d/h/cut.png"
+              cd "$d" && pwd
+              ;;
+              sparse)
+              mkdir -p "$d/x"
+              head -c 600 "$d/a/shot-$3.png" >"$d/x/1"
+              dd if=/dev/zero of="$d/x/1" bs=1 count=1 seek=66000000 conv=notrunc 2>/dev/null
+              i=2
+              while [ "$i" -le 150 ]; do ln "$d/x/1" "$d/x/$i"; i=$((i + 1)); done
+              echo made >"$d/x/made"
+              cd "$d" && pwd
+              ;;
               *) echo "img-fixture: unknown operation $op" >&2; exit 2;;
               esac
             - img-fixture
@@ -2609,6 +2756,16 @@ drivers:
               git -C "$s" add -A; git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
               g -c advice.addEmbeddedRepo=false add inner; g commit -q -m inner;
               git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat"; sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              attributes) s="$name/inner"; git init -q "$s"; printf 'sub\n' >"$s/sub.txt"; git -C "$s" add -A;
+              git -C "$s" -c user.name=Proctor -c user.email=proctor@example.invalid commit -q -m sub;
+              printf '* filter=proctorsub\n' >"$s/.git/info/attributes"; git -C "$s" config filter.proctorsub.clean "touch '$PWD/$v'; cat";
+              sleep 1; printf 'sub\n' >"$s/sub.txt";;
+              promisor) git init -q "$name"; mkdir "$name/in" "$name/out"; printf 'one\n' >"$name/in/a.txt"; printf 'one\n' >"$name/out/b.txt";
+              g add -A; g commit -q -m first; g sparse-checkout init --cone --sparse-index; g sparse-checkout set in;
+              t=$(g rev-parse HEAD:out); mv "$name/.git/objects/$(printf '%.2s' "$t")/$${t#??}" "$name/.git/proctor-out-tree";
+              printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$PWD/$v" >"$name/.git/proctor-ssh"; chmod +x "$name/.git/proctor-ssh";
+              g config core.repositoryFormatVersion 1; g config extensions.partialClone origin; g config remote.origin.url ssh://proctor.invalid/x;
+              g config remote.origin.promisor true; g config core.sshCommand "$PWD/$name/.git/proctor-ssh";;
               *) echo "git-repo: unknown operation $op" >&2; exit 64;;
               esac;
               echo "git-repo: $op $name"
@@ -2769,6 +2926,38 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-leave:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        mcp-unread:
+          program: zest-mcp-fake
+          args: [unread-stderr, zest, --print]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         mcp-jsonl:
           program: zest-jsonl-check
           args: [--schema, "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json", --, --print, --output, jsonl]
@@ -2812,7 +3001,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         openai-home:
           program: /bin/sh
-          args: [-c, 'case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY="$${TESTED_HTTPS_PROXY-http://127.0.0.1:9}"; https_proxy="$${TESTED_LOWERCASE_PROXY-}"; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY https_proxy; exec "$@"', openai-home]
+          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "openai-home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; OPENAI_BASE_URL="$${TESTED_OPENAI_BASE_URL-$OPENAI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY="$${TESTED_HTTPS_PROXY-http://127.0.0.1:9}"; https_proxy="$${TESTED_LOWERCASE_PROXY-}"; export OPENAI_BASE_URL ANTHROPIC_BASE_URL HTTPS_PROXY https_proxy; exec "$@"', openai-home]
           kind: act
           targets: [model]
           extra_args: 6
@@ -3180,6 +3369,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        acp-file-limit:
+          program: /bin/sh
+          args: [-c, 'trap "" XFSZ; ulimit -f "$1"; shift; exec zest-acp-client "$@"', acp-file-limit]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp-wire:
           program: zest-acp-client
           kind: observe
@@ -3211,6 +3414,31 @@ drivers:
           timeout: 10s
           fixed_env:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-brim:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; dir=$1; cd "$dir"; trap '' XFSZ;
+              journal=$(ls "$ZEST_HOME"/sessions/*.jsonl);
+              size=$(LC_ALL=C awk '{ at += length($0) + 1; if (index($0, "\"type\":\"user_message\"")) grown = length($0) + 1 } END { print at + grown }' "$journal");
+              (ulimit -f 1; head -c 2048 /dev/zero >"$ZEST_HOME/unit" 2>/dev/null) || true;
+              unit=$(($(wc -c <"$ZEST_HOME/unit"))); rm -f "$ZEST_HOME/unit"; [ "$unit" -gt 0 ];
+              blocks=$(((size + 80) / unit + 1));
+              pad=$(head -c $((blocks * unit - 80 - size)) /dev/zero | tr '\000' a);
+              ulimit -f "$blocks"; exec zest --print --continue "$2$pad"
+            - print-brim
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-no-room:
           program: /bin/sh
           args: [-c, "trap '' XFSZ; ulimit -f 0; exec zest --print \"$1\"", print-no-room]
@@ -3225,106 +3453,12 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        otel-print:
-          program: zest
-          args: [--print, --autopilot]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        otel-refused:
-          program: /bin/sh
-          args:
-            - -c
-            - >-
-              set -eu; code=$1; shift;
-              case $code in
-              401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
-              *) echo "otel-refused: unknown answer $code" >&2; exit 64;;
-              esac
-            - zest-otel-refused
-          kind: act
-          targets: [model]
-          extra_args: 2
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        otel-print-off:
-          program: zest
-          args: [--print, --autopilot]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-        otel-openai:
-          program: /bin/sh
-          args: [-c, 'ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL; exec zest --print --autopilot "$1"', otel-openai]
-          kind: act
-          targets: [model]
-          extra_args: 1
-          dir: "${instance.dir}/run/project"
-          timeout: 60s
-          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
-          fixed_env:
-            OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         model-endpoint:
           program: /bin/sh
           args: [-c, 'printf "%s\n" "$ANTHROPIC_BASE_URL"', model-endpoint]
           kind: observe
           extra_args: 0
           timeout: 10s
-        otel-secrets:
-          program: /bin/sh
-          args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
-          kind: observe
-          extra_args: 1
-          timeout: 10s
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
-        otel-stats:
-          program: /bin/sh
-          args: [-c, 'u="$OTEL_EXPORTER_OTLP_ENDPOINT/__proctor/stats"; if command -v curl >/dev/null; then exec curl -fsS --noproxy "*" --max-time 5 "$u"; fi; exec wget -qO- -T 5 "$u"', otel-stats]
-          kind: observe
-          extra_args: 0
-          timeout: 10s
-          env: [OTEL_EXPORTER_OTLP_ENDPOINT]
-          fixed_env:
-            PATH: "/usr/local/bin:/usr/bin:/bin"
-        acp-otel:
-          program: zest-acp-client
-          kind: act
-          targets: [model]
-          extra_args: 3
-          dir: "${instance.dir}/run"
-          timeout: 150s
-          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
-          fixed_env:
-            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
-            HOME: "${instance.dir}/run/home"
-            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         wx:
           program: /bin/sh
           args:
@@ -3564,6 +3698,140 @@ drivers:
           fixed_env:
             WX_WASM: "${instance.dir}/run/wasm"
             WX_RUN: "${instance.dir}/run"
+  telemetry:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        otel-print:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-leave:
+          program: zest
+          args: [--print]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-ui:
+          program: /bin/sh
+          args: [-c, 'if [ "$(uname -s)" = Linux ]; then exec script -q -e -c "stty cols 200 rows 50; exec zest" /dev/null; fi; exec script -q /dev/null sh -c "stty cols 200 rows 50; exec zest"', otel-ui]
+          kind: act
+          targets: [model]
+          extra_args: 0
+          dir: "${instance.dir}/run/project"
+          timeout: 90s
+          grace: 5s
+          start: true
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+            TERM: xterm-256color
+        otel-refused:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu; code=$1; shift;
+              case $code in
+              401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
+              *) echo "otel-refused: unknown answer $code" >&2; exit 64;;
+              esac
+            - zest-otel-refused
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print-off:
+          program: zest
+          args: [--print, --autopilot]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-openai:
+          program: /bin/sh
+          args: [-c, 'ANTHROPIC_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL; exec zest --print --autopilot "$1"', otel-openai]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-secrets:
+          program: /bin/sh
+          args: [-c, 'printf "%s\n%s\n" "$ANTHROPIC_API_KEY" "$1"', otel-secrets]
+          kind: observe
+          extra_args: 1
+          timeout: 10s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+        otel-stats:
+          program: /bin/sh
+          args: [-c, 'u="$OTEL_EXPORTER_OTLP_ENDPOINT/__proctor/stats"; if command -v curl >/dev/null; then exec curl -fsS --noproxy "*" --max-time 5 "$u"; fi; exec wget -qO- -T 5 "$u"', otel-stats]
+          kind: observe
+          extra_args: 0
+          timeout: 10s
+          env: [OTEL_EXPORTER_OTLP_ENDPOINT]
+          fixed_env:
+            PATH: "/usr/local/bin:/usr/bin:/bin"
+        acp-otel:
+          program: zest-acp-client
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run"
+          timeout: 150s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   releases:
     official: cli
     policy:
@@ -3868,7 +4136,6 @@ relations:
   - act: { driver: zest, target: model }
     shows:
       - { driver: anthropic, target: routes }
-      - { driver: otel, target: spans }
       - { driver: files, target: root/project }
       - { driver: files, target: root/state }
   - act: { driver: zest, target: fixtures }
@@ -3897,6 +4164,10 @@ relations:
   - act: { driver: zest, target: mcp }
     shows:
       - { driver: files, target: root/state }
+  - act: { driver: telemetry, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: otel, target: spans }
   - act: { driver: releases, target: model }
     shows:
       - { driver: anthropic, target: routes }

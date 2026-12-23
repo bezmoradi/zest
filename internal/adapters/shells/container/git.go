@@ -24,7 +24,7 @@ const (
 	maxGitFileBytes   = 4096
 	maxGitConfigBytes = 1 << 20
 	maxIncludeDepth   = 10
-	quarantinePrefix  = "zest-quarantined-git-"
+	QuarantinePrefix  = "zest-quarantined-git-"
 )
 
 type gitScan struct {
@@ -494,7 +494,7 @@ func (r *Runner) recheck(callID string) error {
 }
 
 func quarantine(path, callID string) (string, error) {
-	dest := filepath.Join(filepath.Dir(path), quarantinePrefix+safeID(callID))
+	dest := filepath.Join(filepath.Dir(path), QuarantinePrefix+safeID(callID))
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
 		dest += "-" + randomHex()
 	}

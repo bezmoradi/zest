@@ -337,6 +337,20 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 - Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-sonnet-5-5`, then ask a follow-up about the same files. Then `/model claude-opus-5-5` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
 - Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
 
+### HC-302: Read-only mode, builder mode and web access switched after a reply with thinking blocks
+
+`proctor/specs/append-only.yaml` checks that `system`, `tools` and the earlier messages stay equal. Whether the real API accepts the result, the `tool_removal` message, a compaction block with `tool_changes` and the `drop_block` retry, only the real API can say.
+
+- Steps: with a real key, ask a question that makes the model think. Then `/read-only on` and ask it to run `ls`; `/read-only off` and ask again; turn the Builder row of `/settings` on and ask for a small change. Quit, run `zest config set web.enabled false`, then `zest --continue` and ask it to search the web, then ask once more; set it back to `true`, continue again and ask for the search. Then set it to `false` once more, continue, send a prompt, run `/compact` and ask for a search; look at the `raw` of the session file's last `compaction` record. Quit, set it to `true`, continue and ask for the search, then run `/compact` again and send one more prompt. Last, in the session file's header change one word of `system`, and `zest --continue` with one more prompt.
+- Expected: no request fails. In read-only mode nothing runs and the answer says why. With web access off no search line shows, and the answer says it can't search; once back on, a search runs. The same holds after `/compact`: no request fails, web access stays off until it is turned on, and then a search runs. The first `compaction` record's `raw` has a `tool_changes` list with a `tool_removal` for `web_search` and for `web_fetch`; if it has none, note that. After the edited header a notice says that the API refused the conversation's earlier thinking and that Zest sends it again without it, the answer comes, and the next prompt gives no such notice.
+
+### HC-304: A watched command that ends after midnight
+
+`apo-56` in `proctor/specs/append-only.yaml` checks `/retry` in a session from an earlier day. A run that a watched command starts takes the same way, but it needs a session open over midnight.
+
+- Steps: shortly before midnight, with `--trace` on, ask Zest to start `sleep 900; exit 3` in the background and to watch it, and send nothing more. Wait until after midnight for the command to end.
+- Expected: Zest says that the command ended and the model answers. In the trace, the request of that run ends with the news of the command and, after it, `Zest note: today is <the new date>.`; the screen shows no such line, and the next prompt's request says no date again.
+
 ## Update checks
 
 `proctor/specs/update.yaml` runs `zest update` against the GitHub simulator over http, which serves stand-in archives and answers each asset download with a redirect to its own host. GitHub's real asset host, its TLS and a real Zest binary are covered only here.
@@ -629,7 +643,7 @@ Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 by
 
 ### HC-191: The terminal after a forced exit
 
-A second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably, and a slow shutdown after a forced quit needs a command or MCP server that ignores SIGTERM.
+With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-69` to `mcp-73`, `mcp-80` to `mcp-89`, `mcp-92` to `mcp-97`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.
 
 - Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
@@ -844,7 +858,12 @@ A race between processes can't be made to happen on cue in a spec.
 ### HC-271: /undo on a slow disk keeps the screen alive
 
 - Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Enter, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
-- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
+- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), while `/undo yes` works it says `/undo is working; Ctrl+C stops it`, or the count of files, and Enter and Ctrl+D only show that line again; Ctrl+C stops `/undo yes`, and only shows the line again while a plan or a fork works; the plan or the result appears once git finishes.
+
+### HC-290: /undo keeps files when the project is on another disk
+
+- Steps: on a Mac, `hdiutil create -size 300m -fs HFS+ -volname zesthc /tmp/zesthc.dmg`, attach it with `hdiutil attach /tmp/zesthc.dmg -mountpoint <empty folder>`, and make a project there with `a`, `b` and a link `l`. Have a task rewrite `a`, make `n`, replace `l` by another link and run `chmod 000 b`; then answer `/undo yes`. Repeat with the 300 MB disk filled by `dd` before `/undo yes`, once with `kill -9` of Zest while `/undo yes` replaces about 3,000 files, once while a loop keeps saving `a` by a rename (`while :; do date >t; mv t a; done`), and once on an image made with `-fs ExFAT`, which has no links. After another kill, move the folder that holds a `.zest-undo-…-old` file, start Zest with `--continue` and undo the task again; then move the folder back and start Zest once more. Cut the disk off with `hdiutil detach -force` while `/undo yes` works, attach it again and start Zest.
+- Expected: `a`, `b` with its mode, `l` and `n` go back or away, and the folder the result names holds the task's versions, with their modification times, `l` as a link. The 3,000 files take a few seconds, not half a minute; on exFAT about a minute. What the loop saved last is in the project or in the kept folder. A full project disk loses nothing: what can't be written is named as still not as before. After the kill, the next start leaves no `.zest-undo-…` file in the project, and the next `/undo` finishes. With the folder moved, the result names the `-old` file once, and the last start gives it its name. After the cut, every file's content is in the project or in the kept folder. Detach the disk with `hdiutil detach` and delete the image.
 
 ### HC-272: a watched shell that ends during a slow /undo
 
@@ -925,6 +944,13 @@ The failure needs a file-size limit between the length of the journal's header a
 
 - Steps: run `zest --print hello` once with a dummy key and its own `ZEST_HOME`, and take the length of the first line of its session file. Start the terminal UI with the same folder and `RLIMIT_FSIZE` set to that length plus 40 bytes, such as with Python's `resource.setrlimit`, and send two prompts.
 - Expected: both errors give the reason, `file too large`, and end in `send the prompt again once that is fixed`; neither says `already created or released`.
+
+### HC-303: Ctrl+C between an approval and the command's start
+
+The gap between the answer to an approval and the command's start is a few milliseconds, so no specification can hit it on purpose.
+
+- Steps: with a dummy key, a simulator and a fresh `ZEST_HOME`, let the model ask for `sleep 30; touch started.txt`. At the approval, send `y` and Ctrl+C in one write, such as with `tmux send-keys y C-c`. Repeat it 20 times, then run `ps` and `/undo`.
+- Expected: each time the session shows `stopped`; no `sleep 30` runs, `started.txt` is never there, `/undo` offers no such task, and the next prompt is answered.
 
 ### HC-310: The model corrects itself after macOS's bash 3.2 and BSD tools refuse a command
 

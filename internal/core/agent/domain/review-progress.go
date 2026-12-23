@@ -79,11 +79,11 @@ func (r ReviewRow) Result() string {
 	switch r.State {
 	case RowStopped:
 		if r.Why != "" {
-			return r.Why
+			return OneLine(r.Why)
 		}
 		return "stopped by you"
 	case RowFailed:
-		return "failed: " + r.Why
+		return "failed: " + OneLine(r.Why)
 	case RowDone:
 		switch r.Kind {
 		case MergeRow:

@@ -262,7 +262,7 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[2].body.tools[4].name": rl07_tool
-          length: { "$.entries[0].body.tools": 11, "$.entries[1].body.tools": 11, "$.entries[2].body.tools": 12 }
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[2].body.tools": 14 }
 
   - id: rl-08-reload-model-keeps-shell
     name: /reload with only a new model.id waits for /new but keeps the checked shell, so the session /new opens doesn't check the shell again

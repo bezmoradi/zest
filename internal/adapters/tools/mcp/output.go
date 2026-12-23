@@ -20,7 +20,6 @@ const (
 type straySink struct {
 	mu   sync.Mutex
 	seen bool
-	left error
 }
 
 func (s *straySink) note(err error) {
@@ -42,18 +41,6 @@ func connectionEnded(err error) bool {
 	return failedRead
 }
 
-func (s *straySink) leave(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.left = errors.Join(s.left, err)
-}
-
-func (s *straySink) leftover() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.left
-}
-
 func (s *straySink) printed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -61,8 +48,9 @@ func (s *straySink) printed() bool {
 }
 
 type watchedTransport struct {
-	inner sdk.Transport
-	stray *straySink
+	inner   sdk.Transport
+	stray   *straySink
+	started func(close func() error) *group
 }
 
 func (t *watchedTransport) Connect(ctx context.Context) (sdk.Connection, error) {
@@ -70,13 +58,16 @@ func (t *watchedTransport) Connect(ctx context.Context) (sdk.Connection, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &watchedConn{Connection: conn, stray: t.stray}, nil
+	return &watchedConn{Connection: conn, stray: t.stray, group: t.started(conn.Close)}, nil
 }
 
 type watchedConn struct {
 	sdk.Connection
 	stray *straySink
+	group *group
 }
+
+func (c *watchedConn) Close() error { return c.group.close() }
 
 func (c *watchedConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 	msg, err := c.Connection.Read(ctx)

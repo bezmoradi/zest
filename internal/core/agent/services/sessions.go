@@ -118,6 +118,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
+		Web:   conversation.SwitchWeb(settings.Web),
 	}
 	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
@@ -158,6 +159,11 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
+	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess), true) {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: domain.WebStaysOffNotice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
 	changed, notices := toolsSince(sess.Header.Tools, sess.workspace.Tools.Specs())
 	for _, notice := range notices {
 		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
@@ -193,12 +199,14 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Notes:              s.deps.Notes,
 		Watch:              sess.workspace.Watch,
 		Snapshots:          s.snapshots(sess.Header),
+		OtherSessions:      func(from, to time.Time) ([]string, error) { return s.deps.Sessions.RanDuring(sess.Header, from, to) },
 		BuilderTools:       sess.workspace.BuilderTools,
 		BuilderNotes:       sess.workspace.BuilderNotes,
 		Filters:            s.deps.Filters,
 		Checks:             s.deps.Checks,
 		DoorCommands:       sess.workspace.DoorCommands,
 		Sanitizer:          s.deps.Sanitizer,
+		TypedText:          s.deps.TypedText,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
@@ -211,6 +219,9 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
+		WebDeclared:           webAtStart(sess),
+		ToldBefore:            sess.State.ToldBefore,
+		DropThinking:          sess.State.DropThinking,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
@@ -232,6 +243,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
+		PassedOver:            sess.State.PassedOver,
 		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
@@ -250,6 +262,14 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 	return runner, nil
 }
 
+func webAtStart(sess Session) bool {
+	return conversation.WebAtStart(sess.State.History, sess.Header.Web == conversation.WebTurnedOn)
+}
+
+func liveHistory(state session.Resumed) []conversation.Message {
+	return state.History[min(state.ContextFrom, len(state.History)):]
+}
+
 func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {
 	if s.deps.Snapshots == nil {
 		return nil
@@ -265,10 +285,7 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 		}
 		text, ok := state.Typed[i]
 		if !ok {
-			text = msg.Text()
-			if typedText != nil {
-				text = typedText(text)
-			}
+			text = session.StripBlocks(msg.Text(), typedText)
 		}
 		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)

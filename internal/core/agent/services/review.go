@@ -21,6 +21,7 @@ var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
 	rn           *run
+	change       domain.ReviewChange
 	focus        string
 	ctx          context.Context
 	stopAll      context.CancelFunc
@@ -73,12 +74,10 @@ func (r *Runner) setReview(rv *reviewRun) {
 	r.review = rv
 }
 
-func (r *Runner) takeReview() string {
+func (r *Runner) reviewNote() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingReview
-	r.pendingReview = ""
-	return text
+	return r.pendingReview
 }
 
 func (r *Runner) addTyped(text string) {
@@ -135,7 +134,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
 	rv := &reviewRun{
-		rn: rn, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
+		rn: rn, change: change, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
 		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
 		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
 	}
@@ -211,7 +210,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 
 func (rn *run) reviewNotices(change domain.ReviewChange, reviewers []domain.ReviewerPrompt, focus string) error {
 	notices := []string{domain.ReviewStart(change, reviewers)}
-	if left := change.LeftOut(); left != "" {
+	if left := change.LeftOut(rn.deps.Sanitizer.RevealLine); left != "" {
 		notices = append(notices, "left out of the diff the reviewers get: "+left+".")
 	}
 	if domain.NamesOtherChange(focus) {
@@ -486,11 +485,12 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 	done := rv.finishedTexts()
 	path := ""
 	if len(done) > 0 {
+		sanitizer := rv.rn.deps.Sanitizer
 		heading := "# Review stopped by you\n"
 		if outcome == domain.ReviewAtLimit {
 			heading = "# Review stopped at the run's spending limit\n"
 		}
-		p, err := rv.save(heading + domain.ReviewRowsList(rv.rows()) + domain.ReviewAppendix(done))
+		p, err := rv.save(heading + rv.change.LeftOutLine(sanitizer.RevealLine) + sanitizer.Prose(domain.ReviewRowsList(rv.rows())+domain.ReviewAppendix(done)))
 		if err != nil {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the finished reports: " + err.Error()}
 		}
@@ -560,7 +560,8 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
 	}
 	report.Path = path
-	text := report.Text()
+	sanitizer := rn.deps.Sanitizer
+	text := sanitizer.Prose(report.Text(sanitizer.RevealLine))
 	var all []domain.NamedReport
 	rv.mu.Lock()
 	for _, row := range rv.progress.Rows {
@@ -569,7 +570,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 		}
 	}
 	rv.mu.Unlock()
-	full := text + domain.ReviewAppendix(all)
+	full := text + sanitizer.Prose(domain.ReviewAppendix(all))
 	_, werr := w.Write([]byte(full))
 	if err := errors.Join(werr, w.Close()); err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
@@ -655,7 +656,7 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		}
 	})
 	if failure != "" && rv.ctx.Err() == nil {
-		text := "The merge failed: " + failure + "."
+		text := "The merge failed: " + domain.OneLine(failure) + "."
 		if reply := strings.TrimSpace(resp.Message.Text()); err == nil && reply != "" {
 			text += "\n\nIts reply:\n\n" + reply
 		}
@@ -705,7 +706,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
-		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
+		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
 	}
 	for i, f := range findings {
 		id, ok := serious[i]

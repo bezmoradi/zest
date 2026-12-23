@@ -207,7 +207,7 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	if err != nil {
 		return err
 	}
-	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, false)
+	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, nil, false)
 	if err != nil {
 		return err
 	}
@@ -400,12 +400,12 @@ func editableValue(value string) string {
 	return value
 }
 
-func (s uiSettings) SetKey(key, value string) (string, error) {
+func (s uiSettings) SetKey(ctx context.Context, key, value string) (string, error) {
 	paths, err := configs.Locate(s.src)
 	if err != nil {
 		return "", err
 	}
-	if err := valueWorks(context.Background(), paths, key, value); err != nil {
+	if err := valueWorks(ctx, paths, key, value); err != nil {
 		return "", err
 	}
 	change, err := configs.SetValue(s.src, key, value)

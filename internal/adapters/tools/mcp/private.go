@@ -220,7 +220,7 @@ type notingTransport struct {
 }
 
 func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Header.Get("Referer") != "" && originOf(req.URL) != t.private.origin {
+	if req.Header.Get("Referer") != "" {
 		req = req.Clone(req.Context())
 		req.Header.Del("Referer")
 	}

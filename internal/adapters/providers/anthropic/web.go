@@ -35,6 +35,14 @@ type webFetchTool struct {
 	URLSources urlSources `json:"url_sources"`
 }
 
+func (*Adapter) WebTools() []string {
+	return webToolNames()
+}
+
+func webToolNames() []string {
+	return []string{webSearchName, webFetchName}
+}
+
 func webTools() []any {
 	return []any{
 		webSearchTool{Type: "web_search_20250305", Name: webSearchName},
@@ -114,6 +122,15 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 	}
 	t.done = append(t.done, call)
 	return call, true, nil
+}
+
+func (t *webTracker) resume(messages []domain.Message) error {
+	for _, b := range unansweredCalls(view(messages)) {
+		if _, _, err := t.see(b.Provider.Raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (t *webTracker) cost() int64 {

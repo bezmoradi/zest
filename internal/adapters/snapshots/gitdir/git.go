@@ -5,10 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -20,11 +21,9 @@ const (
 	notAddedSuffix = "' to index"
 	fatalPrefix    = "fatal: "
 	addFailed      = fatalPrefix + "adding files failed"
-	statPrefix     = fatalPrefix + "unable to stat '"
-	folderPrefix   = "warning: could not open directory '"
-	openPrefix     = "error: open(\""
 	deniedSuffix   = ": Permission denied"
 	takeTimeout    = 5 * time.Second
+	waitDelay      = time.Second
 	emptyTree      = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	outputLimit    = 4096
 )
@@ -44,7 +43,6 @@ var fixedSettings = []string{
 	"core.excludesFile=/dev/null",
 	"core.quotePath=false",
 	"gc.auto=0",
-	"advice.addEmbeddedRepo=false",
 	"init.defaultBranch=snapshots",
 	"core.sharedRepository=0600",
 }
@@ -55,7 +53,8 @@ type git struct {
 	root    string
 	environ []string
 
-	foldsCase bool
+	foldsCase   bool
+	caseSetting []string
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {
@@ -79,6 +78,8 @@ func environ(inherited []string, gitDir, root string) []string {
 		"GIT_ATTR_SOURCE="+emptyTree,
 		"GIT_LITERAL_PATHSPECS=1",
 		"GIT_TERMINAL_PROMPT=0",
+		"GIT_NO_LAZY_FETCH=1",
+		"GIT_ALLOW_PROTOCOL=",
 		"LC_ALL=C",
 		"LANGUAGE=",
 	)
@@ -95,16 +96,30 @@ func (g *git) run(ctx context.Context, stdin []byte, args ...string) ([]byte, er
 	return out, err
 }
 
-func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
-	full := make([]string, 0, 2*len(fixedSettings)+2+len(args))
+func (g *git) command(ctx context.Context, args ...string) *exec.Cmd {
+	full := make([]string, 0, 2*len(fixedSettings)+len(g.caseSetting)+len(args))
 	for _, s := range fixedSettings {
 		full = append(full, "-c", s)
 	}
-	full = append(full, "-c", "core.ignoreCase="+strconv.FormatBool(g.foldsCase))
+	full = append(full, g.caseSetting...)
 	full = append(full, args...)
 	cmd := exec.CommandContext(ctx, g.path, full...)
 	cmd.Dir = g.root
 	cmd.Env = g.environ
+	cmd.WaitDelay = waitDelay
+	return cmd
+}
+
+func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []byte, messages string, err error) {
+	cmd := g.command(ctx, args...)
+	if g.gitDir != "" {
+		held, err := holdFolder(g.gitDir, syscall.LOCK_SH)
+		if err != nil {
+			return nil, "", err
+		}
+		defer func() { err = errors.Join(err, held.Close()) }()
+		cmd.ExtraFiles = []*os.File{held}
+	}
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -112,7 +127,7 @@ func (g *git) output(ctx context.Context, stdin []byte, args ...string) (out []b
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), ctx.Err())
+			return nil, "", fmt.Errorf("git %s stopped: %w", subcommand(args), context.Cause(ctx))
 		}
 		return nil, stderr.String(), &gitError{command: subcommand(args), err: err, stderr: stderr.String()}
 	}
@@ -180,28 +195,6 @@ func (e *gitError) refusedPaths() []string {
 		}
 		if line != addFailed && !unreadableLine(line) {
 			return nil
-		}
-	}
-	return found
-}
-
-func (e *gitError) closedFolder() (string, bool) {
-	for line := range strings.SplitSeq(e.stderr, "\n") {
-		if rel, ok := between(line, statPrefix, "'"+deniedSuffix); ok {
-			slash := strings.LastIndexByte(rel, '/')
-			return rel[:slash+1], slash > 0
-		}
-	}
-	return "", false
-}
-
-func unreadPaths(messages string) []string {
-	var found []string
-	for line := range strings.SplitSeq(messages, "\n") {
-		if folder, ok := between(line, folderPrefix, "'"+deniedSuffix); ok {
-			found = append(found, strings.TrimSuffix(folder, "/")+"/")
-		} else if file, ok := between(line, openPrefix, "\")"+deniedSuffix); ok {
-			found = append(found, file)
 		}
 	}
 	return found

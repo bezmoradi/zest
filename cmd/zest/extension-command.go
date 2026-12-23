@@ -299,7 +299,7 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 		name = defaultExtensionName(abs)
 	}
 	if !configs.ValidExtensionName(name) {
-		return addPlan{}, m.refuse("the extension's name %q must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", m.sanitizer.Reveal(name), configs.MaxExtensionNameLength, m.words.giveName)
+		return addPlan{}, m.refuse("the extension's name %s must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", quoted(m.sanitizer, name), configs.MaxExtensionNameLength, m.words.giveName)
 	}
 	cfg, err := m.config()
 	if err != nil {

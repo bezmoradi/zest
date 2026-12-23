@@ -142,10 +142,12 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 			m.commitError("couldn't close the previous session's journal: " + m.sanitize(err.Error()))
 		}
 	}
+	var opened tea.Cmd
 	switch {
 	case o.purpose == openFork:
+		m.shareWithFork(o.fork.from, msg.session)
 		m.keepResumedImages(msg.session)
-		m.forkOpened(msg.session, o.fork)
+		opened = m.forkOpened(msg.session, o.fork)
 	case o.purpose == openNew:
 		m.next = ""
 		m.switchProvider(msg.session.Provider)
@@ -163,21 +165,38 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
-	listen := tea.Batch(m.listenWatch(), m.waitOpened())
+	listen := tea.Batch(opened, m.listenWatch(), m.waitOpened())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
-		att, ok := m.collect(m.cfg.Prompt)
-		if !ok {
-			m.setInput(m.cfg.Prompt)
-			return listen
-		}
-		prompt := m.cfg.HideKeys(m.cfg.Prompt)
-		m.noteHiddenKey(m.cfg.Prompt, prompt)
-		listen = tea.Batch(listen, m.startRun(prompt, prompt, att))
+		listen = tea.Batch(listen, m.readPictures(agentdomain.PromptImagePaths(m.cfg.Prompt), m.giveFirstBack, m.startFirst))
+	}
+	if m.pictures != 0 {
+		m.held = append(m.held, heldMsg{msg: afterOpenMsg(o.then), at: m.arrived})
+		return listen
 	}
 	return tea.Batch(listen, m.keyAfterOpen(o.then))
+}
+
+func (m *model) startFirst(named pictures) tea.Cmd {
+	att, ok := m.collect(m.cfg.Prompt, named)
+	if !ok {
+		return m.giveFirstBack()
+	}
+	prompt := m.cfg.HideKeys(m.cfg.Prompt)
+	m.noteHiddenKey(m.cfg.Prompt, prompt)
+	return m.startRun(prompt, prompt, att)
+}
+
+func (m *model) giveFirstBack() tea.Cmd {
+	m.leavePastPrompt()
+	text := m.cfg.Prompt
+	if typed := m.typedText(); typed != "" {
+		text += "\n" + typed
+	}
+	m.setInput(text)
+	return nil
 }
 
 func (m *model) keyAfterOpen(stroke string) tea.Cmd {
@@ -210,6 +229,10 @@ func (m *model) openFailed(o *openingSession, err error) tea.Cmd {
 		m.commitError("couldn't open the session: " + text)
 		return m.quit(agentdomain.ExitError)
 	case openNew:
+		if stopped {
+			m.commitWarning("stopped starting a new session; still in session " + m.reveal(m.session.Info.ID))
+			return nil
+		}
 		m.commitError("couldn't start a new session: " + text)
 	case openFork:
 		if stopped {
@@ -439,7 +462,7 @@ func resumedTexts(history []conversation.Message, typed map[int]string, fromZest
 }
 
 func typedText(sent string) string {
-	return session.StripContextBlocks(instructions.StripBlocks(sent))
+	return session.StripBlocks(sent, instructions.StripBlocks)
 }
 
 func zestText(z session.ZestMessage) (pastText, bool) {

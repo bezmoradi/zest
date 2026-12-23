@@ -223,6 +223,18 @@ func (m *model) fitInput() {
 	m.input.SetWidth(m.width)
 }
 
+func (m *model) keepCursorInView() {
+	if len(m.typed) > 0 {
+		return
+	}
+	cursor := m.input.Cursor()
+	if cursor == nil || cursor.Y < m.input.Height() {
+		return
+	}
+	m.input.View()
+	m.input.SetHeight(m.input.Height())
+}
+
 func (m *model) hintLines() []string {
 	if m.hint == "" {
 		return nil

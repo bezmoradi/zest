@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
@@ -600,7 +601,7 @@ const reviewCommand = "/review"
 func firstAction(e domain.Entry) string {
 	switch {
 	case e.Type == domain.RecordUserMessage:
-		return domain.FirstLine(shownPrompt(e), firstPromptRune)
+		return domain.FirstLine(e.Prompt(instructionsdomain.StripBlocks), firstPromptRune)
 	case e.Type == domain.RecordReview && e.Review.Focus != "":
 		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, firstPromptRune)
 	case e.Type == domain.RecordReview:
@@ -761,7 +762,7 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
 	}
-	loaded, err := s.readStripped(filepath.Join(s.dir, id+journalSuffix))
+	loaded, err := readJournal(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
 		return domain.Loaded{}, fmt.Errorf("reading session %s: %w", id, err)
 	}
@@ -769,8 +770,10 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 }
 
 type historyPrompt struct {
-	at   time.Time
-	text string
+	at    time.Time
+	seq   int64
+	text  string
+	paths []string
 }
 
 type historyJournal struct {
@@ -780,7 +783,7 @@ type historyJournal struct {
 	prompts      []historyPrompt
 }
 
-func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
+func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, error) {
 	if limit <= 0 {
 		return nil, nil, nil
 	}
@@ -806,16 +809,25 @@ func (s *Store) Prompts(root string, limit int) ([]string, []error, error) {
 	sort.Slice(journals, func(i, k int) bool {
 		return newerActivity(journals[i].lastActivity, journals[i].id, journals[k].lastActivity, journals[k].id)
 	})
-	var all []historyPrompt
+	type placed struct {
+		historyPrompt
+		session string
+	}
+	var all []placed
 	for _, j := range journals {
-		all = append(all, j.prompts...)
+		for _, p := range j.prompts {
+			all = append(all, placed{historyPrompt: p, session: j.id})
+		}
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
-	var out []string
+	var out []domain.PastPrompt
 	for _, p := range all {
-		if len(out) == 0 || out[len(out)-1] != p.text {
-			out = append(out, p.text)
+		if len(out) == 0 || out[len(out)-1].Text != p.text {
+			out = append(out, domain.PastPrompt{Text: p.text})
 		}
+		last := &out[len(out)-1]
+		last.Paths = p.paths
+		last.Places = append(last.Places, domain.PromptPlace{Session: p.session, Seq: p.seq})
 	}
 	if len(out) > limit {
 		out = out[len(out)-limit:]
@@ -887,23 +899,10 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if e.ParentCallID != "" {
 			continue
 		}
-		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
-			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
+		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: text, paths: conversation.ImagePaths(e.Images)})
 		}
 	}
-}
-
-func (s *Store) readStripped(path string) (domain.Loaded, error) {
-	loaded, err := readJournal(path)
-	if err != nil {
-		return domain.Loaded{}, err
-	}
-	for i, e := range loaded.Entries {
-		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-		}
-	}
-	return loaded, nil
 }
 
 func (s *Store) Read(id string) (domain.Loaded, error) {
@@ -925,11 +924,6 @@ func readJournal(path string) (_ domain.Loaded, err error) {
 	}()
 	loaded, _, err := parse(f)
 	return loaded, err
-}
-
-func shownPrompt(e domain.Entry) string {
-	e.Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-	return e.Prompt()
 }
 
 const parallelReads = 8

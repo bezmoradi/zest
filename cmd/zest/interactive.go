@@ -112,7 +112,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}()
 
 	var notes bytes.Buffer
-	store, err := newJournalStore(cfg, sanitizer, &notes)
+	store, err := newJournalStore(cfg, sanitizer, &notes, logLeftFiles(ctx, logger))
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -182,13 +182,17 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	sessions.cfg = cfg
 	sessions.extensions = extensions
-	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw)}
-	defer sessions.mcp.close(ctx, logger)
+	sessions.mcp = &uiMCP{cfg: cfg, sanitizer: sanitizer, off: opts.isolate, tracer: tracerOf(tw), kills: kills}
+	defer func() {
+		kills.leave(stderr)
+		sessions.mcp.close(ctx, logger)
+	}()
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
+	secrets := hiddenKeys(ctx, cfg)
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -199,6 +203,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return isolateExit(err), err
 	}
+	sessions.root = root
 	if err := applyRetention(ctx, lifecycle, cfg, keep, logger, &notes); err != nil {
 		return agentdomain.ExitError, err
 	}
@@ -251,7 +256,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	allowlist := newUserConfig(cfg)
 	reload := &reloader{sessions: sessions, allowlist: allowlist, themes: themes, configFile: cfg.Paths.File, flagModel: opts.model, fileModel: fileModel, flagEffort: opts.effort, clean: opts.clean}
 
-	secrets := hiddenKeys(ctx, cfg)
 	ui := tui.New(tui.Config{
 		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
 		In:            in,
@@ -268,6 +272,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Notices:       notices,
 		Prompt:        prompt,
 		Kill:          kills.fire,
+		OpeningGrace:  openingGrace,
 		JobControl:    underJobControl,
 		Allowlist:     allowlist,
 		Theme:         theme,
@@ -305,6 +310,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
+	go func() {
+		defer restoreTerminalOnPanic()
+		<-ui.Done()
+		kills.leave(stderr)
+	}()
 	sessions.chooser = ui.Chooser()
 	sessions.allowlist, sessions.prompter, sessions.asker, sessions.sink = allowlist, ui.Prompter(), ui.Questioner(), ui.Sink()
 	sessions.tell = func(text string) error { return emitNotices(ui.Sink(), []string{text}) }
@@ -410,6 +420,7 @@ type uiSessions struct {
 	first            *sessionports.Opened
 	hooksChecked     bool
 	policy           *services.Policy
+	root             string
 	shells           map[string]shell
 	retired          []shell
 	savedOutput      savedOutputFolder
@@ -527,7 +538,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	ws := withCommands(newWorkspace(s.isolateOptions, sh, registry), cfg, root, sh, s.sanitizer)
 	ws.Extensions = extensions.active
 	if !s.clean {
-		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, s.sanitizer, s.sink); err != nil {
+		if ws.Skills, ws.SkillCommands, err = addSkills(ctx, registry, root, cfg.Paths, hiddenKeys(ctx, cfg), s.sanitizer, s.sink); err != nil {
 			return agentports.Workspace{}, err
 		}
 	}
@@ -621,7 +632,7 @@ func (s *uiSessions) switchModel(ctx context.Context, sess tui.Session, flag str
 
 func (s *uiSessions) Resume(ctx context.Context, id string) (tui.Session, error) {
 	if !session.ValidSessionID(id) {
-		return tui.Session{}, fmt.Errorf("%q is %w", s.sanitizer.Reveal(id), session.ErrInvalidID)
+		return tui.Session{}, fmt.Errorf("%s is %w", quoted(s.sanitizer, id), session.ErrInvalidID)
 	}
 	opened, err := s.lifecycle.Find(session.FindRequest{ID: id, Runner: runnerChoice(s.isolateOptions, s.cfg)})
 	if err != nil {
@@ -648,14 +659,16 @@ func (s *uiSessions) Fork(ctx context.Context, from string, at int64, notice str
 		return tui.Session{}, withJournalClosed(opened.Journal, fmt.Errorf("copying the builder's notes into the forked session: %w", err))
 	}
 	s.logger.Info(s.ctx, "session forked", "session", id, "from", from, "at_seq", at)
-	return s.resume(ctx, opened, true)
+	forked, err := s.resume(ctx, opened, true)
+	forked.CopiedSeqs = session.CopiedSeqs(entries)
+	return forked, err
 }
 
 func (s *uiSessions) List() ([]session.Summary, error) {
 	return s.store.List()
 }
 
-func (s *uiSessions) Prompts(root string, limit int) ([]string, error) {
+func (s *uiSessions) Prompts(root string, limit int) ([]session.PastPrompt, error) {
 	prompts, skipped, err := s.store.Prompts(root, limit)
 	for _, e := range skipped {
 		s.logger.Warn(s.ctx, "prompt history left out a session it couldn't read", "error", e.Error())
@@ -741,6 +754,10 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}
 	s.mu.Lock()
 	s.policy = policy
+	if started.Header.Root != s.root {
+		s.root = started.Header.Root
+		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
+	}
 	s.mu.Unlock()
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{
@@ -764,6 +781,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		ContextTokens: started.State.Context,
 		History:       started.State.History,
 		Typed:         started.State.Typed,
+		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		Web:           started.State.Web,
 		Usage:         started.State.Usage,

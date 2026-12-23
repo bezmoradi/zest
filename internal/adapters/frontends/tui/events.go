@@ -53,6 +53,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.onSteered(ev.Text)
 			return nil
 		}
+		m.promptSaved(ev.Seq)
 		if ev.Skill != "" {
 			m.commitSkillStarted(ev.Skill)
 		}
@@ -513,7 +514,7 @@ func (m *model) commitDone(lines ...[]span) {
 			if i == 0 {
 				lead = span{glyphDone + " ", m.th.success.Bold(true)}
 			}
-			out = append(out, gutter(lead, "  ", wrapLines(spans(parts...), m.width-2), m.th.plain)...)
+			out = append(out, gutter(lead, "  ", wrapSpans(parts, m.width-2), m.th.plain)...)
 		}
 		return strings.Join(out, "\n")
 	})
@@ -521,7 +522,7 @@ func (m *model) commitDone(lines ...[]span) {
 
 func (m *model) commitRefused(parts ...span) {
 	m.commit(func() string {
-		lines := wrapLines(spans(parts...), m.width-2)
+		lines := wrapSpans(parts, m.width-2)
 		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.plain), "\n")
 	})
 }

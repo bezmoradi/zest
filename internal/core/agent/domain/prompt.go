@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -11,6 +14,8 @@ const (
 	keyInSkillNotice  = "hid the API key in the skill's text: neither the model nor the session gets it"
 
 	proseKeyMinBytes = 16
+	jsonBackslash    = `\\`
+	jsonEscapable    = `/"\`
 )
 
 type Prompt struct {
@@ -21,7 +26,104 @@ type Prompt struct {
 }
 
 func HideKeysInProse(text string, keys []string) string {
-	return HideKeys(text, slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes }))
+	return HideKeys(text, keysInProse(keys))
+}
+
+func keysInProse(keys []string) []string {
+	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes })
+}
+
+type hiddenError struct {
+	text string
+	err  error
+}
+
+func (e hiddenError) Error() string { return e.text }
+
+func (e hiddenError) Unwrap() error { return e.err }
+
+func HideKeysInError(err error, keys []string) error {
+	if err == nil {
+		return nil
+	}
+	return hiddenError{text: HideKeysInProse(err.Error(), keys), err: err}
+}
+
+func HideKeysInStop(s conversation.StopReason, keys []string) conversation.StopReason {
+	s.Raw, s.Detail = HideKeysInProse(s.Raw, keys), HideKeysInProse(s.Detail, keys)
+	return s
+}
+
+func HideKeysInReply(r conversation.Response, keys []string) conversation.Response {
+	r.Stop = HideKeysInStop(r.Stop, keys)
+	r.Message.Blocks = slices.Clone(r.Message.Blocks)
+	for i := range r.Message.Blocks {
+		b := &r.Message.Blocks[i]
+		if hidden := HideKeysInProse(b.Text, keys); hidden != b.Text {
+			b.Text, b.Provider = hidden, conversation.ProviderData{}
+		}
+		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
+		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
+	}
+	r.Message.Blocks = hideSplitKeys(r.Message.Blocks, keys)
+	r.Web = slices.Clone(r.Web)
+	for i, call := range r.Web {
+		r.Web[i] = HideKeysInWebCall(call, keys)
+	}
+	return r
+}
+
+func HideKeysInWebCall(c conversation.WebCall, keys []string) conversation.WebCall {
+	c.Target, c.Error = HideKeysInProse(c.Target, keys), HideKeysInProse(c.Error, keys)
+	return c
+}
+
+func hideKeysInJSON(data []byte, keys []string) []byte {
+	if len(data) == 0 {
+		return data
+	}
+	text := string(data)
+	for _, key := range keysInProse(keys) {
+		text = jsonSpellings(key).ReplaceAllStringFunc(text, func(found string) string {
+			if found == jsonBackslash {
+				return found
+			}
+			return HiddenKey
+		})
+	}
+	return []byte(text)
+}
+
+func HideKeysInAPIText(text string, keys []string) string {
+	return string(hideKeysInJSON([]byte(text), keys))
+}
+
+func jsonSpellings(key string) *regexp.Regexp {
+	var pattern strings.Builder
+	for _, r := range key {
+		plain := regexp.QuoteMeta(string(r))
+		fmt.Fprintf(&pattern, `(?:\\u(?i:%04x)`, r)
+		if strings.ContainsRune(jsonEscapable, r) {
+			fmt.Fprintf(&pattern, `|\\%s`, plain)
+		}
+		fmt.Fprintf(&pattern, `|%s)`, plain)
+	}
+	pattern.WriteString("|")
+	pattern.WriteString(regexp.QuoteMeta(jsonBackslash))
+	return regexp.MustCompile(pattern.String())
+}
+
+func hideSplitKeys(blocks []conversation.Block, keys []string) []conversation.Block {
+	var joined strings.Builder
+	for _, b := range blocks {
+		joined.WriteString(b.Text)
+	}
+	hidden := HideKeysInProse(joined.String(), keys)
+	if hidden == joined.String() {
+		return blocks
+	}
+	others := slices.DeleteFunc(blocks, func(b conversation.Block) bool { return b.Kind == conversation.BlockText })
+	return append([]conversation.Block{{Kind: conversation.BlockText, Text: hidden}}, others...)
 }
 
 func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
@@ -38,6 +140,7 @@ func (p Prompt) WithoutKeys(keys []string) (Prompt, string) {
 	p.Images = slices.Clone(p.Images)
 	for i := range p.Images {
 		p.Images[i].Name = HideKeysInProse(p.Images[i].Name, keys)
+		p.Images[i].Path = HideKeysInProse(p.Images[i].Path, keys)
 	}
 	return p, notice
 }

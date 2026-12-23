@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -160,11 +161,11 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 func (rn *run) compactionRequest() conversation.Request {
 	return conversation.Request{
 		Model:           rn.cfg.Model,
-		System:          domain.SystemFor(rn.cfg.System, rn.mode()),
-		Tools:           rn.offered,
+		System:          rn.cfg.System,
+		Tools:           rn.tools,
 		Messages:        rn.messages,
 		MaxOutputTokens: rn.maxOutputTokens,
-		Web:             rn.cfg.Web,
+		Web:             rn.cfg.WebDeclared,
 		Trace:           rn.scope(),
 	}
 }
@@ -189,7 +190,19 @@ func (rn *run) requestCompaction(focus string) (conversation.Response, int, erro
 }
 
 func (rn *run) compactCall(req conversation.Request, focus string) (conversation.Response, error) {
-	return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
+	send := func() (conversation.Response, error) {
+		req.DropThinking = rn.dropThinking
+		return rn.callModel("compaction", req, func() (conversation.Response, error) { return rn.deps.Provider.Compact(rn.ctx, req, focus) })
+	}
+	resp, err := send()
+	dropped, ended := rn.dropRefusedThinking(err)
+	if ended != nil {
+		return conversation.Response{}, ended
+	}
+	if !dropped {
+		return resp, err
+	}
+	return send()
 }
 
 func doesNotFit(err error) bool {
@@ -225,26 +238,30 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		if end, ok := rn.compactionFailed(err); !ok {
 			return end
 		}
-		return domain.RunEnd{Reason: domain.EndError, Message: "the compaction request failed: " + err.Error() + "; the conversation is unchanged"}
+		msg := "the compaction request failed: " + err.Error() + "; the conversation is unchanged"
+		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
+			msg += refusalHint(perr)
+			if maybeToolChange(perr) {
+				msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
+			}
+		}
+		return domain.RunEnd{Reason: domain.EndError, Message: msg}
 	}
 	if err := rn.countUsage(resp.Usage); err != nil {
 		return outputError(err)
 	}
 	if resp.Stop.Kind != conversation.StopCompacted {
-		if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+		if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 			return journalEnd(err)
 		}
 		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: onDemandFailedMessage(resp.Stop)}
 	}
-	if err := rn.record(compactionRecord(resp, "")); err != nil {
+	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err)
 	}
-	rn.startAt(resp.Message)
 	rn.mu.Lock()
-	rn.contextUsed = 0
 	rn.lastEnd, rn.lastResendable, rn.noLongerFits = "", false, false
 	rn.mu.Unlock()
-	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
 			return outputError(err)
@@ -274,19 +291,14 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		return outputError(err), false
 	}
 	if resp.Stop.Kind != conversation.StopCompacted {
-		if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+		if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 			return journalEnd(err), false
 		}
 		return rn.autoCompactNotice(autoOnDemandFailedMessage(resp.Stop))
 	}
-	if err := rn.record(compactionRecord(resp, "")); err != nil {
+	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err), false
 	}
-	rn.startAt(resp.Message)
-	rn.mu.Lock()
-	rn.contextUsed = 0
-	rn.mu.Unlock()
-	rn.resendBlocks, rn.notesNudged = true, false
 	if leftOut > 0 {
 		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
 			return end, false
@@ -296,19 +308,30 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 }
 
 func (rn *run) sendBlocksIfDue() error {
-	if !rn.resendBlocks || len(rn.messages) == 0 {
+	if len(rn.messages) == 0 {
 		return nil
 	}
 	justCompacted := rn.compacted && len(rn.messages) == 1
 	if !justCompacted && rn.messages[len(rn.messages)-1].Role != conversation.RoleUser {
 		return nil
 	}
-	if blocks := domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), session.RequestBlock(rn.asked)); blocks != "" {
+	now := time.Now()
+	u := rn.dueUpdate(now)
+	if u.web != conversation.WebTurnedOff && rn.awaitsServerTool() {
+		return nil
+	}
+	dated := rn.datedNote(u, now)
+	blocks := domain.Blocks(dated, u.text)
+	if rn.resendBlocks {
+		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), dated, u.text, session.RequestBlock(rn.asked))
+	}
+	if blocks != "" {
 		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
-		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks}); err != nil {
+		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, FromZest: true, Date: u.date, Mode: u.mode, Web: u.web}); err != nil {
 			return err
 		}
-		rn.messages = append(rn.messages, conversation.UserMessage(blocks, nil))
+		rn.appendSaved(u, blocks, nil)
+		rn.lastActivity = time.Time{}
 	}
 	rn.resendBlocks = false
 	return nil
@@ -322,6 +345,9 @@ func (rn *run) autoCompactNotice(text string) (domain.RunEnd, bool) {
 }
 
 func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
+	if ended, ok := errors.AsType[*endedError](err); ok {
+		return ended.end, false
+	}
 	var perr *conversation.ProviderError
 	isProvider := errors.As(err, &perr)
 	if rn.ctx.Err() != nil || errors.Is(err, context.Canceled) || (isProvider && perr.Kind == conversation.ErrorCancelled) {
@@ -336,7 +362,7 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 	if isProvider {
 		resp.Usage, resp.RequestID = perr.Usage, perr.RequestID
 	}
-	if err := rn.record(compactionRecord(resp, session.DiscardCompaction)); err != nil {
+	if err := rn.record(asCompaction(rn.discardedRecord(resp, session.DiscardCompaction))); err != nil {
 		return journalEnd(err), false
 	}
 	if resp.Usage != (conversation.Usage{}) {
@@ -347,8 +373,20 @@ func (rn *run) compactionFailed(err error) (domain.RunEnd, bool) {
 	return domain.RunEnd{}, true
 }
 
-func compactionRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
-	e := assistantRecord(resp, reason)
+func (rn *run) startFromSummary(resp conversation.Response, leftOut int) error {
+	kept := asCompaction(keptRecord(resp))
+	kept.Assistant.LeftOut = leftOut
+	if err := rn.record(kept); err != nil {
+		return err
+	}
+	rn.startAt(resp.Message, leftOut)
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	rn.contextUsed = 0
+	return nil
+}
+
+func asCompaction(e session.Entry) session.Entry {
 	e.Type = session.RecordCompaction
 	return e
 }

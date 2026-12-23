@@ -5,10 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"strconv"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -26,6 +26,8 @@ type forkOpening struct {
 	undone    []string
 	left      []string
 	uncovered []string
+	leftovers []string
+	kept      []session.KeptFiles
 	cant      string
 	keptFiles bool
 }
@@ -40,7 +42,7 @@ func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 		m.commitError("couldn't read this session's prompts: " + m.sanitize(err.Error()))
 		return nil, false
 	}
-	points := session.ForkPoints(loaded.Entries, func(s string) string { return s })
+	points := session.ForkPoints(loaded.Entries, instructions.StripBlocks)
 	if len(points) == 0 {
 		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
 		return nil, false
@@ -103,11 +105,11 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 		m.showForkUndoFailure(done, msg.err)
 		return m.wakeIfDue()
 	}
-	f.undone, f.left, f.uncovered = done.Changed, done.Left, done.NotCovered
+	f.undone, f.left, f.uncovered, f.leftovers, f.kept = done.Changed, done.Left, done.NotCovered, done.NotCleared, done.Kept
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
-	return m.openFork(f, done.ForkNotice())
+	return m.openFork(f, m.cfg.HideKeys(done.ForkNotice()))
 }
 
 func (m *model) openFork(f *forkOpening, notice string) tea.Cmd {
@@ -126,31 +128,38 @@ func (m *model) forkConfirm(point session.ForkPoint, after []session.Undoable) {
 	for _, u := range after {
 		changes = append(changes, m.undoRow("Task", m.reveal(u.Line())+" · "+clockUTC(u.At), m.th.plain))
 	}
-	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; it takes back every file that changed while those tasks ran, so some may be your own, and it can't be undone. /fork " + n + " keep leaves the files as they are."
+	closing := "Forking starts a new session from before this prompt and leaves this one as it is. /fork " + n + " undo also undoes the file changes made after it, newest first, leaving alone files changed since; it takes back every file that changed while those tasks ran, so some may be your own, and it can't be undone. /fork " + n + " keep leaves the files as they are. What the undo replaces or removes is kept in this session's private folder."
 	m.commitReport(report{heading: "Fork", groups: [][]reportRow{rows, changes}, closing: closing})
 }
 
 func (m *model) showForkUndoFailure(done session.UndoneSince, err error) {
 	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(err.Error()), m.th.danger)
 	if len(done.Changed) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "undid the file changes after it: "+m.reveal(strings.Join(done.Changed, ", ")), m.th.muted)
+		m.commitWrapped(span{"  ", m.th.plain}, "undid the file changes after it: "+m.pathList(done.Changed), m.th.muted)
 	}
 	if len(done.Failed) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.reveal(strings.Join(done.Failed, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "still not as before: "+m.pathList(done.Failed), m.th.warning)
 	}
 	if len(done.Unchecked) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "couldn't check: "+m.reveal(strings.Join(done.Unchecked, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "couldn't check: "+m.pathList(done.Unchecked), m.th.warning)
 	}
 	if len(done.Left) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.reveal(strings.Join(done.Left, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "left alone, changed since: "+m.pathList(done.Left), m.th.warning)
 	}
 	if len(done.NotCovered) > 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, "not covered, still changed: "+m.reveal(strings.Join(done.NotCovered, ", ")), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, "not covered, left as it is: "+m.pathList(done.NotCovered), m.th.warning)
+	}
+	if len(done.NotCleared) > 0 {
+		m.commitWrapped(span{"  ", m.th.plain}, undoLeftovers+m.pathList(done.NotCleared), m.th.warning)
+		m.commitWrapped(span{"  ", m.th.plain}, undoOldNames, m.th.muted)
+	}
+	for _, kept := range done.Kept {
+		m.commitWrapped(span{"  ", m.th.plain}, m.reveal(kept.Line()), m.th.muted)
 	}
 	m.commitWrapped(span{"  ", m.th.plain}, "nothing was forked", m.th.muted)
 }
 
-func (m *model) forkOpened(s Session, f *forkOpening) {
+func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.model != "" && f.model != s.Info.Model && s.Model != nil {
 		if err := s.Model.SetModel(m.parent, f.model); err != nil {
 			m.commitWarning("couldn't keep model " + m.reveal(f.model) + " in the forked session: " + m.sanitize(err.Error()))
@@ -168,13 +177,20 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	}
 	m.commitDone([]span{{"forked session ", m.th.muted}, {m.reveal(s.Info.ID), m.th.accent}, {" from prompt " + strconv.Itoa(f.point.N) + " of ", m.th.muted}, {m.reveal(f.from), m.th.plain}})
 	if len(f.undone) > 0 {
-		m.commitInfo([]span{{"undid the file changes after it: " + m.reveal(strings.Join(f.undone, ", ")), m.th.muted}})
+		m.commitInfo([]span{{"undid the file changes after it: " + m.pathList(f.undone), m.th.muted}})
 	}
 	if len(f.left) > 0 {
-		m.commitInfo([]span{{"left alone, changed since: " + m.reveal(strings.Join(f.left, ", ")), m.th.warning}})
+		m.commitInfo([]span{{"left alone, changed since: " + m.pathList(f.left), m.th.warning}})
 	}
 	if len(f.uncovered) > 0 {
-		m.commitInfo([]span{{"not covered, still changed: " + m.reveal(strings.Join(f.uncovered, ", ")), m.th.warning}})
+		m.commitInfo([]span{{"not covered, left as it is: " + m.pathList(f.uncovered), m.th.warning}})
+	}
+	if len(f.leftovers) > 0 {
+		m.commitInfo([]span{{undoLeftovers + m.pathList(f.leftovers), m.th.warning}})
+		m.commitInfo([]span{{undoOldNames, m.th.muted}})
+	}
+	for _, kept := range f.kept {
+		m.commitInfo([]span{{m.reveal(kept.Line()), m.th.muted}})
 	}
 	if f.cant != "" {
 		m.commitWrapped(span{"  ", m.th.plain}, "can't be undone: "+f.cant, m.th.warning)
@@ -182,6 +198,14 @@ func (m *model) forkOpened(s Session, f *forkOpening) {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
-	m.setInput(f.point.Text)
-	m.pastes = m.labelledImages(f.point.Text, f.point.Images)
+	flushed := m.flushTyped()
+	m.putDraftAway()
+	m.emptyInput()
+	chips, others := m.labelledImages(f.point.Text, f.point.Images)
+	m.pastes = chips
+	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
+	return tea.Batch(flushed, m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
+		m.setRecalled(m.withGone(f.point.Text, unlabeled, found[0].gone), found[0].paths)
+		return nil
+	}))
 }

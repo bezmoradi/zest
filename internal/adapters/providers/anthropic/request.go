@@ -155,7 +155,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		CacheControl: opts.cache,
 		Thinking: thinkingConfig{
 			Type:         "adaptive",
-			BlockBinding: blockBinding{PrefixMismatchBehavior: "error"},
+			BlockBinding: blockBinding{PrefixMismatchBehavior: mismatchBehavior(req)},
 		},
 	}
 	if req.System != "" {
@@ -184,13 +184,14 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		}
 		body.Tools = append(body.Tools, apiTool{Name: spec.Name, Description: spec.Description, InputSchema: schema})
 	}
-	if req.Web && len(body.Tools) > 0 {
+	plan := planWeb(req)
+	if plan.declared && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
 	}
 	if req.NoToolUse && len(body.Tools) > 0 {
 		body.ToolChoice = &toolChoice{Type: "none"}
 	}
-	messages := view(req.Messages)
+	messages := withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
 		m = sendable(m)
@@ -202,12 +203,26 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			return nil, fmt.Errorf("message %d: %w", i, err)
 		}
 		body.Messages = append(body.Messages, msg)
+		if change, ok := plan.after[i]; ok {
+			system, err := webChange(change)
+			if err != nil {
+				return nil, err
+			}
+			body.Messages = append(body.Messages, system)
+		}
 	}
 	out, err := json.Marshal(body, wireOptions)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the request: %w", err)
 	}
 	return out, nil
+}
+
+func mismatchBehavior(req domain.Request) string {
+	if req.DropThinking {
+		return "drop_block"
+	}
+	return "error"
 }
 
 func sendable(m domain.Message) domain.Message {

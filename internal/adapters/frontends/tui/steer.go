@@ -18,10 +18,10 @@ func (m *model) steer(text, full string, att attached) bool {
 	if m.session.Runner == nil || !m.steerable() || len(att.images) > 0 || !m.session.Runner.Steer(full) {
 		return false
 	}
-	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att})
-	m.remember(strings.TrimSpace(text))
-	m.input.Reset()
-	m.pastes = nil
+	m.steering = append(m.steering, queuedPrompt{shown: text, text: full, att: att, pastes: m.pastedInto(text)})
+	m.lastImage = max(m.lastImage, att.last)
+	m.emptyInput()
+	m.remember(full)
 	m.clearHint()
 	return true
 }

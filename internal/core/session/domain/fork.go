@@ -10,6 +10,17 @@ import (
 
 var ErrNoForkPoint = errors.New("this session has no earlier prompt to fork from")
 
+type PromptPlace struct {
+	Session string
+	Seq     int64
+}
+
+type PastPrompt struct {
+	Text   string
+	Paths  []string
+	Places []PromptPlace
+}
+
 type ForkPoint struct {
 	N      int
 	Seq    int64
@@ -29,16 +40,23 @@ func ForkPoints(entries []Entry, typedText func(string) string) []ForkPoint {
 		if e.Type != RecordUserMessage || e.ParentCallID != "" {
 			continue
 		}
-		text := e.Typed
-		if text == "" {
-			text = StripContextBlocks(typedText(e.Text))
-		}
+		text := e.Prompt(typedText)
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
 		out = append(out, ForkPoint{N: len(out) + 1, Seq: e.Seq, Time: e.Time, Text: text, Images: e.Images})
 	}
 	return out
+}
+
+func CopiedSeqs(copied []Entry) map[int64]int64 {
+	seqs := map[int64]int64{}
+	for i, e := range copied {
+		if e.Type == RecordUserMessage {
+			seqs[e.Seq] = int64(i) + 1
+		}
+	}
+	return seqs
 }
 
 func ForkEntries(entries []Entry, at int64, undone string, forkedAt time.Time) []Entry {

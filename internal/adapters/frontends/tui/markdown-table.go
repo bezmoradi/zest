@@ -102,7 +102,7 @@ func naturalWidths(header []string, rows [][]string, th theme) []int {
 	widths := make([]int, len(header))
 	for _, row := range append([][]string{header}, rows...) {
 		for i, cell := range row {
-			for _, line := range wrapSpans(inlineSpans(cell, th.plain, th), tableUnwrapWidth) {
+			for _, line := range wrapRuns(inlineRuns(cell, th.plain, th), tableUnwrapWidth) {
 				widths[i] = max(widths[i], cellWidth(line))
 			}
 		}
@@ -118,7 +118,7 @@ func wordWidths(header []string, rows [][]string, th theme) []int {
 	for _, row := range append([][]string{header}, rows...) {
 		for i, cell := range row {
 			var text strings.Builder
-			for _, s := range inlineSpans(cell, th.plain, th) {
+			for _, s := range inlineRuns(cell, th.plain, th) {
 				text.WriteString(s.text)
 			}
 			for word := range strings.FieldsSeq(text.String()) {
@@ -157,7 +157,7 @@ func tableRow(cells []string, widths []int, aligns []tableAlign, style lipgloss.
 	wrapped := make([][]string, len(cells))
 	height := 1
 	for i, cell := range cells {
-		wrapped[i] = wrapSpans(inlineSpans(cell, style, th), widths[i])
+		wrapped[i] = wrapRuns(inlineRuns(cell, style, th), widths[i])
 		height = max(height, len(wrapped[i]))
 	}
 	gap := th.rule.Render(tableGap)
@@ -199,8 +199,8 @@ func stackedTable(header []string, rows [][]string, th theme, width int) []strin
 			out = append(out, "")
 		}
 		for i, cell := range row {
-			label := []span{{text: header[i] + ":", style: th.strong}, {text: " ", style: th.plain}}
-			out = append(out, wrapSpans(append(label, inlineSpans(cell, th.plain, th)...), width)...)
+			label := []run{{span: span{header[i] + ":", th.strong}}, {span: span{" ", th.plain}}}
+			out = append(out, wrapRuns(append(label, inlineRuns(cell, th.plain, th)...), width)...)
 		}
 	}
 	return out

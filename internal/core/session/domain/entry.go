@@ -47,6 +47,8 @@ const (
 	RecordSnapshotAfter       RecordType = "snapshot_after"
 	RecordExtensionRun        RecordType = "extension_run"
 	RecordExtensionIO         RecordType = "extension_io"
+	RecordBuilderStarted      RecordType = "builder_started"
+	RecordThinkingDropped     RecordType = "thinking_dropped"
 )
 
 const (
@@ -84,6 +86,10 @@ type Entry struct {
 	Text         string
 	Typed        string
 	Note         string
+	FromZest     bool
+	Date         string
+	Mode         conversation.Mode
+	Web          conversation.WebSwitch
 	ShellEnded   bool
 	Images       []conversation.Image
 	Assistant    Assistant
@@ -112,12 +118,15 @@ type Entry struct {
 	ReadOnly bool
 	Builder  bool
 	Agent    string
+	System   string
+	Tools    []conversation.ToolSpec
 }
 
 const AgentBuilder = "builder"
 
 type Assistant struct {
 	Message conversation.Message
+	LeftOut int
 	Stop    conversation.StopReason
 	Usage   conversation.Usage
 	Kept    bool
@@ -467,9 +476,12 @@ func (r Result) ToolResult(callID string) conversation.ToolResult {
 	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
 }
 
-func (e Entry) Prompt() string {
-	if e.Typed != "" {
+func (e Entry) Prompt(stripInstructions func(message string) string) string {
+	switch {
+	case e.FromZest:
+		return ""
+	case e.Typed != "":
 		return e.Typed
 	}
-	return e.Text
+	return StripBlocks(e.Text, stripInstructions)
 }

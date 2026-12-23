@@ -164,12 +164,16 @@ if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi
 
-values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
+values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }'
+telemetry_binding="  telemetry:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", ZEST_RELEASES_URL: \"https://github-sim:8443/repos/bezmoradi/zest/releases/latest\", OTEL_EXPORTER_OTLP_ENDPOINT: \"http://otel-sim:4318\" }"
 releases_binding="  releases:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", ZEST_RELEASES_URL: \"https://github-sim:8443/repos/bezmoradi/zest/releases/latest\" }"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1" }'
+	telemetry_binding=
 	releases_binding=
 fi
 cat >"$home/binding.yaml.part" <<YAML
@@ -178,6 +182,7 @@ drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: $values
+$telemetry_binding
 $releases_binding
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }

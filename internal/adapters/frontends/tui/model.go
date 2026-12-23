@@ -178,6 +178,7 @@ type model struct {
 	review    *agentdomain.ReviewProgress
 	undoPlan  *session.UndoPlan
 	undoing   string
+	stopUndo  context.CancelFunc
 	picking   bool
 	picked    int
 	live      *liveText
@@ -243,8 +244,18 @@ type model struct {
 
 	history       []pastPrompt
 	resumedImages []pastPrompt
+	recalledPaths []string
+	pictures      int
+	pictureJobs   int
+	stopPictures  func() tea.Cmd
+	slowPictures  bool
+	held          []heldMsg
+	arrived       time.Time
+	lastImage     int
 	histPos       int
-	draft         pastPrompt
+	drafts        []draft
+	runs          int
+	recalled      string
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -357,16 +368,24 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.arrived = time.Now()
+	if k, ok := msg.(tea.KeyPressMsg); ok && m.pictures == 0 && !m.quitting && m.typeable(k) {
+		return m, m.bufferTyped(k.Text)
+	}
 	before := m.input.Value()
-	cmd := m.update(msg)
+	cmd := tea.Batch(append([]tea.Cmd{m.update(msg)}, m.releaseHeld()...)...)
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
 	m.fitInput()
+	m.keepCursorInView()
 	return m, tea.Batch(cmd, m.flush())
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if cmd, held := m.hold(msg); held {
+		return cmd
+	}
 	switch msg := msg.(type) {
 	case tea.CursorPositionMsg:
 		return m.onSymbolProbe(&msg)
@@ -447,6 +466,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		return m.takePaste(msg)
+	case picturesMsg:
+		return m.onPictures(msg)
+	case afterOpenMsg:
+		return m.keyAfterOpen(string(msg))
+	case slowPicturesMsg:
+		m.onSlowPictures(msg)
+		return nil
 	case clipboardMsg:
 		return m.onClipboard(msg)
 	case eventMsg:
@@ -538,6 +564,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case keySavedMsg:
+		m.onKeySaved(msg)
+		return nil
+	case undoProgressMsg:
+		return m.onUndoProgress(msg)
 	case undoneMsg:
 		return m.onUndone(msg)
 	case forkUndoneMsg:
@@ -559,7 +590,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onLetter(msg)
 	case hintMsg:
 		if msg.gen == m.hintGen {
-			m.hint, m.hintWarn = m.undoing, false
+			m.hint, m.hintWarn = m.standingHint(), false
 		}
 		return nil
 	case suspendMsg:
@@ -592,18 +623,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 
 func (m *model) takePaste(msg tea.PasteMsg) tea.Cmd {
 	flushed := m.flushTyped()
-	m.pasted = time.Now()
+	m.pasted = m.arrived
 	msg.Content = unixLineEndings(msg.Content)
 	if len(msg.Content) >= largePasteBytes {
 		flushed = tea.Batch(flushed, releaseMemory)
 	}
-	if m.dropImages(msg.Content) || m.paste(msg.Content) {
-		return flushed
-	}
-	var cmd tea.Cmd
-	msg.Content = inputForm.Replace(msg.Content)
-	m.input, cmd = m.input.Update(msg)
-	return tea.Batch(flushed, cmd)
+	return tea.Batch(flushed, m.dropOrPaste(msg.Content))
 }
 
 func (m *model) restyle() {
@@ -692,7 +717,8 @@ func (m *model) quit(code int) tea.Cmd {
 func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
-	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips})
+	m.lastImage = max(m.lastImage, att.last)
+	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }
 
@@ -700,6 +726,7 @@ func (m *model) startWork(label string, work func(context.Context) tea.Msg) tea.
 	ctx, cancel := context.WithCancel(m.parent)
 	done := make(chan struct{})
 	m.resume = ""
+	m.runs++
 	m.run = &activeRun{cancel: cancel, done: done, started: time.Now(), label: label, startCostMicroUSD: m.usage.CostMicroUSD}
 	m.frameGen++
 	run := func() tea.Msg {

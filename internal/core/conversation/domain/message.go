@@ -54,6 +54,9 @@ type Block struct {
 type Message struct {
 	Role   Role
 	Blocks []Block
+	Date   string
+	Mode   Mode
+	Web    WebSwitch
 }
 
 func ToolResults(results []ToolResult) Message {

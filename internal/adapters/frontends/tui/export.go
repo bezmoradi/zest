@@ -13,6 +13,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	instructions "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -181,9 +182,10 @@ func writeNewFile(name, content string) error {
 func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) string) string {
 	var b strings.Builder
 	h := l.Header
+	code := codeOf(s)
 	fmt.Fprintf(&b, "# Zest session %s\n\n", s.Reveal(h.SessionID))
-	fmt.Fprintf(&b, "- Folder: %s\n", s.Reveal(h.Root))
-	fmt.Fprintf(&b, "- Model: %s\n", s.Sanitize(modelName(h.Model)))
+	fmt.Fprintf(&b, "- Folder: %s\n", code(h.Root))
+	fmt.Fprintf(&b, "- Model: %s\n", inOneLine(s.Sanitize(modelName(h.Model))))
 	fmt.Fprintf(&b, "- Started: %s\n", h.Created.UTC().Format(time.RFC3339))
 	current := h.Model
 	for _, e := range l.Entries {
@@ -195,13 +197,13 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 			if e.Note != "" {
 				section(&b, "## Zest", s.Sanitize(e.Note))
 			}
-			section(&b, "## You", s.Sanitize(e.Prompt()))
+			section(&b, "## You", s.Sanitize(e.Prompt(instructions.StripBlocks)))
 			for _, img := range e.Images {
-				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", s.Sanitize(img.Name), s.Sanitize(img.MediaType), conversation.FormatSize(len(img.Data))))
+				section(&b, "", fmt.Sprintf("*Attached image %s (%s, %s).*", code(img.Name), inOneLine(s.Sanitize(img.MediaType)), conversation.FormatSize(len(img.Data))))
 			}
 		case session.RecordAssistantMessage:
 			if e.Assistant.Kept {
-				heading, text := "## "+s.Sanitize(modelName(current)), s.Sanitize(assistantText(e.Assistant.Message))
+				heading, text := "## "+inOneLine(s.Sanitize(modelName(current))), s.Sanitize(assistantText(e.Assistant.Message))
 				if text == "" && len(e.Assistant.Message.ToolCalls()) > 0 {
 					fmt.Fprintf(&b, "\n%s\n", heading)
 				}
@@ -220,18 +222,19 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 				section(&b, "", "*The conversation was compacted here.*")
 			}
 		case session.RecordHookRun:
-			if e.Text != "" {
-				section(&b, "## Hook", s.Sanitize(e.Text))
+			if strings.TrimSpace(e.Text) != "" {
+				b.WriteString("\n## Hook\n")
+				fence(&b, "text", "", s.Sanitize(e.Text))
 			}
 		case session.RecordOutputLimitContinue, session.RecordLimitSummary:
 			section(&b, "## Zest", s.Sanitize(e.Text))
 		case session.RecordModelChanged:
 			current = e.Model
-			section(&b, "", "*The model changed to "+s.Sanitize(modelName(e.Model))+".*")
+			section(&b, "", "*The model changed to "+inOneLine(s.Sanitize(modelName(e.Model)))+".*")
 		case session.RecordRunCancelled:
 			section(&b, "", "*Stopped.*")
 		case session.RecordRunFailed:
-			section(&b, "", "*The run failed ("+s.Sanitize(e.End.Reason)+"): "+s.Sanitize(e.End.Message)+"*")
+			section(&b, "", "*The run failed ("+inOneLine(s.Sanitize(e.End.Reason))+"): "+inOneLine(s.Sanitize(e.End.Message))+"*")
 		}
 	}
 	return b.String()
@@ -258,62 +261,75 @@ func section(b *strings.Builder, heading, body string) {
 	b.WriteString(strings.TrimRight(body, "\n") + "\n")
 }
 
+func codeOf(s contracts.Sanitizer) func(string) string {
+	return func(text string) string { return agentdomain.CodeSpan(s.RevealLine(text)) }
+}
+
+func inOneLine(text string) string {
+	return strings.Join(strings.FieldsFunc(text, func(r rune) bool { return r == '\n' || r == '\r' }), " ")
+}
+
 func writeCall(b *strings.Builder, a session.Action, s contracts.Sanitizer) {
+	code := codeOf(s)
+	tool := inOneLine(s.Reveal(a.Tool))
 	switch a.Kind {
 	case session.ActionEdit:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, code(a.Path))
 		fence(b, "", "Old text:", s.Reveal(a.OldText))
 		fence(b, "", "New text:", s.Reveal(a.NewText))
 		return
 	case session.ActionSkill:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(a.Skill)+" "+s.Reveal(a.File)))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, strings.TrimSpace(code(a.Skill)+" "+code(a.File)))
 		return
 	case session.ActionRead:
-		fmt.Fprintf(b, "\n**%s** %s%s\n", s.Reveal(a.Tool), s.Reveal(a.Path), readRange(a))
+		fmt.Fprintf(b, "\n**%s** %s%s\n", tool, code(a.Path), readRange(a))
 		return
 	case session.ActionShell:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.ShellID))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, code(a.ShellID))
 		return
 	case session.ActionExplore:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), strings.TrimSpace(s.Reveal(exportHelperLabel(a))+" "+s.Sanitize(a.Question)))
+		fmt.Fprintf(b, "\n%s\n", strings.TrimSpace("**"+tool+"** "+code(exportHelperLabel(a))))
+		if a.Question != "" {
+			fence(b, "", "", s.Sanitize(a.Question))
+		}
 		return
 	case session.ActionNotes:
-		fmt.Fprintf(b, "\n**%s** updated the session notes\n", s.Reveal(a.Tool))
+		fmt.Fprintf(b, "\n**%s** updated the session notes\n", tool)
 		return
 	case session.ActionBuild:
 		tasks := make([]permission.BuildTask, 0, len(a.Tasks))
 		for _, t := range a.Tasks {
 			tasks = append(tasks, permission.BuildTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
 		}
-		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+		fmt.Fprintf(b, "\n**%s**\n", tool)
 		fence(b, "", "", s.Sanitize(agentdomain.BuilderHandoff(a.Question, tasks)))
 		return
 	case session.ActionBuildReport:
-		fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+		fmt.Fprintf(b, "\n**%s**\n", tool)
 		return
 	case session.ActionBuildDiff:
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(a.Path))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, code(a.Path))
 		return
 	case session.ActionToolbox:
 		lookup := permission.ToolboxLookup{Operation: a.Operation, Query: a.Pattern, Group: a.Server, Tool: a.Name, Shown: a.Name, Page: a.Offset}
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Sanitize(lookup.Describe()))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, code(lookup.Describe()))
 		return
 	case session.ActionSearch:
 		query := permission.SearchQuery{Pattern: a.Pattern, Name: a.Name}
-		fmt.Fprintf(b, "\n**%s** %s\n", s.Reveal(a.Tool), s.Reveal(query.Describe(a.Path)))
+		fmt.Fprintf(b, "\n**%s** %s\n", tool, code(query.Describe(a.Path)))
 		return
 	}
 	if a.Kind == session.ActionExtension {
-		fmt.Fprintf(b, "\n**%s** (extension %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
+		fmt.Fprintf(b, "\n**%s** (extension %s, tool %s)\n", tool, code(a.Server), code(a.Name))
 		fence(b, "json", "", s.Reveal(a.Args))
 		return
 	}
 	if a.Kind == session.ActionMCP {
-		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", s.Reveal(a.Tool), s.Reveal(a.Server), s.Reveal(a.Name))
+		fmt.Fprintf(b, "\n**%s** (MCP server %s, tool %s)\n", tool, code(a.Server), code(a.Name))
 		fence(b, "json", "", s.Reveal(a.Args))
 		return
 	}
-	fmt.Fprintf(b, "\n**%s**\n", s.Reveal(a.Tool))
+	fmt.Fprintf(b, "\n**%s**\n", tool)
 	fence(b, "sh", "", s.Reveal(a.Command))
 }
 
@@ -330,7 +346,7 @@ func writeResult(b *strings.Builder, r session.Result, s contracts.Sanitizer) {
 		status += fmt.Sprintf(", exit %d", r.ExitCode)
 	}
 	if r.NotRun != "" {
-		status += " (" + s.Sanitize(r.NotRun) + ")"
+		status += " (" + inOneLine(s.Sanitize(r.NotRun)) + ")"
 	}
 	if r.Truncated {
 		status += ", output truncated"

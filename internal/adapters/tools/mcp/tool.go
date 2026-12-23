@@ -190,7 +190,8 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 	if t.link.broken.Load() {
 		return domain.Outcome{Status: domain.StatusFailed, Content: notSentPrefix + t.notSent(), Summary: t.notSent(), IsError: true}, nil
 	}
-	callCtx, cancel := context.WithTimeout(ctx, t.server.CallTimeout)
+	asked, renewing := withRenewal(ctx)
+	callCtx, cancel := context.WithTimeout(asked, t.server.CallTimeout)
 	defer cancel()
 	res, err := t.link.session.CallTool(callCtx, &sdk.CallToolParams{Name: t.remote, Arguments: jsontext.Value(a.MCP.Arguments)})
 	answered := err == nil
@@ -204,6 +205,10 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while Zest read the answer of the MCP server %s, so the call was carried out", t.server.Name), IsError: true}, nil
 	case answered && err != nil:
 		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: the MCP server %s answered, but Zest couldn't read all of the answer within %s; the call was carried out", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
+	case err != nil && ctx.Err() != nil && renewing.stopped():
+		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while Zest renewed its sign-in to the MCP server %s, so the call never reached it", t.server.Name), IsError: true}, nil
+	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded) && renewing.stopped():
+		return domain.Outcome{Status: domain.StatusTimedOut, Content: fmt.Sprintf("timed out: Zest couldn't renew its sign-in to the MCP server %s within %s, so the call never reached it", t.server.Name, domain.FormatDuration(t.server.CallTimeout)), IsError: true}, nil
 	case err != nil && ctx.Err() != nil:
 		return domain.Outcome{Status: domain.StatusCancelled, Content: fmt.Sprintf("cancelled: the run was cancelled while the MCP server %s worked on the call, which it may still carry out", t.server.Name), IsError: true}, nil
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
@@ -270,8 +275,7 @@ func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBl
 		values = private.all()
 	}
 	clean := func(text string) string {
-		withoutKeys := hide.Bytes([]byte(t.sanitized(ctx, text)), t.cfg.Secrets, domain.HiddenKey)
-		return hideIn(ctx, string(withoutKeys), values, private.shown)
+		return hideIn(ctx, t.withoutKeys(t.sanitized(ctx, t.withoutKeys(text))), values, private.shown)
 	}
 	blocks := render(res)
 	for i, b := range blocks {
@@ -338,6 +342,10 @@ func resource(r *sdk.ResourceContents) string {
 		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Blob)
 	}
 	return fmt.Sprintf("[the resource %s, %s, %d bytes of binary data, not shown]", r.URI, r.MIMEType, len(r.Blob))
+}
+
+func (t *Tool) withoutKeys(text string) string {
+	return string(hide.Bytes([]byte(text), t.cfg.Secrets, domain.HiddenKey))
 }
 
 func (t *Tool) capped(text string) (string, bool) {

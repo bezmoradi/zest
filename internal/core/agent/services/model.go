@@ -38,7 +38,7 @@ func (r *Runner) recordPendingModel(runID string) error {
 
 func (r *Runner) recordModel(model, runID string) error {
 	if r.deps.Journal != nil {
-		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordModelChanged, RunID: runID, Model: model}); err != nil {
+		if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordModelChanged, RunID: runID, Model: model}); err != nil {
 			return r.unsaved(err)
 		}
 	}

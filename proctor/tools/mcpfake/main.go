@@ -12,20 +12,23 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
@@ -39,6 +42,9 @@ const (
 	movedPath      = "/moved-metadata"
 	movedHost      = "203.0.113.7"
 	issuerPath     = "/.well-known/oauth-authorization-server"
+	openidPath     = "/.well-known/openid-configuration"
+	rootPath       = "/.well-known/oauth-protected-resource"
+	withinPath     = "/mcp-within"
 
 	failRedirect     = "redirect"
 	failRedirectPath = "redirect-path"
@@ -57,6 +63,14 @@ const (
 	failBusyOnce     = "busy-once"
 	failDecoy        = "decoy-challenge"
 	failMoved        = "moved-metadata"
+	failStalled      = "renewal-stalled"
+	failKeptAccess   = "kept-access"
+	failWithin       = "redirect-within"
+
+	metadataDrop   = "drop"
+	metadataOrigin = "origin"
+	metadataOnce   = "-once"
+	queriedPlace   = "-query"
 
 	notifiedAccepted  = "accepted"
 	notifiedNoContent = "no-content"
@@ -65,6 +79,10 @@ const (
 
 	maxSlowSeconds = 600
 	maxHugeBytes   = 64 << 20
+	goOnFor        = 30 * time.Second
+	goOnEvery      = 200 * time.Millisecond
+	dyingReady     = "ready\n"
+	successorPoll  = 50 * time.Millisecond
 
 	notedReplyBytes = 1 << 20
 
@@ -97,6 +115,9 @@ type fake struct {
 	crashOn  string
 	bulk     int
 	bulkBad  int
+	goesOn   bool
+	signals  string
+	dying    int
 	mu       sync.Mutex
 }
 
@@ -118,6 +139,18 @@ func run(args []string) int {
 		return serveGRPC(args[1:])
 	case "browse":
 		return browse(args[1:])
+	case "dying":
+		return leaveDying(args[1:])
+	case "dying-hold":
+		return holdDying(args[1:])
+	case "successor":
+		return leaveSuccessor(args[1:])
+	case "successor-hold":
+		return holdSuccessor(args[1:])
+	case "unread-stderr":
+		return runUnread(os.Stderr, args[1:])
+	case "unread-stdout":
+		return runUnread(os.Stdout, args[1:])
 	case "expire":
 		return expire(args[1:])
 	}
@@ -168,10 +201,22 @@ func serveStdio(args []string) int {
 	bulk := flags.Int("bulk", 0, "offer this many more tools, bulk_1 to bulk_N, after the built-in ones")
 	gate := flags.String("gate", "", "answer nothing until this FIFO has been written to and closed")
 	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 {
+	goesOn := flags.String("goes-on", "", "keep running up to 30 seconds after its standard input closes, noting that it does: until-term stops at SIGTERM, until-killed ignores it")
+	signals := flags.String("signal-parent", "", "send the parent these signals, each after its wait, such as INT:400,INT:400: with --start hang once it hangs, else once its standard input closed")
+	dying := flags.Int("leaves-dying", 0, "once its standard input closed, leave a process in its process group that has ended but isn't collected for this many milliseconds, and let the helper that holds it send the signals of --signal-parent")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 || *dying < 0 {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad}
+	if _, err := parseSignals(*signals); err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
+		return usageError()
+	}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
+	switch {
+	case *goesOn == "until-killed":
+		signal.Ignore(syscall.SIGTERM)
+	case *goesOn == "until-term", *start == "hang":
+		f.stopOnTerm()
+	}
 	f.note("started stdio %s", *start)
 	if *noise < 0 || *noise > maxHugeBytes {
 		return usageError()
@@ -205,10 +250,12 @@ func serveStdio(args []string) int {
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
 		return exitRefused
 	case "hang":
+		go f.signalParent(os.Getppid())
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
 		f.note("stdin closed")
+		f.goOn()
 		return 0
 	case "garbage":
 		reader := bufio.NewReader(os.Stdin)
@@ -254,7 +301,270 @@ func serveStdio(args []string) int {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 	}
 	f.note("stdin closed")
+	if f.dying > 0 {
+		if err := startDying(syscall.Getpgrp(), f.dying, strconv.Itoa(os.Getppid()), f.signals, f.logPath); err != nil {
+			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	go f.signalParent(os.Getppid())
+	f.goOn()
 	return 0
+}
+
+type timedSignal struct {
+	wait   time.Duration
+	signal syscall.Signal
+}
+
+func parseSignals(list string) ([]timedSignal, error) {
+	if list == "" {
+		return nil, nil
+	}
+	known := map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP}
+	var out []timedSignal
+	for entry := range strings.SplitSeq(list, ",") {
+		name, wait, _ := strings.Cut(entry, ":")
+		milliseconds, err := strconv.Atoi(wait)
+		sig, ok := known[name]
+		if err != nil || !ok || milliseconds < 0 {
+			return nil, fmt.Errorf("%q isn't INT, TERM or HUP, a colon and milliseconds", entry)
+		}
+		out = append(out, timedSignal{wait: time.Duration(milliseconds) * time.Millisecond, signal: sig})
+	}
+	return out, nil
+}
+
+func (f *fake) signalParent(parent int) {
+	timed, err := parseSignals(f.signals)
+	if err != nil {
+		f.note("signal the parent: %v", err)
+		return
+	}
+	server := os.Getppid() == parent
+	for _, s := range timed {
+		time.Sleep(s.wait)
+		if server && os.Getppid() != parent || syscall.Kill(parent, 0) != nil {
+			f.note("the parent is gone")
+			return
+		}
+		if err := syscall.Kill(parent, s.signal); err != nil {
+			f.note("signal the parent: %v", err)
+			return
+		}
+		f.note("sent the parent %s", s.signal)
+	}
+}
+
+func leaveDying(args []string) int {
+	if len(args) != 2 {
+		return usageError()
+	}
+	group, groupErr := strconv.Atoi(args[0])
+	hold, holdErr := strconv.Atoi(args[1])
+	if groupErr != nil || holdErr != nil || group < 2 || hold < 1 {
+		return usageError()
+	}
+	if err := startDying(group, hold, "0", "", ""); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func startDying(group, hold int, parent, signals, logPath string) error {
+	return startHolder("dying-hold", strconv.Itoa(group), strconv.Itoa(hold), parent, signals, logPath)
+}
+
+func startHolder(args ...string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find this program: %w", err)
+	}
+	holder := exec.Command(self, args...)
+	holder.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	out, err := holder.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("open the holder's output: %w", err)
+	}
+	if err := holder.Start(); err != nil {
+		return fmt.Errorf("start the holder: %w", err)
+	}
+	said, err := io.ReadAll(out)
+	if err != nil {
+		return fmt.Errorf("read the holder's output: %w", err)
+	}
+	if string(said) != dyingReady {
+		return fmt.Errorf("the holder said %q", said)
+	}
+	return nil
+}
+
+func holdDying(args []string) int {
+	if len(args) != 5 {
+		return usageError()
+	}
+	group, groupErr := strconv.Atoi(args[0])
+	hold, holdErr := strconv.Atoi(args[1])
+	parent, parentErr := strconv.Atoi(args[2])
+	if groupErr != nil || holdErr != nil || parentErr != nil {
+		return usageError()
+	}
+	child, err := holdEnded(group)
+	if err != nil {
+		return 1
+	}
+	release := time.Now().Add(time.Duration(hold) * time.Millisecond)
+	f := &fake{logPath: args[4], signals: args[3]}
+	if parent > 1 {
+		f.signalParent(parent)
+	}
+	time.Sleep(time.Until(release))
+	if err := child.Wait(); err != nil {
+		return 1
+	}
+	f.note("collected the ended process")
+	return 0
+}
+
+func holdEnded(group int) (*exec.Cmd, error) {
+	child := exec.Command("/bin/sh", "-c", "exit 0")
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
+	ends, err := child.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := child.Start(); err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(io.Discard, ends); err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(os.Stdout, dyingReady); err != nil {
+		return nil, err
+	}
+	return child, os.Stdout.Close()
+}
+
+func leaveSuccessor(args []string) int {
+	if len(args) != 3 {
+		return usageError()
+	}
+	if group, err := strconv.Atoi(args[0]); err != nil || group < 2 {
+		return usageError()
+	}
+	if err := startHolder("successor-hold", args[0], args[1], args[2]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func holdSuccessor(args []string) int {
+	if len(args) != 3 {
+		return usageError()
+	}
+	group, err := strconv.Atoi(args[0])
+	if err != nil {
+		return usageError()
+	}
+	ended, err := holdEnded(group)
+	if err != nil {
+		return 1
+	}
+	f := &fake{logPath: args[2]}
+	for end := time.Now().Add(goOnFor); ; time.Sleep(successorPoll) {
+		if _, err := os.Stat(args[1]); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			f.note("no start file came")
+			return 1
+		}
+	}
+	successor := exec.Command("/bin/sh", "-c", `trap 'echo "the successor got SIGTERM" >> "$1"; exit 0' TERM; echo "the successor runs" >> "$1"; i=0; while [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; echo "the successor ended by itself" >> "$1"`, "zest-mcp-fake-successor", args[2])
+	successor.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: group}
+	if err := successor.Start(); err != nil {
+		f.note("start the successor: %v", err)
+		return 1
+	}
+	if err := errors.Join(ended.Wait(), successor.Wait()); err != nil {
+		f.note("the successor: %v", err)
+		return 1
+	}
+	return 0
+}
+
+func runUnread(stream *os.File, args []string) int {
+	if len(args) == 0 {
+		return usageError()
+	}
+	program, err := exec.LookPath(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	var ends [2]int
+	if err := syscall.Pipe(ends[:]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: make a pipe: %v\n", err)
+		return 1
+	}
+	if err := fillPipe(ends[1]); err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+		return 1
+	}
+	if err := syscall.Close(int(stream.Fd())); err != nil {
+		return 1
+	}
+	if end, err := syscall.Dup(ends[1]); err != nil || end != int(stream.Fd()) {
+		return 1
+	}
+	if err := syscall.Close(ends[1]); err != nil {
+		return 1
+	}
+	if err := syscall.Exec(program, args, os.Environ()); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func fillPipe(end int) error {
+	if err := syscall.SetNonblock(end, true); err != nil {
+		return fmt.Errorf("make the pipe non-blocking: %w", err)
+	}
+	for size := 4096; size > 0; {
+		_, err := syscall.Write(end, bytes.Repeat([]byte("x"), size))
+		switch {
+		case errors.Is(err, syscall.EAGAIN):
+			size /= 2
+		case err != nil:
+			return fmt.Errorf("fill the pipe: %w", err)
+		}
+	}
+	if err := syscall.SetNonblock(end, false); err != nil {
+		return fmt.Errorf("make the pipe blocking: %w", err)
+	}
+	return nil
+}
+
+func (f *fake) stopOnTerm() {
+	terminated := make(chan os.Signal, 1)
+	signal.Notify(terminated, syscall.SIGTERM)
+	go func() {
+		<-terminated
+		f.note("stopped by SIGTERM")
+		os.Exit(0)
+	}()
+}
+
+func (f *fake) goOn() {
+	if !f.goesOn {
+		return
+	}
+	for end := time.Now().Add(goOnFor); time.Now().Before(end); time.Sleep(goOnEvery) {
+		f.note("still running")
+	}
 }
 
 func (f *fake) handle(line []byte, from caller) []byte {
@@ -578,6 +888,9 @@ type server struct {
 	bare      bool
 	described bool
 	query     string
+	metadata  map[string]string
+	atOrigin  bool
+	signInAt  string
 }
 
 func serveHTTP(args []string) int {
@@ -592,13 +905,20 @@ func serveHTTP(args []string) int {
 	open := flags.Bool("open", false, "serve MCP requests without sign-in")
 	crashOn := flags.String("crash-on", "", "exit at once, without answering, when this tool is called")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) or renewal-refused")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy) renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token) or redirect-within (redirect an MCP request to another path of this server)")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
+	metadata := flags.String("metadata", "", "answer requests for metadata by place: a comma-separated list of PLACE:ANSWER, where PLACE is path or root (the resource's metadata), sign-in or openid (the sign-in's), each with -query for a request that has a query, and ANSWER is an HTTP status, one followed by -once for the first request only, drop (close the connection) or origin (name this server's origin as the resource)")
+	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
 	queryValues := flags.Int("query-values", 0, "print the address with a query of this many values, x to a run of that many, for a client whose hiding must take long")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+		return usageError()
+	}
+	answers, err := metadataAnswers(*metadata)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return usageError()
 	}
 	listener, err := net.Listen("tcp", *addr)
@@ -624,9 +944,16 @@ func serveHTTP(args []string) int {
 		repeats:  *repeats,
 		queried:  *queried,
 		bare:     *bare,
+		metadata: answers,
+		atOrigin: slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
+		signInAt: "/authorize",
+	}
+	if *authorizeQuery != "" {
+		s.signInAt += "?" + *authorizeQuery
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc(mcpPath, s.mcp)
+	mux.HandleFunc(withinPath, s.mcp)
 	if *failure != failNoResource {
 		mux.HandleFunc("GET "+resourcePath, s.resource)
 	}
@@ -642,12 +969,64 @@ func serveHTTP(args []string) int {
 	endAfter(*ownLife)
 	s.note("started http %s", s.base)
 	fmt.Printf("listening on %s%s%s\n", s.base, mcpPath, longQuery(*queryValues))
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: s.answerMetadata(mux), ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.Serve(listener); err != nil {
 		fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func metadataAnswers(list string) (map[string]string, error) {
+	answers := map[string]string{}
+	if list == "" {
+		return answers, nil
+	}
+	for entry := range strings.SplitSeq(list, ",") {
+		place, answer, _ := strings.Cut(entry, ":")
+		if !slices.Contains([]string{"path", "root", "sign-in", "openid"}, strings.TrimSuffix(place, queriedPlace)) {
+			return nil, fmt.Errorf("no metadata place %q", place)
+		}
+		status, err := strconv.Atoi(strings.TrimSuffix(answer, metadataOnce))
+		if answer != metadataDrop && answer != metadataOrigin && (err != nil || status < 400 || status > 599) {
+			return nil, fmt.Errorf("no metadata answer %q", answer)
+		}
+		answers[place] = answer
+	}
+	return answers, nil
+}
+
+func (s *server) answerMetadata(next http.Handler) http.Handler {
+	places := map[string]string{resourcePath: "path", rootPath: "root", issuerPath: "sign-in", openidPath: "openid"}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		place, known := places[r.URL.Path]
+		if known && r.URL.RawQuery != "" {
+			place += queriedPlace
+		}
+		s.mu.Lock()
+		answer := s.metadata[place]
+		if strings.HasSuffix(answer, metadataOnce) {
+			delete(s.metadata, place)
+		}
+		s.mu.Unlock()
+		if !known || answer == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.note("answered %s metadata with %s", place, answer)
+		switch answer {
+		case metadataDrop:
+			panic(http.ErrAbortHandler)
+		case metadataOrigin:
+			s.json(w, http.StatusOK, map[string]any{"resource": s.base, "authorization_servers": []string{s.base}})
+			return
+		}
+		status, err := strconv.Atoi(strings.TrimSuffix(answer, metadataOnce))
+		if err != nil {
+			status = http.StatusInternalServerError
+		}
+		http.Error(w, "failing on purpose", status)
+	})
 }
 
 func longQuery(values int) string {
@@ -663,6 +1042,12 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "only POST", http.StatusMethodNotAllowed)
+		return
+	}
+	if r.URL.Path == withinPath {
+		s.note("asked within with Referer %q", r.Header.Get("Referer"))
+	} else if s.failure == failWithin {
+		http.Redirect(w, r, s.base+withinPath, http.StatusTemporaryRedirect)
 		return
 	}
 	if s.status != 0 {
@@ -846,6 +1231,9 @@ func (s *server) resourceQuery() string {
 }
 
 func (s *server) resourceName() string {
+	if s.atOrigin {
+		return s.base
+	}
 	return s.base + mcpPath + s.resourceQuery()
 }
 
@@ -911,7 +1299,7 @@ func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
 	}
 	meta := map[string]any{
 		"issuer":                                issuer,
-		"authorization_endpoint":                s.base + "/authorize",
+		"authorization_endpoint":                s.base + s.signInAt,
 		"token_endpoint":                        s.tokenAddress(),
 		"response_types_supported":              []string{"code"},
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
@@ -950,6 +1338,9 @@ func (s *server) register(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if asked := q["resource"]; len(asked) > 1 {
+		q["resource"] = asked[len(asked)-1:]
+	}
 	s.mu.Lock()
 	known := s.clients[q.Get("client_id")]
 	s.mu.Unlock()
@@ -994,6 +1385,13 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_target", "error_description": "the resource must be the server's"})
 		return
 	}
+	renewing := r.PostForm.Get("grant_type") == "refresh_token"
+	if renewing && s.failure == failStalled {
+		s.note("renewal waits")
+		<-r.Context().Done()
+		s.note("renewal abandoned")
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.clientID != "" && (r.PostForm.Get("client_id") != s.clientID || r.PostForm.Get("client_secret") != s.secret) {
@@ -1033,6 +1431,9 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	}
 	s.tokens++
 	access, refresh := "access-"+strconv.Itoa(s.tokens), "refresh-"+strconv.Itoa(s.tokens)
+	if renewing && s.failure == failKeptAccess {
+		access = "access-1"
+	}
 	s.access[access] = time.Now().Add(s.life)
 	s.refresh[refresh] = true
 	s.note("token %s by %s for %s", access, r.PostForm.Get("grant_type"), strings.TrimPrefix(r.PostForm.Get("resource"), s.base))

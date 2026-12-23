@@ -1,0 +1,191 @@
+package tui
+
+import (
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	slowPictures     = 300 * time.Millisecond
+	hintSlowPictures = "reading the image; Ctrl+C stops it"
+)
+
+type picturesMsg struct {
+	job  int
+	then func() tea.Cmd
+}
+
+type slowPicturesMsg struct {
+	job int
+}
+
+type afterOpenMsg string
+
+type heldMsg struct {
+	msg tea.Msg
+	at  time.Time
+}
+
+type pictures struct {
+	found []conversation.Prepared
+	err   error
+}
+
+type stillNamed struct {
+	paths []string
+	gone  []int
+}
+
+type pictureLookup struct {
+	text      string
+	unlabeled []pastedText
+}
+
+func (l pictureLookup) images() ([]conversation.Image, stillNamed) {
+	images := make([]conversation.Image, 0, len(l.unlabeled))
+	allGone := stillNamed{gone: make([]int, 0, len(l.unlabeled))}
+	for at, chip := range l.unlabeled {
+		images = append(images, *chip.image)
+		allGone.gone = append(allGone.gone, at)
+	}
+	return images, allGone
+}
+
+func (m *model) offLoop(stop func() tea.Cmd, work func() func() tea.Cmd) tea.Cmd {
+	m.pictureJobs++
+	job := m.pictureJobs
+	m.pictures, m.stopPictures, m.slowPictures = job, stop, false
+	return tea.Batch(
+		func() tea.Msg { return picturesMsg{job: job, then: work()} },
+		tea.Tick(slowPictures, func(time.Time) tea.Msg { return slowPicturesMsg{job: job} }),
+	)
+}
+
+func (m *model) onPictures(msg picturesMsg) tea.Cmd {
+	if msg.job != m.pictures {
+		return nil
+	}
+	m.forgetPictures()
+	if m.quitting {
+		return nil
+	}
+	return msg.then()
+}
+
+func (m *model) onSlowPictures(msg slowPicturesMsg) {
+	if msg.job == m.pictures && !m.quitting {
+		m.slowPictures = true
+		m.hintGen++
+		m.hint, m.hintWarn = hintSlowPictures, false
+	}
+}
+
+func (m *model) standingHint() string {
+	if m.slowPictures {
+		return hintSlowPictures
+	}
+	return m.undoing
+}
+
+func (m *model) forgetPictures() {
+	m.pictures, m.stopPictures, m.slowPictures = 0, nil, false
+	if m.hint == hintSlowPictures {
+		m.clearHint()
+	}
+}
+
+func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
+	if m.pictures == 0 || m.quitting || m.quitAfterRun {
+		return nil, false
+	}
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		if m.approval != nil {
+			return nil, false
+		}
+		if stop := m.stopPictures; msg.Keystroke() == "ctrl+c" {
+			m.forgetPictures()
+			m.held = slices.DeleteFunc(m.held, func(h heldMsg) bool { return typedByUser(h.msg) })
+			return stop(), true
+		}
+	case tea.PasteMsg:
+		if m.approval != nil {
+			return nil, false
+		}
+	case clipboardMsg, runDoneMsg, compactDoneMsg, reviewDoneMsg, sessionMsg, watchReadyMsg:
+	default:
+		return nil, false
+	}
+	m.held = append(m.held, heldMsg{msg: msg, at: m.arrived})
+	return nil, true
+}
+
+func typedByUser(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, afterOpenMsg:
+		return true
+	}
+	return false
+}
+
+func (m *model) releaseHeld() []tea.Cmd {
+	var cmds []tea.Cmd
+	for m.pictures == 0 {
+		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return m.approval == nil || !typedByUser(h.msg) })
+		if next < 0 {
+			break
+		}
+		h := m.held[next]
+		m.held = slices.Delete(m.held, next, next+1)
+		m.arrived = h.at
+		cmds = append(cmds, m.update(h.msg))
+	}
+	return cmds
+}
+
+func (m *model) readPictures(paths []string, stop func() tea.Cmd, then func(pictures) tea.Cmd) tea.Cmd {
+	if len(paths) == 0 {
+		return then(pictures{})
+	}
+	attach := m.cfg.Attach
+	return m.offLoop(stop, func() func() tea.Cmd {
+		found, err := attach.Named(paths)
+		return func() tea.Cmd { return then(pictures{found: found, err: err}) }
+	})
+}
+
+func (m *model) promptPaths(text string) []string {
+	paths := agentdomain.PromptImagePaths(text)
+	if m.input.Value() != m.recalled {
+		return paths
+	}
+	return slices.DeleteFunc(paths, func(path string) bool { return !slices.Contains(m.recalledPaths, path) })
+}
+
+func (m *model) lookUpPictures(lookups []pictureLookup, then func([]stillNamed) tea.Cmd) tea.Cmd {
+	images := make([][]conversation.Image, len(lookups))
+	allGone := make([]stillNamed, len(lookups))
+	reads := false
+	for i, l := range lookups {
+		images[i], allGone[i] = l.images()
+		reads = reads || (len(images[i]) > 0 && len(agentdomain.PromptImagePaths(l.text)) > 0)
+	}
+	if !reads {
+		return then(allGone)
+	}
+	attach := m.cfg.Attach
+	return m.offLoop(func() tea.Cmd { return then(allGone) }, func() func() tea.Cmd {
+		found := make([]stillNamed, len(lookups))
+		for i, l := range lookups {
+			if len(images[i]) > 0 {
+				found[i].paths, found[i].gone = attach.StillNamed(l.text, images[i])
+			}
+		}
+		return func() tea.Cmd { return then(found) }
+	})
+}

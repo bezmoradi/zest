@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -24,6 +25,7 @@ func (rn *run) trace(kind string, fields ...any) {
 func (rn *run) callModel(purpose string, req conversation.Request, call func() (conversation.Response, error)) (conversation.Response, error) {
 	started := time.Now()
 	resp, err := call()
+	resp.Stop = domain.HideKeysInStop(resp.Stop, rn.cfg.HiddenKeys)
 	if rn.deps.Tracer == nil {
 		return resp, err
 	}

@@ -395,6 +395,9 @@ func (s *sess) finish(j *job, end agentdomain.RunEnd) {
 	if end.Reason == agentdomain.EndLimit {
 		s.notice("warning", end.Message)
 	}
+	if end.Reason == agentdomain.EndCancelled && end.Unsaved != "" {
+		s.notice("warning", end.Unsaved)
+	}
 	if line := agentdomain.UnaskedLine(end.Unasked); line != "" {
 		s.notice("info", line)
 	}

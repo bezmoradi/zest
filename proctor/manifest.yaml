@@ -235,5 +235,15 @@ specifications:
     path: specs/builder.yaml
   - id: narrow-screen
     path: specs/narrow-screen.yaml
+  - id: undo-safety
+    path: specs/undo-safety.yaml
+  - id: undo-keeps
+    path: specs/undo-keeps.yaml
+  - id: undo-kept
+    path: specs/undo-kept.yaml
+  - id: undo-stopped
+    path: specs/undo-stopped.yaml
+  - id: append-only
+    path: specs/append-only.yaml
   - id: approval-keys
     path: specs/approval-keys.yaml

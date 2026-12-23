@@ -32,7 +32,6 @@ func (r *Runner) SetReadOnly(_ context.Context, on bool) error {
 		}
 	}
 	r.readOnly = on
-	r.readOnlySaid = len(r.messages) == 0
 	return nil
 }
 
@@ -45,7 +44,7 @@ func (r *Runner) recordPendingReadOnly() error {
 
 func (r *Runner) recordReadOnly(on bool) error {
 	if r.deps.Journal != nil {
-		if err := r.deps.Journal.Append(session.Entry{Type: session.RecordReadOnlyChanged, ReadOnly: on}); err != nil {
+		if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordReadOnlyChanged, ReadOnly: on}); err != nil {
 			return r.unsaved(err)
 		}
 	}
@@ -53,30 +52,24 @@ func (r *Runner) recordReadOnly(on bool) error {
 	return nil
 }
 
-func (rn *run) takeReadOnlyNotice() string {
-	if rn.readOnlySaid {
-		return ""
+func (rn *run) usableTools(specs []conversation.ToolSpec, mode domain.ToolMode, web bool) string {
+	var names []string
+	if web {
+		names = rn.deps.Provider.WebTools()
 	}
-	rn.readOnlySaid = true
-	return domain.ReadOnlySwitched(rn.readOnlyRun, rn.offered)
+	return domain.ToolNames(domain.AllowedTools(specs, mode, specOf(rn.deps.Tools)), names)
 }
 
-func (r *Runner) offeredTools(specs []conversation.ToolSpec, mode domain.ToolMode) []conversation.ToolSpec {
-	return domain.OfferedTools(specs, mode, r.liveSpec)
-}
-
-func (r *Runner) liveSpec(name string) (conversation.ToolSpec, bool) {
-	tool, ok := r.deps.Tools.Lookup(name)
-	if !ok {
-		return conversation.ToolSpec{}, false
+func specOf(tools ports.ToolRegistry) func(name string) (conversation.ToolSpec, bool) {
+	return func(name string) (conversation.ToolSpec, bool) {
+		tool, ok := tools.Lookup(name)
+		if !ok {
+			return conversation.ToolSpec{}, false
+		}
+		return tool.Spec(), true
 	}
-	return tool.Spec(), true
 }
 
 func (rn *run) mode() domain.ToolMode {
 	return domain.ToolMode{ReadOnly: rn.readOnlyRun, Builder: rn.builderRun}
-}
-
-func (r *Runner) toolMode() domain.ToolMode {
-	return domain.ToolMode{ReadOnly: r.readOnly, Builder: r.builderOn}
 }

@@ -43,8 +43,7 @@ func commandChanged(old, now conversation.ToolSpec) bool {
 	if old.Runs == "" && now.Runs == "" {
 		return false
 	}
-	sameCommand := old.Runs == "" || old.Runs == now.Runs
-	return !sameCommand || !strings.HasPrefix(old.Description, now.Opening) || !bytes.Equal(old.InputSchema, now.InputSchema)
+	return old.Runs != now.Runs || !strings.HasPrefix(old.Description, now.Opening) || !bytes.Equal(old.InputSchema, now.InputSchema)
 }
 
 func namedTools(names []string) string {

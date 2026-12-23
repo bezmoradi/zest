@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 	"golang.org/x/sys/unix"
@@ -44,7 +45,7 @@ func failedWrite(err error) bool {
 	return ok && pathErr.Op == "write"
 }
 
-func endEchoedKeyLine(stderr io.Writer) error {
+func endEchoedKeyLine(stderr, out io.Writer) error {
 	f, ok := stderr.(*os.File)
 	if !ok || !term.IsTerminal(f.Fd()) || terminalModes.Load() || promptOpen.Load() {
 		return nil
@@ -56,7 +57,7 @@ func endEchoedKeyLine(stderr io.Writer) error {
 	if now.Lflag&unix.ECHO == 0 {
 		return nil
 	}
-	_, err = io.WriteString(f, "\n")
+	_, err = io.WriteString(out, "\n")
 	return err
 }
 
@@ -95,15 +96,26 @@ func restoreTerminal() error {
 		return nil
 	}
 	var err error
+	if serr := unix.IoctlSetTermios(state.fd, setTermios, state.saved); serr != nil {
+		err = fmt.Errorf("restoring the terminal's settings: %w", serr)
+	}
 	if state.out != nil && terminalModes.Load() {
 		if _, werr := io.WriteString(state.out, terminalModesOff); werr != nil {
-			err = fmt.Errorf("turning off the terminal UI's modes: %w", werr)
+			err = errors.Join(err, fmt.Errorf("turning off the terminal UI's modes: %w", werr))
 		}
 	}
-	if serr := unix.IoctlSetTermios(state.fd, setTermios, state.saved); serr != nil {
-		err = errors.Join(err, fmt.Errorf("restoring the terminal's settings: %w", serr))
-	}
 	return err
+}
+
+func hurriedRestore() error {
+	restored := make(chan error, 1)
+	go func() { restored <- restoreTerminal() }()
+	select {
+	case err := <-restored:
+		return err
+	case <-time.After(unreadAfter):
+		return fmt.Errorf("giving the terminal back: %w", errUnread)
+	}
 }
 
 func restoreTerminalOnPanic() {

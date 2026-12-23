@@ -49,7 +49,7 @@ func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionp
 	if err != nil {
 		return nil, err
 	}
-	store, err := newJournalStore(cfg, newSanitizer(), stderr)
+	store, err := newJournalStore(cfg, newSanitizer(), stderr, takesNone)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return nil, err
@@ -100,13 +100,15 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 
 func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	if !session.ValidSessionID(id) {
-		return usageError{fmt.Sprintf("%q is not a valid session ID", newSanitizer().Reveal(id))}
+		return usageError{fmt.Sprintf("%s is not a valid session ID", quoted(newSanitizer(), id))}
 	}
 	cfg, err := load()
 	if err != nil {
 		return err
 	}
-	store, err := newJournalStore(cfg, newSanitizer(), stderr)
+	sanitizer := newSanitizer()
+	var left []error
+	store, err := newJournalStore(cfg, sanitizer, stderr, func(_ string, err error) { left = append(left, err) })
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
@@ -117,6 +119,9 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 		return err
 	}
 	err = deleteSession(store, logger, cfg, id, stdout)
+	for _, l := range left {
+		err = errors.Join(err, printNotice(stderr, "warning: "+sanitizer.Sanitize(l.Error())))
+	}
 	if cerr := closeLog(); cerr != nil {
 		err = errors.Join(err, cerr)
 	}
@@ -154,4 +159,8 @@ func deleteSession(store sessionports.JournalStore, logger contracts.Logger, cfg
 	}
 	_, err = fmt.Fprintf(stdout, what, id)
 	return err
+}
+
+func quoted(sanitizer contracts.Sanitizer, text string) string {
+	return `"` + sanitizer.RevealLine(text) + `"`
 }

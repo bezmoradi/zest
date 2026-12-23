@@ -61,6 +61,26 @@ scenarios:
         expect:
           equal: { $.exists: false }
 
+  - id: sh-22-key-copy-in-a-folder-with-brackets
+    name: zest key rm deletes a leftover temporary copy of the key also when the path of Zest's folder has brackets in it
+    steps:
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sh22[1]-${run.id}/.api-key-987654321", "proctor-file-key-not-a-secret\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rm
+        do: zest.run
+        with: { command: key-cmd, args: ["sh22[1]-${run.id}", rm] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Nothing to remove: there is no key file at", "Removed 1 leftover copy of the key"] }
+      - id: leftover-gone
+        do: files.read
+        with: { root: state, path: "keys/sh22[1]-${run.id}/.api-key-987654321" }
+        expect:
+          equal: { $.exists: false }
+
   - id: sh-03-key-set-leftovers
     name: zest key set deletes a leftover temporary copy of an earlier key before it stores the new one, so the folder holds only the key file
     steps:
@@ -285,7 +305,7 @@ scenarios:
             - write
             - "zest-home/sh06-${run.id}/sessions/sh06-a.jsonl"
             - |
-              {"schema_version":5,"type":"header","session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
+              {"schema_version":5,"type":"header","web_access":true,"session_id":"sh06-a","created":"2026-01-01T00:00:00Z","root":"/nonexistent/sh06","model":"claude-opus-5-5","provider":"anthropic","shell_path":"/bin/bash","shell_version":"5.2.0(1)-release","zest_version":"v0.0.0-fixture","system":"Fixture system prompt for sh06-a.","tools":[]}
         expect: { equal: { $.exit_code: 0 } }
       - id: notes
         do: zest.run
@@ -336,7 +356,7 @@ scenarios:
         save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: locked
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh08-${run.id}/sessions/sh08-locked.jsonl", "{\"schema_version\":5,\"type\":\"header\",\"web_access\":true,\"session_id\":\"sh08-locked\",\"created\":\"2099-01-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2099-01-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2099-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: locked-private
@@ -684,3 +704,337 @@ scenarios:
         with: { root: "hostile", path: "sh31-${run.id}", depth: 1 }
         expect:
           equal: { $.exists: true, $.type: "folder" }
+
+  - id: sh-41-retry-after-the-file-is-deleted
+    name: "/retry in a session whose file was deleted sends the conversation again and says that the session can't be opened again"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/sh41-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "sh41-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ status: 529, headers: { x-should-retry: "false" }, json: { type: error, error: { type: overloaded_error, message: "Overloaded sh41" } } }, { anthropic: { text: "Answered sh41 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in-home", "s-${run.id}", "120", "50", "sh41-${run.id}", "sh41-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Ask sh41 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Overloaded sh41", "cursor-row=› "] }
+      - id: delete
+        do: zest.run
+        with: { command: "fixture", args: ["remove", "zest-home/keys/sh41-${run.id}/sessions", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: deleted
+        do: files.read
+        with: { root: "state", path: "keys/sh41-${run.id}/sessions" }
+        expect:
+          equal: { $.exists: false }
+      - id: retry
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/retry"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: retry-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: retry-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answered sh41 ${run.id}."] }
+      - id: said
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*file\s+was\s+deleted:\s+it\s+goes\s+on,\s+but\s+it\s+can.t\s+be\s+opened\s+again.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: sh-42-an-hour-passes-after-opening
+    name: "a session opened again 59 minutes and 40 seconds after its last record tells the model so with a prompt sent when the hour has passed, since the time counts when the prompt goes, not when the session opens"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { text: "First sh42 ${run.id}." } }, { anthropic: { text: "Second sh42 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: "print-at-home", args: ["sh42-${run.id}", "--output=jsonl", "First sh42 ${run.id}"], env: { ZEST_HOME: "${state}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([^"]+)"' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: hour
+        do: zest.run
+        with: { command: "fixture", args: ["deadline", "zest-home/sh42-${run.id}/hour", "20"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: age
+        do: zest.run
+        with: { command: "fixture", args: ["age", "zest-home/sessions/${sid}.jsonl", "3580"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: aged
+        do: files.read
+        with: { root: "state", path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "200", "40", "sh42-${run.id}", "--resume", "${sid}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session ${sid}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: opened-within-the-hour
+        do: zest.run
+        with: { command: "fixture", args: ["before", "zest-home/sh42-${run.id}/hour", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hour-kept
+        do: files.read
+        with: { root: "state", path: "sh42-${run.id}/hour" }
+        expect:
+          equal: { $.exists: true }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Second prompt sh42"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 22s
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Second sh42 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].text": '(?s).*Zest note: the user opened this session again on 20[0-9]{2}-[0-9]{2}-[0-9]{2}\..*Second prompt sh42' }
+
+  - id: sh-40-undo-that-cant-be-saved
+    name: "an /undo whose record can't be written puts the files back, and says that it wasn't saved, that the model won't know of it and the command that opens the session again"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/sh40-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "sh40-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "pad=$(printf %060d 0); for i in $(seq 1 300); do : > \"made-$i-$pad\"; done" } } } }, { anthropic: { text: "Made sh40 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-file-limit", "s-${run.id}", "120", "60", "sh40-${run.id}", "60", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make many files sh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made sh40 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: undo
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: offered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/undo yes", "cursor-row=› Ask Zest to do something\n"] }
+      - id: yes
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: yes-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: said
+        do: zest.run
+        with: { command: "tmux-history", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*the\s+undo\s+of\s+the\s+task\s+"Make\s+many\s+files\s+sh40\s+[^"]+":\s+files\s+went\s+back,\s+but\s+the\s+undo\s+wasn.t\s+saved,\s+so\s+the\s+model\s+won.t\s+know\s+of\s+it:\s.*\szest\s+--resume\s+[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s.*' }
+      - id: back
+        do: files.tree
+        with: { root: "project", path: "sh40-${run.id}" }
+        expect:
+          equal: { $.exists: true }
+          length: { $.entries: 1 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 2 }
+
+  - id: sh-43-print-stopped-and-not-saved
+    name: "a --print run stopped with Ctrl+C whose records can't be saved ends with cancelled once and the reason"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/sh43-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "sh43-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "seq 1 7000; echo ready > ready.txt; sleep 30" } } } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-stopped-when-full, args: ["sh43-${run.id}", "Fill it sh43 ${run.id}"], env: { ZEST_HOME: "${state}/sh43-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 130 }
+          contains: { $.stderr_text: "zest: run ended: cancelled: recording the session journal: " }
+      - id: home
+        do: files.tree
+        with: { root: "state", path: "sh43-${run.id}" }
+        expect:
+          equal: { $.exists: true }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 1 }

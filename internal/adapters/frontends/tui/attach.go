@@ -2,19 +2,21 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type Attacher interface {
 	Dropped(text string) ([]conversation.Prepared, error)
 	Clipboard(ctx context.Context) (conversation.Prepared, error)
-	InPrompt(prompt string) ([]conversation.Prepared, error)
+	Named(paths []string) ([]conversation.Prepared, error)
+	StillNamed(prompt string, images []conversation.Image) ([]string, []int)
 	Check(images []conversation.Image) error
 }
 
@@ -26,11 +28,18 @@ type clipboardMsg struct {
 type attached struct {
 	images []conversation.Image
 	chips  []pastedText
+	byPath []pastedText
 	listed []string
+	last   int
 }
 
 func (m *model) imageLabel(n int, img conversation.Image) string {
-	return fmt.Sprintf("[image %d: %s, %s]", n, m.sanitize(img.Name), conversation.FormatSize(len(img.Data)))
+	return conversation.ImageLabel(n, m.sanitize(img.Name), len(img.Data))
+}
+
+func (m *model) imageChip(n int, img conversation.Image) pastedText {
+	label := m.imageLabel(n, img)
+	return pastedText{label: label, text: label, image: &img, number: n}
 }
 
 func (m *model) readClipboard() tea.Cmd {
@@ -55,17 +64,38 @@ func (m *model) onClipboard(msg clipboardMsg) tea.Cmd {
 	return texted
 }
 
-func (m *model) dropImages(content string) bool {
-	found, err := m.cfg.Attach.Dropped(content)
-	if err != nil {
-		m.commitWarning(m.sanitize(err.Error()) + "; it was pasted as text")
-		return false
+func (m *model) dropOrPaste(content string) tea.Cmd {
+	_, one := agentdomain.DroppedPath(content)
+	if _, several := agentdomain.DroppedPaths(content); !one && !several {
+		m.pasteText(content)
+		return nil
 	}
-	if len(found) == 0 {
-		return false
+	attach := m.cfg.Attach
+	return m.offLoop(func() tea.Cmd { return nil }, func() func() tea.Cmd {
+		found, err := attach.Dropped(content)
+		return func() tea.Cmd {
+			switch {
+			case err != nil:
+				m.commitWarning(m.sanitize(err.Error()) + "; it was pasted as text")
+			case len(found) > 0:
+				m.insertImages(found)
+				return nil
+			}
+			m.pasteText(content)
+			return nil
+		}
+	})
+}
+
+func (m *model) pasteText(content string) {
+	if !m.paste(content) {
+		m.insertTyped(content)
 	}
-	m.insertImages(found)
-	return true
+}
+
+func (m *model) insertTyped(text string) {
+	m.input.DeleteSelection()
+	m.input.InsertString(inputForm.Replace(text))
 }
 
 func (m *model) insertImages(found []conversation.Prepared) {
@@ -73,11 +103,9 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.prunePastes()
 	labels := make([]string, 0, len(found))
 	for _, p := range found {
-		n := m.nextImageNumber()
-		img := p.Image
-		label := m.imageLabel(n, img)
-		m.pastes = append(m.pastes, pastedText{label: label, text: label, image: &img, number: n})
-		labels = append(labels, label)
+		chip := m.imageChip(m.nextImageNumber(m.input.Value()), p.Image)
+		m.pastes = append(m.pastes, chip)
+		labels = append(labels, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			m.commitInfo([]span{{note, m.th.muted}})
 		}
@@ -85,14 +113,33 @@ func (m *model) insertImages(found []conversation.Prepared) {
 	m.input.InsertString(strings.Join(labels, " "))
 }
 
-func (m *model) nextImageNumber() int {
-	n := 1
-	for _, p := range m.pastes {
-		if p.image != nil && p.number >= n {
-			n = p.number + 1
+func (m *model) nextImageNumber(text string) int {
+	last := max(m.lastImage, highestNumber(m.pastes), highestLabel(text))
+	for _, d := range m.drafts {
+		last = max(last, highestNumber(d.chips), highestLabel(d.text))
+	}
+	for _, q := range m.queued {
+		last = max(last, q.att.last)
+	}
+	return last + 1
+}
+
+func highestNumber(chips []pastedText) int {
+	highest := 0
+	for _, c := range chips {
+		highest = max(highest, c.number)
+	}
+	return highest
+}
+
+func highestLabel(text string) int {
+	highest := 0
+	for _, label := range imageLabels.FindAllStringSubmatch(text, -1) {
+		if number, err := strconv.Atoi(label[1]); err == nil {
+			highest = max(highest, number)
 		}
 	}
-	return n
+	return highest
 }
 
 func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
@@ -102,29 +149,38 @@ func (m *model) scaledNote(p conversation.Prepared) (string, bool) {
 	return m.sanitize("attached image " + p.Describe()), true
 }
 
-func (m *model) collect(text string) (attached, bool) {
+func (m *model) collect(text string, named pictures) (attached, bool) {
 	var a attached
+	m.prunePastes()
 	for _, p := range m.pastes {
-		if p.image != nil && strings.Contains(text, p.label) {
+		if p.image != nil && strings.Contains(text, p.label) && !hasLabel(a.chips, p.label) {
 			a.chips = append(a.chips, p)
 		}
 	}
 	slices.SortFunc(a.chips, func(x, y pastedText) int { return strings.Index(text, x.label) - strings.Index(text, y.label) })
-	next := m.nextImageNumber()
+	next := m.nextImageNumber(text)
 	for _, c := range a.chips {
-		a.images = append(a.images, *c.image)
+		labelled := *c.image
+		labelled.Number, labelled.Path = c.number, ""
+		a.images = append(a.images, labelled)
 	}
-	found, err := m.cfg.Attach.InPrompt(text)
-	if err != nil {
-		m.commitError(m.sanitize(err.Error()))
+	if named.err != nil {
+		m.commitError(m.sanitize(named.err.Error()))
 		return attached{}, false
 	}
-	for i, p := range found {
+	for i, p := range named.found {
+		p.Image.Path = m.cfg.HideKeys(p.Image.Path)
 		a.images = append(a.images, p.Image)
-		a.listed = append(a.listed, m.imageLabel(next+i, p.Image))
+		chip := m.imageChip(next+i, p.Image)
+		a.byPath = append(a.byPath, chip)
+		a.listed = append(a.listed, chip.label)
 		if note, ok := m.scaledNote(p); ok {
 			a.listed = append(a.listed, note)
 		}
+	}
+	a.last = max(highestNumber(a.chips), highestLabel(text))
+	if len(named.found) > 0 {
+		a.last = next + len(named.found) - 1
 	}
 	if err := m.cfg.Attach.Check(a.images); err != nil {
 		m.commitError(m.sanitize(err.Error()))

@@ -31,7 +31,11 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.bufferTyped(k.Text)
 	}
 	flushed := m.flushTyped()
-	return tea.Batch(flushed, m.handleKey(k))
+	cmd := m.handleKey(k)
+	if m.input.Value() == "" {
+		m.forgetRecalled()
+	}
+	return tea.Batch(flushed, cmd)
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
@@ -64,10 +68,10 @@ func (m *model) flushTyped() tea.Cmd {
 func (m *model) editInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	if paste, ok := msg.(tea.PasteMsg); ok {
-		paste.Content = inputForm.Replace(paste.Content)
-		msg = paste
+		m.insertTyped(paste.Content)
+	} else {
+		m.input, cmd = m.input.Update(msg)
 	}
-	m.input, cmd = m.input.Update(msg)
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
 	}
@@ -151,8 +155,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "up":
 		if len(m.queued) > 0 && m.input.Value() == "" {
-			m.takeBack()
-			return nil
+			return m.takeBack()
 		}
 		if m.onFirstRow() {
 			if cmd, ok := m.recall(true); ok {
@@ -204,7 +207,7 @@ func (m *model) enterBreaksLine() bool {
 	if m.continueLine() {
 		return true
 	}
-	if time.Since(m.pasted) >= keyGuard {
+	if m.arrived.Sub(m.pasted) >= keyGuard {
 		return false
 	}
 	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
@@ -229,7 +232,7 @@ func (m *model) continueLine() bool {
 
 func (m *model) interrupt() tea.Cmd {
 	if m.undoing != "" {
-		return m.setHint(m.undoing, true)
+		return m.stopUndoWork()
 	}
 	if m.opening != nil {
 		if m.opening.stopping {
@@ -283,6 +286,25 @@ func (m *model) noteHiddenKey(typed, sent string) {
 }
 
 func (m *model) submit(queue bool) tea.Cmd {
+	return m.readPictures(m.pathsToSend(), func() tea.Cmd { return nil }, func(named pictures) tea.Cmd { return m.send(queue, named) })
+}
+
+func (m *model) pathsToSend() []string {
+	if m.run == nil && (m.undoing != "" || m.opening != nil || !m.ready) {
+		return nil
+	}
+	text := m.typedText()
+	if message, ok := queueMessage(text); ok {
+		text = message
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (commandLine(trimmed) && !m.skillCommand(trimmed)) {
+		return nil
+	}
+	return m.promptPaths(text)
+}
+
+func (m *model) send(queue bool, named pictures) tea.Cmd {
 	text := m.typedText()
 	if message, ok := queueMessage(text); ok {
 		if strings.TrimSpace(message) == "" {
@@ -300,14 +322,14 @@ func (m *model) submit(queue bool) tea.Cmd {
 	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
-			m.input.Reset()
+			m.emptyInput()
 			m.remember(trimmed)
 			return m.slash(trimmed, trimmed)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)
 		}
-		if att, ok := m.collect(raw); ok {
+		if att, ok := m.collect(raw, named); ok {
 			m.noteHiddenKey(typed, full)
 			if queue || commandLine(trimmed) || !m.steer(text, full, att) {
 				m.queuePrompt(text, full, att)
@@ -334,7 +356,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 	var att attached
 	if !slash {
 		var ok bool
-		if att, ok = m.collect(raw); !ok {
+		if att, ok = m.collect(raw, named); !ok {
 			return nil
 		}
 	}
@@ -344,8 +366,7 @@ func (m *model) submit(queue bool) tea.Cmd {
 			return nil
 		}
 	}
-	m.input.Reset()
-	m.pastes = nil
+	m.emptyInput()
 	m.menuClosed = ""
 	m.clearHint()
 	m.noteHiddenKey(typed, full)
