@@ -217,7 +217,7 @@ func KeptLines(kept []KeptFiles, earlier []string) []string {
 		}
 	}
 	for _, folder := range earlier {
-		lines = append(lines, "a stopped undo kept files in "+folder+", which Zest can't use now")
+		lines = append(lines, "a stopped undo may have kept files in "+folder+", which Zest can't use now")
 	}
 	return lines
 }

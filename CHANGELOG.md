@@ -99,6 +99,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` no longer fails at its first try when a folder with files was replaced by a link to itself while a new git repository without a commit, or a file you can't read, is in the project.
 - When `/undo overwrite` can't put back the mode of a folder inside one you closed, it says why and what to do; before, it only listed the folder as still not as before.
 - When an undo can't keep, put back or record a file, the reason `/undo` shows is whole: before, it could leave out what Zest was doing or a second cause. A folder that something else replaced while the undo worked is no longer named as one to delete yourself.
+- The result of an `/undo` that can't use the folder of an earlier, stopped one says that it may have kept files there, since that folder can be empty.
 - A long list in `/undo` names a file that is alone in its folder instead of counting it as `* (1 paths)`.
 - `/undo` leaves alone a file you edited and then closed, such as with `chmod 000`, takes back one the task changed and closed, and never gives a file you closed before the task an older content; before, it could overwrite your edit or leave the task's change without a word.
 - `/undo` brings back very large deletions, such as 30,000 files, shows how many files are done, and stops on Ctrl+C; the next `/undo` takes back the rest. Before, it stopped after 20 seconds.
