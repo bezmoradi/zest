@@ -89,15 +89,19 @@ func parseIgnoreLine(line string, fold bool) (ignoreRule, bool) {
 }
 
 func foldedPart(part string) string {
-	if !strings.ContainsAny(part, readAsWritten) {
-		return strings.ToLower(part)
+	if strings.ContainsAny(part, readAsWritten) {
+		return part
 	}
+	return asciiLower(part)
+}
+
+func asciiLower(text string) string {
 	return strings.Map(func(r rune) rune {
-		if r <= unicode.MaxASCII {
+		if r > unicode.MaxASCII {
 			return r
 		}
 		return unicode.ToLower(r)
-	}, part)
+	}, text)
 }
 
 func oneStar(part string) string {
@@ -182,7 +186,7 @@ func (f *ignoreFrame) judge(rel string, dir bool) (ignored bool, tests int) {
 
 func (f *ignoreFrame) lastMatch(rel string, dir bool) (last, tests int) {
 	if f.fold {
-		rel = strings.ToLower(rel)
+		rel = asciiLower(rel)
 	}
 	name := path.Base(rel)
 	last = f.named[name].of(dir)

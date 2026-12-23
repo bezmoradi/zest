@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"unicode"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -31,6 +32,7 @@ type IgnoredFiles struct {
 	userExcludes string
 	roots        []string
 	folders      map[string]*repository
+	names        map[string]map[string]bool
 	walked       int
 }
 
@@ -42,7 +44,7 @@ type repository struct {
 }
 
 func NewIgnoredFiles(home, configHome string, roots []string) *IgnoredFiles {
-	return &IgnoredFiles{userExcludes: userExcludes(home, configHome), roots: roots, folders: map[string]*repository{}}
+	return &IgnoredFiles{userExcludes: userExcludes(home, configHome), roots: roots, folders: map[string]*repository{}, names: map[string]map[string]bool{}}
 }
 
 func userExcludes(home, configHome string) string {
@@ -61,7 +63,65 @@ func (i *IgnoredFiles) Ignored(path string, effort *permission.Effort) permissio
 	if err != nil {
 		return permission.IgnoreFinding{}
 	}
+	path, unread := i.asOnDisk(path, effort)
+	if unread != "" {
+		return permission.IgnoreFinding{Unread: unread}
+	}
 	return i.folder(filepath.Dir(path), effort).finds(path, info.IsDir(), effort)
+}
+
+func (i *IgnoredFiles) asOnDisk(path string, effort *permission.Effort) (onDisk, unread string) {
+	folder, name := filepath.Dir(path), filepath.Base(path)
+	if folder == path || allASCII(path) {
+		return path, ""
+	}
+	folder, unread = i.asOnDisk(folder, effort)
+	path = filepath.Join(folder, name)
+	if unread != "" || allASCII(name) {
+		return path, unread
+	}
+	names, err := i.namesIn(folder, effort)
+	if err != nil {
+		return path, folder
+	}
+	for entry := range names {
+		if entry != name && strings.EqualFold(entry, name) && !names[name] && sameFile(path, filepath.Join(folder, entry)) {
+			return filepath.Join(folder, entry), ""
+		}
+	}
+	return path, ""
+}
+
+func (i *IgnoredFiles) namesIn(folder string, effort *permission.Effort) (map[string]bool, error) {
+	if known, ok := i.names[folder]; ok {
+		return known, nil
+	}
+	names := map[string]bool{}
+	if !effort.MayLook() {
+		return names, nil
+	}
+	entries, err := entriesOf(folder, maxFolderEntries)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		names[entry.Name()] = true
+	}
+	i.names[folder] = names
+	return names, nil
+}
+
+func sameFile(a, b string) bool {
+	first, err := os.Lstat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Lstat(b)
+	return err == nil && os.SameFile(first, second)
+}
+
+func allASCII(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func (i *IgnoredFiles) Walk(folder string, effort *permission.Effort, visit permission.FolderVisit) (whole bool) {
@@ -197,12 +257,7 @@ func (i *IgnoredFiles) readTop(dir string, effort *permission.Effort) *repositor
 }
 
 func foldsCase(top string) bool {
-	lower, err := os.Lstat(filepath.Join(top, gitEntry))
-	if err != nil {
-		return false
-	}
-	upper, err := os.Lstat(filepath.Join(top, strings.ToUpper(gitEntry)))
-	return err == nil && os.SameFile(lower, upper)
+	return sameFile(filepath.Join(top, gitEntry), filepath.Join(top, strings.ToUpper(gitEntry)))
 }
 
 func (r *repository) add(dir, file string, effort *permission.Effort) {
