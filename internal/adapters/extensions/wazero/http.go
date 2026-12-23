@@ -41,6 +41,11 @@ type hostRefused struct{ host string }
 
 func (e *hostRefused) Error() string { return "the host " + e.host + " isn't granted" }
 
+type proxyFailure interface {
+	error
+	ProxyProblem() string
+}
+
 type ProxyFunc func(*http.Request) (*url.URL, error)
 
 type ProxyNaming func(*http.Transport) http.RoundTripper
@@ -256,6 +261,9 @@ func (d *doorCall) sendFailure(ctx, reqCtx context.Context, err error) doorAnswe
 	case ctx.Err() != nil:
 		return refused(domain.DoorCancelled, "cancelled")
 	case reqCtx.Err() != nil:
+		if proxy, ok := errors.AsType[proxyFailure](err); ok {
+			return refused(domain.DoorTimedOut, "no answer within the timeout: %s", proxy.ProxyProblem())
+		}
 		return refused(domain.DoorTimedOut, "no answer within the timeout")
 	}
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {

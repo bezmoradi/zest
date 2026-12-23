@@ -993,6 +993,13 @@ It needs a certificate that the system trusts, and the specifications have none.
 - Steps: on a Mac, build Zest with `xcodeSelect` in `cmd/zest/trusted-git.go` pointing at a script that runs `sleep 30` while a file such as `/tmp/slow` exists and otherwise `/usr/bin/xcode-select "$@"`. With a dummy key, a simulator, a fresh `ZEST_HOME` and `/usr/bin` first in `PATH`, make `/tmp/slow`, start `zest --autopilot` in a project with a file `a`, and have the model run `echo y > a; rm /tmp/slow` in one task and `echo z > a` in the next. Then type `/undo yes`.
 - Expected: before the first task's command, Zest says that it couldn't take a snapshot, since xcode-select didn't say within 5s where Apple's developer tools are, and that this task can't be undone; `/undo yes` takes back the second task. With `/tmp/slow` still there, Ctrl+C at the first task ends the wait at once.
 
+### HC-316: Signing in to an MCP server through a silent SOCKS proxy
+
+The sign-in waits 5 minutes, longer than a step of the specifications may take.
+
+- Steps, with a fresh `ZEST_HOME` whose config file holds `[mcp.servers.far]` and `url = "https://mcp.invalid/mcp"`: run `nc -lk 127.0.0.1 1080` in one terminal, then `HTTPS_PROXY=socks5://127.0.0.1:1080 zest mcp login far` in another, and wait 5 minutes.
+- Expected: exit code 1 and `signing in to far failed: the connection to the proxy the environment names timed out`; nothing about the browser, which was never opened.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

@@ -26,7 +26,6 @@ const (
 	keyRefusedHint = "; zest key status shows which key Zest sent and where it came from"
 	webGatewayHint = "\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off"
 	badRequest     = 400
-	notFound       = 404
 
 	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; "
 	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; "
@@ -689,7 +688,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case perr == nil:
 	case rn.refusalHint(perr) != "":
 		msg += rn.refusalHint(perr)
-	case perr.Kind == conversation.ErrorModelUnavailable, perr.About("model", notFound):
+	case perr.Kind == conversation.ErrorModelUnavailable:
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
@@ -698,10 +697,11 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest:
 		msg += webGatewayHint
 	}
+	modelNotFound := perr != nil && (perr.Kind == conversation.ErrorModelUnavailable || perr.Kind == conversation.ErrorNotFound)
 	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg}
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg, ModelNotFound: modelNotFound}
 	}
-	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
+	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: modelNotFound}
 }
 
 func maybeToolChange(perr *conversation.ProviderError) bool {

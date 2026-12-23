@@ -60,6 +60,15 @@ type delivery struct {
 	sent   atomic.Bool
 	unread atomic.Bool
 	status atomic.Int64
+	proxy  proxyNote
+}
+
+func (d *delivery) begin(ctx context.Context) {
+	d.proxy.begin(ctx)
+	if ctx.Err() == nil {
+		d.sent.Store(false)
+		d.status.Store(0)
+	}
 }
 
 func withDelivery(ctx context.Context) (context.Context, *delivery) {

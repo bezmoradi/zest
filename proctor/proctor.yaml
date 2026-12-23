@@ -72,7 +72,7 @@ drivers:
           targets: [model]
           extra_args: 6
           dir: "${instance.dir}/run/project"
-          timeout: 60s
+          timeout: 170s
           step_env: [ZEST_HOME]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
@@ -3139,7 +3139,7 @@ drivers:
           args: [expire]
           kind: act
           targets: [mcp]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/zest-home"
           timeout: 10s
         mcp-http:

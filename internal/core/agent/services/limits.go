@@ -49,6 +49,7 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 		return nil, ErrBusy
 	}
 	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: r.budgetForRun(), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
+	rn.doors = newDoorKeeper(rn)
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err
 	}

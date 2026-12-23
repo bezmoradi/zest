@@ -35,7 +35,7 @@ func (w WaysOn) ForHelper(ownModel bool) WaysOn {
 	w.FullContext = ""
 	w.NewSession = "starting it again gives it a new conversation"
 	if ownModel {
-		w.OtherModel = "; explore.model in the config names the explore helper's model"
+		w.OtherModel = ""
 	}
 	return w
 }

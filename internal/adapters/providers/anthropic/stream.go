@@ -109,7 +109,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message, r.err.RequestID = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message))), key.Redact(a.hideKeys(r.err.RequestID))
+		r.err.Message = a.keysBeside(key).Message(r.err.Message)
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -134,8 +134,6 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, body []byte, betas string
 	r.firstByte, r.firstEvent, r.took = t.firstByte, t.firstEvent, time.Since(t.start)
 	if r.err == nil {
 		r.resp.FirstChunk = t.firstEvent
-		r.resp.RequestID = key.Redact(r.resp.RequestID)
-		return r
 	}
 	return r
 }
@@ -147,12 +145,12 @@ type timing struct {
 }
 
 func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
-	attemptCtx, cancelAttempt := context.WithCancel(reqCtx)
-	defer cancelAttempt()
+	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
+	defer cancelAttempt(nil)
 	var idle atomic.Bool
 	timer := time.AfterFunc(idleTimeout, func() {
 		idle.Store(true)
-		cancelAttempt()
+		cancelAttempt(wire.Silence{For: idleTimeout})
 	})
 	defer timer.Stop()
 
@@ -172,22 +170,23 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
-	requestID, hide := res.Header.Get("request-id"), a.hideIn(key)
+	hidden := a.keysBeside(key)
+	requestID := hidden.ServerID(res.Header.Get("request-id"))
 	defer func() {
 		if err := res.Body.Close(); err != nil {
-			a.logger.Warn(ctx, "closing the API response failed", "request_id", hide(requestID), "error", err.Error())
+			a.logger.Warn(ctx, "closing the API response failed", "request_id", requestID, "error", err.Error())
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, req.Model, requestID, hide)
+		return a.statusFailure(res, req.Model, requestID, hidden)
 	}
 
-	asm := &assembler{onText: onText}
+	asm := &assembler{onText: onText, clean: hidden.ServerID}
 	if err := asm.web.resume(req.Messages); err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
 	}
 	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
-	if note, foreign := wire.ForeignAnswer(answer, hide, a.sanitizer.Sanitize); foreign {
+	if note, foreign := wire.ForeignAnswer(answer, hidden, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
 	events := newSSEReader(answer)
@@ -204,19 +203,18 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
-		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", hide(requestID))
+		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
 	}
-	asm.model = hide(asm.model)
 	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
-	stop.Raw, stop.Detail = hide(stop.Raw), hide(stop.Detail)
+	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
 	return attemptResult{resp: domain.Response{
 		Message:   asm.message(),
 		Stop:      stop,
 		Usage:     usage,
-		ID:        hide(asm.id),
-		RequestID: hide(requestID),
+		ID:        asm.id,
+		RequestID: requestID,
 		Model:     asm.model,
 		Web:       asm.web.done,
 	}}
@@ -234,7 +232,7 @@ func (a *Adapter) interrupted(ctx, reqCtx context.Context, idle bool, requestID 
 	switch {
 	case idle:
 		pe.Kind = domain.ErrorTransport
-		pe.Message = fmt.Sprintf("no data from the API for %s", idleTimeout)
+		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind = domain.ErrorCancelled
 		pe.Message = "the request was cancelled"
@@ -259,8 +257,11 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}
-		if pe.Kind == domain.ErrorBilling {
+		switch {
+		case pe.Kind == domain.ErrorBilling:
 			pe.Message = wire.BillingProblem(pe.Message)
+		case pe.Kind == domain.ErrorNotFound && wire.NamesModel(event.message, model):
+			pe.Kind = domain.ErrorModelUnavailable
 		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}

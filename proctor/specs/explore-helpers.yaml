@@ -519,7 +519,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 3, "$.entries[1].body.model": "claude-haiku-5-5" }
-          contains: { "$.entries[2].body.messages[2].content[0].content": ["explore.model in the config names the explore helper's model"] }
+          contains: { "$.entries[2].body.messages[2].content[0].content": ["the helpers' model is claude-haiku-5-5, from explore.model in the config file"] }
           excludes: { "$.entries[2].body.messages[2].content[0].content": ["--model picks"] }
 
   - id: eh-07-gone-explore-model-named

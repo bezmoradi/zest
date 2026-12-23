@@ -40,6 +40,7 @@ var kindsByType = map[string]domain.ErrorKind{
 	"api_error":             domain.ErrorServer,
 	"timeout_error":         domain.ErrorServer,
 	"overloaded_error":      domain.ErrorOverloaded,
+	"conflict_error":        domain.ErrorConflict,
 }
 
 var kindsByStatus = map[int]domain.ErrorKind{
@@ -49,6 +50,7 @@ var kindsByStatus = map[int]domain.ErrorKind{
 	http.StatusForbidden:             domain.ErrorPermission,
 	http.StatusNotFound:              domain.ErrorNotFound,
 	http.StatusRequestTimeout:        domain.ErrorServer,
+	http.StatusConflict:              domain.ErrorConflict,
 	http.StatusRequestEntityTooLarge: domain.ErrorTooLarge,
 	http.StatusTooManyRequests:       domain.ErrorRateLimit,
 	529:                              domain.ErrorOverloaded,
@@ -77,13 +79,14 @@ func statusKind(status int, errType string) domain.ErrorKind {
 type apiKey interface {
 	Reveal() string
 	Redact(text string) string
+	String() string
 }
 
-func (a *Adapter) hideIn(key apiKey) func(text string) string {
-	return func(text string) string { return a.hideKeys(key.Redact(text)) }
+func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
+	return wire.NewKeyHider(func(text string) string { return a.hideKeys(key.Redact(text)) }, key.String())
 }
 
-func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
@@ -92,11 +95,11 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		bodyNote = fmt.Sprintf(" (reading the error body failed: %v)", readErr)
 	case len(raw) > 0:
 		if err := json.Unmarshal(raw, &body); err != nil || (body.Error.Type == "" && body.Error.Message == "") {
-			bodyNote = wire.ForeignBodyNote(raw, hide, a.sanitizer.Sanitize)
+			bodyNote = wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
 		}
 	}
 	if requestID == "" {
-		requestID = body.RequestID
+		requestID = hidden.ServerID(body.RequestID)
 	}
 	status := res.StatusCode
 	pe := &domain.ProviderError{
@@ -110,7 +113,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 		pe.Message = http.StatusText(status) + bodyNote
 	}
 	if status < 400 {
-		pe.Message = wire.UnexpectedStatus(res, hide, a.sanitizer.Sanitize)
+		pe.Message = wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	}
 	retry := status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500
 	switch res.Header.Get("x-should-retry") {
@@ -127,6 +130,9 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	}
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
+	}
+	if pe.Kind == domain.ErrorNotFound && wire.NamesModel(body.Error.Message, model) {
+		pe.Kind = domain.ErrorModelUnavailable
 	}
 	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem

@@ -14,12 +14,12 @@ const (
 	blanks          = " \t\r\n"
 )
 
-func ForeignAnswer(r *bufio.Reader, hide, sanitize func(string) string) (string, bool) {
+func ForeignAnswer(r *bufio.Reader, keys KeyHider, sanitize func(string) string) (string, bool) {
 	if !opensForeign(r) {
 		return "", false
 	}
 	raw, err := ReadBody(r, maxForeignBytes)
-	note := "the answer isn't the API's format (HTTP 200): " + bodyExcerpt(bytes.TrimPrefix(raw, []byte(byteOrderMark)), hide, sanitize)
+	note := "the answer isn't the API's format (HTTP 200): " + keys.excerpt(bytes.TrimPrefix(raw, []byte(byteOrderMark)), sanitize)
 	if err != nil {
 		note += " (it stopped there)"
 	}

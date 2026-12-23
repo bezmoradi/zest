@@ -224,11 +224,11 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 	return nil
 }
 
-func startableAfter(changed string, cfg configs.Config) error {
+func startableAfter(changed string, wasLoadable bool, cfg configs.Config) error {
 	if changed == exploreModelKey {
 		return checkExploreModel(cfg)
 	}
-	if changed != providerKey || checkExploreModel(cfg) == nil {
+	if changed != providerKey || !wasLoadable || checkExploreModel(cfg) == nil {
 		return nil
 	}
 	return fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)

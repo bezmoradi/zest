@@ -27,6 +27,7 @@ type renewalKey struct{}
 
 type renewal struct {
 	failed atomic.Pointer[unsignedError]
+	proxy  proxyNote
 }
 
 func withRenewal(ctx context.Context) (context.Context, *renewal) {
@@ -36,6 +37,13 @@ func withRenewal(ctx context.Context) (context.Context, *renewal) {
 
 func (r *renewal) stopped() bool {
 	return r.failed.Load() != nil
+}
+
+func renewalProxy(ctx context.Context) *proxyNote {
+	if r, ok := ctx.Value(renewalKey{}).(*renewal); ok {
+		return &r.proxy
+	}
+	return &proxyNote{}
 }
 
 type signedInTransport struct {

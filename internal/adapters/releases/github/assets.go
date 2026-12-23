@@ -61,7 +61,6 @@ func NewAssets(sourceURL string) (*Assets, error) {
 	return &Assets{
 		base: base,
 		client: &http.Client{
-			Timeout: AssetTimeout,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
 				if len(via) > 1 {
 					return ErrRedirectAgain
