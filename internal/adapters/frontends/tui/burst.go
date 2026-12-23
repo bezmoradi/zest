@@ -249,7 +249,7 @@ func (m *model) textToPrompt(text string, at time.Time) tea.Cmd {
 	a := m.approval
 	if held := a.held; held != nil {
 		a.held = nil
-		if !a.scrollsBy(held.Keystroke()) {
+		if stroke := held.Keystroke(); stroke != "space" || !a.scrollsBy(stroke) {
 			text = held.Text + text
 		}
 	}
