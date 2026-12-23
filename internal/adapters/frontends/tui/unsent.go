@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -26,23 +27,65 @@ func unsentBack(waiting int) string {
 	return fmt.Sprintf("%s; %d more wait: Down on the empty input", hintUnsentBack, waiting)
 }
 
+type leftDrafts struct {
+	session Session
+	saved   []session.Draft
+}
+
 func (m *model) keepUnsent() error {
 	if m.session.KeepDrafts == nil {
 		return nil
 	}
 	drafts := m.unsent()
-	if len(drafts) == 0 && !m.draftsSaved {
+	if len(drafts) == 0 && !m.savesDrafts() {
 		return nil
 	}
-	if _, err := m.session.KeepDrafts(m.keptDrafts(drafts)); err != nil {
+	if err := m.saveDrafts(drafts); err != nil {
 		return fmt.Errorf("what you hadn't sent is lost: %w", err)
 	}
 	return nil
 }
 
+func (m *model) savesDrafts() bool {
+	return m.draftsSaved || m.leftBehind != nil
+}
+
+func (m *model) saveDrafts(drafts []draft) error {
+	kept := m.keptDrafts(drafts)
+	saved, err := m.session.KeepDrafts(kept)
+	if err != nil {
+		return err
+	}
+	m.draftsSaved = saved || m.draftsSaved && len(kept) == 0
+	if m.leftBehind == nil {
+		return nil
+	}
+	if saved {
+		kept = nil
+	}
+	if _, err := m.leftBehind.replace(kept); err != nil {
+		return err
+	}
+	if len(kept) == 0 {
+		m.leftBehind = nil
+	}
+	return nil
+}
+
+func (l *leftDrafts) replace(drafts []session.Draft) (bool, error) {
+	now, err := l.session.Drafts()
+	if err != nil || !reflect.DeepEqual(now, l.saved) {
+		return false, err
+	}
+	if _, err := l.session.KeepDrafts(drafts); err != nil {
+		return false, err
+	}
+	l.saved, err = l.session.Drafts()
+	return err == nil, err
+}
+
 func (m *model) unsent() []draft {
 	m.flushTyped()
-	m.settlePictures()
 	m.unsteered()
 	if len(m.queued) > 0 {
 		found := make([]stillNamed, 0, len(m.queued))
@@ -106,24 +149,41 @@ func (m *model) waitingTexts() []draft {
 
 func (m *model) promptSent() {
 	m.cleared = nil
-	if !m.draftsSaved {
+	m.saveWaiting()
+}
+
+func (m *model) saveWaiting() {
+	if !m.savesDrafts() {
 		return
 	}
-	if _, err := m.session.KeepDrafts(m.keptDrafts(m.waitingTexts())); err != nil {
+	if err := m.saveDrafts(m.waitingTexts()); err != nil {
 		m.commitWarning("couldn't update what you hadn't sent, so it comes back when this session opens again: " + m.sanitize(err.Error()))
 	}
 }
 
 func (m *model) leaveUnsent(old Session, purpose openPurpose) {
-	if old.KeepDrafts == nil || len(m.drafts) == 0 && !m.draftsSaved {
+	if old.KeepDrafts == nil || len(m.drafts) == 0 && !m.savesDrafts() {
 		return
 	}
 	if purpose == openFork {
 		m.takeUnsentToFork(old)
 		return
 	}
-	saved, err := old.KeepDrafts(m.keptDrafts(m.drafts))
+	kept := m.keptDrafts(m.drafts)
+	saved, err := old.KeepDrafts(kept)
 	m.draftsSaved = false
+	if left := m.leftBehind; err == nil && left != nil && (saved || left.session.Info.ID == m.session.Info.ID) {
+		if saved {
+			kept = nil
+		}
+		var replaced bool
+		if replaced, err = left.replace(kept); err == nil {
+			m.leftBehind = nil
+		}
+		if replaced && !saved {
+			m.drafts = nil
+		}
+	}
 	switch {
 	case err != nil:
 		m.commitWarning("couldn't keep what you hadn't sent in session " + m.reveal(old.Info.ID) + ", so it comes along: " + m.sanitize(err.Error()))
@@ -137,10 +197,10 @@ func (m *model) takeUnsentToFork(old Session) {
 	if !m.draftsSaved {
 		return
 	}
-	saved, err := m.session.KeepDrafts(m.keptDrafts(m.waitingTexts()))
-	m.draftsSaved = saved
-	if err == nil && saved {
-		_, err = old.KeepDrafts(nil)
+	saved, err := old.Drafts()
+	if err == nil {
+		m.leftBehind = &leftDrafts{session: old, saved: saved}
+		err = m.saveDrafts(m.waitingTexts())
 	}
 	if err != nil {
 		m.commitWarning("couldn't move what you hadn't sent out of session " + m.reveal(old.Info.ID) + ", so it comes back there too: " + m.sanitize(err.Error()))
@@ -204,7 +264,6 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 	if len(kept) == 0 {
 		return nil
 	}
-	m.draftsSaved = true
 	drafts := make([]draft, 0, len(kept)+len(m.drafts))
 	lookups := make([]pictureLookup, 0, len(kept))
 	for _, k := range kept {
@@ -213,10 +272,12 @@ func (m *model) bringBackUnsent(o *openingSession) tea.Cmd {
 		lookups = append(lookups, pictureLookup{text: d.text, unlabeled: d.named})
 	}
 	if o.then == "ctrl+d" {
+		m.draftsSaved = true
 		m.drafts = append(drafts, m.drafts...)
 		return nil
 	}
 	return m.lookUpPictures(lookups, func(found []stillNamed) tea.Cmd {
+		m.draftsSaved = true
 		for i := range drafts {
 			drafts[i].settle(found[i])
 		}

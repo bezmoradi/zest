@@ -35,6 +35,7 @@ func (m *model) onSteered(text string) {
 	if i := slices.IndexFunc(m.steering, func(q queuedPrompt) bool { return q.text == text }); i >= 0 {
 		text = m.steering[i].shown
 		m.steering = slices.Delete(m.steering, i, i+1)
+		m.saveWaiting()
 	}
 	m.commitUser(text)
 	m.commit(func() string {

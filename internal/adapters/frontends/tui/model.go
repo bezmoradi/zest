@@ -260,6 +260,7 @@ type model struct {
 	histPos       int
 	drafts        []draft
 	draftsSaved   bool
+	leftBehind    *leftDrafts
 	cleared       []draft
 	runs          int
 	recalled      string
