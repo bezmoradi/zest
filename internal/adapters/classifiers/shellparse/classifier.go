@@ -1,7 +1,6 @@
 package shellparse
 
 import (
-	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -11,15 +10,22 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/bezmoradi/zest/internal/adapters/contain"
-	"github.com/bezmoradi/zest/internal/adapters/ignore"
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
 const literalOnlyChars = "\\*?[]{}~#"
 
+type IgnoredFiles interface {
+	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
+	Walk(folder string, effort *domain.Effort, visit domain.FolderVisit) (whole bool)
+}
+
+type OpenIgnoredFiles func(home, configHome string, roots []string) IgnoredFiles
+
 type Classifier struct {
-	env map[string]string
+	env         map[string]string
+	openIgnored OpenIgnoredFiles
 }
 
 var _ ports.Classifier = Classifier{}
@@ -28,14 +34,14 @@ func New() Classifier {
 	return Classifier{}
 }
 
-func ForEnv(environ []string) Classifier {
+func ForEnv(environ []string, openIgnored OpenIgnoredFiles) Classifier {
 	env := make(map[string]string, len(environ))
 	for _, kv := range environ {
 		if name, value, ok := strings.Cut(kv, "="); ok {
 			env[name] = value
 		}
 	}
-	return Classifier{env: env}
+	return Classifier{env: env, openIgnored: openIgnored}
 }
 
 func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
@@ -57,16 +63,9 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
-	disk := ignore.NewDisk(ignore.Places{
-		Excludes: ignore.UserExcludes(home, c.env["XDG_CONFIG_HOME"]), Roots: []string{filepath.Clean(sessionRoot), out.RealRoot}, GitFolder: sharedGitFolder,
-	})
-	out.Ignored = func(path string, effort *domain.Effort) domain.IgnoreFinding {
-		return domain.IgnoreFinding(disk.Ignored(path, effort.Spend))
-	}
-	out.WalkFolder = func(folder string, effort *domain.Effort, visit func(rel string, entry fs.DirEntry, ignored func() domain.IgnoreFinding) error) bool {
-		return disk.Walk(folder, effort.Spend, func(rel string, entry fs.DirEntry, ignored func() ignore.Finding) error {
-			return visit(rel, entry, func() domain.IgnoreFinding { return domain.IgnoreFinding(ignored()) })
-		})
+	if c.openIgnored != nil {
+		files := c.openIgnored(home, c.env["XDG_CONFIG_HOME"], []string{filepath.Clean(sessionRoot), out.RealRoot})
+		out.Ignored, out.WalkFolder = files.Ignored, files.Walk
 	}
 	out.Expand = expandPattern
 	words, shape := simpleWords(command, file)

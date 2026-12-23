@@ -11,6 +11,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/shells/gitconfig"
+	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -42,11 +43,15 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		MCPAllowlist:       store,
 		ExtensionAllowlist: store,
 		Asklist:            store,
-		Classifier:         shellparse.ForEnv(commandEnv(cfg)),
+		Classifier:         shellparse.ForEnv(commandEnv(cfg), ignoredFiles),
 		GitConfig:          gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome:      home,
 		Places:             places(cfg.Paths),
 	}
+}
+
+func ignoredFiles(home, configHome string, roots []string) shellparse.IgnoredFiles {
+	return read.NewIgnoredFiles(home, configHome, roots)
 }
 
 func gitConfigGit(root string) (string, error) {

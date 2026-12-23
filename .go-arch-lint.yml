@@ -57,7 +57,6 @@ components:
   tool-input:            { in: internal/adapters/tools/toolinput }
   contain:               { in: internal/adapters/contain }
   hide:                  { in: internal/adapters/hide }
-  ignore:                { in: internal/adapters/ignore }
   process-group:         { in: internal/adapters/procgroup }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
@@ -125,7 +124,7 @@ deps:
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, ignore, process-group, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, process-group, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]
@@ -146,7 +145,7 @@ deps:
     mayDependOn: [permission-domain, permission-ports, contracts]
     canUse: [x-sys]
   classifiers:
-    mayDependOn: [contain, ignore, permission-domain, permission-ports]
+    mayDependOn: [contain, permission-domain, permission-ports]
     canUse: [mvdan-sh]
   configs:
     mayDependOn: [conversation-domain, permission-domain]

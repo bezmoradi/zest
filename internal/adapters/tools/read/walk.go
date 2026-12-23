@@ -19,7 +19,6 @@ import (
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/adapters/hide"
-	"github.com/bezmoradi/zest/internal/adapters/ignore"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -179,28 +178,28 @@ func (r *searchRun) walkFrom(ctx context.Context) error {
 	return r.walkEntries(ctx, r.openFolder(sub, true), r.start, entries, r.startIgnores())
 }
 
-func (r *searchRun) startIgnores() *ignore.Frame {
-	frame := r.addIgnore(nil, r.root, ".", ignore.File)
+func (r *searchRun) startIgnores() *ignoreFrame {
+	frame := r.addIgnore(nil, r.root, ".", ignoreFile)
 	if r.start == "." {
 		return frame
 	}
 	dir := "."
 	for part := range strings.SplitSeq(r.start, "/") {
 		dir = path.Join(dir, part)
-		frame = r.addIgnore(frame, r.root, dir, path.Join(dir, ignore.File))
+		frame = r.addIgnore(frame, r.root, dir, path.Join(dir, ignoreFile))
 	}
 	return frame
 }
 
-func (r *searchRun) addIgnore(frame *ignore.Frame, root *os.Root, dir, name string) *ignore.Frame {
+func (r *searchRun) addIgnore(frame *ignoreFrame, root *os.Root, dir, name string) *ignoreFrame {
 	data, failed := readIgnore(root, filepath.FromSlash(name))
 	if failed {
 		r.failed++
 	}
-	return frame.With(dir, data)
+	return frame.with(dir, data, false)
 }
 
-func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string, ignores *ignore.Frame) error {
+func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string, ignores *ignoreFrame) error {
 	sub, err := parent.root.OpenRoot(name)
 	if err != nil {
 		r.failed++
@@ -223,10 +222,10 @@ func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel st
 		}
 		return nil
 	}
-	return r.walkEntries(ctx, r.openFolder(sub, true), rel, entries, r.addIgnore(ignores, sub, rel, ignore.File))
+	return r.walkEntries(ctx, r.openFolder(sub, true), rel, entries, r.addIgnore(ignores, sub, rel, ignoreFile))
 }
 
-func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, entries []fs.DirEntry, ignores *ignore.Frame) error {
+func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, entries []fs.DirEntry, ignores *ignoreFrame) error {
 	defer dir.release()
 	for _, entry := range entries {
 		if ctx.Err() != nil {
@@ -238,7 +237,7 @@ func (r *searchRun) walkEntries(ctx context.Context, dir *folder, rel string, en
 			return errWalkStopped
 		}
 		p := path.Join(rel, entry.Name())
-		if ignores.Ignored(p, entry.IsDir()) {
+		if ignores.ignored(p, entry.IsDir()) {
 			r.ignored++
 			continue
 		}

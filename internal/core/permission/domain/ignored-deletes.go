@@ -29,7 +29,9 @@ type IgnoreFinding struct {
 	Unread  string
 }
 
-type FolderWalk func(folder string, effort *Effort, visit func(rel string, entry fs.DirEntry, ignored func() IgnoreFinding) error) (whole bool)
+type FolderVisit = func(rel string, entry fs.DirEntry, ignored func() IgnoreFinding) error
+
+type FolderWalk func(folder string, effort *Effort, visit FolderVisit) (whole bool)
 
 type deletesInside func(rel string, entry fs.DirEntry) (deleted, pruned bool)
 
