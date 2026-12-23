@@ -262,7 +262,7 @@ func (rn *run) traceUnrun(call conversation.ToolCall, out domain.Outcome) {
 	if _, ok := rn.deps.Tools.Lookup(name); !ok {
 		name = unknownToolName
 	}
-	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatuses[out.Status]), "duration_ms", int64(0),
+	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatus(out)), "duration_ms", int64(0),
 		"arguments", contracts.Content(func() any { return string(call.Input) }),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
 }
@@ -460,7 +460,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	if err != nil && out.Status == 0 {
 		out = notRun(domain.NotRunInterrupted)
 	}
-	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatuses[out.Status]), "duration_ms", since(r.started),
+	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatus(out)), "duration_ms", since(r.started),
 		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
 	if err := rn.emitHelperEvents(a.id); err != nil {
@@ -473,7 +473,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	} else if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
 		return out, h
 	}
-	rn.noteUnsure(a.prepared.Action, out.Status)
+	rn.noteUnsure(a.prepared.Action, out)
 	out.Raw = nil
 	if run := out.Extension; run != nil {
 		out.Extension = nil

@@ -32,6 +32,7 @@ func configSources(path string) configs.Sources {
 		Providers:  providerDecoders(),
 		KeySources: keySourceNames(),
 		OwnTools:   ownToolNames(),
+		Startable:  startableAfter,
 	}
 }
 
@@ -72,7 +73,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
-		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, checks that shell.executable is bash,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
+		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, checks that shell.executable is bash and lies outside\nthe current folder and that explore.model is a model of the provider, warns\nabout risky allowlist entries, and checks model.id with\none request for the provider's model list.",
 		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
@@ -81,8 +82,8 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it,\nand a new shell.executable must be bash, or nothing is written. Put -- before a\nvalue that starts with -.",
-		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and a new\nexplore.model or provider.name must leave explore.model a model of the\nprovider, or nothing is written. Put -- before a value that starts with -.",
+		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-6"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
 		},
@@ -99,7 +100,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "unset <key>",
 		Short: "Remove one key from the config file, so its default applies",
-		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, or nothing is written.",
+		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, and without provider.name explore.model must be a model of the default\nprovider, or nothing is written.",
 		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return unsetConfig(stdout, exitCode, sources(), args[0])
@@ -198,7 +199,7 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 	}
 	if err := valueWorks(ctx, paths, key, value); err != nil {
 		*exitCode = agentdomain.ExitUsage
-		return errors.New(sanitizer.Reveal(err.Error()))
+		return err
 	}
 	change, err := configs.SetValue(src, key, value)
 	if err != nil {
@@ -218,9 +219,19 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 		err = checkShell(ctx, value)
 	}
 	if err != nil {
-		return errors.New(err.Error() + "; nothing was written")
+		return fmt.Errorf("%w; nothing was written", err)
 	}
 	return nil
+}
+
+func startableAfter(changed string, cfg configs.Config) error {
+	if changed == exploreModelKey {
+		return checkExploreModel(cfg)
+	}
+	if changed != providerKey || checkExploreModel(cfg) == nil {
+		return nil
+	}
+	return fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
 }
 
 func configWriteExit(err error) int {
@@ -311,6 +322,10 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		return err
 	}
 	if err := checkShell(ctx, cfg.Shell); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	if err := checkExploreModel(cfg); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}

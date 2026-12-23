@@ -105,14 +105,13 @@ func (k *killSwitch) takeOffer() bool {
 		return false
 	}
 	k.endServers = true
-	k.tookOffer = true
 	return true
 }
 
-func (k *killSwitch) endedByOffer() bool {
+func (k *killSwitch) endedServers() bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.tookOffer
+	return k.endServers
 }
 
 func (k *killSwitch) fireServers() {

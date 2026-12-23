@@ -1610,7 +1610,7 @@ scenarios:
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
 
   - id: apo-25-second-refusal-names-a-way-on
-    name: "when the API refuses the conversation again without its earlier thinking, the error names /new and doesn't blame the web tools"
+    name: "when the API refuses the conversation again without its earlier thinking, the error names a new session and doesn't blame the web tools"
     steps:
       - id: state
         do: zest.run
@@ -1630,7 +1630,7 @@ scenarios:
       - id: second
         do: zest.run
         with: {"command": "ext-print", "args": ["apo25-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo25-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["bound to a different conversation", "sending it again fails the same way; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["bound to a different conversation", "sending it again fails the same way; start a new session"]}, "excludes": {"$.stderr_text": ["web.enabled", "/new"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1641,7 +1641,7 @@ scenarios:
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
 
   - id: apo-26-tool-change-refused
-    name: "an endpoint that refuses the tool-change beta header gets the request once: compaction stays on, the error names /new and turning web access back on, and with it back on the session goes on without that header"
+    name: "an endpoint that refuses the tool-change beta header gets the request once: compaction stays on, the error names a new session and turning web access back on, and with it back on the session goes on without that header"
     steps:
       - id: state
         do: zest.run
@@ -1669,7 +1669,7 @@ scenarios:
       - id: second
         do: zest.run
         with: {"command": "ext-print", "args": ["apo26-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo26-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "start a new session (/new) without them, or turn web access back on with zest config set web.enabled true"]}, "excludes": {"$.stderr_text": "rejected compaction"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "start a new session without them, or turn web access back on with zest config set web.enabled true"]}, "excludes": {"$.stderr_text": ["rejected compaction", "/new"]}}
       - id: on
         do: zest.run
         with: {"command": "fixture", "args": ["write", "zest-home/apo26-${run.id}/config.toml", "schema_version = 1\n\n"]}
@@ -3200,7 +3200,7 @@ scenarios:
       - id: second
         do: zest.run
         with: {"command": "print-at-home", "args": ["apo46-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/keys/apo46-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Input should be 'user' or 'assistant'", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"]}, "excludes": {"$.stderr_text": "provider's web tools"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Input should be 'user' or 'assistant'", "this endpoint may not support web access switched in the middle of a conversation; start a new session, or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"]}, "excludes": {"$.stderr_text": ["provider's web tools", "/new"]}}
       - id: server
         do: zest.start
         as: tmux
@@ -3719,11 +3719,11 @@ scenarios:
       - id: third
         do: zest.run
         with: {"command": "print-at-home", "args": ["apo52-${run.id}", "--continue", "Third"], "env": {"ZEST_HOME": "${state}/keys/apo52-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Extra inputs are not permitted", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["Extra inputs are not permitted", "this endpoint may not support web access switched in the middle of a conversation; start a new session"]}, "excludes": {"$.stderr_text": ["web.enabled", "/new"]}}
       - id: fourth
         do: zest.run
         with: {"command": "print-at-home", "args": ["apo52-${run.id}", "--continue", "Fourth"], "env": {"ZEST_HOME": "${state}/keys/apo52-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "this endpoint can't take the web tools away in the middle of a conversation; start a new session (/new)"]}, "excludes": {"$.stderr_text": "web.enabled"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": ["inline-tools-2026-09-15", "this endpoint can't take the web tools away in the middle of a conversation; start a new session"]}, "excludes": {"$.stderr_text": ["web.enabled", "/new"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

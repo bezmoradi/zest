@@ -297,7 +297,7 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 			input = jsontext.Value("{}")
 		}
 		if !input.IsValid() {
-			return nil, fmt.Errorf("tool call %q: the input is not valid JSON", b.ToolCall.ID)
+			return nil, fmt.Errorf("tool call %q: the input isn't valid JSON", b.ToolCall.ID)
 		}
 		v = toolUseBlock{Type: "tool_use", ID: b.ToolCall.ID, Name: b.ToolCall.Name, Input: input}
 	case domain.BlockToolResult:

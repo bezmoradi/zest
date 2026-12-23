@@ -93,7 +93,7 @@ Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_B
 zest: telemetry: sending telemetry to http://127.0.0.1:4318/v1/traces failed, so some of it is lost; the session goes on: …
 ```
 
-naming the URL of the signal that failed, traces or metrics, and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
+naming the URL of the signal that failed, traces or metrics, with `through the proxy the environment names` after it when it got no answer through one, and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
 
 ## The trace file
 

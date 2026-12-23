@@ -28,9 +28,9 @@ const (
 	badRequest     = 400
 	notFound       = 404
 
-	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; start a new session (/new)"
-	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; start a new session (/new)"
-	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; start a new session (/new)"
+	thinkingRefusedHint = "\nthe API refuses this conversation also without its earlier thinking, so sending it again fails the same way; "
+	maybeToolChangeHint = "\nthis endpoint may not support web access switched in the middle of a conversation; "
+	toolChangeHint      = "\nthis endpoint can't take the web tools away in the middle of a conversation; "
 	orWebBackOnIfOff    = ", or, if web access is off, turn it back on with zest config set web.enabled true and open this session again"
 	orWebBackOn         = " without them, or turn web access back on with zest config set web.enabled true and open this session again"
 
@@ -536,7 +536,7 @@ func (rn *run) turns() domain.RunEnd {
 		case conversation.StopRefused:
 			return rn.discard(resp, session.DiscardRefused, domain.RunEnd{Reason: domain.EndRefused, Message: withDetail("the model refused to continue; no tool ran", resp.Stop.Detail)})
 		case conversation.StopContextLimit:
-			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(resp.Stop.Detail)})
+			return rn.discard(resp, session.DiscardContextLimit, domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(resp.Stop.Detail)})
 		default:
 			return rn.discard(resp, session.DiscardUnexpectedStop, domain.RunEnd{Reason: domain.EndUnexpectedStop, Message: fmt.Sprintf("unexpected stop reason %q; no tool ran", resp.Stop.Raw)})
 		}
@@ -629,6 +629,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Web:             rn.cfg.WebDeclared,
 			DropThinking:    rn.dropThinking,
 			Trace:           rn.scope(),
+			OnWait:          rn.emitWait,
 		}
 		purpose := "turn"
 		if kind == summaryRequest {
@@ -678,10 +679,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 
 func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent bool, req conversation.Request) domain.RunEnd {
 	if perr != nil && perr.DoesNotFit() {
-		return domain.RunEnd{Reason: domain.EndContextLimit, Message: contextLimitMessage(err.Error())}
-	}
-	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
-		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: err.Error()}
+		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
 	}
 	msg := err.Error()
 	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
@@ -689,16 +687,19 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 	}
 	switch {
 	case perr == nil:
-	case refusalHint(perr) != "":
-		msg += refusalHint(perr)
-	case perr.About("model", notFound):
+	case rn.refusalHint(perr) != "":
+		msg += rn.refusalHint(perr)
+	case perr.Kind == conversation.ErrorModelUnavailable, perr.About("model", notFound):
 		msg += rn.cfg.WaysOn.OtherModel
 	case perr.About("image", badRequest) && conversation.HasImages(req.Messages):
 		msg += rn.cfg.WaysOn.RefusedImage
 	case maybeToolChange(perr):
-		msg += toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
-	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest:
+		msg += rn.toolSwitchHint(perr, maybeToolChangeHint, orWebBackOnIfOff)
+	case req.WebNow() && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest:
 		msg += webGatewayHint
+	}
+	if perr != nil && perr.Kind != conversation.ErrorTimeout && (perr.StreamStarted || resent) {
+		return domain.RunEnd{Reason: domain.EndResponseInterrupted, Message: msg}
 	}
 	return domain.RunEnd{Reason: domain.EndError, Message: msg, Resendable: perr != nil && perr.Unavailable(), ModelNotFound: perr != nil && perr.Kind == conversation.ErrorNotFound}
 }
@@ -707,19 +708,20 @@ func maybeToolChange(perr *conversation.ProviderError) bool {
 	return perr.ToolSwitch != conversation.ToolsUnswitched && perr.CustomEndpoint && perr.Status == badRequest && perr.Kind == conversation.ErrorInvalidRequest
 }
 
-func toolSwitchHint(perr *conversation.ProviderError, hint, orWebOn string) string {
+func (rn *run) toolSwitchHint(perr *conversation.ProviderError, hint, orWebOn string) string {
+	hint += rn.cfg.WaysOn.NewSession
 	if perr.ToolSwitch == conversation.ToolsSwitchCompacted {
 		return hint
 	}
 	return hint + orWebOn
 }
 
-func refusalHint(perr *conversation.ProviderError) string {
+func (rn *run) refusalHint(perr *conversation.ProviderError) string {
 	switch perr.Kind {
 	case conversation.ErrorThinkingRefused:
-		return thinkingRefusedHint
+		return thinkingRefusedHint + rn.cfg.WaysOn.NewSession
 	case conversation.ErrorToolChangeRefused:
-		return toolSwitchHint(perr, toolChangeHint, orWebBackOn)
+		return rn.toolSwitchHint(perr, toolChangeHint, orWebBackOn)
 	}
 	return ""
 }
@@ -791,6 +793,12 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
+}
+
+func (rn *run) emitWait(w conversation.Wait) {
+	if rn.textErr == nil && domain.ShowsWait(w) {
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWaiting, Wait: w})
+	}
 }
 
 func outputError(err error) domain.RunEnd {

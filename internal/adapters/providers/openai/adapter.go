@@ -20,15 +20,13 @@ import (
 )
 
 const (
-	idleTimeout       = 90 * time.Second
-	requestTimeout    = 60 * time.Minute
-	DefaultMaxRetries = 2
-	MaxRetries        = 10
-	minBackoff        = 500 * time.Millisecond
-	maxBackoff        = 8 * time.Second
-	maxRetryAfter     = 60 * time.Second
-	compactTask       = "Write a summary of the conversation so far, so the work can continue from the summary alone."
-	compactClosing    = "Answer with the summary only, as text; call no tools."
+	idleTimeout    = 90 * time.Second
+	requestTimeout = 60 * time.Minute
+	minBackoff     = 500 * time.Millisecond
+	maxBackoff     = 8 * time.Second
+	maxRetryAfter  = 60 * time.Second
+	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
+	compactClosing = "Answer with the summary only, as text; call no tools."
 )
 
 type Config struct {
@@ -89,8 +87,8 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.CompactAt <= 0 {
 		return nil, fmt.Errorf("openai provider: the compaction trigger must be at least 1 token, got %d", cfg.CompactAt)
 	}
-	if cfg.MaxRetries < 0 || cfg.MaxRetries > MaxRetries {
-		return nil, fmt.Errorf("openai provider: the retry count must be from 0 to %d, got %d", MaxRetries, cfg.MaxRetries)
+	if cfg.MaxRetries < 0 || cfg.MaxRetries > wire.MaxRetries {
+		return nil, fmt.Errorf("openai provider: the retry count must be from 0 to %d, got %d", wire.MaxRetries, cfg.MaxRetries)
 	}
 	a := &Adapter{
 		server:    server,
@@ -149,7 +147,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, onText)
+	r, err := a.send(ctx, req, body, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
@@ -169,7 +167,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, nil)
+	r, err := a.send(ctx, req, body, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
@@ -195,7 +193,8 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model string, body []byte, onText domain.OnText) (attemptResult, error) {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) (attemptResult, error) {
+	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -208,7 +207,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, model, body, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
 		r.resp.RequestID = key.Redact(r.resp.RequestID)
 		took := time.Since(t.start)
 		pe := r.err
@@ -217,7 +216,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r, nil
 		}
-		pe.Message, pe.RequestID = key.Redact(a.hideKeys(pe.Message)), key.Redact(a.hideKeys(pe.RequestID))
+		pe.Message, pe.RequestID = wire.CutMessage(key.Redact(a.hideKeys(pe.Message))), key.Redact(a.hideKeys(pe.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -229,6 +228,7 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 		wait := backoff(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "error", pe.Message, "wait", wait.String())
+		req.Waits(pe.Kind, wait)
 		timer := time.NewTimer(wait)
 		select {
 		case <-reqCtx.Done():

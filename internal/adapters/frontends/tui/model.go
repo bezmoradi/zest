@@ -65,6 +65,7 @@ type activeRun struct {
 	stopping bool
 	label    string
 	hooks    []agentdomain.Hook
+	waiting  agentdomain.RetryWait
 
 	awaitsSnapshot bool
 

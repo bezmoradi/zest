@@ -110,7 +110,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 }
 
 func stopListed(ctx context.Context, client *mcp.Client) error {
-	if err := client.Close(context.WithoutCancel(ctx)); err != nil {
+	if err := errors.Join(client.NotStopped(), client.Close(context.WithoutCancel(ctx))); err != nil {
 		return fmt.Errorf("stopping the MCP servers: %w", err)
 	}
 	return nil

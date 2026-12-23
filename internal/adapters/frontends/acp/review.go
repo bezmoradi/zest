@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"strconv"
+	"time"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
@@ -10,8 +11,9 @@ import (
 const noReviewHere = "/review isn't available here"
 
 type sentRow struct {
-	status string
-	text   string
+	status  string
+	text    string
+	waiting agentdomain.RetryWait
 }
 
 func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
@@ -65,13 +67,19 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 	}
 	s.review = &p
 	var updates []toolCallUpdate
+	var waits []string
+	now := time.Now()
 	for _, r := range p.Rows {
 		u := s.reviewRow(s.reviews, r)
 		text := s.a.cfg.Sanitizer.Sanitize(r.Result())
-		if last, ok := s.rows[r.ID]; ok && last == (sentRow{status: u.Status, text: text}) {
+		last, sent := s.rows[r.ID]
+		if notice, waiting := r.Waiting.Notice(now); waiting && r.Waiting != last.waiting {
+			waits = append(waits, u.Title+": "+notice)
+		}
+		s.rows[r.ID] = sentRow{status: u.Status, text: text, waiting: r.Waiting}
+		if sent && last.status == u.Status && last.text == text {
 			continue
 		}
-		s.rows[r.ID] = sentRow{status: u.Status, text: text}
 		if text != "" {
 			u.Content = []any{toolContent{Type: "content", Content: textBlock{Type: "text", Text: text}}}
 		}
@@ -81,6 +89,9 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 	s.mu.Unlock()
 	for _, u := range updates {
 		s.send(u)
+	}
+	for _, wait := range waits {
+		s.notice("info", wait)
 	}
 }
 

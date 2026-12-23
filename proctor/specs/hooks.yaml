@@ -437,7 +437,7 @@ scenarios:
             "$.stdout_json.records[6].status": not_run
           contains:
             "$.stdout_json.records[4].output": "timed out: the command was stopped after 1 s"
-            "$.stdout_json.records[5].detail": "couldn't run: timed out after 1 s"
+            "$.stdout_json.records[5].detail": "couldn't run: timed out after 1 s, the limit in its timeout_seconds"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -713,9 +713,9 @@ scenarios:
           contains:
             $.stderr_text:
               - "⚑ hook turn_end: /nonexistent-hk10/check\n  couldn't run: its program wasn't found\nzest: warning: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found, so the model wasn't sent back to work"
-              - "  couldn't run: timed out after 1 s\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, so the model wasn't sent back to work"
+              - "  couldn't run: timed out after 1 s, the limit in its timeout_seconds\nzest: warning: the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model wasn't sent back to work"
               - "  couldn't run: ended by signal SIGKILL\nzest: warning:"
-              - "zest: run ended: error: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found; the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s; the turn_end hook /bin/sh -c 'kill -9 $$' couldn't run: ended by signal SIGKILL, so the run fails: a check that didn't finish hasn't passed\n"
+              - "zest: run ended: error: the turn_end hook /nonexistent-hk10/check couldn't run: its program wasn't found; the turn_end hook /bin/sh -c 'sleep 30' couldn't run: timed out after 1 s, the limit in its timeout_seconds; the turn_end hook /bin/sh -c 'kill -9 $$' couldn't run: ended by signal SIGKILL, so the run fails: a check that didn't finish hasn't passed\n"
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -807,7 +807,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true, $.type: file }
-          matches: { $.text: '(?s).*## Opus 5.5\n\nFirst go for ${run.id}\n.*## Hook\n\n```text\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n```\n.*## Opus 5.5\n\nSecond go for ${run.id}\n.*' }
+          matches: { $.text: '(?s).*## Opus 5.6\n\nFirst go for ${run.id}\n.*## Hook\n\n```text\nThe turn_end hook /bin/sh -c [^\n]+ failed, so Zest sent you back to work \(1 of 3\)\. Its result:\nexit code: 1\nstdout:\nlint failed for hk11\nstderr: empty\n```\n.*## Opus 5.6\n\nSecond go for ${run.id}\n.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -2286,7 +2286,7 @@ scenarios:
           contains:
             $.stderr_text:
               - "\n▶ echo blocked hk34\n⚑ hook before_tool: false\n  failed: exit code 1\n  denied (hook)\n» read a.txt\n"
-              - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, so nothing checked this call's result; make the hook faster, or raise its timeout_seconds in the config file\n"
+              - "\n» read a.txt\n  completed: lines 1-1 of 1\n⚑ hook after_tool: sleep 30\n  couldn't run: timed out after 1 s, the limit in its timeout_seconds\nzest: warning: the after_tool hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so nothing checked this call's result; make the hook faster, or raise that limit in the config file\n"
           excludes: { $.stderr_text: ["not run: denied", "wasn't sent back to work"] }
       - id: requests
         do: anthropic.received
@@ -3441,7 +3441,7 @@ scenarios:
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].reason": error
             "$.stdout_json.records[-1].exit_code": 1
-            "$.stdout_json.records[-1].message": "the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the run fails: a check that didn't finish hasn't passed"
+            "$.stdout_json.records[-1].message": "the turn_end hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the run fails: a check that didn't finish hasn't passed"
       - id: later-check
         do: files.read
         with: { root: hostile, path: "hk70-${run.id}/later-check-ran" }
@@ -3581,7 +3581,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! warning: the turn_end hook sleep 30 couldn't run: timed out after 1 s, so the model wasn't sent back to work", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["! warning: the turn_end hook sleep 30 couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model\n  wasn't sent back to work", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["✗ error", "Ctrl+C to stop"] }
       - id: next-typed
         do: zest.run
@@ -4483,7 +4483,7 @@ scenarios:
         with: { command: ext-print, args: ["hk81-${run.id}", "--autopilot", "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/hk81-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done hk81 for ${run.id}.\n" }
-          contains: { $.stderr_text: "couldn't run: timed out after 2 s" }
+          contains: { $.stderr_text: "couldn't run: timed out after 2 s, the limit in its timeout_seconds" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4607,3 +4607,97 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "edited a.txt: replaced 1 occurrence\n\na.txt changed again while the after_tool hooks ran, as a formatter does, so it isn't as you wrote it: read it before you edit it again"
+
+  - id: hk-87-hook-environment
+    name: "a hook's environment holds neither the API key nor the variable that names it, though what a failing after_tool hook prints reaches the model"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/hk87-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/hk87-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "after_tool"\ntools = ["bash"]\ncommand = "env; echo end-of-env; exit 1"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "hk87-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "true" } } } }
+            - { anthropic: { text: "Seen ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": ["end-of-env", "ZEST_HOOK=after_tool", "AGENT=zest"] }
+          excludes: { "$.entries[1].body.messages[-1].content[0].content": ["API_KEY", "API key, hidden", "ZEST_HOME"] }
+
+  - id: hk-88-paths-of-a-hook-s-program
+    name: "a hook's relative path is taken from the folder Zest started in, also when that is a subfolder, and one that starts with ~ can't run: the start says that only a shell expands ~, and the calls it covers are blocked"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/hk88-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/hk88-${run.id}/config.toml", 'schema_version = 1\n\n[[hooks]]\nevent = "before_tool"\ntools = ["bash"]\ncommand = ["./guard.sh"]\n\n[[hooks]]\nevent = "before_tool"\ntools = ["read"]\ncommand = ["~/bin/guard"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: guard
+        do: zest.run
+        with: { command: fixture, args: [write, "project/hk88-${run.id}/sub/guard.sh", "#!/bin/sh\necho subfolder guard says no >&2\nexit 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runs
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/hk88-${run.id}/sub/guard.sh", "700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: project, path: "hk88-${run.id}/sub/guard.sh" }
+        expect: { equal: { $.exists: true } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "hk88-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch hk88-ran" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: guard.sh } } } }
+            - { anthropic: { text: "Both blocked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: ["hk88-${run.id}/sub", --autopilot, "Try both for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Both blocked ${run.id}.\n" }
+          contains: { $.stderr_text: "its program ~/bin/guard wasn't found, since only a shell expands ~: write the whole path, so it blocks every call it covers" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[1].body.messages[-1].content[0].content": "subfolder guard says no"
+            "$.entries[2].body.messages[-1].content[0].content": "~/bin/guard"
+          excludes: { "$.entries[2].body.messages[-1].content[0].content": "exit 1" }

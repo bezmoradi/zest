@@ -37,8 +37,8 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 		Use:   "rm <id>",
 		Short: "Delete a saved session",
 		Args:  exactArgs(1, "zest sessions rm takes the ID of one session"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return removeSession(args[0], stdout, stderr, exitCode, load)
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return removeSession(cmd.Context(), args[0], stdout, stderr, exitCode, load)
 		},
 	})
 	return cmd
@@ -98,7 +98,7 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	return nil
 }
 
-func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
+func removeSession(ctx context.Context, id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	if !session.ValidSessionID(id) {
 		return usageError{fmt.Sprintf("%s is not a valid session ID", quoted(newSanitizer(), id))}
 	}
@@ -113,7 +113,7 @@ func removeSession(id string, stdout, stderr io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	logger, closeLog, err := newLogger(cfg.Paths, stderr)
+	logger, closeLog, err := newLogger(ctx, cfg, stderr)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

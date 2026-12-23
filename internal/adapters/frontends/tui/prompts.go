@@ -615,6 +615,8 @@ func repeatedAction(kind permission.ActionKind) string {
 		return "an edit"
 	case permission.ActionMCP:
 		return "an MCP call"
+	case permission.ActionExtension:
+		return "an extension's tool call"
 	}
 	return "a command"
 }

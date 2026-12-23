@@ -262,3 +262,39 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "sparse:/state/f\nmade:/state/e\nmade:999 err:open /state/e/999: I/O error\n"
+
+  - id: ext-230-state-across-projects
+    name: "what an extension keeps in /state while you work in one project it reads in another"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/kept.txt from-a-${run.id}\n" } } } }
+            - { anthropic: { text: "Wrote ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read /state/kept.txt\n" } } } }
+            - { anthropic: { text: "Read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-230-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-a
+        do: zest.run
+        with: { command: wx-print, args: ["ext-230-${run.id}", "run:project/e230a-${run.id}", "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrote ${run.id}.\n" }
+      - id: in-b
+        do: zest.run
+        with: { command: wx-print, args: ["ext-230-${run.id}", "run:project/e230b-${run.id}", "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[-1].content[0].content": "from-a-${run.id}" }

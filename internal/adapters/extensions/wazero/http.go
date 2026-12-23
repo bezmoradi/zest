@@ -43,6 +43,8 @@ func (e *hostRefused) Error() string { return "the host " + e.host + " isn't gra
 
 type ProxyFunc func(*http.Request) (*url.URL, error)
 
+type ProxyNaming func(*http.Transport) http.RoundTripper
+
 func newHTTPTransport(proxy ProxyFunc) *http.Transport {
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: dialTimeout}
 	return &http.Transport{

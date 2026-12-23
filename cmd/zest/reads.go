@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -87,5 +88,6 @@ func readConfig(ctx context.Context, cfg configs.Config, root string, sanitizer 
 		MaxLines:     cfg.ReadMaxLines,
 		MaxLineChars: cfg.ReadMaxLineChars,
 		Secrets:      hiddenKeys(ctx, cfg),
+		Escapes:      ansi.NextInEscape,
 	}, nil
 }

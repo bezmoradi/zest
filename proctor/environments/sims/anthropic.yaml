@@ -91,10 +91,10 @@ routes:
     respond:
       json:
         data:
-          - { type: model, id: claude-opus-5-5, display_name: Claude Opus 5.5, created_at: "2026-09-21T00:00:00Z" }
+          - { type: model, id: claude-opus-5-6, display_name: Claude Opus 5.6, created_at: "2026-12-22T00:00:00Z" }
         has_more: false
-        first_id: claude-opus-5-5
-        last_id: claude-opus-5-5
+        first_id: claude-opus-5-6
+        last_id: claude-opus-5-6
   - id: otlp_refused_401
     match: { method: POST, path: "/otlp/401/v1/{signal}" }
     respond: { status: 401, json: {} }
