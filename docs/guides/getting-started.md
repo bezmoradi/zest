@@ -113,6 +113,8 @@ Neither works when the session root is your home folder or holds it. `/autopilot
 - Ctrl+C with text in the input clears it; on an empty input, press it twice within 2 seconds to quit.
 - Ctrl+D on an empty input, or `/exit`, quits.
 
+Changing the window's width clears the terminal's scrollback, also what your shell printed before Zest started, and prints this session again at the new width. Build output you still need belongs in a file or another window.
+
 ## Sessions and resuming
 
 Zest saves every session as it goes. In the UI:
