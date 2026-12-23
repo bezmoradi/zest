@@ -869,17 +869,11 @@ func (m *model) applyLimit(text string, save bool) error {
 	if err != nil {
 		return err
 	}
-	shown := limitChosen(micro)
-	if m.session.Limits != nil && m.cfg.Reload != nil {
-		r, err := m.cfg.Reload()
-		if err != nil {
-			m.commitWarning(shown + " is saved, but it couldn't be applied to this session: " + m.sanitize(err.Error()))
-			return nil
-		}
-		m.session.Limits.SetLimits(r.MaxOutputTokens, r.Limits)
-		m.cfg.MaxRunCostMicroUSD = r.Limits.MaxRunCostMicroUSD
+	if m.session.Limits != nil {
+		m.session.Limits.SetRunCostLimit(micro)
 	}
-	m.commitDone([]span{{shown, m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
+	m.cfg.MaxRunCostMicroUSD = micro
+	m.commitDone([]span{{limitChosen(micro), m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
 	return nil
 }
 

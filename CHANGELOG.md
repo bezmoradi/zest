@@ -46,6 +46,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.
 - The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.
+- After you save a spending limit in `/settings`, `/reload` still reports and applies what else changed in the config file, such as a new `model.id`; before, it could say `nothing changed`, and `/new` kept the old model.
 - `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
 - Starting Zest in your home folder says at once that reads and searches ask there and that autopilot and `/undo` are off.
 - While a task waits for the session's first undo snapshot, as in a very large project, the line above the input says `taking the first undo snapshot`, and Ctrl+C ends the wait at once; before, only the time moved, and a stop waited for the snapshot too.
