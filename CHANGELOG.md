@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- `exit`, `quit` and `/quit` alone close Zest, as `/exit` does.
 - Text pasted in a terminal that doesn't mark pastes stays together in the input and waits for Enter; before, each line was sent as a prompt of its own.
 - Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.
 - On a model that takes no tool-change message, such as Claude Sonnet 5, web access you turned off stays off after a `/compact` that recorded it on; before, the model could still search.

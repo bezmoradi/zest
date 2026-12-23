@@ -13,7 +13,9 @@ import (
 
 const commandColumnCap = 24
 
-var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/status"}
+var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/quit", "/status"}
+
+var quitWords = []string{"exit", "quit"}
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
@@ -31,7 +33,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	switch name {
 	case "/help":
 		m.commitHelp()
-	case "/exit":
+	case "/exit", "/quit", "exit", "quit":
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
 		return m.newSession()
@@ -152,7 +154,8 @@ var slashCommands = []slashCommand{
 	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
 	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
 	{"/reload", "Read config.toml and the theme again", "/reload"},
-	{"/exit", "Quit", "/exit"},
+	{"/exit", "Quit, as exit and quit alone do", "/exit"},
+	{"/quit", "Quit, as /exit does", "/quit"},
 }
 
 var listedCommands = func() []slashCommand {

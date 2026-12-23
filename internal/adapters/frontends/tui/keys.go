@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -278,6 +279,9 @@ func (m *model) interrupt() tea.Cmd {
 }
 
 func commandLine(line string) bool {
+	if slices.Contains(quitWords, line) {
+		return true
+	}
 	word := strings.Fields(line)[0]
 	return strings.HasPrefix(word, "/") && !strings.Contains(word[1:], "/")
 }

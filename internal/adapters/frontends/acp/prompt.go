@@ -42,6 +42,7 @@ const (
 	configAdvice   = anyAdvice + " A change applies here once the editor starts zest acp again."
 	optionAdvice   = "Here it is one of the session's options in the editor."
 	listAdvice     = "Here the saved sessions are in the editor's session list, if it has one."
+	exitAdvice     = "To end this session, close it in the editor."
 	screenAdvice   = "It changes only the terminal's screen, so it has nothing to do here."
 )
 
@@ -50,7 +51,7 @@ var commandAdvice = map[string]string{
 	"autopilot":          optionAdvice,
 	"clear":              screenAdvice,
 	"effort":             optionAdvice,
-	"exit":               "To end this session, close it in the editor.",
+	"exit":               exitAdvice,
 	"extensions":         configAdvice,
 	"help":               "The commands that work here are /compact, /retry, /review and the skills that start with a slash.",
 	"hooks":              anyAdvice,
@@ -58,6 +59,7 @@ var commandAdvice = map[string]string{
 	"new":                "To start a new session, start one in the editor.",
 	"permissions":        configAdvice,
 	"queue":              "Here a message sent during a run waits until the run ends, so send it without /queue.",
+	"quit":               exitAdvice,
 	"read-only":          "Here it is set when the editor starts zest acp, with --read-only.",
 	"reload":             "Here Zest reads config.toml when the editor starts zest acp, so start it again after a change.",
 	"resume":             listAdvice,
