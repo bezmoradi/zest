@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.
 - On a model that takes no tool-change message, such as Claude Sonnet 5, web access you turned off stays off after a `/compact` that recorded it on; before, the model could still search.
 - What you send while a web search waits for its result, the new date and the news of a watched command go out after the search has it; before, Claude's API refused such a request. A prompt after a run you stopped at that point goes out without the search, and so does the next request, `/retry` included, once web access is off: the model is told at once, so the search doesn't run. A search whose result comes with a later reply shows its query.
 - An API key is hidden before a text is cut, so no part of it is left in the error about an answer that isn't in the API's format, in a long skill file, in a long `build_diff` or in an extension's error. In an API error, an MCP tool's reply, a `build_diff` and an extension's error, a key with a terminal escape in it is hidden too.

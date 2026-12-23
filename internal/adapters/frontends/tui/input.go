@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	hintReturned  = "the run didn't finish, so the queued %s back in the input"
-	chipLabelHead = "[pasted text"
+	hintReturned     = "the run didn't finish, so the queued %s back in the input"
+	hintLargeCleared = "text over 1 MiB is gone once cleared: Up doesn't bring it back"
+	chipLabelHead    = "[pasted text"
 )
 
 type queuedPrompt struct {
@@ -36,10 +37,11 @@ type pastedText struct {
 }
 
 type draft struct {
-	text  string
-	chips []pastedText
-	paths []string
-	run   int
+	text    string
+	chips   []pastedText
+	paths   []string
+	run     int
+	cleared bool
 }
 
 type historyMsg struct {
@@ -190,6 +192,9 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 	if m.cfg.PromptHistory == 0 || strings.TrimSpace(prompt.text) == "" {
 		return
 	}
+	for i := range m.drafts {
+		m.drafts[i].cleared = false
+	}
 	if last := len(m.history) - 1; last >= 0 && m.history[last].text == prompt.text {
 		prompt.addPlaces(m.history[last].places)
 		m.history[last] = prompt
@@ -234,6 +239,24 @@ func (m *model) putDraftAway() {
 	m.drafts = append(m.drafts, m.inputDrafts()...)
 }
 
+func (m *model) clearDraft() tea.Cmd {
+	if len(m.expandPastes(m.input.Value())) >= largePasteBytes {
+		m.emptyInput()
+		return tea.Batch(releaseMemory, m.setHint(hintLargeCleared, false))
+	}
+	for _, d := range m.inputDrafts() {
+		d.cleared = true
+		m.drafts = append(m.drafts, d)
+	}
+	m.emptyInput()
+	return nil
+}
+
+func (m *model) clearedLast() bool {
+	last := len(m.drafts) - 1
+	return m.histPos == 0 && m.input.Value() == "" && last >= 0 && m.drafts[last].cleared
+}
+
 func (m *model) backToDraft() {
 	edited := m.inputDrafts()
 	m.emptyInput()
@@ -264,6 +287,10 @@ func (m *model) showsPastPrompt() bool {
 }
 
 func (m *model) recall(older bool) (tea.Cmd, bool) {
+	if older && m.clearedLast() {
+		m.backToDraft()
+		return nil, true
+	}
 	pos := m.histPos - 1
 	if older {
 		pos = m.histPos + 1

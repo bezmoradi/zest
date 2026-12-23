@@ -259,13 +259,9 @@ func (m *model) interrupt() tea.Cmd {
 		return nil
 	}
 	if m.input.Value() != "" {
-		m.input.Reset()
 		m.quitArm = time.Time{}
 		m.clearHint()
-		if m.prunePastes() >= largePasteBytes {
-			return releaseMemory
-		}
-		return nil
+		return m.clearDraft()
 	}
 	if !m.quitArm.IsZero() && time.Since(m.quitArm) <= quitWindow {
 		return m.quit(agentdomain.ExitSuccess)
