@@ -33,7 +33,7 @@ var (
 func (w WaysOn) ForHelper(ownModel bool) WaysOn {
 	w.RefusedImage = ""
 	w.FullContext = ""
-	w.NewSession = "a new helper starts over"
+	w.NewSession = "starting it again gives it a new conversation"
 	if ownModel {
 		w.OtherModel = "; explore.model in the config names the explore helper's model"
 	}

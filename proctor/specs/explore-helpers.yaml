@@ -721,3 +721,30 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[2].body.messages[2].content[0].content": "longer fits the model's context window" }
           excludes: { "$.entries[2].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }
+
+  - id: eh-42-refused-conversation-of-a-helper
+    name: "the error of a helper whose conversation the API refuses says that starting it again gives it a new conversation, which is true of a reviewer too, and names no command"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh42 ${run.id}?" } } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "thinking: the block is bound to a different conversation" } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "thinking: the block is bound to a different conversation" } } }
+            - { anthropic: { text: "Went on eh42 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explore too much eh42 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Went on eh42 ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[2].content[0].content": "gives it a new conversation" }
+          excludes: { "$.entries[3].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }
