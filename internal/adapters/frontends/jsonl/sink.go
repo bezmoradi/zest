@@ -222,6 +222,9 @@ func (s *Sink) actionResult(ev domain.Event) error {
 	if !ok {
 		return fmt.Errorf("jsonl: action %s has unknown status %d", ev.CallID, o.Status)
 	}
+	if o.MayHaveRun {
+		status = "outcome_unknown"
+	}
 	rec := actionResultRecord{
 		header:    s.head("action_result", ev),
 		ActionID:  s.exact(ev.CallID),

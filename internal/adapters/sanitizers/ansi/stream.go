@@ -235,36 +235,26 @@ func (s *stream) dropWindow() {
 }
 
 func (s *stream) inSequence(b byte, pos int, start cursor) {
-	if inString(s.parser.State()) {
-		if b == '\n' || s.kept >= maxStringBytes {
-			s.abortString(s.end(pos))
-			s.feed(b, pos)
-			return
-		}
-		i := s.keep(b, pos)
-		if b >= utf8.RuneSelf {
-			if s.recording {
-				s.record(i, start)
-			}
-			return
-		}
-		s.advance(b, i, start)
-		return
-	} else if b >= utf8.RuneSelf {
+	switch readingOf(s.parser.State(), b, s.kept) {
+	case aborts:
+		s.abortString(s.end(pos))
+		s.feed(b, pos)
+	case resets:
 		s.parser.Reset()
 		s.dropWindow()
 		s.feed(b, pos)
-		return
-	} else if s.kept >= maxStringBytes {
-		s.abortString(s.end(pos))
-		s.feed(b, pos)
-		return
+	case keptAside:
+		i := s.keep(b, pos)
+		if s.recording {
+			s.record(i, start)
+		}
+	case goesOn:
+		s.advance(b, s.keep(b, pos), start)
 	}
-	s.advance(b, s.keep(b, pos), start)
 }
 
 func (s *stream) advance(b byte, i int, start cursor) {
-	if s.parser.Advance(b) == parser.ExecuteAction && b != esc {
+	if printsControl(s.parser.Advance(b), b) {
 		s.control(b)
 	}
 	if s.parser.State() == parser.GroundState {
@@ -347,14 +337,6 @@ func (s *stream) adopt(r *stream) {
 		s.win.truncate()
 		s.recording = false
 	}
-}
-
-func inString(state parser.State) bool {
-	switch state {
-	case parser.OscStringState, parser.DcsStringState, parser.SosStringState, parser.PmStringState, parser.ApcStringState:
-		return true
-	}
-	return false
 }
 
 func (s *stream) decodePending(pos int) {

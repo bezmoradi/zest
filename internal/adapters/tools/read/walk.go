@@ -43,7 +43,7 @@ type searchRun struct {
 	base          string
 	start         string
 	inside        bool
-	secrets       []string
+	keys          hide.Keys
 	listing       bool
 	listed        []string
 	shown         []string
@@ -390,7 +390,7 @@ func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
 		return
 	}
 	data = bytes.TrimPrefix(data, []byte(execution.ByteOrderMark))
-	data = hide.Bytes(data, r.secrets, domain.HiddenKey)
+	data = r.keys.Bytes(data)
 	if !r.prefilter.mayMatch(data) {
 		return
 	}

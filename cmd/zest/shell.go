@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
@@ -154,7 +155,7 @@ func checkShell(ctx context.Context, executable string) error {
 }
 
 func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch, logger contracts.Logger) (shell, error) {
-	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey})
+	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey, Escapes: ansi.NextInEscape})
 	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {

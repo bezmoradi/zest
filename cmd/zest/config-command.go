@@ -199,7 +199,7 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 	}
 	if err := valueWorks(ctx, paths, key, value); err != nil {
 		*exitCode = agentdomain.ExitUsage
-		return errors.New(sanitizer.Reveal(err.Error()))
+		return err
 	}
 	change, err := configs.SetValue(src, key, value)
 	if err != nil {
@@ -219,7 +219,7 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 		err = checkShell(ctx, value)
 	}
 	if err != nil {
-		return errors.New(err.Error() + "; nothing was written")
+		return fmt.Errorf("%w; nothing was written", err)
 	}
 	return nil
 }

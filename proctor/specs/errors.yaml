@@ -1859,6 +1859,90 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
+  - id: err-57-key-across-the-limit-of-an-error-body
+    name: "an API error whose body is longer than the 64 KiB Zest reads, with the key across that limit after white space only, shows no part of the key, with either provider, on stderr or in the session file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/err57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: spaces
+        do: zest.run
+        with: { command: fixture, args: [format, "project/err57-${run.id}/spaces.txt", "%32763s"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaces-there
+        do: files.read
+        with: { root: project, path: "err57-${run.id}/spaces.txt" }
+        expect: { equal: { $.size: 32763 } }
+        save: { half: $.text }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/err57o-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-answer
+        do: anthropic.respond
+        as: anthropic
+        with:
+          route: messages
+          answers:
+            - { status: 400, text: "${half}${half}proctor-dummy-key-not-a-secret and more" }
+        expect: { equal: { $.active: true } }
+        save: { anthropic_mark: $.last_seq }
+      - id: anthropic-failed
+        do: zest.run
+        with: { command: print-at-home, args: ["err57-${run.id}", "Fail"], env: { ZEST_HOME: "${home}/../err57-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "(the body isn't the API's error format)" }
+          excludes: { $.stderr_text: proctor-d }
+      - id: anthropic-sessions
+        do: files.tree
+        with: { root: state, path: "keys/err57-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)" } }
+        save: { anthropic_sid: { from: "$.entries[0].path", capture: "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})" } }
+      - id: anthropic-journal
+        do: files.read
+        with: { root: state, path: "keys/err57-${run.id}/sessions/${anthropic_sid}.jsonl" }
+        expect:
+          contains: { $.text: "the body isn't the API's error format" }
+          excludes: { $.text: proctor-d }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${anthropic_mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - { status: 400, text: "${half}${half}proctor-dummy-key-not-a-secret and more" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-failed
+        do: zest.run
+        with: { command: openai-home, args: ["in:err57o-${run.id}", zest, --print, "Fail"], env: { ZEST_HOME: "${home}/../err57o-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "(the body isn't the API's error format)" }
+          excludes: { $.stderr_text: proctor-d }
+      - id: openai-sessions
+        do: files.tree
+        with: { root: state, path: "keys/err57o-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)" } }
+        save: { openai_sid: { from: "$.entries[0].path", capture: "([0-9]{8}-[0-9]{6}-[0-9a-f]{8})" } }
+      - id: openai-journal
+        do: files.read
+        with: { root: state, path: "keys/err57o-${run.id}/sessions/${openai_sid}.jsonl" }
+        expect:
+          contains: { $.text: "the body isn't the API's error format" }
+          excludes: { $.text: proctor-d }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
   - id: err-60-data-retention-in-plain-words
     name: "the 400 for a model that needs 30-day data retention says so in plain words, with what an admin can turn on and the model that works without it, and is not sent again"
     steps:
@@ -2639,102 +2723,6 @@ scenarios:
         expect: { equal: { $.count: 0 } }
 
 tables:
-  - id: err-77-proxy-named-with-a-step
-    name: "a SOCKS or HTTP proxy that refuses the login, wants one, may not or can't connect, hangs up or isn't a proxy of its kind is named as the cause with what to do, never the API endpoint, the network library's words or the user name and password in the proxy's address"
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err77-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "keys/err77-${row.key}-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
-      - id: mark
-        do: anthropic.received
-        with: { text_contains: "${run.id}" }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: broken-network, args: ["${row.key}", "zest", "--print", "Through ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err77-${row.key}-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "connection error: the proxy the environment names ${row.problem}\n" }
-          excludes: { $.stderr_text: ["connection to api.invalid", "stand-in-user", "stand-in-password"] }
-      - id: not-sent
-        do: anthropic.received
-        with: { after: "${mark}", text_contains: "for ${run.id}" }
-        expect: { equal: { $.count: 0 } }
-    columns: [case, key, provider, problem]
-    rows:
-      - ["err-77-socks-login-refused", "socks-login-refused", "anthropic", "doesn't accept the user name and password in its address; check them"]
-      - ["err-77-socks-wants-login", "socks-wants-login", "openai", "asks for a user name and password; put them in HTTPS_PROXY as socks5://user:password@host:port"]
-      - ["err-77-socks-not-allowed", "socks-not-allowed", "anthropic", "refused to connect to the server; to go around it, list the server in NO_PROXY"]
-      - ["err-77-socks-unreachable", "socks-unreachable", "openai", "couldn't connect to the server; to go around it, list the server in NO_PROXY"]
-      - ["err-77-socks-speaks-http", "socks-speaks-http", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
-      - ["err-77-http-wants-login", "http-wants-login", "openai", "asks for a user name and password (HTTP 407); put them in HTTPS_PROXY as http://user:password@host:port"]
-      - ["err-77-http-login-refused", "http-login-refused", "anthropic", "doesn't accept the user name and password in its address (HTTP 407); check them"]
-      - ["err-77-http-unreachable", "http-unreachable", "openai", "couldn't connect to the server (HTTP 502); to go around it, list the server in NO_PROXY"]
-      - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
-      - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
-
-  - id: err-78-key-in-a-library-s-log
-    name: "an API key that a server sends back after a reply that was over, which the network library reports by itself, reaches neither the screen nor the log, and the log says what happened"
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/err78-${row.provider}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config-written
-        do: files.read
-        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/config.toml" }
-        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
-      - id: mark
-        do: anthropic.received
-        with: { text_contains: "${run.id}" }
-        expect: { present: [$.last_seq] }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "(HTTP 304)" }
-          excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "Unsolicited"] }
-      - id: words
-        do: zest.run
-        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key again for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "malformed response (HTTP 304): the API answered without a reply; check that base_url leads to the API\n" }
-          excludes: { $.stderr_text: redirect }
-      - id: log
-        do: files.read
-        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/logs/zest.log" }
-        expect:
-          equal: { $.exists: true }
-          contains: { $.text: "a library reported a problem" }
-          excludes: { $.text: proctor-dummy-key-not-a-secret }
-      - id: not-sent
-        do: anthropic.received
-        with: { after: "${mark}", text_contains: "for ${run.id}" }
-        expect: { equal: { $.count: 0 } }
-    columns: [case, provider]
-    rows:
-      - ["err-78-anthropic", "anthropic"]
-      - ["err-78-openai", "openai"]
-
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
     steps:
@@ -2857,3 +2845,99 @@ tables:
       - ["err-15-bare", "bare", "127.0.0.1:9", ""]
       - ["err-15-ipv6", "ipv6", "http://[::1]:9", ""]
       - ["err-15-socks", "socks", "socks5h://127.0.0.1:9", ""]
+
+  - id: err-77-proxy-named-with-a-step
+    name: "a SOCKS or HTTP proxy that refuses the login, wants one, may not or can't connect, hangs up or isn't a proxy of its kind is named as the cause with what to do, never the API endpoint, the network library's words or the user name and password in the proxy's address"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err77-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err77-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["${row.key}", "zest", "--print", "Through ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err77-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the proxy the environment names ${row.problem}\n" }
+          excludes: { $.stderr_text: ["connection to api.invalid", "stand-in-user", "stand-in-password"] }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, key, provider, problem]
+    rows:
+      - ["err-77-socks-login-refused", "socks-login-refused", "anthropic", "doesn't accept the user name and password in its address; check them"]
+      - ["err-77-socks-wants-login", "socks-wants-login", "openai", "asks for a user name and password; put them in HTTPS_PROXY as socks5://user:password@host:port"]
+      - ["err-77-socks-not-allowed", "socks-not-allowed", "anthropic", "refused to connect to the server; to go around it, list the server in NO_PROXY"]
+      - ["err-77-socks-unreachable", "socks-unreachable", "openai", "couldn't connect to the server; to go around it, list the server in NO_PROXY"]
+      - ["err-77-socks-speaks-http", "socks-speaks-http", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-wants-login", "http-wants-login", "openai", "asks for a user name and password (HTTP 407); put them in HTTPS_PROXY as http://user:password@host:port"]
+      - ["err-77-http-login-refused", "http-login-refused", "anthropic", "doesn't accept the user name and password in its address (HTTP 407); check them"]
+      - ["err-77-http-unreachable", "http-unreachable", "openai", "couldn't connect to the server (HTTP 502); to go around it, list the server in NO_PROXY"]
+      - ["err-77-http-speaks-junk", "http-speaks-junk", "anthropic", "didn't answer like a proxy; check whether its address starts with http, https or socks5"]
+      - ["err-77-http-hangs-up", "http-hangs-up", "openai", "closed the connection without an answer; check whether its address starts with http, https or socks5"]
+
+  - id: err-78-key-in-a-library-s-log
+    name: "an API key that a server sends back after a reply that was over, which the network library reports by itself, reaches neither the screen nor the log, and the log says what happened"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err78-${row.provider}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"${row.provider}\"\n\n[provider.${row.provider}]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(HTTP 304)" }
+          excludes: { $.stderr_text: ["proctor-dummy-key-not-a-secret", "Unsolicited"] }
+      - id: words
+        do: zest.run
+        with: { command: broken-network, args: ["api-late-key", "zest", "--print", "Late key again for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err78-${row.provider}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 304): the API answered without a reply; check that base_url leads to the API\n" }
+          excludes: { $.stderr_text: redirect }
+      - id: log
+        do: files.read
+        with: { root: state, path: "keys/err78-${row.provider}-${run.id}/logs/zest.log" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "a library reported a problem" }
+          excludes: { $.text: proctor-dummy-key-not-a-secret }
+      - id: not-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, provider]
+    rows:
+      - ["err-78-anthropic", "anthropic"]
+      - ["err-78-openai", "openai"]

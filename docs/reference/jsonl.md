@@ -339,10 +339,11 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 |---|---|
 | `completed` | the command ran to the end; see `exit_code`. For an edit, the file was written; for a skill or a read, it was read, and `output` is what the model got; for an `mcp` call, the server answered, and `output` is its result, which may be the tool's own error |
 | `rejected` | the model's input was invalid or named an unknown tool, an edit inside the project failed its checks before approval, the read tool refused the path before approval (missing, a special file, outside the project under `--isolate`, or Zest's own folders), the call went to an [MCP server](mcp.md#results) whose connection broke earlier (its `output` starts `not sent:`), or it named a background shell ID that no shell has; nothing ran |
-| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill or read tool refused or couldn't read the file, such as a binary file; or the MCP server failed the call, sent a reply that isn't valid MCP, or stopped |
+| `failed` | the command couldn't be started, or an approved edit failed its checks or its write, and nothing was written; or the skill or read tool refused or couldn't read the file, such as a binary file; or the MCP server refused the call or answered it with an error, or never got it; or an extension's tool failed that couldn't have acted |
 | `timed_out` | the command ran past its timeout and was stopped; for an `mcp` call, the server didn't answer within `call_timeout_seconds`, and may still carry it out |
 | `cancelled` | the command was stopped because the run was cancelled |
 | `not_run` | the action never started; see `not_run_reason` |
+| `outcome_unknown` | the action failed, but may have run completely or partly; check its effects: an `mcp` call whose connection broke, or that the server answered with anything but a result, an error or a refusal, and a failed tool of an extension that can act (see [extensions](extensions.md)) |
 
 `hook_run.status`:
 

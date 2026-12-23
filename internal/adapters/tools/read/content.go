@@ -15,7 +15,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -69,7 +68,7 @@ func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read perm
 		return t.failure(read.Shown + " looks binary: it has a NUL byte in its first 8 KiB")
 	}
 	head, marked := bytes.CutPrefix(head, []byte(execution.ByteOrderMark))
-	return t.text(ctx, hide.NewReader(io.MultiReader(bytes.NewReader(head), f), t.cfg.Secrets, domain.HiddenKey), read, window{marked: marked}, raw)
+	return t.text(ctx, t.cfg.keys().Reader(io.MultiReader(bytes.NewReader(head), f)), read, window{marked: marked}, raw)
 }
 
 func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.FileRead) domain.Outcome {

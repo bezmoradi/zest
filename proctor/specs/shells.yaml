@@ -640,7 +640,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > ${state}/bg05-${run.id}/signal.txt; exit 0' TERM; sleep 60 & wait # bg05-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'echo term-ended > bg05-${run.id}.stopped; exit 0' TERM; sleep 60 & wait # bg05-${run.id}", background: true } } } }
             - { anthropic: { text: "Started it for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -720,7 +720,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
       - id: stopped
         do: files.read
-        with: { root: state, path: "bg05-${run.id}/signal.txt" }
+        with: { root: project, path: "bg05-${run.id}.stopped" }
         eventually: { within: 5s, every: 200ms }
         expect: { equal: { $.exists: true, $.text: "term-ended\n" } }
       - id: requests
@@ -1866,7 +1866,7 @@ scenarios:
         with: { command: ext-print, args: ["bg47-${run.id}", "--autopilot", "Build for ${run.id}"], env: { ZEST_HOME: "${state}/bg47-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Waiting bg47 for ${run.id}.\nBuilt bg47 for ${run.id}.\n" }
-          contains: { $.stderr_text: ["  couldn't run: timed out after 1 s\n", "  passed\n"] }
+          contains: { $.stderr_text: ["  couldn't run: timed out after 1 s, the limit in its timeout_seconds\n", "  passed\n"] }
           excludes: { $.stderr_text: "run ended" }
       - id: requests
         do: anthropic.received

@@ -45,6 +45,7 @@ type Outcome struct {
 	WithoutID      string
 	IsError        bool
 	NeverStarted   bool
+	MayHaveRun     bool
 	Images         []conversation.Image
 	Summary        string
 	SavedNote      string

@@ -7,18 +7,28 @@ import (
 
 const readChunk = 32 << 10
 
-type Writer struct {
-	secrets [][]byte
-	mark    []byte
-	keep    func([]byte)
-	held    []byte
+type Escapes func(state, b byte, length int) (next byte, shown, opened bool)
+
+type Keys struct {
+	Secrets []string
+	Mark    string
+	Escapes Escapes
 }
 
-func NewWriter(secrets []string, mark string, keep func([]byte)) *Writer {
-	w := &Writer{mark: []byte(mark), keep: keep}
-	for _, s := range secrets {
+type Writer struct {
+	secrets  [][]byte
+	mark     []byte
+	trackers []*tracker
+	keep     func([]byte)
+	held     []byte
+}
+
+func (k Keys) Writer(keep func([]byte)) *Writer {
+	w := &Writer{mark: []byte(k.Mark), keep: keep}
+	for _, s := range k.Secrets {
 		if s != "" {
 			w.secrets = append(w.secrets, []byte(s))
+			w.trackers = append(w.trackers, k.tracker(s))
 		}
 	}
 	return w
@@ -29,14 +39,40 @@ func (w *Writer) Write(p []byte) {
 		w.keep(p)
 		return
 	}
-	data := append(w.held, p...)
-	for _, s := range w.secrets {
-		data = bytes.ReplaceAll(data, s, w.mark)
+	data, held := w.replace(append(w.held, p...))
+	held = min(held, len(data)-w.unfinished(data))
+	for _, t := range w.trackers {
+		t.forget(held)
 	}
-	ready := len(data) - w.unfinished(data)
-	w.held = append([]byte(nil), data[ready:]...)
-	if ready > 0 {
-		w.keep(data[:ready])
+	w.held = append([]byte(nil), data[held:]...)
+	if held > 0 {
+		w.keep(data[:held])
+	}
+}
+
+func (w *Writer) replace(data []byte) ([]byte, int) {
+	for _, s := range w.secrets {
+		if bytes.Contains(data, s) {
+			data = bytes.ReplaceAll(data, s, w.mark)
+			w.restart()
+		}
+	}
+	unfinished := len(data)
+	for i := 0; i < len(w.trackers); i++ {
+		if found := w.trackers[i].scan(data); len(found) > 0 {
+			data = cutOut(data, found, w.mark)
+			w.restart()
+			unfinished, i = len(data), -1
+			continue
+		}
+		unfinished = min(unfinished, w.trackers[i].unfinished())
+	}
+	return data, unfinished
+}
+
+func (w *Writer) restart() {
+	for _, t := range w.trackers {
+		t.restart()
 	}
 }
 
@@ -58,15 +94,42 @@ func (w *Writer) Flush() {
 		w.keep(w.held)
 		w.held = nil
 	}
+	w.restart()
 }
 
-func Bytes(data []byte, secrets []string, mark string) []byte {
-	for _, s := range secrets {
-		if s != "" && bytes.Contains(data, []byte(s)) {
-			data = bytes.ReplaceAll(data, []byte(s), []byte(mark))
+func (k Keys) Bytes(data []byte) []byte {
+	data, _ = k.Writer(nil).replace(data)
+	return data
+}
+
+func (k Keys) Longest() int {
+	longest := longestSplit
+	for _, s := range k.Secrets {
+		longest = max(longest, len(s))
+	}
+	return longest
+}
+
+func (k Keys) Before(data []byte, limit int) int {
+	if len(data) <= limit {
+		return len(data)
+	}
+	cut := limit
+	for _, s := range k.Secrets {
+		if s == "" {
+			continue
+		}
+		from := max(limit-len(s)+1, 0)
+		if at := bytes.Index(data[from:], []byte(s)); at >= 0 {
+			cut = min(cut, from+at)
+		}
+		for _, split := range k.tracker(s).scan(data) {
+			if split.start < limit && split.end > limit {
+				cut = min(cut, split.start)
+			}
 		}
 	}
-	return data
+	return cut
 }
 
 type reader struct {
@@ -77,9 +140,9 @@ type reader struct {
 	err   error
 }
 
-func NewReader(src io.Reader, secrets []string, mark string) io.Reader {
+func (k Keys) Reader(src io.Reader) io.Reader {
 	r := &reader{src: src, buf: make([]byte, readChunk)}
-	r.w = NewWriter(secrets, mark, func(p []byte) { r.ready = append(r.ready, p...) })
+	r.w = k.Writer(func(p []byte) { r.ready = append(r.ready, p...) })
 	if len(r.w.secrets) == 0 {
 		return src
 	}

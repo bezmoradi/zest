@@ -4359,7 +4359,7 @@ scenarios:
             $.stdout_json.got.second.params.update.stopReason: end_turn
           contains:
             $.stdout_json.got.edited.params.update.content[1].content.text: "a.txt changed again while the after_tool hooks ran"
-            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, so the model wasn't sent back to work" }
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model wasn't sent back to work" }
           absent: [$.stdout_json.error]
       - id: one-check
         do: files.read
@@ -5216,6 +5216,38 @@ scenarios:
         with: { root: state, path: "acp91-${run.id}" }
         expect:
           equal: { $.exists: true }
+
+  - id: acp-101-bad-config
+    name: "zest acp with a config file it can't use exits with code 2 and one line on stderr, and writes nothing to stdout, which carries only the protocol"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/a101-${run.id}/config.toml", 'schema_version = 1\n\n[agent]\nnope = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "a101-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/a101-${run.id}/config\.toml: unknown key "nope" in \[agent\][^\n]*\n' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
 
   - id: acp-110-waits-told-in-an-editor
     name: "over ACP, a notice says why Zest waits before it sends a request again and how long, for a request of the conversation and for one of an explore helper"

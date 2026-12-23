@@ -133,7 +133,6 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 					TokenURL:     oc.Endpoint.TokenURL,
 					Resource:     asking.named(),
 					AuthStyle:    oc.Endpoint.AuthStyle,
-					Scopes:       oc.Scopes,
 					Token:        tok,
 				},
 				private: private,
