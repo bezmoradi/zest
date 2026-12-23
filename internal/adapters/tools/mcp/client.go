@@ -91,6 +91,7 @@ type State struct {
 	Tools   []*Tool
 	Skipped []string
 	Err     error
+	StopErr error
 }
 
 type Client struct {
@@ -135,6 +136,14 @@ func (c *Client) States() []State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]State(nil), c.states...)
+}
+
+func (c *Client) NotStopped() error {
+	var errs []error
+	for _, state := range c.States() {
+		errs = append(errs, state.StopErr)
+	}
+	return errors.Join(errs...)
 }
 
 func (c *Client) Close(ctx context.Context) error {
@@ -216,17 +225,15 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		state.Err = startError(start, server, private, renewing, err, stderr, stray)
 		if started != nil {
 			started.watch.Stopping()
-			state.Err = errors.Join(state.Err, started.ended())
+			state.StopErr = started.ended()
 		}
 		return nil, state
 	}
 	connected := &conn{session: session, group: started}
 	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
 	if err != nil {
-		if cerr := connected.close(start); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
-		}
-		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray)}
+		stopErr := connected.close(start)
+		return nil, State{Server: server, Err: startError(start, server, private, renewing, err, stderr, stray), StopErr: stopErr}
 	}
 	if started != nil {
 		started.serving.Store(true)

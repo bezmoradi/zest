@@ -207,7 +207,7 @@ func serveStdio(args []string) int {
 	bulkBad := flags.Int("bulk-bad", 0, "offer this many more tools whose 200-character names hold a dot, which a tool name can't")
 	goesOn := flags.String("goes-on", "", "keep running up to 30 seconds after its standard input closes, noting that it does: until-term stops at SIGTERM, until-killed ignores it")
 	signals := flags.String("signal-parent", "", "send the parent these signals, each after its wait, such as INT:400,INT:400: with --start hang once it hangs, else once its standard input closed")
-	dying := flags.Int("leaves-dying", 0, "once its standard input closed, leave a process in its process group that has ended but isn't collected for this many milliseconds, and let the helper that holds it send the signals of --signal-parent")
+	dying := flags.Int("leaves-dying", 0, "with --start hang at once, else once its standard input closed, leave a process in its process group that has ended but isn't collected for this many milliseconds, and let the helper that holds it send the signals of --signal-parent")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 || *dying < 0 {
 		return usageError()
 	}
@@ -254,7 +254,14 @@ func serveStdio(args []string) int {
 		fmt.Fprintln(os.Stderr, "zest-mcp-fake: refusing to start on purpose")
 		return exitRefused
 	case "hang":
-		go f.signalParent(os.Getppid())
+		if f.dying > 0 {
+			if err := startDying(syscall.Getpgrp(), f.dying, strconv.Itoa(os.Getppid()), f.signals, f.logPath); err != nil {
+				fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
+				return 1
+			}
+		} else {
+			go f.signalParent(os.Getppid())
+		}
 		if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}

@@ -5911,6 +5911,29 @@ scenarios:
         with: { root: state, path: "mcp99-${run.id}/fake.log" }
         expect: { contains: { $.text: "call fail {}" } }
 
+  - id: mcp-100-stopped-list-names-what-stayed
+    name: "zest mcp list stopped while a server starts also says that a process of that server is still there after SIGKILL"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp100-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp100-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "hang", "--log", "${home}/fake.log", "--leaves-dying", "6000", "--signal-parent", "TERM:300"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "" }
+          matches: { $.stderr_text: "(?s).*listing the MCP servers was stopped\nstopping the MCP servers: stopping what the server left running in process group [0-9]+: a process is still there after SIGKILL.*" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp100-${run.id}/fake.log" }
+        expect: { contains: { $.text: "sent the parent terminated" } }
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

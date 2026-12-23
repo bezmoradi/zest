@@ -62,7 +62,7 @@ func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sa
 func startServers(ctx context.Context, config mcp.Config) (*mcp.Client, error) {
 	client := mcp.Connect(ctx, config)
 	if err := ctx.Err(); err != nil {
-		if cerr := client.Close(ctx); cerr != nil {
+		if cerr := errors.Join(client.NotStopped(), client.Close(ctx)); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("stopping the MCP servers: %w", cerr))
 		}
 		return nil, err
@@ -79,6 +79,9 @@ func mcpNotices(client *mcp.Client) []string {
 		}
 		if state.Err != nil {
 			notices = append(notices, fmt.Sprintf("MCP server %s is off %s: %v", name, client.OffFor(), state.Err))
+			if state.StopErr != nil {
+				notices = append(notices, fmt.Sprintf("MCP server %s: %v", name, state.StopErr))
+			}
 			continue
 		}
 		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, plural(len(state.Tools), "tool", "tools")))
