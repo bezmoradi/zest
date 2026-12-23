@@ -87,6 +87,13 @@ func ReadBody(r io.Reader, limit int64) ([]byte, error) {
 	return raw, err
 }
 
+func UnexpectedStatus(status int) string {
+	if status >= 300 {
+		return "the API answered with a redirect, which Zest doesn't follow"
+	}
+	return "the API answered without a reply"
+}
+
 func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 	excerpt := bodyExcerpt(raw, hide, sanitize)
 	if excerpt == "" {

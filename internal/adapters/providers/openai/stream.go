@@ -249,7 +249,7 @@ func (r *activityReader) Read(p []byte) (int, error) {
 func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError {
 	var event streamEvent
 	if err := json.Unmarshal(data, &event); err != nil {
-		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event isn't valid JSON: %v", err)}
+		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a stream event isn't valid JSON: " + wire.JSONProblem(err)}
 	}
 	if event.Response != nil && event.Response.Model != "" {
 		s.model = event.Response.Model
@@ -460,6 +460,8 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
 	switch {
+	case status < 400:
+		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(status)
 	case status == http.StatusUnauthorized:
 		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
 	case status == http.StatusForbidden:
@@ -488,9 +490,6 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 		retry = true
 	case "false":
 		retry = false
-	}
-	if status >= 300 && status < 400 {
-		pe.Message = "the API answered with a redirect, which Zest doesn't follow"
 	}
 	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
 }

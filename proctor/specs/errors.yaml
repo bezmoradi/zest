@@ -2192,6 +2192,131 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
 
+  - id: err-75-connection-causes
+    name: "an https address of a server that speaks only http, an expired certificate and a proxy that refuses to connect are each named as the cause, without the words of the network library"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err75-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err75-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: plain-server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${state}/keys/err75-${run.id}.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { port: { from: $.stdout_text, capture: 'listening on http://127\.0\.0\.1:([0-9]+)' } }
+      - id: no-tls
+        do: zest.run
+        with: { command: print-env, args: ["ANTHROPIC_BASE_URL=https://127.0.0.1:${port}", "LC_ALL=C", "No TLS for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the API endpoint 127.0.0.1:${port} didn't answer with TLS; check whether its address starts with http or https\n" }
+      - id: expired
+        do: zest.run
+        with: { command: print-expired-tls, args: ["err75-tls-${run.id}", "Expired for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "has expired or isn't valid yet; if it should be valid, check this computer's clock\n" }
+      - id: proxy-refuses
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Refused by the proxy for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err75-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "http://127.0.0.1:${port}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "connection error: the proxy the environment names refused to connect to the server (HTTP 4" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: err-76-answers-that-are-no-reply
+    name: "with both providers a stream event that is cut short is named in plain words, without the JSON reader's own, and an answer with status 202 is a malformed response, not a server error or an invalid request"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err76-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err76-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { headers: { Content-Type: text/event-stream }, text: "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m\"\n\n" }
+            - { status: 202, json: { queued: true } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: openai-answer
+        do: anthropic.respond
+        as: openai_answers
+        with:
+          route: responses
+          answers:
+            - { headers: { Content-Type: text/event-stream }, text: "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"m\"\n\n" }
+            - { status: 202, json: { queued: true } }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: anthropic-cut
+        do: zest.run
+        with: { command: print, args: ["Cut short for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response: a stream event isn't valid JSON: it ends too early" }
+      - id: anthropic-queued
+        do: zest.run
+        with: { command: print, args: ["Queued for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply" }
+      - id: openai-cut
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Cut short for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err76-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response: a stream event isn't valid JSON: it ends too early" }
+      - id: openai-queued
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "Queued for ${run.id}"], env: { ZEST_HOME: "${state}/keys/err76-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "malformed response (HTTP 202): the API answered without a reply" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: openai-requests
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"

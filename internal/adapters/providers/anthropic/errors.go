@@ -70,7 +70,7 @@ func statusKind(status int, errType string) domain.ErrorKind {
 	if status >= 400 {
 		return kindForType(errType, domain.ErrorInvalidRequest)
 	}
-	return kindForType(errType, domain.ErrorServer)
+	return domain.ErrorMalformedStream
 }
 
 type apiKey interface {
@@ -108,8 +108,8 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if pe.Message == "" {
 		pe.Message = http.StatusText(status) + bodyNote
 	}
-	if status >= 300 && status < 400 {
-		pe.Message = "the API answered with a redirect, which Zest doesn't follow"
+	if status < 400 {
+		pe.Message = wire.UnexpectedStatus(status)
 	}
 	retry := status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500
 	switch res.Header.Get("x-should-retry") {

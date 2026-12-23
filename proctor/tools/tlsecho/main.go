@@ -25,12 +25,14 @@ import (
 const (
 	toolFailed   = 125
 	echoALPN     = "zest-echo"
+	httpALPN     = "http/1.1"
 	serverName   = "tlsecho.test"
 	echoPrefix   = "echo:"
 	certLife     = 24 * time.Hour
 	serialBits   = 128
 	caFileName   = "ca.pem"
 	portFileName = "port"
+	expiredFlag  = "--expired"
 )
 
 func main() {
@@ -38,15 +40,19 @@ func main() {
 }
 
 func run(args []string) int {
+	leafEnd, protocol := certLife, echoALPN
+	if len(args) > 0 && args[0] == expiredFlag {
+		leafEnd, protocol, args = -time.Minute, httpALPN, args[1:]
+	}
 	if len(args) < 3 || args[0] == "" || args[1] != "--" {
-		return fail(errors.New("usage: zest-tls-echo FOLDER -- PROGRAM [ARGUMENTS...]"))
+		return fail(errors.New("usage: zest-tls-echo [--expired] FOLDER -- PROGRAM [ARGUMENTS...]"))
 	}
 	folder, program := args[0], args[2:]
-	caPEM, leaf, err := certificates()
+	caPEM, leaf, err := certificates(leafEnd)
 	if err != nil {
 		return fail(err)
 	}
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12, NextProtos: []string{echoALPN}})
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12, NextProtos: []string{protocol}})
 	if err != nil {
 		return fail(fmt.Errorf("listening: %w", err))
 	}
@@ -96,7 +102,7 @@ func exitCode(err error) (int, error) {
 	return exit.ExitCode(), nil
 }
 
-func certificates() ([]byte, tls.Certificate, error) {
+func certificates(leafEnd time.Duration) ([]byte, tls.Certificate, error) {
 	now := time.Now()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -131,7 +137,7 @@ func certificates() ([]byte, tls.Certificate, error) {
 		SerialNumber: leafSerial,
 		Subject:      pkix.Name{CommonName: serverName},
 		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.Add(certLife),
+		NotAfter:     now.Add(leafEnd),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		DNSNames:     []string{serverName},

@@ -65,6 +65,20 @@ drivers:
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        print-expired-tls:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in "" | . | .. | *[!A-Za-z0-9._-]*) echo "print-expired-tls: not a folder name: $1" >&2; exit 64;; esac; TLS_FOLDER="$TLS_FOLDERS/$1"; export TLS_FOLDER; shift; exec zest-tls-echo --expired "$TLS_FOLDER" -- /bin/sh -c "ANTHROPIC_BASE_URL=https://127.0.0.1:\$(cat \"\$TLS_FOLDER/port\"); export ANTHROPIC_BASE_URL; exec zest --print \"\$@\"" expired-tls "$@"', print-expired-tls]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            TLS_FOLDERS: "${instance.dir}/run/zest-home/keys"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-env:
           program: /bin/sh
           args: [-c, 'a=$1; b=$2; shift 2; exec env "$a" "$b" zest --print "$@"', print-env]
