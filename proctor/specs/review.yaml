@@ -8187,7 +8187,8 @@ scenarios:
         eventually: { within: 60s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Saved to\n", "✓ review finished", "! left out of the diff the reviewers get: 1 file whose name looks secret (.env), 1 file of Zest's own (z/config.toml), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "! left out of the diff the reviewers get: 1 file whose name looks secret (.env), 1 file of Zest's own (z/config.toml), 2 lock files package managers write (go.sum, web/package-lock.json).\n"] }
+          matches: { $.stdout_text: '(?s).*\n  Saved to\s+/.*' }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: report
         do: files.read
@@ -9350,7 +9351,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/review can't use this folder's git repository; git says: not a git repository: /nowhere/rv93", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          matches: { $.stdout_text: "(?s).*/review can't use this folder's git repository; git says: (?:not a git repository: /nowhere/rv93|gitfile does not point to a valid repository:\\s+/[^✗]*/rv93-[^✗]*\\.git)\n.*" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

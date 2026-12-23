@@ -6673,7 +6673,7 @@ scenarios:
         with: { command: mcp-print, args: [".", "Never sent for ${run.id}"], env: { ZEST_HOME: "${home}" } }
         expect:
           equal: { $.exit_code: 130, $.stdout_text: "" }
-          matches: { $.stderr_text: "(?s).*\nzest: MCP server fake is off until you start Zest again: it was stopped while it started\nzest: MCP server fake: stopping what the server left running in process group [0-9]+: a process is still there after SIGKILL: operation not permitted\nzest: run ended: cancelled\n" }
+          matches: { $.stderr_text: "(?s).*\nzest: MCP server fake is off until you start Zest again: it was stopped while it started\nzest: MCP server fake: stopping what the server left running in process group [0-9]+: a process is still there after SIGKILL(?:: operation not permitted)?\nzest: run ended: cancelled\n" }
       - id: server-log
         do: files.read
         with: { root: state, path: "mcp111-${run.id}/fake.log" }

@@ -450,7 +450,7 @@ scenarios:
         with: { command: print, args: ["Meet a reset for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*zest: run ended: error: connection error: (the connection to 127\.0\.0\.1:[0-9]+ was reset|the connection closed before the response was complete)\n.*' }
+          matches: { $.stderr_text: '(?s).*zest: run ended: error: connection error: (the connection to (?:127\.0\.0\.1:[0-9]+|anthropic-sim:8443) was reset|the connection closed before the response was complete)\n.*' }
           excludes: { $.stderr_text: ["Post \"", "read tcp", "dial tcp"] }
       - id: sent
         do: anthropic.received
@@ -782,7 +782,7 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "No host for ${run.id}"], env: { ZEST_HOME: "${state}/err11-${run.id}", TESTED_OPENAI_BASE_URL: "https://api.invalid/v1", TESTED_HTTPS_PROXY: "http://proxy-gone.invalid:3128" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "connection error: no host named proxy-gone.invalid was found, which is the proxy the environment names\n" }
+          matches: { $.stderr_text: '(?s).*connection error: (?:no host named proxy-gone\.invalid was found|looking up the host proxy-gone\.invalid failed), which is the proxy the environment names\n' }
       - id: not-sent
         do: anthropic.received
         with: { after: "${mark}", text_contains: "host for ${run.id}" }

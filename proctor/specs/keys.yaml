@@ -129,7 +129,7 @@ tables:
         do: files.tree
         with: { root: state, path: "keys/k27-${row.provider}-${run.id}", depth: 2 }
         expect:
-          equal: { $.count: 4, "$.entries[0].path": config.toml, "$.entries[1].path": logs, "$.entries[2].path": logs/zest.log, "$.entries[2].type": file, "$.entries[3].path": sessions, "$.entries[3].type": folder }
+          equal: { $.count: 5, "$.entries[0].path": config.toml, "$.entries[1].path": logs, "$.entries[2].path": logs/zest.log, "$.entries[2].type": file, "$.entries[3].path": logs/zest.log.lock, "$.entries[3].type": file, "$.entries[4].path": sessions, "$.entries[4].type": folder }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

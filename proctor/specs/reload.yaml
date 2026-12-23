@@ -958,8 +958,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "it is inside the session root" }
-          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: refusing shell[^✗]*nothing changed.*' }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: refusing shell[^✗]*it\s+is\s+inside\s+the\s+session\s+root[^✗]*nothing changed.*' }
           excludes: { $.stdout_text: "config reloaded" }
       - id: never-ran
         do: files.read

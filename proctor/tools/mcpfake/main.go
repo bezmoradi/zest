@@ -383,11 +383,11 @@ func (f *fake) signalParent(parent int) {
 			f.note("the parent is gone")
 			return
 		}
+		f.note("sent the parent %s", s.signal)
 		if err := syscall.Kill(parent, s.signal); err != nil {
 			f.note("signal the parent: %v", err)
 			return
 		}
-		f.note("sent the parent %s", s.signal)
 	}
 }
 

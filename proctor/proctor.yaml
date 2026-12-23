@@ -220,7 +220,7 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-stopped-when-full:
-          program: /bin/sh
+          program: /bin/bash
           args: [-c, 'case "$1" in "" | /* | *..*) echo "print-stopped-when-full: $1 must be a plain folder name" >&2; exit 64;; esac; cd "$1" || exit 65; trap "" XFSZ; ulimit -f 30; zest --print --autopilot "$2" & p=$!; n=0; until [ -e ready.txt ]; do n=$((n + 1)); [ "$n" -lt 150 ] || { kill "$p"; exit 70; }; sleep 0.2; done; kill -INT "$p"; wait "$p"', print-stopped-when-full]
           kind: act
           targets: [model]
@@ -1416,7 +1416,7 @@ drivers:
               mk() { mkdir -p "$(dirname "$1")"; };
               case $op in
               write) mk "$p"; printf '%s' "$v" >"$p";;
-              format) mk "$p"; printf "$v" >"$p";;
+              format) mk "$p"; bash -c 'printf "$1"' format "$v" >"$p";;
               record) mk "$p"; while at=$(printf '%s' "$v" | sed -n 's/.*{inode \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
               case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
               number=$(ls -di "$at" | awk '{ print $1 }'); [ -n "$number" ] || exit 2;
@@ -3416,7 +3416,7 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp-file-limit:
-          program: /bin/sh
+          program: /bin/bash
           args: [-c, 'trap "" XFSZ; ulimit -f "$1"; shift; exec zest-acp-client "$@"', acp-file-limit]
           kind: act
           targets: [model]

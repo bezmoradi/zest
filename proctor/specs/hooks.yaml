@@ -2395,7 +2395,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\"after_tool\", got \"never\"; nothing was written"] }
+          matches: { $.stdout_text: '(?s).*"after_tool",\s+got\s+"never";\s+nothing\s+was\s+written.*' }
       - id: clear-field
         do: zest.run
         with: { command: tmux, args: [repeat, "h32-${run.id}", "40", BSpace] }

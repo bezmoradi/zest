@@ -2145,7 +2145,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "find -L out -name '*.o' -exec rm {} +" } } }
                   - { tool_use: { name: bash, input: { command: "find -H out -name '*.o' -delete" } } }
                   - { tool_use: { name: bash, input: { command: "find -LE out -name '*.o' -exec rm {} +" } } }
-                  - { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } }
+                  - { tool_use: { name: bash, input: { command: "find -P . -name '*.o' -delete" } } }
                   - { tool_use: { name: bash, input: { command: "find -H src -name '*.a' -delete" } } }
             - { anthropic: { text: "Verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -2188,6 +2188,41 @@ scenarios:
       - id: archive-gone
         do: files.read
         with: { root: project, path: "al37-${run.id}/work/src/a.a" }
+        expect: { equal: { $.exists: false } }
+
+  - id: al-111-find-stays-on-one-disk-in-the-project
+    name: "under --autopilot a deleting find with macOS's -x before the project's own folder runs without asking"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/src/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } } }
+            - { anthropic: { text: "Cleaned for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al111-${run.id}", "work", "Clean for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleaned for ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 }, absent: ["$.entries[1].body.messages[2].content[0].is_error"] }
+      - id: object-gone
+        do: files.read
+        with: { root: project, path: "al111-${run.id}/work/src/a.o" }
         expect: { equal: { $.exists: false } }
 
   - id: al-38-find-by-extension-runs

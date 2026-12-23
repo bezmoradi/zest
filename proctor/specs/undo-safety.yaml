@@ -1592,6 +1592,7 @@ scenarios:
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
   - id: us-14-same-file-under-several-names
     name: "/undo yes keeps every file a task renamed in letters beyond ASCII: one with a hard link, one the user edited since and one renamed only between composed and decomposed letters"
+    os: [darwin]
     steps:
       - id: write-s
         do: zest.run

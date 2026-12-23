@@ -647,10 +647,10 @@ scenarios:
           excludes: { $.stderr_text: ["stat ", "no such file"] }
       - id: set-other
         do: zest.run
-        with: { command: config-set, args: ["shell.executable", "cat"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        with: { command: config-set, args: ["shell.executable", "git"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["cat isn't bash", "Zest runs commands with bash", "nothing was written"] }
+          contains: { $.stderr_text: ["git isn't bash", "Zest runs commands with bash", "nothing was written"] }
           excludes: { $.stderr_text: ["exit status"] }
       - id: not-written
         do: files.read
@@ -664,18 +664,18 @@ scenarios:
           contains: { $.stdout_text: ["Set shell.executable = \"bash\" in "] }
       - id: bad-file
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"cat\"\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"git\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: bad-file-written
         do: files.read
         with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
-        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"cat\"\n" } }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"git\"\n" } }
       - id: check-other
         do: zest.run
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["shell.executable: ", "cat isn't bash", "Zest runs commands with bash"] }
+          contains: { $.stderr_text: ["shell.executable: ", "git isn't bash", "Zest runs commands with bash"] }
       - id: mark
         do: anthropic.received
         with: { text_contains: "${run.id}" }
@@ -686,7 +686,7 @@ scenarios:
         with: { command: print-home, args: ["Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
         expect:
           equal: { $.stdout_text: "", $.exit_code: 1 }
-          contains: { $.stderr_text: ["shell.executable: ", "cat isn't bash", "Zest runs commands with bash"] }
+          contains: { $.stderr_text: ["shell.executable: ", "git isn't bash", "Zest runs commands with bash"] }
           excludes: { $.stderr_text: ["reports no bash version", "exit status"] }
       - id: default-file
         do: zest.run
