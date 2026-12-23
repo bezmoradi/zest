@@ -2968,13 +2968,13 @@ scenarios:
         with: { command: print-home, args: ["anthropic answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available (HTTP 404): model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available (HTTP 404): model: claude-haiku-5-5 err86; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
       - id: anthropic-stream
         do: zest.run
         with: { command: print-home, args: ["anthropic stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available: the stream reported an error: not_found_error: model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: not_found_error: model: claude-haiku-5-5 err86; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
       - id: anthropic-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -2998,13 +2998,13 @@ scenarios:
         with: { command: openai-home, args: ["zest", "--print", "openai answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available (HTTP 404): No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available (HTTP 404): No such model err86.; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
       - id: openai-stream
         do: zest.run
         with: { command: openai-home, args: ["zest", "--print", "openai stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err86.; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
       - id: openai-sent
         do: anthropic.received
         with: { after: "${openai_mark}", where: { $.route: responses } }
