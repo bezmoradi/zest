@@ -20,6 +20,7 @@ const (
 	hintReturned     = "the run didn't finish, so the queued %s back in the input"
 	hintLargeCleared = "text over 1 MiB is gone once cleared: Up doesn't bring it back"
 	chipLabelHead    = "[pasted text"
+	betweenTexts     = "\n\n"
 )
 
 type queuedPrompt struct {
@@ -411,7 +412,7 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 	var paths []string
 	var named []pastedText
 	for i, q := range m.queued {
-		texts = append(texts, m.restoreQueued(q, strings.Join(texts, "\n"), found[i]))
+		texts = append(texts, m.restoreQueued(q, strings.Join(texts, betweenTexts), found[i]))
 		paths = append(paths, found[i].paths...)
 		named = append(named, q.att.byPath...)
 	}
@@ -425,7 +426,7 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 		back = "prompts are"
 	}
 	m.queued = nil
-	m.setRecalled(strings.Join(texts, "\n"), paths, named)
+	m.setRecalled(strings.Join(texts, betweenTexts), paths, named)
 	return m.setHint(fmt.Sprintf(hintReturned, back), true)
 }
 

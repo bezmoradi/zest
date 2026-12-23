@@ -1969,7 +1969,7 @@ scenarios:
       - id: to-red
         do: zest.run
         wait: 300ms
-        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up"] }
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Up", "Up"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: to-start
@@ -1990,7 +1990,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=›  the red one\n", "\n  [image 2: shot-${run.id}.png, 82 B] the blue one\n"] }
+          contains: { $.stdout_text: ["cursor-row=›  the red one\n", "\n\n  [image 2: shot-${run.id}.png, 82 B] the blue one\n"] }
       - id: send
         do: zest.run
         wait: 300ms
@@ -2008,7 +2008,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "messages" } }
         expect:
-          equal: { $.count: 2, "$.entries[1].body.messages[1].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg==", "$.entries[1].body.messages[1].content[1].text": " the red one\n[image 2: shot-${run.id}.png, 82 B] the blue one" }
+          equal: { $.count: 2, "$.entries[1].body.messages[1].content[0].source.data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAGUlEQVR4AQEOAPH/ACgoyCgoyAAoKMgoKMgcLgRhTyXmyAAAAABJRU5ErkJggg==", "$.entries[1].body.messages[1].content[1].text": " the red one\n\n[image 2: shot-${run.id}.png, 82 B] the blue one" }
           length: { "$.entries[1].body.messages[1].content": 2 }
 
   - id: img-051-image-without-a-label

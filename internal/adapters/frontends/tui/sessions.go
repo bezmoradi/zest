@@ -202,7 +202,7 @@ func (m *model) giveFirstBack() tea.Cmd {
 	m.leavePastPrompt()
 	text := m.cfg.Prompt
 	if typed := m.typedText(); typed != "" {
-		text += "\n" + typed
+		text += betweenTexts + typed
 	}
 	m.setInput(text)
 	return nil

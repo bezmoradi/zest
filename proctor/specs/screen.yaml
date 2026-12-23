@@ -3475,7 +3475,7 @@ scenarios:
           matches: { $.stdout_text: '(?s)[^─]*─{80}\n› draft-${run.id}\n─{80}\n[^─]*' }
 
   - id: scr-107-queue-wording
-    name: "during a run /queue alone shows its usage with ✗ and empties the input as it does with no run, and stopping a run with two prompts queued says the queued prompts are back in the input"
+    name: "during a run /queue alone shows its usage with ✗ and empties the input as it does with no run, and stopping a run with two prompts queued says the queued prompts are back in the input, with an empty line between them"
     steps:
       - id: answer
         do: anthropic.respond
@@ -3580,7 +3580,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! the run didn't finish, so the queued prompts are back in the input\n", "› one\n  two\n"] }
+          contains: { $.stdout_text: ["! the run didn't finish, so the queued prompts are back in the input\n", "› one\n\n  two\n"] }
 
   - id: scr-106-unicode-mode-on-again
     name: a terminal that reports its Unicode width mode, 2027, as on when Zest starts has it on again after Zest exits
