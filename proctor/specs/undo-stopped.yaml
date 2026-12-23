@@ -4808,7 +4808,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
   - id: ks-40-closed-kept-folder
-    name: "the result of the next /undo names a file that a killed one set aside when the folder for its kept files is closed, and a start after you opened that folder gives the file its name"
+    name: "the result of the next /undo names a file that a killed one set aside when the folder for its kept files is closed, and keeps its own files in a new folder; a start after you opened the closed one gives the file its name"
     steps:
       - id: set-1
         do: zest.run
@@ -4880,7 +4880,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks40-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks40-${run.id}}\\000{mark project/ks40-${run.id}}\\0001\\000r9\\000ABCDEFGH\\000fk\\000t0 {inode project/ks40-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks40-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks40-${run.id}}\\000{mark project/ks40-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks40-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
@@ -4921,6 +4921,10 @@ scenarios:
         with: { command: tmux-screen, args: ["ks40-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: m\n"] } }
+      - id: kept-apart
+        do: files.read
+        with: { root: state, path: "keys/ks40-${run.id}/snapshots/${sid}/kept/2/m" }
+        expect: { equal: { $.text: "y\n" } }
       - id: named
         do: zest.run
         with: { command: tmux-screen, args: ["ks40-${run.id}"] }
@@ -5725,6 +5729,133 @@ scenarios:
         do: zest.run
         with: { command: tree-modes, args: ["ks47-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["drwx------ .\n", "drwx------ ./d\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: ks-48-kept-number-is-a-link
+    name: "an /undo that goes on after a killed one never follows a link that stands where its numbered kept folder was, and keeps its files in a new folder"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks48-${run.id}/m", "m\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks48-${run.id}.other/own", "own\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo y > m"} } } }
+            - { anthropic: { text: "Done 1 for ks48-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks48-${run.id}", "100", "60", "ks48-${run.id}", "ks48-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks48-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks48-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for ks48-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/ks48-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 10s, every: 200ms }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks48-${run.id}", "C-d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Pane is dead"] } }
+      - id: where-root
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/ks48-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { root: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ks48-${run.id}/snapshots/${sid}/kept/9/own", "own\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/ks48-${run.id}/snapshots/${sid}/kept/1", "${root}.other"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["record", "zest-home/keys/ks48-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks48-${run.id}}\\000{mark project/ks48-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks48-${run.id}", "100", "60", "ks48-${run.id}", "ks48-${run.id}", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks48-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks48-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks48-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks48-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: m\n", "/kept/10"] } }
+      - id: other-tree
+        do: zest.run
+        with: { command: tree-text, args: ["ks48-${run.id}.other"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./own = own \nlisted\n" } }
+      - id: undone-tree
+        do: zest.run
+        with: { command: tree-text, args: ["ks48-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./m = m \nlisted\n" } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

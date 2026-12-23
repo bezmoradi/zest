@@ -276,7 +276,9 @@ func (r *Repo) keptNumber(gitDir, task string) (stopped []string, number int, er
 		if header.task != task || !free {
 			continue
 		}
-		number = max(number, header.number)
+		if newKeptFolder(gitDir, header.number).takesFiles() {
+			number = max(number, header.number)
+		}
 		if !begun {
 			stopped = append(stopped, path)
 		}
