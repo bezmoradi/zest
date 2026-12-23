@@ -599,6 +599,13 @@ func notPlanned(err error) error {
 	return err
 }
 
+func notChecked(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return fmt.Errorf("checking which files went back %s, so Zest stopped; run /undo again to check", slow.Took())
+	}
+	return fmt.Errorf("checking which files went back: %w", err)
+}
+
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
 	release, err := r.hold(ctx)
 	if err != nil {
@@ -764,7 +771,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 		slices.Sort(names)
 	}
 	if checkErr != nil {
-		checkErr = fmt.Errorf("checking which files went back: %w", checkErr)
+		checkErr = notChecked(checkErr)
 	}
 	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, folderErr)
 }
