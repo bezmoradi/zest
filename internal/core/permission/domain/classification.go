@@ -37,6 +37,7 @@ type Context struct {
 	Stdin       Origin
 	Values      *Values
 	Replaced    []string
+	Listed      []Listed
 	Functions   *Definitions
 	Depth       int
 	LastStaysIn bool
@@ -64,8 +65,9 @@ type Call struct {
 type Write struct {
 	Place
 
-	Path  string
-	Globs GlobSettings
+	Path   string
+	Globs  GlobSettings
+	Listed []Listed
 }
 
 type Classification struct {

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -18,6 +19,7 @@ var (
 		"typeset": "", "vared": "", "wait": "p", "zcurses": "", "zformat": "", "zparseopts": "", "zregexparse": "", "zselect": "", "zstat": "", "zstyle": "", "zsystem": "", "ztcp": "",
 	}
 	shellChangers = []string{".", "source", "autoload", "disable", "emulate", "enable", "hash", "zmodload"}
+	namedVariable = regexp.MustCompile(`\$\{?([A-Za-z_]\w*|[0-9@*])`)
 	tempFlags     = map[string]bool{"d": true, "directory": true, "q": true, "quiet": true}
 )
 
@@ -164,11 +166,30 @@ func Moves(effort *Effort, words []string) []Move {
 	return out
 }
 
+func NamedVariables(word string) []string {
+	if !Unread(word) {
+		return nil
+	}
+	var out []string
+	for _, found := range namedVariable.FindAllStringSubmatch(Written(word), -1) {
+		out = append(out, found[1])
+	}
+	return out
+}
+
 func NamesVariable(word, name string) bool {
 	if !Unread(word) {
 		return false
 	}
 	_, rest, found := strings.Cut(Written(word), "$")
+	if name == PositionalValues {
+		for ; found; _, rest, found = strings.Cut(rest, "$") {
+			if opened := strings.TrimPrefix(rest, "{"); opened != "" && strings.IndexByte(positionalNames, opened[0]) >= 0 {
+				return true
+			}
+		}
+		return false
+	}
 	for ; found; _, rest, found = strings.Cut(rest, "$") {
 		after, named := strings.CutPrefix(strings.TrimPrefix(rest, "{"), name)
 		if named && (after == "" || !isNameRune(rune(after[0]))) {

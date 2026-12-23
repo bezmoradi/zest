@@ -70,7 +70,7 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch"}
+	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -105,6 +105,7 @@ type Spot struct {
 
 	unnamed map[placedWord]bool
 	scripts map[string]Survey
+	lists   map[string]string
 }
 
 type placedWord struct {
@@ -113,7 +114,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Exists: seen.Exists, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Exists: seen.Exists, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}, lists: map[string]string{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -209,7 +210,11 @@ func (s Spot) CallHold(step Step) string {
 		if Unread(call.Words[0]) && !call.scriptOfUV() {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
-		hold := s.commandHold(ProgramKey(call.Words[0]), call)
+		name := ProgramKey(call.Words[0])
+		hold := s.commandHold(name, call)
+		if hold == "" {
+			hold = s.listedHold(name, call)
+		}
 		if s.Effort.Spent() {
 			return HoldExhausted
 		}
@@ -236,6 +241,7 @@ func (s Spot) commandHold(name string, call Call) string {
 	}
 	words, args := call.Words, call.Words[1:]
 	fed := call.Args.Kind != InputNone
+	files, rewrites := rewritten(name, args)
 	switch {
 	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
 		return call.script(call.ownText()...).Hold()
@@ -282,10 +288,9 @@ func (s Spot) commandHold(name string, call Call) string {
 				return hold
 			}
 		}
-		if hold := s.writesHold(writeTargets(name, args), call); hold != "" || !fed {
-			return hold
-		}
-		return s.fedChangesHold(name, args, call)
+		return s.writesHold(writeTargets(name, args), call)
+	case rewrites:
+		return s.writesHold(slices.Values(files), call)
 	case slices.Contains(shells, name):
 		run := readShell(name, args)
 		if run.idle != runsProgram {
@@ -858,6 +863,9 @@ func (s Spot) ownPlaces() Places {
 }
 
 func (s Spot) unreadWriteHold(w Write) string {
+	if hold := s.changedListHold([]string{w.Path}, w.Listed, Call{Place: w.Place, Globs: w.Globs}); hold != "" {
+		return hold
+	}
 	start := readableStart(w.Path, s.Places.Home)
 	if start == "" && (!w.AfterCd || runsProcess(w.Path)) {
 		return ""

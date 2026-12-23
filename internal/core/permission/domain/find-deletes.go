@@ -335,7 +335,7 @@ func (s Spot) startedBy(expr []string) map[int]Reached {
 	started := map[int]Reached{}
 	for i := 0; i < len(expr); i = testEnd(expr, i) {
 		if slices.Contains(findRunsCommand, expr[i]) {
-			started[i] = Reach(s.Effort, Call{Words: expr[i+1 : execEnd(expr, i+1)]})
+			started[i] = Reach(s.Effort, Call{Found: true, Words: expr[i+1 : execEnd(expr, i+1)]})
 		}
 	}
 	return started

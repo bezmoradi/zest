@@ -127,7 +127,7 @@ var (
 	}
 	tarPrograms    = []string{"bsdtar", "tar"}
 	screenNames    = []string{"-", "%"}
-	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "sed": "ef"}
+	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"bsdtar":   {tarOptions},
 		"cp":       {copyOptions, moveOptions},
@@ -279,8 +279,15 @@ func writeTargets(name string, args []string) iter.Seq[string] {
 	}
 }
 
+func changedTargets(name string, args []string) iter.Seq[string] {
+	if files, rewrites := rewritten(name, args); rewrites {
+		return slices.Values(files)
+	}
+	return writeTargets(name, args)
+}
+
 func writtenPaths(name string, args []string) []writtenPath {
-	if name == "sed" || name == "perl" {
+	if _, edits := inPlaceValues[name]; edits {
 		if inPlace(name, args) {
 			return pathsBelow("", operands(args))
 		}

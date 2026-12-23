@@ -86,6 +86,8 @@ type walker struct {
 	traps     []trap
 	current   statement
 	fed       feeding
+	feed      [][]string
+	listed    []domain.Listed
 	depth     int
 	tooDeep   bool
 	garbled   bool
@@ -128,7 +130,7 @@ func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet
 	return &walker{
 		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
 		temps: map[string]tempSetting{}, spoiled: map[string]bool{}, filled: map[string]bool{},
-		keepsTraps: script.KeepsTraps, globs: script.Globs, functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
+		keepsTraps: script.KeepsTraps, globs: script.Globs, listed: slices.Clone(script.Listed), functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
 
@@ -217,8 +219,17 @@ func (w *walker) refers(name, target string) {
 }
 
 func (w *walker) takes(name, from string) {
-	if w.effort.Spend(1+len(w.takers[from])/takersPerStep) && !slices.Contains(w.takers[from], name) {
+	if name != from && w.effort.Spend(1+len(w.takers[from])/takersPerStep) && !slices.Contains(w.takers[from], name) {
 		w.takers[from] = append(w.takers[from], name)
+		w.learned = w.learned || len(w.temps)+len(w.listed) > 0
+	}
+}
+
+func (w *walker) takesWords(name string, words []string) {
+	for _, word := range words {
+		for _, from := range domain.NamedVariables(word) {
+			w.takes(name, valueName(from))
+		}
 	}
 }
 
@@ -303,7 +314,7 @@ func (w *walker) stmt(s *syntax.Stmt, stdin domain.Origin) {
 }
 
 func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
-	outer, refed := w.current, w.refed
+	outer, refed, feed := w.current, w.refed, w.feed
 	w.current = statement{stmt: s, stdin: stdin}
 	for _, r := range s.Redirs {
 		w.substitutions(r)
@@ -313,13 +324,13 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 			}
 		}
 		if writesFile(r) {
-			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place, Globs: w.globs})
+			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place, Globs: w.globs, Listed: w.reachable()})
 		}
 		input, redirects := w.redirected(r, stdin)
 		switch {
 		case !redirects:
 		case r.N == nil || r.N.Value == standardIn:
-			stdin, w.refed = input, true
+			stdin, w.refed, w.feed = input, true, w.processStages(r)
 			if w.replacesShell(s.Cmd) {
 				w.learn(domain.OpenFile(standardIn), input)
 			}
@@ -337,7 +348,7 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 	if s.Negated {
 		w.onSuccess = w.certain
 	}
-	w.current, w.refed = outer, refed
+	w.current, w.refed, w.feed = outer, refed, feed
 }
 
 func (w *walker) replacesShell(cmd syntax.Command) bool {
@@ -603,8 +614,13 @@ func (w *walker) loopValue(loop syntax.Loop) {
 		return
 	}
 	if !words.InPos.IsValid() {
+		w.takes(words.Name.Value, domain.PositionalValues)
 		w.changeTo(words.Name.Value, w.values.Of(domain.PositionalValues))
 		return
+	}
+	for _, item := range words.Items {
+		w.takesValues(words.Name.Value, item)
+		w.lists(words.Name.Value, w.foundIn(item))
 	}
 	if name := words.Name.Value; len(words.Items) > 0 && !slices.ContainsFunc(words.Items, func(item *syntax.Word) bool { return !w.namesScript(item) }) && w.effort.Spend(1+len(w.scripts)) {
 		w.scripts = maps.Clone(w.scripts)
@@ -624,12 +640,15 @@ func (w *walker) loopValue(loop syntax.Loop) {
 }
 
 func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
-	refed, fed := w.refed, w.fed
-	defer func() { w.refed, w.fed = refed, fed }()
+	refed, fed, feed := w.refed, w.fed, w.feed
+	defer func() { w.refed, w.fed, w.feed = refed, fed, feed }()
 	var from [][]string
 	for i, stage := range stages {
 		w.fed = feeding{stage: stage, from: from}
 		w.refed = refed || i > 0
+		if i > 0 {
+			w.feed = from
+		}
 		if i == len(stages)-1 && w.lastStaysIn {
 			w.maybe(func() { w.stmt(stage, stdin) })
 			return
@@ -646,6 +665,85 @@ func (w *walker) printedInto(stage *syntax.Stmt, from [][]string) [][]string {
 		return nil
 	}
 	return append(slices.Clone(from), w.words(call))
+}
+
+func (w *walker) lists(name string, stages [][]string) {
+	found := domain.Listed{Name: name, Stages: stages}
+	if len(stages) == 0 || !w.effort.Spend(1+len(w.listed)) || slices.ContainsFunc(w.listed, func(l domain.Listed) bool { return l.Key() == found.Key() }) {
+		return
+	}
+	w.listed, w.learned = append(w.listed, found), true
+}
+
+func (w *walker) reachable() []domain.Listed {
+	var out []domain.Listed
+	for _, from := range w.listed {
+		out = append(out, from)
+		if from.Text {
+			continue
+		}
+		seen := map[string]bool{from.Name: true}
+		for names := []string{from.Name}; len(names) > 0; names = names[1:] {
+			for _, taker := range w.takers[names[0]] {
+				if seen[taker] || !w.effort.Spend(1) {
+					continue
+				}
+				seen[taker] = true
+				names = append(names, taker)
+				out = append(out, domain.Listed{Name: taker, Stages: from.Stages})
+			}
+		}
+	}
+	return out
+}
+
+func (w *walker) processStages(r *syntax.Redirect) [][]string {
+	if r.Op != syntax.RdrIn || r.Word == nil || len(r.Word.Parts) != 1 {
+		return nil
+	}
+	from, ok := r.Word.Parts[0].(*syntax.ProcSubst)
+	if !ok {
+		return nil
+	}
+	return w.stagesIn(from.Stmts)
+}
+
+func (w *walker) stagesIn(list []*syntax.Stmt) [][]string {
+	if len(list) != 1 {
+		return nil
+	}
+	all := []*syntax.Stmt{list[0]}
+	if both, ok := list[0].Cmd.(*syntax.BinaryCmd); ok && (both.Op == syntax.Pipe || both.Op == syntax.PipeAll) {
+		all = stages(both)
+	}
+	var from [][]string
+	for _, stage := range all {
+		if from = w.printedInto(stage, from); from == nil {
+			return nil
+		}
+	}
+	return from
+}
+
+func (w *walker) foundIn(item *syntax.Word) [][]string {
+	parts := item.Parts
+	if len(parts) == 1 {
+		if quoted, ok := parts[0].(*syntax.DblQuoted); ok {
+			parts = quoted.Parts
+		}
+	}
+	if len(parts) != 1 {
+		return nil
+	}
+	output, ok := parts[0].(*syntax.CmdSubst)
+	if !ok {
+		return nil
+	}
+	from := w.stagesIn(output.Stmts)
+	if len(from) == 0 || domain.ProgramKey(from[0][0]) != "find" {
+		return nil
+	}
+	return from
 }
 
 func (w *walker) upstream() [][]string {
@@ -905,6 +1003,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Stdin:       stdin,
 		Values:      values,
 		Replaced:    w.script.Replaced,
+		Listed:      w.reachable(),
 		Functions:   w.functions,
 		Depth:       w.depth,
 		LastStaysIn: w.lastStaysIn,
@@ -958,6 +1057,7 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		delete(w.expanding, name)
 	}
 	if bodies := w.functions.Of(name); len(bodies) > 0 {
+		w.takesWords(domain.PositionalValues, words[1:])
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 		for _, body := range bodies {
 			w.visit(body, stdin)
@@ -983,12 +1083,13 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		w.keepTraps(domain.KeepsTraps(words))
 		w.lastStaysIn = w.lastStaysIn || domain.StaysInShell(words)
 	case "set":
+		w.takesWords(domain.PositionalValues, words[1:])
 		w.keepTraps(domain.KeepsTraps(words))
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 	case "read":
-		w.reads(words[1:], "dinNptu", "REPLY", stdin, w.readInLoop)
+		w.reads(words[1:], "dinNptu", "REPLY", stdin, w.readFrom(w.readInLoop))
 	case "mapfile", "readarray":
-		w.reads(words[1:], "dnOsucC", "MAPFILE", stdin, w.changeTo)
+		w.reads(words[1:], "dnOsucC", "MAPFILE", stdin, w.readFrom(w.changeTo))
 	case "export", "declare", "typeset", "local", "readonly":
 		for i, word := range words[1:] {
 			w.assigned(word, origins[i+1])
@@ -1073,6 +1174,13 @@ func printfTarget(words []string) (string, bool) {
 func arrayName(target string) string {
 	name, _, _ := strings.Cut(target, "[")
 	return name
+}
+
+func (w *walker) readFrom(set func(name string, stdin domain.Origin)) func(name string, stdin domain.Origin) {
+	return func(name string, stdin domain.Origin) {
+		w.lists(name, w.feed)
+		set(name, stdin)
+	}
 }
 
 func (w *walker) readInLoop(name string, stdin domain.Origin) {
